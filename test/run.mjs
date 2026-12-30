@@ -50840,14 +50840,22 @@ scene("hub", { label: "apple eyes", query: "solo=1&character=w-s-bitcoin&weapon=
       for (let i = 0; i < 3; i++) {
         P.weaponAction("weapon-primary");
         B.advance(.15, 1 / 60);
-        out.push({ step: c.weapon.comboStep, hidden: p.head.cameraHidden, turn: p.armR.poseYaw,
-          drift: Math.hypot(eye.x - root.x - x, eye.z - root.z - z) });
-        B.advance(.45, 1 / 60);
+        const cut = { step: c.weapon.comboStep, hidden: p.head.cameraHidden, arm: p.armR.poseYaw, head: p.head.poseYaw,
+          drift: Math.hypot(eye.x - root.x - x, eye.z - root.z - z) };
+        // At full turn the head can clear the near plane without the eye moving.
+        B.advance(.05, 1 / 60);
+        const arm = p.armR.position;
+        cut.grip = B.renderOpts.beforeView() === c && p.armR.position !== arm;
+        B.renderOpts.afterView();
+        cut.restored = p.armR.position === arm;
+        out.push(cut);
+        B.advance(.4, 1 / 60);
       }
       return out;
     })()`);
-    record("apple eyes: the eye stays forward through each cut and the world arm keeps its turn",
-      cuts.every((r, i) => r.step === i && r.hidden && r.drift < .01 && Math.abs(r.turn) > .1), JSON.stringify(cuts));
+    record("apple eyes: the eye stays forward through each cut while the reflected head and arm turn",
+      cuts.every((r, i) => r.step === i && r.hidden && r.drift < .01
+        && Math.abs(r.arm) > .1 && Math.abs(r.head) > .1 && r.grip && r.restored), JSON.stringify(cuts));
   }
 }, {
   name: "apple beanbag", why: "regression: beanbags locked the view in first person and extended legs moved seated players off the HQ voice floor", run: async b => {

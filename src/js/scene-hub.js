@@ -109,7 +109,10 @@
   RENDER_OPTS.beforeView = () => {
     const cave = pilot?.player;
     if (!cave || !crew) return null;
-    if (pilot.closeMix > 0.95 && cave.weapon.primaryEquipped && crew.poseAxeView(cave, camera)) {
+    // Looking down, the spinning head can clear the near plane for a frame
+    // while the camera is still at the eyes. Keep the grip in view then too.
+    if (pilot.closeMix > 0.95 && cave.weapon.primaryEquipped && (cave.parts.head.cameraHidden || pilot.atShellEye)
+      && crew.poseAxeView(cave, camera)) {
       axeView = true;
       viewPoseActor = cave;
       return cave;

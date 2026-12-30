@@ -6183,7 +6183,7 @@
     const poseAxeView = (cave, camera) => {
       const p = cave.parts, w = cave.weapon, arm = p.armR, fore = p.forearmR, club = p.club;
       if (!cave.primaryCombo || cave.placeClub || !heldAsAxe(cave) || !shellRig(cave)
-        || !w.primaryEquipped || !club.visible || club.parent !== arm || !p.head.cameraHidden
+        || !w.primaryEquipped || !club.visible || club.parent !== arm
         || cave.camp.seat || cave.bedTravel.mode || (!w.aiming && !w.meleeTime && !w.meleeReadyTime)) return false;
       const a = axePose;
       a.arm = arm.quaternion; a.grip = p.fingersR.quaternion; a.club = club.quaternion;

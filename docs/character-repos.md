@@ -891,7 +891,7 @@ Each digit lists base terms first, then tip and spread terms.
 
 In the Hub, a shell's first-person eye stays on the aiming side during
 the personal primary combo. The stone axe takes a shorter arc in that
-view. Other players still see the full swing and turn.
+view. Mirrors, shadows and other players still show the full swing and turn.
 
 The island owns animation, timing, contact rules, shared gear and the
 standing eye target. Published measurements cannot select a local portrait,
