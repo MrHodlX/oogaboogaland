@@ -139,13 +139,16 @@ async function chamber(request, env, url, pilot) {
     const found = await getSessionFromRequest(request, env, true);
     if (!found) return new Response(null, { status: 302, headers: {
       location: "/auth/login?next=" + encodeURIComponent(PATH), "cache-control": "no-store" } });
-    if (!pilot.players.includes(found.player.id)) return denied();
+    if (!pilot.players.includes(found.player.id) || !found.character) return denied();
+    const look = await landAppearance(env, found.player, found.character.handle);
+    if (!look || look.digest !== null && !DIGEST.test(look.digest)) return denied();
     const asset = await env.ASSETS.fetch(new Request(STAGING + "/bifrost"));
     if (asset.status !== 200) return unavailable();
     const html = await asset.text(), policy = "worker-src 'self';";
     const marker = '<meta name="referrer" content="no-referrer">';
     if (!html.includes(policy) || !html.includes(marker) || html.includes("frame-src ")) return unavailable();
-    const start = '<script src="/land-visit.js" data-release="' + pilot.digest + '" data-until="' + pilot.until +
+    const start = '<script src="/land-visit.js" data-appearance="' + (look.digest || "default") +
+      '" data-release="' + pilot.digest + '" data-until="' + pilot.until +
       '"></script><link rel="stylesheet" href="/land-visit.css">';
     return new Response(html.replace(policy, policy + " frame-src " + LAND + ";").replace(marker, marker + start),
       { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",

@@ -51,6 +51,7 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   assert.equal(invited.status, 200);
   const page = await invited.text();
   assert.ok(page.includes("frame-src " + coast.origin) && page.includes(release));
+  assert.ok(page.includes('data-appearance="default"'));
   assert.ok(!page.includes("players") && !page.includes(profile.login));
   const me = await (await request("/api/me", { headers: { cookie } })).json();
   assert.equal(me.character.handle, profile.login);
@@ -146,6 +147,8 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   const digest = "a".repeat(64);
   DB.raw.prepare(`INSERT INTO character_published (handle, player_id, digest, body, commit_sha, data, published_at)
     VALUES (?, ?, ?, 'hero-1', 'revision', x'00', unixepoch())`).run(profile.login, profile.id, digest);
+  const hosted = await request(coast.path, { headers: { cookie } });
+  assert.ok((await hosted.text()).includes('data-appearance="' + digest + '"'));
   assert.equal((await ask()).status, 403);
   const current = await (await visit(await issue(digest))).json();
   assert.equal(current.revision, digest);

@@ -3,7 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { randomToken, sha256Hex } from "../crypto.js";
 import { Roster } from "./room.js";
-import { bytes, origin, parent, partName, partSize, release } from "./release.js";
+import { bytes, origin, parent, partName, partSize, policy, release } from "./release.js";
 
 const deny = status => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 const open = env => env.OPEN === "1" && env.RELEASE === release &&
@@ -141,8 +141,7 @@ export default {
       return new Response(coast(env), { headers: {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff", "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), fullscreen=()",
-        "Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock; frame-ancestors " + parent +
-          "; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        "Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock; frame-ancestors " + parent + "; " + policy
       } });
     } catch { return deny(503); }
   }

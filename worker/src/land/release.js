@@ -7,3 +7,8 @@ export const partSize = 20 * 1024 * 1024;
 export const partName = offset => release + "-" + offset + ".bin";
 export const origin = "https://breakwater-staging.wickedsmartbitcoin.workers.dev";
 export const parent = "https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev";
+// The same allowlist is embedded in the pinned frame. Its code is inline
+// with exact hashes and all its art is included in the release.
+export const policy = "default-src 'none'; script-src 'sha256-2ra9uJxGalGCkQG7OLyshwBqRCZVKRwGiw/HoHwKC1w=' " +
+  "'sha256-esIWgkvQg9V0x9SJrIk6A9tCbvhdKbQguviVVHuGbdg='; style-src 'sha256-bAU3dhFbvMSuGJ6CyFFkPYvdec560M5mrmneuTqfFvE='; " +
+  "img-src data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";

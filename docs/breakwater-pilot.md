@@ -12,6 +12,12 @@ The workflow downloads only the staging frame. It treats the file as data, check
 
 ## Deploy and close
 
+The chamber enables **Visit as my Ooga** once the local appearance matches the one selected by Core.
+If the current body never arrives, stay in ₿IFRÖST or reload. While visiting, the host counts recent
+browser input, active controller use and changed movement or actions toward the island idle timer.
+Room heartbeats alone do not count. The frame response enforces the release's own content policy in
+addition to the sandbox. Successful joins reset the reconnect budget.
+
 1. Check the [shared staging procedure](pull-requests.md#after-the-merge) and the [current multiplayer profile](multiplayer-rollout.md). Confirm the reviewed revision, origin pair and account. Dispatch **Deploy OBL staging** on the reviewed `rock` with both optional inputs off. This applies the additive grant migration and publishes the private `LandSessions` entrypoint before the isolated Worker needs it. Verify ordinary play and a closed pilot first.
 2. For an approved visit, w-s-bitcoin dispatches the same workflow on that same `rock` with only **breakwater** selected. The workflow requires the normal multiplayer configuration, the initiating owner and the same triggering account. It adds only that account's GitHub ID to the generated invitation. Verify the release and UTC expiry in the run log. The isolated Worker gets its own assets, one room class and a narrow session lookup. All account storage and sign-in stay on the island. No new secret is needed.
 3. Open [the visit](https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev/x/breakwater). Verify decline, solo entry and opt-in shared entry, one occupant, appearance, movement, bell, return, re-entry and the ordinary island. Check desktop and phone layouts. A missing deployment, changed body or lost room should bring the visitor back. Check closure with an active shared visit. Keep production and the existing native lands unchanged.

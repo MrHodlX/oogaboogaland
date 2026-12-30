@@ -106,9 +106,26 @@
     window.addEventListener("popstate", () => close(), { signal });
     const unaccount = BL.net.subscribe(() => { if (!active()) failed(); });
     signal.addEventListener("abort", unaccount, { once: true });
+    // A hosted Ooga can still be using its temporary rig at first play.
+    // Wait for the digest Core selected, while letting a real default in.
+    const ready = () => {
+      const row = BL.characters.get(handle);
+      const loaded = row && !row.filtered && !row.withdrawn && (release.appearance === "default" ?
+        !row.baked : row.baked && row.digest === release.appearance);
+      enter.disabled = !loaded;
+      notice.textContent = loaded ? "Visiting as " + handle : "Waiting for your Ooga…";
+    };
+    const unready = BL.characterLive.subscribe(name => { if (name === handle) ready(); });
+    signal.addEventListener("abort", unready, { once: true });
+    ready();
+    timer = setTimeout(() => {
+      if (enter.disabled) notice.textContent = "Your Ooga hasn’t loaded. Return to ₿IFRÖST or reload to try again.";
+    }, 30000);
     consent.showModal();
 
     enter.onclick = async () => {
+      unready();
+      clearTimeout(timer);
       enter.disabled = shared.disabled = true;
       notice.textContent = "Checking your visit…";
       timer = setTimeout(failed, 15000);
@@ -163,13 +180,37 @@
           const unlook = BL.characterLive.subscribe(name => { if (name === handle) update(); });
           signal.addEventListener("abort", () => { unequip(); unlook(); }, { once: true });
           window.addEventListener("resize", () => port.postMessage({ op: "resize", width: innerWidth, height: innerHeight }), { signal });
-          let room;
+          // The iframe owns input while the chamber is covered. Solo players
+          // and a lone room occupant send no regular poses, so also observe
+          // transient browser activation. Never turn a heartbeat into input.
+          let room, previous, lastInput = -Infinity;
+          function activity() {
+            const now = performance.now();
+            if (now - lastInput < 1000 || document.hidden || !document.hasFocus()) return;
+            lastInput = now;
+            BL.net.wake();
+          }
+          const checkInput = setInterval(() => {
+            if (document.activeElement !== frame || document.hidden || !document.hasFocus()) return;
+            if (navigator.userActivation?.isActive) return activity();
+            const pad = BL.gamepad.raw();
+            if (pad && (pad.buttons.some(b => b.pressed) ||
+                pad.mapping === "standard" && pad.axes.some(axis => Math.abs(axis) > 0.3))) activity();
+          }, 1000);
+          signal.addEventListener("abort", () => clearInterval(checkInput), { once: true });
           port.onmessage = ({ data }) => {
             if (data?.op === "return") return close(data.view);
             if (data?.op === "failed") return failed();
             if (closing) return;
-            if (data?.op === "pose") return room?.pose(data.data);
-            if (data?.op === "action") return room?.action(data.self, data.data);
+            if (data?.op === "pose" && room) {
+              const pose = data.data;
+              if (!room.pose(pose)) return;
+              if (previous && (pose[0] !== previous[0] || pose[2] !== previous[2] || pose[3] !== previous[3] ||
+                  pose[4] !== previous[4] || pose[5] !== previous[5] || pose[6] !== previous[6])) activity();
+              previous = pose;
+              return;
+            }
+            if (data?.op === "action" && room?.action(data.self, data.data)) return activity();
             if (data?.op !== "applied" || data.sequence !== sequence || applied) return;
             applied = true;
             clearTimeout(timer);
@@ -297,6 +338,7 @@
             if (peer?.id !== other?.id) peer = other;
             if (!self) {
               clearTimeout(timer);
+              tries = 0;
               beat = setInterval(() => {
                 if (Date.now() - last >= 60000) return retry();
                 if (ws.readyState === WebSocket.OPEN) ws.send("ping");
@@ -325,12 +367,14 @@
         if (now < next || !validLandPose(data)) return;
         next = now + 48;
         send(data);
+        return true;
       },
       action(id, data) {
         const now = performance.now();
         if (now < pulse || self !== id || !validLandAction(data)) return;
         pulse = now + 100;
         send(data);
+        return true;
       }
     };
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { archive, bytes, parent, partSize, partName, release } from "../worker/src/land/release.js";
+import { archive, bytes, parent, partSize, partName, policy, release } from "../worker/src/land/release.js";
 
 const hash = data => createHash("sha256").update(data).digest("hex");
 const json = path => JSON.parse(readFileSync(path, "utf8"));
@@ -26,6 +26,7 @@ assert.equal(hash(packed), archive);
 const frame = gunzipSync(packed, { maxOutputLength: bytes });
 assert.equal(frame.length, bytes);
 assert.equal(hash(frame), release);
+assert(frame.toString("utf8", 0, 2048).includes('<meta http-equiv="Content-Security-Policy" content="' + policy + '">'));
 const directory = "./.breakwater-assets";
 mkdirSync(directory);
 for (let i = 0; i < frame.length; i += partSize)
