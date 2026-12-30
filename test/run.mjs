@@ -52027,7 +52027,12 @@ const studioPhone = { name: "studio panel phone", why: "regression: on a phone h
       if (!(at.x > 0 && at.x < innerWidth && at.y > 0 && at.y < innerHeight)) bad.push("head off screen");
       for (const [name, r] of [["panel", box], ["buttons", rail]]) if (at.x > r.left && at.x < r.right && at.y > r.top && at.y < r.bottom) bad.push("head behind the " + name);
       if (shown($("#act")) || shown($("#attack-hud"))) bad.push("action buttons over the panel");
-      // A long message, as the watch server's are, wraps clear of the panel.
+      // The offer of a newer version keeps its Reload in reach, and a long message, as the watch server's are, wraps clear of the panel.
+      const note = $("#reload-notice");
+      BL.hud.offerReload(); await settle();
+      if (!shown(note)) bad.push("reload notice hidden"); else reach(note.querySelector("button"), "Reload");
+      const n = note.getBoundingClientRect(), clash = (r) => n.right > r.left && n.left < r.right && n.bottom > r.top && n.top < r.bottom;
+      if (clash(box) || clash(rail)) bad.push("reload notice over the " + (clash(box) ? "panel" : "buttons"));
       BL.hud.toast("Not reloaded: src/characters/somebody-or-other.js no longer parses, line 128: Unexpected token in the hat's voxels"); B.advance(0.1, 1 / 60); await settle();
       const line = [...document.querySelectorAll("#message-log > li")].pop(), m = line && line.getBoundingClientRect();
       if (!m || !m.height || m.left < 0 || m.right > innerWidth || m.top < 0 || m.bottom > innerHeight) bad.push("message off screen");
@@ -52042,8 +52047,10 @@ const studioPhone = { name: "studio panel phone", why: "regression: on a phone h
       return { size: innerWidth + "x" + innerHeight, head: [Math.round(at.x), Math.round(at.y)], bad };
     })()`));
   }
+  // The offer is made once a page, so it stands through every size and goes here.
+  await b.evaluate(`document.getElementById("reload-notice").hidden = true`);
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
-  record("studio panel phone: upright and sideways the open panel leaves the Ooga's head and the messages in view and every wardrobe tile, Save and each group of buttons in reach, and folding it brings the act button back", out.every((r) => !r.bad.length), JSON.stringify(out));
+  record("studio panel phone: upright and sideways the open panel leaves the Ooga's head and the messages in view and every wardrobe tile, Save, the offer to reload and each group of buttons in reach, and folding it brings the act button back", out.every((r) => !r.bad.length), JSON.stringify(out));
 } };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
