@@ -10160,6 +10160,7 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
   .studio-features .studio-resize { display: none; }
   .studio-features .studio-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .studio-features:not([data-folded="true"], [hidden]) ~ :is(.joysticks, .bottom-hud) { visibility: hidden; }
+  .studio-features:not([data-folded="true"], [hidden]) ~ .message-feed { bottom: calc(min(46dvh, 380px) + 8px); }
   .studio-side:has(+ .studio-features:not([data-folded="true"])) {
     max-height: calc(100dvh - var(--banner-controls-bottom, 68px) - min(46dvh, 380px) - 14px);
   }
@@ -10176,6 +10177,13 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
   }
   .studio-features .studio-resize { display: none; }
   .studio-features:not([data-folded="true"], [hidden]) ~ :is(.joysticks, .bottom-hud) :is(#attack-hud, #act) { visibility: hidden; }
+  /* Messages keep to the view the open panel leaves. */
+  .studio-features:not([data-folded="true"], [hidden]) ~ .message-feed {
+    left: calc(8px + var(--safe-left));
+    right: calc(min(300px, 50vw - 44px) + 8px);
+    width: auto;
+    transform: none;
+  }
   /* The buttons stand beside the move stick, not in the strip over it. */
   .studio-side {
     left: calc(32px + var(--stick-size) + var(--safe-left));
