@@ -25,7 +25,7 @@ Sitting keeps the laptop open. The Ooga settles against the raised back of the b
 
 The narrow study rug runs beneath the pull-down screen, opposite the beanbags. The owner’s active companion settles on it while the owner is inside and follows again on exit. The crocodile lies lengthwise facing the door. It lifts its head to follow nearby visitors inside the room and lunges forward with one quick snap if someone crowds its snout. This is a visual warning with no damage. It ignores its owner, settles again when visitors back away and stands before following its owner out. Direct pet control still takes priority.
 
-**Hide pet** sends the companion home. In a study it rests on the same rug, even after you move the rug. A crocodile sent home lies facing the door and stays quiet around visitors. Without a study rug, the pet rests in the middle of the room.
+**Hide pet** sends the companion home. In a study it rests on the same rug, even after you move the rug. A crocodile sent home lies facing the door and stays quiet around visitors. A custom interior can give a walking pet its own [resting spot](personal-room-format.md#pet-resting-spot). Without a suitable spot or study rug, the pet rests in the middle of the room.
 
 The rust beanbag nearest the laptop also keeps the lower bed’s rest ID and the owner’s home assignment. Approach from the table side for **Sleep**. The owner’s Ooga sleeps in the same reclined position with eyes closed, without changing sides. The returning NPC takes priority over a visitor sitting there. Sleep ends playback, closes the lid and retracts the screen. Waking opens the laptop with its idle picture.
 

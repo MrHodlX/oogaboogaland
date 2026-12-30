@@ -61402,6 +61402,55 @@ const petFollowChecks = BL => {
   record("pets: a python slithers out of a gap during a sprint without snapping, then stays put through a turn",
     lag > 3 && gap < .5 && peak > sprint && peak < 15 && settled < .25 && !pet.running && pet.z === z,
     JSON.stringify({lag, gap, peak, settled, drift: pet.z - z}));
+
+  // Rule: a walking companion and the one sent home share the installed
+  // cushion. Its height changes the pose, never the floor used for travel.
+  const room = { x: 10, z: 4, floor: -12, height: 4.25, width: 7.5, depth: 9, angle: Math.PI / 2 };
+  const data = { interactions: [], pet: { at: [2, .27, -2], yaw: -Math.PI / 2 } };
+  let admitted = true;
+  const visit = BL.roomArt.visitor(room, Math.PI / 2, data, null, [], () => admitted, true);
+  const owner = "getfoxy", body = BL.models.caveman(BL.contributors.traitsFor(owner));
+  S.addChild(root, body.root);
+  body.root.visible = true;
+  body.baseY = body.root.position.y;
+  const p = body.root.position;
+  Object.assign(p, { x: 5, y: room.floor + body.baseY, z: 4 });
+  const followers = BL.crew.createPets({ groundAt: () => room.floor, petRug: visit.petRug }, root);
+  followers.attach(body);
+  const pup = body.pet, tick = () => followers.update(body, 1 / 60);
+  const onCushion = node => Math.hypot(node.position.x - 8, node.position.z - 2) < .15 &&
+    Math.cos(node.rotation.y) > .999 && node.legs[0].rotation.x < -1 && node.legs[2].rotation.x > 1;
+  tick();
+  const standing = pup.node.position.y;
+  p.x = 6;
+  for (let i = 0; i < 360; i++) tick();
+  const height = pup.node.position.y;
+  const down = onCushion(pup.node) && pup.feet === room.floor && pup.down > .99 && pup.sit === 0 &&
+    Math.abs(height + pup.drop - standing - .27) < .001;
+  p.z += 2;
+  tick();
+  const stayed = onCushion(pup.node);
+  p.x = 5;
+  for (let i = 0; i < 180; i++) tick();
+  record("pets: the dog lies on a turned room's cushion, stays while the owner moves and follows outside",
+    down && stayed && !pup.held && pup.down < .01 && Math.abs(pup.x - p.x) < 2,
+    JSON.stringify({ down, stayed, x: pup.x, rise: height - room.floor }));
+
+  const home = S.createNode(), site = { room, owner }, presence = BL.petPresence;
+  try {
+    presence.receive({ home: { owner, character: owner, trip: 1, revision: 1 } });
+    presence.visit(home, site, true);
+    const sent = home.children[0], centre = sent.position.x === room.x && sent.position.z === room.z;
+    site.group = visit;
+    for (let i = 0; i < 360; i++) presence.step(home, 1 / 60, null);
+    const shared = onCushion(sent) && Math.abs(sent.position.y - height) < .001;
+    admitted = false;
+    presence.step(home, 1 / 60, null);
+    const cleared = sent.position.x === room.x && sent.position.z === room.z;
+    presence.reset();
+    record("pets: Hide pet follows late artwork, releases the spot on lost admission and removes the only copy on recall",
+      centre && shared && cleared && !home.children.length, JSON.stringify({ centre, shared, cleared }));
+  } finally { presence.reset(); visit.dispose(); }
 };
 
 // Rule (#520): with `petRidesHat` in its owner's look, a pet leaps onto the hat the moment a jetpack goes on, grounded

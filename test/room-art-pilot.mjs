@@ -78,7 +78,17 @@ const visit = async (key, first, second) => {
     // A feed target is reachable at its anchor. Exercise the same prompt
     // dispatch as the hub on both floors, without moving a real account.
     const data = JSON.parse(first.art), bowl = data.interactions.find(a => a.kind === "feed");
-    let stale;
+    let stale, oldSpot;
+    if (data.pet) {
+      original.visible = true;
+      const body = { root: { position: { ...point, y: room.floor + 1 } }, traits: { name: owner }, pet: { node: { legs: [] } } };
+      const spot = rooms.petRug(body);
+      check(spot && spot.cushion === data.pet.at[1], "owner's pet spot");
+      body.traits.name = "guest";
+      check(!rooms.petRug(body), "guest assigned the owner's spot");
+      body.traits.name = owner;
+      oldSpot = () => rooms.petRug(body);
+    }
     if (bowl) {
       const [x, , z] = bowl.at, c = Math.cos(original.rotation.y), s = Math.sin(original.rotation.y);
       const position = { x: room.x + c * x + s * z, y: room.floor + 1, z: room.z - s * x + c * z };
@@ -100,7 +110,7 @@ const visit = async (key, first, second) => {
       stale = () => action.use(crew);
     }
     await refresh(second);
-    check(!original.parent && !stale?.(), "original survived new publication");
+    check(!original.parent && !stale?.() && !oldSpot?.(), "original survived new publication");
     const updated = await nearby(second);
     await refresh(first);
     check(!updated.parent, "quarantined art survived rollback");

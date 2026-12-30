@@ -1058,16 +1058,19 @@
         if (!(dt > 0)) return;
         const walk = moving ? Math.min(1, pet.speed / QUAD_GAIT.pace) : 0;
         pet.wag += dt;
-        // Beside its Ooga at rest in the hammock it lies down, its tail still wagging a little.
-        // Held at a spot that says `sit`, it sits there once it has arrived: hind legs folded, front legs straight.
-        const sits = !!hold?.sit && !moving && d < PET_ARRIVE;
-        pet.down += ((resting && !moving || sits ? 1 : 0) - pet.down) * Math.min(1, dt * QUAD_GAIT.settle);
+        // A study rug seats the pet. A personal cushion uses the lying pose
+        // beside a hammock, even at zero height. Only lift the drawn body.
+        const arrived = !moving && d < PET_ARRIVE, sits = !!hold?.sit && arrived;
+        const lies = rug?.cushion !== undefined ? arrived : resting && !moving;
+        pet.down += ((lies || sits ? 1 : 0) - pet.down) * Math.min(1, dt * QUAD_GAIT.settle);
         pet.sit += ((sits ? 1 : 0) - pet.sit) * Math.min(1, dt * QUAD_GAIT.settle);
         const down = pet.down, sit = Math.min(pet.sit, down), lie = down - sit;
+        const lift = rug?.cushion ? rug.cushion * clamp((.5 - d) / (.5 - PET_ARRIVE), 0, 1) : 0;
         const run = pet.runMix * (1 - down), phase = pet.step;
         if (pet.reptile) {
           const settled = rug?.door && !moving && d < PET_ARRIVE && Math.abs(wrapAngle(face - pet.heading)) < .08;
           BL.reptileGait.pose(cave, distance, dt, settled ? rug : null, ctx.rugVisitor);
+          node.position.y += lift;
           return;
         }
         if (pet.hop) {
@@ -1082,7 +1085,7 @@
           return;
         }
         const bound = (0.5 + 0.5 * Math.cos(phase)) * RUN.bob;
-        node.position.y = cave.baseY + pet.feet + pet.lift
+        node.position.y = cave.baseY + pet.feet + pet.lift + lift
           + lerp(Math.abs(Math.cos(phase)) * QUAD_GAIT.bob * walk, bound, run) - lie * pet.drop - sit * 0.5 * pet.drop;
         node.rotation.z = 0; node.rotation.x = pet.pitch - 0.4 * sit;
         poseQuadruped(node, QUAD_GAIT.lieFront * lie + 0.35 * sit, QUAD_GAIT.lieHind * down, Math.sin(phase) * QUAD_GAIT.swing * walk * (1 - down), Math.sin(pet.wag * 7) * 0.25 * (1 - 0.6 * down), 0);

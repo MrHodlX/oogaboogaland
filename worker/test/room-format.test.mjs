@@ -84,6 +84,32 @@ const screen = () => {
 };
 const inspect = data => inspectInterior(JSON.stringify(data), door);
 
+test("contract: a walking pet spot survives packing and must clear protected areas, seats and moving parts", () => {
+  const data = screen(), pet = { at: [2.5, .27, -2.68], yaw: -2.5 };
+  const publish = () => globalThis.BL.roomData.publication(JSON.stringify(data));
+  assert.equal(publish().pet, undefined);
+  data.pet = pet;
+  assert.deepEqual(publish().pet, pet);
+  assert.deepEqual(globalThis.BL.roomData.forDisplay(packRoom(JSON.stringify(data))).pet, pet);
+  for (const bad of [null, [pet], { ...pet, owner: "visitor" }, { at: pet.at }, { ...pet, yaw: 3.15 },
+    { ...pet, at: [2, 0] }, { ...pet, at: [2, -.1, 0] }, { ...pet, at: [2, .46, 0] }]) {
+    data.pet = bad;
+    assert.throws(publish, /pet/);
+  }
+  for (const [at, issue] of [[[3.7, 0, -2], /outside/], [[1, 0, -4], /entrance/],
+    [[0, 0, 0], /walking path/], [[2, 0, 2.6], /bed/]]) {
+    data.pet = { at, yaw: 0 };
+    assert.throws(publish, issue);
+  }
+  data.pet = { at: [2.9, 0, -1.25], yaw: Math.PI };
+  assert.ok(publish());
+  data.interactions.push({ id: "chair", kind: "seat", at: [2.9, .4, -1.25], yaw: 0 });
+  assert.throws(publish, /overlapping seat/);
+  data.interactions = [];
+  data.motions = [{ kind: "sway", node: "screen", move: [-.1, 0, 0], period: 4 }];
+  assert.throws(publish, /moving through the pet spot/);
+});
+
 test("rule: turns must fit for the full arc, even if both ends fit", () => {
   const data = screen(), panel = data.nodes[0];
   assert.equal(inspect(data).preview, true);

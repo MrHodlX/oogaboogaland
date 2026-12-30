@@ -192,6 +192,23 @@
     const items = [], turning = new Map();
     const chairs = !solo && site ? BL.roomData.chairs(data) : [];
     let session = null, occupied = null;
+    // The owner lookup is the room's. Keep the target in the same frame as
+    // the chairs, with a visual cushion above the ordinary walking surface.
+    let spot = null;
+    if (data.pet) {
+      const [x, cushion, z] = data.pet.at;
+      spot = { x: room.x + c * x + s * z, y: room.floor, z: room.z - s * x + c * z,
+        yaw: yaw + data.pet.yaw, walk: true, cushion };
+    }
+    const inside = (x, z) => {
+      const dx = x - room.x, dz = z - room.z;
+      return Math.abs(c * dx - s * dz) <= room.width / 2 && Math.abs(s * dx + c * dz) <= room.depth / 2;
+    };
+    const petRug = cave => {
+      if (!spot || !active || !cave.pet.node.legs || cave.pet.hop || !allowed()) return null;
+      const p = cave.root.position;
+      return p.y >= room.floor - .5 && p.y < room.floor + room.height && inside(p.x, p.z) ? spot : null;
+    };
     for (const a of data.interactions) {
       const [x, y, z] = a.at;
       const index = chairs.indexOf(a);
@@ -227,8 +244,7 @@
     };
     const nearby = (x, feet, z, reach) => {
       if (!active || !allowed() || !(Math.abs(feet - room.floor) <= .35)) return null;
-      const dx = x - room.x, dz = z - room.z;
-      if (Math.abs(c * dx - s * dz) > room.width / 2 || Math.abs(s * dx + c * dz) > room.depth / 2) return null;
+      if (!inside(x, z)) return null;
       let best = reach, choice = null;
       for (let i = 0; i < items.length; i++) {
         const item = items[i], distance = Math.hypot(item.x - x, item.z - z);
@@ -309,7 +325,7 @@
       focus = player;
       floor = feet;
     };
-    return { nearby, dispose, step, obstructed, sync };
+    return { nearby, dispose, step, obstructed, sync, petRug };
   };
   const load = async (site, signal, allowed, solo, walkable) => {
     const { revision, room } = site;
@@ -327,8 +343,9 @@
     const nodes = install(group, data);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const control = actionsFor(data, nodes, motion.matches);
-    if (data.interactions.length) group.artActions = visitor(room, group.rotation.y, data, control, sweeps,
+    if (data.interactions.length || data.pet) group.artActions = visitor(room, group.rotation.y, data, control, sweeps,
       () => group.visible && site.group === group && allowed(), solo, site, walkable);
+    if (data.pet) group.petRug = group.artActions.petRug;
     let night = false;
     group.sampleArt = (time, dark, actors, player, feet) => {
       if (dark !== night) {
