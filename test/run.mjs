@@ -52023,14 +52023,15 @@ const studioPhone = { name: "studio panel phone", why: "regression: on a phone h
       edge.click(); await settle();
       const box = panel.getBoundingClientRect(), rail = side.getBoundingClientRect(), p = B.studio.cave.root.position, at = { x: 0, y: 0 };
       if (box.right > innerWidth + 1 || box.bottom > innerHeight + 1) bad.push("panel off screen");
-      B.renderer.project(p.x, p.y + B.studio.cave.height * 0.85, p.z, at);
+      B.renderer.project(p.x, p.y - B.studio.cave.baseY + B.studio.cave.traits.height * 0.85, p.z, at);
+      if (!(at.x > 0 && at.x < innerWidth && at.y > 0 && at.y < innerHeight)) bad.push("head off screen");
       for (const [name, r] of [["panel", box], ["buttons", rail]]) if (at.x > r.left && at.x < r.right && at.y > r.top && at.y < r.bottom) bad.push("head behind the " + name);
       if (shown($("#act")) || shown($("#attack-hud"))) bad.push("action buttons over the panel");
       for (const tile of document.querySelectorAll("#studio-slots .studio-tile")) reach(tile, tile.textContent.trim());
       reach($("#studio-hat-save"), "save");
       for (const group of side.querySelectorAll("details")) { group.querySelector("summary").click(); await settle(); reach(group.querySelector("button:not([hidden])"), group.querySelector("summary").textContent); }
       if (side.querySelectorAll("details[open]").length !== 1) bad.push("groups open together");
-      side.querySelector("details[open] summary").click();
+      const last = side.querySelector("details[open] summary"); if (last) last.click();
       $("#studio-features .panel-fold").click(); await settle();
       if (!shown($("#act"))) bad.push("act stayed away");
       return { size: innerWidth + "x" + innerHeight, head: [Math.round(at.x), Math.round(at.y)], bad };
