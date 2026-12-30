@@ -9,7 +9,7 @@ test("regression: a paused voice goes silent immediately through a paced crossin
   const net = readFileSync(new URL("../../src/js/net.js", import.meta.url), "utf8");
   const part = (a, b) => page.slice(page.indexOf(a), page.indexOf(b, page.indexOf(a)));
   const linked = new Set([1, 2]), paused = new Set(), calls = [], timers = [];
-  const BL = { net: { state: { room: "live" } }, bedroomSession: { paused: id => paused.has(id) } };
+  const BL = { net: { state: { room: "live" }, remotes: new Map() }, bedroomSession: { paused: id => paused.has(id) } };
   let now = 0;
   const c = {
     BL, state: { linked }, peersHeard: [1, 2, 3], gensHeard: [1, 2, 3],
@@ -25,10 +25,10 @@ test("regression: a paused voice goes silent immediately through a paced crossin
       return { tracks: payload.ids?.map(id => ({ id, mid: "track-" + id })) };
     }
   };
-  runInNewContext(part("  const hear =", "  const nearSub =") + part("  const silence =", "  const api = async") +
+  runInNewContext(part("  const micMuted =", "  const nearSub =") + part("  const silence =", "  const api = async") +
     part("  const setPeers =", "  // Whether a voice this page receives") +
     net.slice(net.indexOf("  const keepLinkedVoices ="), net.indexOf("  // The admission pilot requests")) +
-    "\nBL.voice = { setPeers }; globalThis.cross = keepLinkedVoices;" +
+    "\nBL.voice = { setPeers }; globalThis.cross = keepLinkedVoices; globalThis.roster = refreshMics;" +
     "\nglobalThis.busy = () => { for (let i = 0; i <= PASS_FREE; i++) asked.push(0); };", c);
   BL.voice.setPeers(c.peersHeard, c.gensHeard);
   await c.queue;
@@ -44,6 +44,10 @@ test("regression: a paused voice goes silent immediately through a paced crossin
   c.cross();
   assert.equal(held.el.muted, true);
   assert.equal(kept.el.muted, false);
+  // A delayed mic unmute cannot reopen a paused track while the close waits.
+  BL.net.remotes.set(1, { muted: true }); c.roster();
+  BL.net.remotes.get(1).muted = false; c.roster();
+  assert.equal(held.el.muted, true);
   assert.equal(calls.length, 1);
   now += timers[0].ms;
   timers[0].fn();
