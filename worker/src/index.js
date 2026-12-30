@@ -12,6 +12,7 @@ import * as hunts from "./hunt-matches.js";
 import { handleConnectionReports, pruneConnectionReports } from "./connection-reports.js";
 import { handleGithubWebhook, handleReviews, pruneReviewNotices } from "./review-notices.js";
 import { handleApi } from "./api.js";
+import { handleLandTravel } from "./land-travel.js";
 import { handleCharacterRepos, scanInstallations } from "./character-repos.js";
 import { handleCharacterModeration, pruneCharacterReports } from "./character-moderation.js";
 import { handleChats } from "./chats.js";
@@ -48,6 +49,7 @@ import { handleArt } from "./art-assets.js";
 import { inspectEdge } from "./inspect-report.js";
 
 export { Room } from "./room.js";
+export { LandSessions } from "./land-sessions.js";
 export { GameHost } from "./game-host.js";
 export { Inspector } from "./inspector.js";
 export { WorldWatch } from "./world-watch.js";
@@ -160,6 +162,8 @@ export default {
     if (url.pathname.startsWith("/poker/")) return handlePoker(request, env);
     if (url.pathname.startsWith("/auth/x/")) return handleXLink(request, env, url, ctx);
     if (url.pathname.startsWith("/auth/")) return handleAuth(request, env, url);
+    if (url.pathname.startsWith("/api/land-travel/") || url.pathname === "/x/breakwater")
+      return handleLandTravel(request, env, url);
     if (url.pathname.startsWith("/api/totems/")) return handleTotems(request, url, env, ctx);
     if (url.pathname === "/api/repo-totems") return handleRepoTotems(request, url, env, ctx);
     if (url.pathname.startsWith("/api/voice/")) return handleVoice(request, env, url, ctx);
@@ -213,6 +217,8 @@ export default {
     }
     // Expire private cooldowns even if the preview has since been turned off.
     if (env.DB) ctx.waitUntil(env.DB.prepare("DELETE FROM bedroom_knocks WHERE at <= unixepoch() - 300").run());
+    if (env.DB && env.LAND_TRAVEL_LIMITER)
+      ctx.waitUntil(env.DB.prepare("DELETE FROM land_travel_grants WHERE expires_at <= unixepoch()").run());
     ctx.waitUntil(purgeExpiredSessions(env.DB));
     ctx.waitUntil(pruneTess(env.DB));
     ctx.waitUntil(pruneCloudHopperReplays(env));

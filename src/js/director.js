@@ -937,6 +937,7 @@
       if (rehearsal) pulse.rehearse(rehearsal, net.serverNow(), params.get("adjustment"));
       // Native modal dialogs paint above the curtain regardless of its z-index.
       curtain.dispatchEvent(new Event("uncovered"));
+      if (active === scenes.bifrost) BL.landHost?.playable?.(active.debug.pilot);
       if (window.BL.hud.REFUSALS[params.get("signin")]) {
         window.BL.hud.openRecipe(params.get("signin"));
         params.delete("signin");
@@ -1012,6 +1013,7 @@
   };
   const frame = (now) => {
     raf = window.requestAnimationFrame(frame);
+    if (BL.landHost?.away) { lastTime = lastRender = now; return; }
     const cap = frameCap();
     if (!frameDue(now, frameInterval(cap))) return;
     const delivered = now - lastRender;

@@ -76,6 +76,12 @@
 
 Nothing to install. `npm test` needs Node 22 or newer and Chrome; the driver looks at the macOS application path, so elsewhere set `CHROME` to the binary. `npm run test:unit` needs neither Chrome nor a build. Deploy only the staged site: the workflows run `npm run build:site` and upload `_site` (the page as `index.html` and each `<route>.html`, `404.html`, `sitemap.xml`, `robots.txt`, `llms.txt`, `make-your-ooga.txt`, `cards/`), never the source tree, and does not run the browser suite.
 
+The [staging land pilot](breakwater-pilot.md) uses `scripts/stage-breakwater.mjs` to verify the separate
+frame and prepare its Worker. The island serves `worker/src/land/land-visit.js` and `land-visit.css` for the chamber.
+`worker/src/land-travel.js` checks sign-in and `worker/src/land-sessions.js` rechecks room participants.
+The isolated Worker in `worker/src/land/index.js` serves the frame and runs the room. The chamber and room
+share `worker/src/land/wire.js` for the allowed pose and interaction messages.
+
 ## Modules
 
 One row per file or group, in load order.

@@ -220,6 +220,27 @@ The optional [personal pet collection](character-repos.md#personal-pets) is publ
 
 The optional [personal movement file](character-repos.md#personal-movements) contains public joint angles and timing. The island keeps the last validated loops with the published handle in `character_published`. The public character list includes them on request. Withdrawal, removing the flag or deleting the publication clears them. A player's generator stays in their own repository.
 
+## Breakwater staging
+
+Only an invited account can open the [pilot](breakwater-pilot.md). The island asks before loading the land.
+Declining keeps the player in ₿IFRÖST. Accepting sends the sandbox a temporary ID, public handle and Ooga
+body or default, active look and equipment, companion and movement choices, held item and view settings.
+The frame sees its viewport and a one-use frame URL. It receives no island login, raw session, grant proof or
+private account record. The [separate host](external-sources.md#breakwater-staging) sees ordinary request metadata.
+
+Joining the shared room is an additional opt-in. The island owns the socket. The private room receives the
+account ID, session hash, handle and body digest and checks the current look through an island service binding.
+The other participant can see a temporary room ID, handle, public appearance, movement and actions.
+The room keeps the latest pose and look in memory while connected. Shared switches clear when the room empties.
+Logout, account removal, a ban, loss of the current appearance or closing admission ends room access on recheck.
+Returning closes the port and socket and removes the frame. Solo play can continue offline until return or expiry.
+
+The staging D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
+with hashes of the session and code, destination, public appearance revision and expiry. It expires after
+30 seconds. Exchange consumes it, replacement supersedes it, deleting the session cascades and scheduled
+cleanup removes expired rows. The isolated room briefly keeps hashed frame passes with release and expiry
+until consumed or cleared by alarm. The pilot writes no movement history, chat, voice or land save.
+
 ## Appearance moderation
 
 When [revision moderator sync](open-joining.md#revision-moderator-sync) is enabled,

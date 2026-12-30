@@ -23,7 +23,7 @@
   const channelsById = new Map();
   for (const [id, label] of NAMES) channelsById.set(id, { id, label, level: 1, refs: 0, nodes: new Map(), listeners: new Set() });
   const musicRecord = channelsById.get("music");
-  let muted = false, master = 1;
+  let muted = false, master = 1, outputHolds = 0;
   const level01 = (value) => typeof value === "number" && value >= 0 && value <= 1;
   // The saved levels, checked a field at a time: anything that is not a level from 0 to 1 for a known sound is full.
   const read = (text) => {
@@ -72,9 +72,21 @@
     return { track, close };
   };
   const prune = () => { for (const [node, context] of gates) if (context.state === "closed") { mix?.remove(node); gates.delete(node); } };
+  const outputLevel = () => muted || outputHolds ? 0 : master;
   const gate = () => {
     prune();
-    for (const [node, context] of gates) ease(node, context, muted ? 0 : master);
+    for (const [node, context] of gates) ease(node, context, outputLevel());
+  };
+  // A covered scene can keep running its audio graph. Fade the page's Web Audio
+  // outputs without writing the visitor's mute or volume to storage.
+  const holdOutput = () => {
+    if (++outputHolds === 1) gate();
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      if (--outputHolds === 0) gate();
+    };
   };
   const tell = (record) => {
     for (const [node, context] of record.nodes) ease(node, context, record.level);
@@ -97,7 +109,7 @@
     let gain = outputs.get(context);
     if (gain) return gain;
     prune();
-    gain = context.createGain(); gain.gain.value = muted ? 0 : master;
+    gain = context.createGain(); gain.gain.value = outputLevel();
     gain.connect(context.destination); outputs.set(context, gain); gates.set(gain, context); mix?.add(gain, context);
     return gain;
   };
@@ -182,7 +194,7 @@
       changed();
     }
   });
-  BL.sound = { soundscape, setMuted, toggle: () => setMuted(!muted), subscribe, output, channel, channels, setLevel, setMaster, resetLevels, watch,
+  BL.sound = { soundscape, setMuted, toggle: () => setMuted(!muted), subscribe, output, holdOutput, channel, channels, setLevel, setMaster, resetLevels, watch,
     setMusic: (value) => setLevel("music", value),
     get muted() { return muted; }, get master() { return master; }, get music() { return musicRecord.level; } };
 })();

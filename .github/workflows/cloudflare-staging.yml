@@ -6,6 +6,10 @@ name: Deploy OBL staging
 on:
   workflow_dispatch:
     inputs:
+      breakwater:
+        description: Open the reviewed Breakwater pilot to its owner for one hour after the ordinary rock deployment
+        type: boolean
+        default: false
       multiplayer_tree:
         description: Optional reviewed tree from the seven-branch heads.json on codex/1491-rollout
         type: string
@@ -178,6 +182,28 @@ jobs:
             fi
           done
           echo 'config=.multiplayer-island.json' >> "$GITHUB_OUTPUT"
+      - name: Verify and prepare the single-account Breakwater visit
+        if: inputs.breakwater
+        id: breakwater
+        env:
+          BASE_CONFIG: ${{ steps.multiplayer.outputs.config }}
+          TRIGGER: ${{ github.triggering_actor }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/rock
+          test "$GITHUB_ACTOR" = w-s-bitcoin
+          test "$TRIGGER" = "$GITHUB_ACTOR"
+          test "$BASE_CONFIG" = .multiplayer-island.json
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          curl --fail --location --proto '=https' --max-time 180 --max-filesize 77897217 \
+            https://github.com/w-s-bitcoin/breakwater/releases/download/v0.2.0-pilot.1/breakwater-staging.html.gz \
+            --output "$RUNNER_TEMP/breakwater.gz"
+          node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz"
+          for role in land island; do
+            worker/node_modules/.bin/wrangler deploy --dry-run --config ".breakwater-$role.json" --outdir "$RUNNER_TEMP/visit-$role"
+          done
+          echo 'config=.breakwater-island.json' >> "$GITHUB_OUTPUT"
       - name: Apply D1 migrations
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
@@ -209,10 +235,16 @@ jobs:
           set -euo pipefail
           worker/node_modules/.bin/wrangler deploy --config .multiplayer-movement.json
           worker/node_modules/.bin/wrangler deploy --config .multiplayer-motion.json
+      - name: Publish isolated Breakwater with its own static assets
+        if: inputs.breakwater && steps.breakwater.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1e5c1e8f7c343bf6cabced151b1ae2c6
+        run: worker/node_modules/.bin/wrangler deploy --config .breakwater-land.json
       - name: Deploy staging Worker
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 1e5c1e8f7c343bf6cabced151b1ae2c6
           wranglerVersion: '4.153.0'
-          command: deploy --config ${{ steps.multiplayer.outputs.config || 'wrangler.staging.jsonc' }}
+          command: deploy --config ${{ steps.breakwater.outputs.config || steps.multiplayer.outputs.config || 'wrangler.staging.jsonc' }}

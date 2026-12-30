@@ -88,6 +88,13 @@ After `/api/me` confirms a successful login, the page saves only its validated G
 
 Before normal scene construction, a signed-out visitor gets the remembered character if locally available, or a local default likeness for an unbundled remembered username. With no valid cookie they get **Ooga**. Local entries are excluded from shared NPC frames and never registered as GitHub-owned characters. An online owner's reservation still wins. `ownCharacter`, room joins and voice authorization continue to use the authenticated account only. `ownAmong` locks game selection to the authenticated or assigned local Ooga. Explicit debug fixtures keep their chosen cast and arrival.
 
+## Breakwater staging
+
+The [staging pilot](breakwater-pilot.md) checks the signed-in account before showing the visit dialog.
+Each frame or room admission needs its own short-lived proof bound to the session, public body, release and
+window. The room checks the session and public look again through the private `LandSessions` binding.
+The island keeps the room socket and restores the previous zone on return. See [retention](privacy.md#breakwater-staging).
+
 ## Being signed in
 
 - `GET /api/me` answers `{ "player": null, "character": null, "donations": false }` or `{ "player": { id, login, display, look, createdAt }, "character": { handle, joined, lastCommit }, "donations": false }`, always 200, so a signed-out page logs nothing. `avatar_url` stays server-side while the content policy blocks GitHub images. `donations` is true once the Worker has its bananapayserver binding (`DONATIONS`): the page then takes real donations through its own address (`donations.useOrigin`), and until then stays simulated. `seat { kind, venue, left }` is there only while a poker or blackjack table keeps the player's chair with its page gone (`docs/game-host.md`, Finding the chair again).

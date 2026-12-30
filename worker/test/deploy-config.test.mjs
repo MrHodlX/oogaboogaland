@@ -85,14 +85,24 @@ test("rule: island deployments serialize equipment retention, migrations and the
     }
     assert.match(deploy, /needs: \[build, check\]/);
     const config = `--config wrangler.${env}.jsonc`;
+    const staging = env === "staging";
+    if (staging) assert.match(prepare, /breakwater:[\s\S]*?type: boolean\s+default: false/);
+    else assert.doesNotMatch(workflow, /breakwater/i);
+    const pilot = staging ? "steps.breakwater.outputs.config || " : "";
     let index = -1;
     for (const step of [`equipment-retention.mjs preflight ${env} .`, "id: multiplayer",
       `if: vars.MULTIPLAYER_${env.toUpperCase()}_PROFILE != ''`, 'node scripts/multiplayer-release.mjs "$TARGET" prepare',
+      ...(staging ? ["if: inputs.breakwater\n        id: breakwater", 'test "$GITHUB_REF" = refs/heads/rock',
+        'test "$GITHUB_ACTOR" = w-s-bitcoin', 'test "$TRIGGER" = "$GITHUB_ACTOR"',
+        'test "$BASE_CONFIG" = .multiplayer-island.json', 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+        'node scripts/stage-breakwater.mjs', 'deploy --dry-run --config ".breakwater-$role.json"',
+        "config=.breakwater-island.json"] : []),
       `d1 migrations apply DB --remote ${config}`,
       "if: steps.equipment.outputs.enabled == 'true'", `d1 execute DB --remote ${config}`, "SELECT DISTINCT item, version FROM player_equipment",
       `equipment-retention.mjs saved ${env} .`, "EQUIPMENT_RETENTION_RESULT: ${{ steps.equipment_versions.outputs.command-output }}",
       "deploy --config .multiplayer-movement.json", "deploy --config .multiplayer-motion.json",
-      "command: deploy --config ${{ steps.multiplayer.outputs.config || 'wrangler." + env + ".jsonc' }}"]) {
+      ...(staging ? ["if: inputs.breakwater && steps.breakwater.outcome == 'success'", "deploy --config .breakwater-land.json"] : []),
+      "command: deploy --config ${{ " + pilot + "steps.multiplayer.outputs.config || 'wrangler." + env + ".jsonc' }}"]) {
       index = deploy.indexOf(step, index + 1);
       assert.ok(index >= 0, `${env} missing or out of order: ${step}`);
     }
