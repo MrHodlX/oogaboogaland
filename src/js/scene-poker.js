@@ -1376,6 +1376,7 @@
   };
   const chaisePose=cave=>{
     cave.root.quaternion=chaiseRotation;
+    if(cave.traits.shell)BL.crew.restHands(cave.parts);
     BL.pokerModels.bendKnees(cave.parts,false);
     if(cave.sleepHead){
       const head=cave.parts.head.position,p=cave.root.position;

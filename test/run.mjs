@@ -51213,6 +51213,32 @@ scene("hub", { label: "apple eyes", query: "solo=1&character=w-s-bitcoin&weapon=
     record("apple eyes: carry and combat stay at the face through pitch and leg changes",
       rows.every(r => r.mode === "first-person" && r.aiming === r.combat && r.long === r.extended && Math.abs(r.tilt - r.pitch) < .02
         && Math.abs(r.eye[0]) < .01 && r.eye[1] > .187 && r.eye[1] < .225 && Math.abs(r.eye[2] - .325) < .005), JSON.stringify(rows));
+    const cuts = await b.evaluate(`(() => {
+      const B = __ooga, P = B.pilot, c = P.player, p = c.parts, out = [];
+      if (c.legForm) B.crew.signature();
+      B.crew.configureWeapon(c, 1);
+      P.navigate({ position: { x: -8, y: 0, z: 8 }, yaw: -.72, pitch: .6, dist: 4 });
+      B.advance(1.2, 1 / 30);
+      const eye = B.camera.position, root = c.root.position, x = eye.x - root.x, z = eye.z - root.z;
+      for (let i = 0; i < 3; i++) {
+        P.weaponAction("weapon-primary");
+        B.advance(.15, 1 / 60);
+        const cut = { step: c.weapon.comboStep, hidden: p.head.cameraHidden, arm: p.armR.poseYaw, head: p.head.poseYaw,
+          drift: Math.hypot(eye.x - root.x - x, eye.z - root.z - z) };
+        // At full turn the head can clear the near plane without the eye moving.
+        B.advance(.05, 1 / 60);
+        const arm = p.armR.position;
+        cut.grip = B.renderOpts.beforeView() === c && p.armR.position !== arm;
+        B.renderOpts.afterView();
+        cut.restored = p.armR.position === arm;
+        out.push(cut);
+        B.advance(.4, 1 / 60);
+      }
+      return out;
+    })()`);
+    record("apple eyes: the eye stays forward through each cut while the reflected head and arm turn",
+      cuts.every((r, i) => r.step === i && r.hidden && r.drift < .01
+        && Math.abs(r.arm) > .1 && Math.abs(r.head) > .1 && r.grip && r.restored), JSON.stringify(cuts));
   }
 }, {
   name: "apple beanbag", why: "regression: beanbags locked the view in first person and extended legs moved seated players off the HQ voice floor", run: async b => {
@@ -61925,9 +61951,27 @@ const hammockSidewaysChecks = BL => {
   const left=trial(-1,0,0,-1),right=trial(1,0,0,1),forward=trial(0,1,1,0);
   const ok=r=>r.sat&&r.stayed&&r.up&&r.peak<=r.from+1e-9;
   const probe=H.create({plan,root,solids:BL.solidProps.create(),ra:.15,rb:.15,seed:1});
-  const gone=probe.pump===undefined&&probe.seats[0].pumps===undefined;probe.dispose();
+  const gone=probe.pump===undefined&&probe.seats[0].pumps===undefined;
   record("hub hammock: left and right get the lying Ooga up just as forward does, never rock the bed on the way, and no input leaves them lying there",
     ok(left)&&ok(right)&&ok(forward)&&gone,JSON.stringify({left,right,forward,gone}));
+  // Regression: the hammock kept the glove shapes from the last stride or carried weapon.
+  const shell=BL.models.caveman(BL.contributors.traitsFor("w-s-bitcoin")),p=shell.parts;
+  BL.crew.preparePresentation(shell);
+  shell.weapon.primaryOwned=shell.weapon.secondaryOwned=false;
+  p.snack.visible=false;
+  const both=skin=>[p.fingersR,p.fingersL].every(hand=>hand.geometry===hand.skins[skin]);
+  const stride=mix=>{
+    BL.crew.poseGait(shell,BL.crew.GAIT.walk,0,mix);
+    BL.crew.poseEquipment(shell,true,0);
+    return -p.forearmL.rotation.x;
+  };
+  const walk=stride(0),open=both("open"),run=stride(1),closed=both("closed");
+  shell.weapon.secondaryOwned=shell.weapon.equipped=true;
+  BL.crew.poseEquipment(shell,true,0);
+  const held=both("fist"),rested=probe.poseRemote(shell,0,{id:1,rest:[0,2,255,0,0,0]})&&both("open");
+  record("hub hammock: free hands relax at a walk, close on a run and both release the rifle on the cloth",
+    open&&closed&&walk<shell.elbow.walk&&Math.abs(run-shell.elbow.run)<1e-9&&held&&rested,JSON.stringify({walk,run,open,closed,held,rested}));
+  probe.dispose();
   C.dispose?.();
 };
 

@@ -652,6 +652,7 @@
     };
     const releaseBody = (cave) => { if (cave.hammockRest) upright(cave); else releaseEquipment(cave); };
     const parkEquipment = (cave, seat, shown = true) => {
+      if (cave.traits.shell) BL.crew.restHands(cave.parts);
       let gear = cave.restEquipment;
       if (!gear) {
         const holder = createNode({ position: { x: p.x + p.ux * p.seats[seat.index].at, y: p.ground, z: p.z + p.uz * p.seats[seat.index].at },

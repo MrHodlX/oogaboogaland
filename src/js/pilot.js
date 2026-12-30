@@ -518,8 +518,16 @@
     const shellEye = cave => {
       const head = cave.parts.head;
       BL.scene.updateLocal(cave.root);
+      // Ignore a personal cut's turn only for the eye. Mirrors and shadows
+      // still need the head to follow the swing, even when hidden from view.
+      const turn = cave.primaryCombo && cave.clubSwing === "combo" && !cave.placeClub && head.poseYaw;
+      if (turn) head.poseYaw = 0;
       BL.scene.updateLocal(head);
       mat4.multiply(headPartMatrix, cave.root.local, head.local);
+      if (turn) {
+        head.poseYaw = turn;
+        BL.scene.updateLocal(head);
+      }
       mat4.transformPoint(headEye, headPartMatrix, 0, cave.traits.shell.eye * cave.traits.height / 16, boundsOf(head.geometry).max[2]);
       return headEye;
     };
@@ -4491,6 +4499,11 @@
       return viewMode();
     }, get closeMix() {
       return closeMix;
+    }, get atShellEye() {
+      const cave = player();
+      if (!cave || !BL.crew.shellRig(cave)) return false;
+      const eye = shellEye(cave), p = camera.position;
+      return Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]) <= camera.near;
     }, get closeWanted() {
       return closeWanted;
     }, get preserveExitAngle() {

@@ -105,17 +105,27 @@
     directStrength: 0, ambientFloor: 0.75, shadowStrength: 0, lightCount: 0,
     viewRoots: null, cameraFeedWorldLight: RENDER_OPTS
   });
-  let viewPoseActor = null;
+  let viewPoseActor = null, axeView = false;
   RENDER_OPTS.beforeView = () => {
     const cave = pilot?.player;
-    if (!cave || !crew || !cave.weapon.equipped || !cave.weapon.aiming || cave.gunSightMix <= 0) return null;
+    if (!cave || !crew) return null;
+    // Looking down, the spinning head can clear the near plane for a frame
+    // while the camera is still at the eyes. Keep the grip in view then too.
+    if (pilot.closeMix > 0.95 && cave.weapon.primaryEquipped && (cave.parts.head.cameraHidden || pilot.atShellEye)
+      && crew.poseAxeView(cave, camera)) {
+      axeView = true;
+      viewPoseActor = cave;
+      return cave;
+    }
+    if (!cave.weapon.equipped || !cave.weapon.aiming || cave.gunSightMix <= 0) return null;
     viewPoseActor = cave;
     crew.poseWeapon(cave, camera, cave.gunSightMix);
     return cave;
   };
   RENDER_OPTS.afterView = () => {
     if (!viewPoseActor) return;
-    crew.poseWeapon(viewPoseActor);
+    if (axeView) { crew.restoreAxeView(viewPoseActor); axeView = false; }
+    else crew.poseWeapon(viewPoseActor);
     viewPoseActor = null;
   };
   RENDER_OPTS.starMatrix[0] = RENDER_OPTS.starMatrix[4] = RENDER_OPTS.starMatrix[8] = 1;

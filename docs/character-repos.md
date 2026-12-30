@@ -864,8 +864,10 @@ skins. See `shellFit` in `src/js/character-baked.js` for the full set of require
 fields and bounds. The profile gives the eye line in cells above the head
 pivot, whether legs extend, seat and pack offsets, palm rotation, portrait
 framing, rifle and axe positions, sleeping posture and hand gestures. The
-`stance` settings fit the arms to the stride. `handling` fits reloading and
-snacks. `controls` sets reach at the wheel, exercise machines and camera.
+`stance` settings fit the arms to the stride. Free arms swing loosely at a
+walk. Gloves use `open` while walking or reclining, `closed` while running
+and `fist` to grip an item. `handling` fits reloading and snacks.
+`controls` sets reach at the wheel, exercise machines and camera.
 `table` sets reach and neutral finger angles. The three angles per digit
 are base curl, tip curl and spread, with the thumb last. Three-component
 positions are ordered x, y, z. Sling offsets are for an empty back and a
@@ -886,6 +888,10 @@ blend the rotations next to the palm and at the hinge. `cup`, `riffle` and
 `signal` supply the angular offsets in the order the corresponding poses in
 `poker-tells.js`, `poker-chip-shuffle.js` and `blackjack-dealer.js` apply them.
 Each digit lists base terms first, then tip and spread terms.
+
+In the Hub, a shell's first-person eye stays on the aiming side during
+the personal primary combo. The stone axe takes a shorter arc in that
+view. Mirrors, shadows and other players still show the full swing and turn.
 
 The island owns animation, timing, contact rules, shared gear and the
 standing eye target. Published measurements cannot select a local portrait,
