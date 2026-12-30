@@ -518,6 +518,9 @@
     const shellEye = cave => {
       const head = cave.parts.head;
       BL.scene.updateLocal(cave.root);
+      // A personal cut turns the whole shell past the target. Keep the eye on
+      // the aiming side through that turn, including the face's pitch and lean.
+      if (cave.primaryCombo && cave.clubSwing === "combo" && !cave.placeClub) head.poseYaw = 0;
       BL.scene.updateLocal(head);
       mat4.multiply(headPartMatrix, cave.root.local, head.local);
       mat4.transformPoint(headEye, headPartMatrix, 0, cave.traits.shell.eye * cave.traits.height / 16, boundsOf(head.geometry).max[2]);

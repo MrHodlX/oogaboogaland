@@ -889,6 +889,10 @@ blend the rotations next to the palm and at the hinge. `cup`, `riffle` and
 `poker-tells.js`, `poker-chip-shuffle.js` and `blackjack-dealer.js` apply them.
 Each digit lists base terms first, then tip and spread terms.
 
+In the Hub, a shell's first-person eye stays on the aiming side during
+the personal primary combo. The stone axe takes a shorter arc in that
+view. Other players still see the full swing and turn.
+
 The island owns animation, timing, contact rules, shared gear and the
 standing eye target. Published measurements cannot select a local portrait,
 authorize wardrobe rebuilding or lower the minimum helmet size.

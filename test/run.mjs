@@ -50830,6 +50830,24 @@ scene("hub", { label: "apple eyes", query: "solo=1&character=w-s-bitcoin&weapon=
     record("apple eyes: carry and combat stay at the face through pitch and leg changes",
       rows.every(r => r.mode === "first-person" && r.aiming === r.combat && r.long === r.extended && Math.abs(r.tilt - r.pitch) < .02
         && Math.abs(r.eye[0]) < .01 && r.eye[1] > .187 && r.eye[1] < .225 && Math.abs(r.eye[2] - .325) < .005), JSON.stringify(rows));
+    const cuts = await b.evaluate(`(() => {
+      const B = __ooga, P = B.pilot, c = P.player, p = c.parts, out = [];
+      if (c.legForm) B.crew.signature();
+      B.crew.configureWeapon(c, 1);
+      P.navigate({ position: { x: -8, y: 0, z: 8 }, yaw: -.72, pitch: .6, dist: 4 });
+      B.advance(1.2, 1 / 30);
+      const eye = B.camera.position, root = c.root.position, x = eye.x - root.x, z = eye.z - root.z;
+      for (let i = 0; i < 3; i++) {
+        P.weaponAction("weapon-primary");
+        B.advance(.15, 1 / 60);
+        out.push({ step: c.weapon.comboStep, hidden: p.head.cameraHidden, turn: p.armR.poseYaw,
+          drift: Math.hypot(eye.x - root.x - x, eye.z - root.z - z) });
+        B.advance(.45, 1 / 60);
+      }
+      return out;
+    })()`);
+    record("apple eyes: the eye stays forward through each cut and the world arm keeps its turn",
+      cuts.every((r, i) => r.step === i && r.hidden && r.drift < .01 && Math.abs(r.turn) > .1), JSON.stringify(cuts));
   }
 }, {
   name: "apple beanbag", why: "regression: beanbags locked the view in first person and extended legs moved seated players off the HQ voice floor", run: async b => {

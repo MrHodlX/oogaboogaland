@@ -2156,6 +2156,7 @@
     // blade tipped back behind it, and driven forward through the cut, the arm out and the blade pointing ahead.
     const back = cave.clubSwing === "back", combo = cave.clubSwing === "combo" ? COMBO[w.comboStep || 0] : null;
     if (combo) {
+      if (cave.primaryCombo) { cave.cutWind = wind; cave.cutStroke = stroke; }
       // Drawn up to the cut's first pose (a held one easing to the overhead cut's as it charges) and struck through to its second.
       const b = combo.end, heavy = w.meleeHeld && !(cave.comboSteps > 0 && cave.comboSteps < 3) ? clamp(w.meleeCharge / COMBO_HEAVY, 0, 1) : 0, a = COMBO_WIND;
       for (let i = 0; i < 5; i++) a[i] = lerp(combo.wind[i], COMBO[2].wind[i], heavy);
@@ -2515,6 +2516,11 @@
     if (node.quaternion) math.quat.multiply(node.quaternion, GUN_ARM, node.quaternion);
   };
   const shellRig = cave => !!cave.traits?.shell && !!cave.parts.fingersR?.skins?.closed && !!cave.parts.fingersL?.skins?.closed;
+  const weaponViewNodes = cave => {
+    const p = cave.parts, nodes = [p.armR, p.fingersR, p.gunBody, p.gunFlash, ...p.gunBananas];
+    if (shellRig(cave) && cave.traits.stoneAxe) nodes.push(p.forearmR, p.club);
+    return nodes;
+  };
   // Leave room for the stock and the fingers wrapped around it. A beard below
   // the support hand can stand farther forward than the shirt.
   const rifleClearance = cave => {
@@ -4162,7 +4168,7 @@
         scale: { x: h, y: h, z: h }, visible: false
       });
       addChild(cave.parts.gun, cave.parts.gunFlash);
-      cave.gunViewNodes = [cave.parts.armR, cave.parts.fingersR, cave.parts.gunBody, cave.parts.gunFlash, ...cave.parts.gunBananas];
+      cave.gunViewNodes = weaponViewNodes(cave);
       let weapon = maps.weapons.get(contributor.name);
       if (!weapon) { weapon = { equipped: false, ammo: AMMO_MAX }; maps.weapons.set(contributor.name, weapon); }
       if (weapon.primaryOwned === undefined) weapon.primaryOwned = true;
@@ -4387,7 +4393,7 @@
       const parts = cave.parts, h = cave.traits.height;
       parts.gunFlash = flash;
       addChild(parts.gun, flash);
-      cave.gunViewNodes = [parts.armR, parts.fingersR, parts.gunBody, flash, ...parts.gunBananas];
+      cave.gunViewNodes = weaponViewNodes(cave);
       cave.baseY += lift; root.position.y += lift;
       cave.armRZ = parts.armR.rotation.z; cave.armLZ = parts.armL.rotation.z;
       const stunBirds = cave.stunBirds;
@@ -6168,6 +6174,86 @@
       aimPeek: (cave) => aimPeek(cave), poseWorkAim: (cave) => poseWorkAim(cave), workBodyTarget };
     const poseWeapon = (cave, sightCamera = null, sightMix = 0) =>
       poseEquipment(cave, cave === player, elapsed, weaponPoseHooks, sightCamera, sightMix);
+    // The shell turns through the eye during a cut. Use the same strike and
+    // recovery for a shorter, forward arc in the player's camera pass only.
+    const axePose = { arm: null, grip: null, club: null, shoulder: null, handle: null,
+      bend: 0, right: 0, left: 0, gun: 0, lean: 0 };
+    const shoulder = { x: 0, y: 0, z: 0 }, handle = { x: 0, y: 0, z: 0 };
+    const armView = math.quat.create(), clubView = math.quat.create(), gloveView = math.quat.create();
+    const poseAxeView = (cave, camera) => {
+      const p = cave.parts, w = cave.weapon, arm = p.armR, fore = p.forearmR, club = p.club;
+      if (!cave.primaryCombo || cave.placeClub || !heldAsAxe(cave) || !shellRig(cave)
+        || !w.primaryEquipped || !club.visible || club.parent !== arm || !p.head.cameraHidden
+        || cave.camp.seat || cave.bedTravel.mode || (!w.aiming && !w.meleeTime && !w.meleeReadyTime)) return false;
+      const a = axePose;
+      a.arm = arm.quaternion; a.grip = p.fingersR.quaternion; a.club = club.quaternion;
+      a.shoulder = arm.position; a.handle = club.position; a.bend = fore.rotation.x;
+      a.right = arm.poseYaw; a.left = p.armL.poseYaw; a.gun = p.gun.poseYaw; a.lean = arm.poseLean;
+      arm.poseYaw = arm.poseLean = p.armL.poseYaw = p.gun.poseYaw = 0;
+      arm.position = shoulder; club.position = handle;
+      const h = cave.traits.height, q = math.quat;
+      const wind = ownCombo(cave) && w.meleeTime ? cave.cutWind : 0;
+      const t = wind ? cave.cutStroke : 0, arc = 4 * t * (1 - t);
+      const back = w.comboStep === 1, spin = w.comboStep === 2, turn = back ? wind : 0;
+      const step = cave.gait === GAIT.walk ? Math.sin(cave.gaitPhase) : 0;
+      // Lift the shoulder into the backhand and open the elbow as the
+      // fist sweeps out to the right. Keep a bend through full reach.
+      const x = lerp(-0.265 + 0.012 * step, back ? lerp(-0.09, -0.315, t) : lerp(-0.33, 0.075, t), wind);
+      const y = lerp(-0.195 + 0.012 * step * step, back ? lerp(-0.065, -0.095, t) + 0.018 * arc
+        : (spin ? -0.166 : lerp(-0.085, -0.195, t)) + 0.023 * arc, wind);
+      const z = lerp(0.40, back ? lerp(0.54, 0.475, t) + 0.06 * arc : 0.41 + 0.09 * arc, wind);
+      setVec(shoulder, -0.26 * h, (-0.26 + 0.04 * turn) * h, 0.015 * turn * h);
+      reachArm(cave, arm, fore, armView, x * h, y * h, z * h, -0.65 + 1.35 * turn, -1 + 0.38 * turn, 0);
+      const e = cave.elbow, bend = fore.rotation.x;
+      setVec(handle, 0, e.y - e.length * Math.cos(bend), e.z - e.length * Math.sin(bend));
+      const cut = back ? 0 : wind;
+      const lift = lerp(0.94, spin ? 1.19 : lerp(0.76, 1.68, t), cut);
+      const sweep = lerp(-0.33, (2 * t - 1) * (spin ? 1.31 : 0.94), cut);
+      q.fromEuler(SWING_TURN, lift, sweep, 0);
+      q.fromAxisAngle(COMBAT_TURN, 0, 1, 0, lerp(Math.PI - 0.64, 2.9, cut));
+      q.multiply(SWING_TURN, SWING_TURN, COMBAT_TURN);
+      AXE_ARM_INVERSE[0] = -armView[0]; AXE_ARM_INVERSE[1] = -armView[1]; AXE_ARM_INVERSE[2] = -armView[2]; AXE_ARM_INVERSE[3] = armView[3];
+      q.multiply(clubView, AXE_ARM_INVERSE, SWING_TURN);
+      if (turn) {
+        // Roll about the forearm with the cutting edge along the knuckles.
+        // A little flex is enough to bring the edge through the target.
+        q.rotateVec(MUZZLE, armView, 0, -Math.cos(bend), -Math.sin(bend));
+        const roll = handTurn(arm, fore, -MUZZLE[2], lerp(-0.19, 0.045, t), MUZZLE[0]);
+        q.fromEuler(SWING_TURN, -0.10, roll, Math.PI / 2 + 0.18);
+        q.fromAxisAngle(COMBAT_TURN, 1, 0, 0, bend);
+        q.multiply(SWING_TURN, COMBAT_TURN, SWING_TURN);
+        q.slerpTo(clubView, SWING_TURN, turn);
+      }
+      club.quaternion = clubView; p.fingersR.quaternion = gloveView;
+      wrapGrip(p.fingersR, fore, null, clubView, -1, 0);
+      if (turn) {
+        // Lock the knuckles to the cutting edge through the sweep, in
+        // the bent forearm's frame. Both grips share the handle axis.
+        q.fromAxisAngle(SWING_TURN, 1, 0, 0, -bend);
+        q.multiply(SWING_TURN, SWING_TURN, clubView);
+        q.fromAxisAngle(COMBAT_TURN, 0, 0, 1, -Math.PI / 2);
+        q.multiply(SWING_TURN, SWING_TURN, COMBAT_TURN);
+        q.slerpTo(gloveView, SWING_TURN, turn);
+      }
+      const eye = camera.position, target = camera.target, yaw = cave.root.rotation.y;
+      const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
+      q.fromEuler(SWING_TURN, -Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz) - yaw, 0);
+      q.multiply(armView, SWING_TURN, armView);
+      // In carry mode draw up with the first cut and lower back out of sight.
+      const ready = w.aiming || w.meleeTime && (w.comboChained || w.meleeTime <= MELEE_RECOVER) ? 1
+        : w.meleeTime ? wind : ease.inOutQuad(clamp(w.meleeReadyTime / MELEE_CARRY_BLEND, 0, 1));
+      q.rotateVec(MUZZLE, SWING_TURN, shoulder.x, shoulder.y - (1 - ready) * 0.6 * h, shoulder.z);
+      const r = cave.root.position, ex = eye.x - r.x, ez = eye.z - r.z, c = Math.cos(yaw), s = Math.sin(yaw);
+      setVec(shoulder, ex * c - ez * s + MUZZLE[0], eye.y - r.y + MUZZLE[1], ex * s + ez * c + MUZZLE[2]);
+      return true;
+    };
+    const restoreAxeView = cave => {
+      const p = cave.parts, a = axePose;
+      p.armR.quaternion = a.arm; p.fingersR.quaternion = a.grip; p.club.quaternion = a.club;
+      p.armR.position = a.shoulder; p.club.position = a.handle; p.forearmR.rotation.x = a.bend;
+      p.armR.poseYaw = a.right; p.armL.poseYaw = a.left; p.gun.poseYaw = a.gun; p.armR.poseLean = a.lean;
+      a.arm = a.grip = a.club = a.shoulder = a.handle = null;
+    };
     const stopBurst = (cave) => {
       const w = cave.weapon;
       w.burstRemaining = w.burstTimer = w.recoil = 0;
@@ -10907,7 +10993,7 @@
     }
     const stats = () => ({ built: builtEquipment.length, tomatoesThrown, projectiles: bulletPool.reduce((n, b) => n + (b.life > 0 ? 1 : 0), 0) });
     return {
-      passiveNpcs, separateBodies, pets,
+      passiveNpcs, separateBodies, pets, poseAxeView, restoreAxeView,
       showShot, setTint, spotOccupied, setCombatEnabled, siteActive,
       get combatEnabled() { return combatEnabled; },
       get weaponsEnabled() { return weaponsEnabled; },
