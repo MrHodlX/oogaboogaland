@@ -864,8 +864,10 @@ skins. See `shellFit` in `src/js/character-baked.js` for the full set of require
 fields and bounds. The profile gives the eye line in cells above the head
 pivot, whether legs extend, seat and pack offsets, palm rotation, portrait
 framing, rifle and axe positions, sleeping posture and hand gestures. The
-`stance` settings fit the arms to the stride. `handling` fits reloading and
-snacks. `controls` sets reach at the wheel, exercise machines and camera.
+`stance` settings fit the arms to the stride. Free arms swing loosely at a
+walk. Gloves use `open` while walking or reclining, `closed` while running
+and `fist` to grip an item. `handling` fits reloading and snacks.
+`controls` sets reach at the wheel, exercise machines and camera.
 `table` sets reach and neutral finger angles. The three angles per digit
 are base curl, tip curl and spread, with the thumb last. Three-component
 positions are ordered x, y, z. Sling offsets are for an empty back and a

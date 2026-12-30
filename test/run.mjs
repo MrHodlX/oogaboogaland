@@ -61493,9 +61493,27 @@ const hammockSidewaysChecks = BL => {
   const left=trial(-1,0,0,-1),right=trial(1,0,0,1),forward=trial(0,1,1,0);
   const ok=r=>r.sat&&r.stayed&&r.up&&r.peak<=r.from+1e-9;
   const probe=H.create({plan,root,solids:BL.solidProps.create(),ra:.15,rb:.15,seed:1});
-  const gone=probe.pump===undefined&&probe.seats[0].pumps===undefined;probe.dispose();
+  const gone=probe.pump===undefined&&probe.seats[0].pumps===undefined;
   record("hub hammock: left and right get the lying Ooga up just as forward does, never rock the bed on the way, and no input leaves them lying there",
     ok(left)&&ok(right)&&ok(forward)&&gone,JSON.stringify({left,right,forward,gone}));
+  // Regression: the hammock kept the glove shapes from the last stride or carried weapon.
+  const shell=BL.models.caveman(BL.contributors.traitsFor("w-s-bitcoin")),p=shell.parts;
+  BL.crew.preparePresentation(shell);
+  shell.weapon.primaryOwned=shell.weapon.secondaryOwned=false;
+  p.snack.visible=false;
+  const both=skin=>[p.fingersR,p.fingersL].every(hand=>hand.geometry===hand.skins[skin]);
+  const stride=mix=>{
+    BL.crew.poseGait(shell,BL.crew.GAIT.walk,0,mix);
+    BL.crew.poseEquipment(shell,true,0);
+    return -p.forearmL.rotation.x;
+  };
+  const walk=stride(0),open=both("open"),run=stride(1),closed=both("closed");
+  shell.weapon.secondaryOwned=shell.weapon.equipped=true;
+  BL.crew.poseEquipment(shell,true,0);
+  const held=both("fist"),rested=probe.poseRemote(shell,0,{id:1,rest:[0,2,255,0,0,0]})&&both("open");
+  record("hub hammock: free hands relax at a walk, close on a run and both release the rifle on the cloth",
+    open&&closed&&walk<shell.elbow.walk&&Math.abs(run-shell.elbow.run)<1e-9&&held&&rested,JSON.stringify({walk,run,open,closed,held,rested}));
+  probe.dispose();
   C.dispose?.();
 };
 

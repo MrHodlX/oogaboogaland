@@ -2685,9 +2685,9 @@
       setVec(parts.snack.position, -0.065 * h, e.y - e.length * Math.cos(flex), e.z + e.length * Math.sin(flex));
     }
   };
-  const openHand = (fingers, open) => {
+  const handSkin = (fingers, skin) => {
     const skins = fingers.skins;
-    if (skins?.open) fingers.geometry = open ? skins.open : skins.fist;
+    if (skins?.open) fingers.geometry = skins[skin];
   };
   const poseFingers = (arm, fingers, held, side, turn = null) => {
     fingers.highlight = arm.highlight;
@@ -2695,6 +2695,12 @@
     // pair keeps its spacing and follows every rotation of the hand.
     // Weapon grips already roll the whole wrist inward, using the front side.
     math.quat.fromEuler(fingers.quaternion, 0, turn !== null ? turn : held && arm.quaternion ? 0 : side * Math.PI / 2, 0);
+  };
+  // Lying down bypasses the usual grip pass. Release the last item and turn both palms inward.
+  const restHands = parts => {
+    handSkin(parts.fingersL, "open"); handSkin(parts.fingersR, "open");
+    poseFingers(parts.armL, parts.fingersL, false, -1);
+    poseFingers(parts.armR, parts.fingersR, false, 1);
   };
   // Keep the change of bend smooth through takeoff and stopping. The swing is
   // tied to the existing step phase, so the leading forearm folds a little more.
@@ -2713,14 +2719,25 @@
   const looseArm = (cave, arm, fore, side) => {
     const bend = looseElbow(cave, side);
     fore.rotation.x = -bend;
+    if (!shellRig(cave)) return;
+    const pose = cave.traits.shell.stance;
+    // Ease the free arm toward its hanging pose at a walk. The axe still uses the full
+    // carry bend. Local arms follow the damped bend, remote arms the shared stride mix.
+    if (cave.gait === GAIT.walk) {
+      const e = cave.elbow;
+      const run = cave.strideBend !== undefined && e.run > e.walk
+        ? clamp((cave.strideBend - e.walk) / (e.run - e.walk), 0, 1) : cave.gaitMix;
+      const swing = side > 0 ? cave.freeArmR : cave.freeArmL;
+      if (arm.rotation.x === swing) arm.rotation.x = lerp(swing, pose.shoulder, 0.4 * (1 - run));
+      fore.rotation.x = -lerp(bend, pose.elbow, 0.5 * (1 - run));
+    }
     // Only lower a free arm still in its standing pose. The upper
     // sleeve runs back from the shoulder, so tip it forward as the walk settles.
-    if (shellRig(cave) && cave.gait === GAIT.stand && arm.rotation.x === STAND_ARM
+    if (cave.gait === GAIT.stand && arm.rotation.x === STAND_ARM
       && !cave.camp.seat && !cave.bedTravel.mode && !cave.restLower) {
       const rest = clamp((cave.elbow.walk - bend) / (cave.elbow.walk - cave.elbow.rest), 0, 1);
       // Fold the downhill arm forward as the shoulder drops in a peek.
       const lean = Math.sqrt(clamp(side * arm.poseLean * 2, 0, 1));
-      const pose = cave.traits.shell.stance;
       arm.rotation.x = lerp(STAND_ARM, pose.shoulder + pose.lean * lean, rest);
       const clearance = side < 0 && cave.weapon.equipped && cave.weapon.aiming ? 0.09 : 0;
       arm.rotation.z = lerp(arm.rotation.z, -side * pose.spread + clearance, rest);
@@ -2874,24 +2891,20 @@
         }
       }
     }
-    // An empty hand opens at rest and closes fully on the move if the glove has that shape.
+    // A shell has a separate tight fist for running. Keep the grip skin on held items.
     const idle = cave.gait === GAIT.stand && !cave.camp.seat && !cave.bedTravel.mode;
-    openHand(parts.fingersR, idle && !rightHeld);
-    openHand(parts.fingersL, idle && !leftHeld);
-    if (shellRig(cave) && !idle && !controls) {
+    const moving = shellRig(cave) && !idle && !controls, stride = moving && cave.gait === GAIT.walk;
+    const skin = idle || (stride && cave.gaitMix < 0.5) ? "open" : moving ? "closed" : "fist";
+    handSkin(parts.fingersR, rightHeld ? "fist" : skin);
+    handSkin(parts.fingersL, leftHeld ? "fist" : skin);
+    if (moving) {
       // Turn free palms inward on a stride. The thumb leads as the arm
       // swings forward and the wrist rolls back a little on the return.
-      const stride = cave.gait === GAIT.walk, pose = cave.traits.shell.stance;
+      const pose = cave.traits.shell.stance;
       const turn = stride ? lerp(pose.walk, pose.run, cave.gaitMix) : pose.closed;
       const roll = stride ? pose.roll * Math.sin(cave.gaitPhase) : 0;
-      if (!rightHeld) {
-        parts.fingersR.geometry = parts.fingersR.skins.closed;
-        math.quat.fromEuler(parts.fingersR.quaternion, 0, turn - roll, 0);
-      }
-      if (!leftHeld) {
-        parts.fingersL.geometry = parts.fingersL.skins.closed;
-        math.quat.fromEuler(parts.fingersL.quaternion, 0, -turn - roll, 0);
-      }
+      if (!rightHeld) math.quat.fromEuler(parts.fingersR.quaternion, 0, turn - roll, 0);
+      if (!leftHeld) math.quat.fromEuler(parts.fingersL.quaternion, 0, -turn - roll, 0);
     }
   };
   const reloadHandoffBlend = (w) => ease.inOutQuad(1 - Math.abs(1 - 2 * Math.min(RELOAD_HANDOFF_TIME, w.reloadHandoffTime) / RELOAD_HANDOFF_TIME));
@@ -5164,6 +5177,7 @@
         Object.assign(r.rotation, { x: cave.bedroll.rx || 0, y: cave.bedroll.ry || 0, z: cave.bedroll.rz === undefined ? -Math.PI / 2 : cave.bedroll.rz });
         cave.parts.armR.rotation.x = -1.5;
         cave.parts.armL.rotation.x = -1.5;
+        if (shellRig(cave)) restHands(cave.parts);
         putBedWeapons(cave);
         if (r.visible) popNode(r);
       } else {
@@ -7064,10 +7078,7 @@
       parts.armR.rotation.z = -pose.spread * (1 - side) + pose.fold * left;
       parts.forearmL.rotation.x = pose.elbow - pose.bend * right;
       parts.forearmR.rotation.x = pose.elbow - pose.bend * left;
-      openHand(parts.fingersL, true);
-      openHand(parts.fingersR, true);
-      math.quat.fromEuler(parts.fingersL.quaternion, 0, -Math.PI / 2, 0);
-      math.quat.fromEuler(parts.fingersR.quaternion, 0, Math.PI / 2, 0);
+      restHands(parts);
     };
     const sleepParts = (cave, k) => {
       clearHeadLook(cave);
@@ -10298,9 +10309,7 @@
       p.legR.poseTip = p.legL.poseTip = (p.legR.long ? -.32 : -.10) * k;
       p.legL.poseYaw = .13 * k; p.legR.poseYaw = -.13 * k;
       p.armL.quaternion = p.armR.quaternion = null;
-      openHand(p.fingersL, true); openHand(p.fingersR, true);
-      poseFingers(p.armL, p.fingersL, false, -1);
-      poseFingers(p.armR, p.fingersR, false, 1);
+      restHands(p);
       if (cave.modelled) {
         restArm(cave, seat, p.armL, p.forearmL, p.fingersL, cave.reachL, seat.handL, 1, turn, k);
         restArm(cave, seat, p.armR, p.forearmR, p.fingersR, cave.reachR, seat.handR, -1, turn, k);
@@ -10914,4 +10923,5 @@
     };
   };
   BL.crew = { get longLegs() { return longLegs; }, stretches, shellRig, seatPad, posePersonalChair, strikeOf, create, createPets, rideBoard, hatRide, refreshHatRide, refreshBody, refreshPet, fitPetPack, poseHatRide, poseStomachRide, reseatPet, HAT_RIDE, createMagazineModel, poseMagazine, visualState, readPrimary, poseTurn, VISUAL_SIZE, VISUAL_BODY, GAIT, poseGait, poseRider, poseCloseWalk, poseGroundSit, addJetGauge, showJetFuel, seatJetpack, jetSparks, preparePresentation, poseEquipment, poseReload, reachArm, alignGrip, strikeTime, PLAY_BODY, flightLift, bodyHeightOf, bodyRadiusOf, SLEEP_POSES, jetpackNode, builtInJetpack, jetFlags, weaponFlags, SIGNATURES, SIGNATURE_KEYS, signatureOf, signatureKey, signatureMatch, signatureKeyDown, signatureHelp, signatureFlags, wearTint, flyCompanion, COMPANION_FLIGHT, COMPANION_FOLLOW, QUAD_GAIT, poseQuadruped, LAND_DUST, JET_SPARKS, EAT_RATE, AMMO_MAX, AMMO_PER_BANANA, RELOAD_PERIOD, BURST_ROUNDS, CHUK_FOLD, layHangers, swingHangers, BURST_STEP, MELEE_CHARGE_DELAY, HEALTH_MAX, HEALTH_REGEN_DELAY, HEALTH_REGEN_RATE, JUMP_SPEED, JET_ACCEL, JET_SPEED, JET_RISE, JET_PUFF, JET_FUEL_SECONDS, JET_MOVE_SECONDS, JET_REFILL_SECONDS, JET_LAUNCH_FUEL };
+  BL.crew.restHands = restHands;
 })();
