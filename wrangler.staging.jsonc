@@ -17,7 +17,7 @@
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
     // Only these paths run the Worker (worker/src/index.js); every other path is served straight from _site.
-    "run_worker_first": ["/auth/*", "/api/*", "/poker/*", "/room", "/game/*", "/donations/*", "/inspect", "/topology", "/media/lectures/*", "/media/keep/*", "/art/*"]
+    "run_worker_first": ["/auth/*", "/api/*", "/x/breakwater", "/poker/*", "/room", "/game/*", "/donations/*", "/inspect", "/topology", "/media/lectures/*", "/media/keep/*", "/art/*"]
   },
   "vars": {
     "MERCHANT_PREVIEW": "1",
@@ -120,6 +120,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["GameHost"] }, { "tag": "v3", "new_sqlite_classes": ["Inspector"] }, { "tag": "v4", "new_sqlite_classes": ["Audience"] }, { "tag": "v5", "new_sqlite_classes": ["WorldWatch"] }, { "tag": "v6", "new_sqlite_classes": ["ChatDirectory"] }, { "tag": "v7", "new_sqlite_classes": ["SiteRoster"] }],
   // Namespaces are per account: staging counts in 2001-2008, production in 1001-1008.
   "ratelimits": [
+    // The separate opt-in Breakwater gate counts both IP and account. No invitation enables itself.
+    { "name": "LAND_TRAVEL_LIMITER", "namespace_id": "2023", "simple": { "limit": 30, "period": 60 } },
     { "name": "MERCHANT_LIMITER", "namespace_id": "2021", "simple": { "limit": 30, "period": 60 } },
     // Equipment reads and saves per signed-in account, counted on separate method keys.
     { "name": "EQUIPMENT_LIMITER", "namespace_id": "2017", "simple": { "limit": 30, "period": 60 } },

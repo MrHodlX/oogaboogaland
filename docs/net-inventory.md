@@ -1,5 +1,9 @@
 # Networking inventory
 
+The opt-in [Breakwater pilot](breakwater-pilot.md) keeps the island connection, adds one sandboxed frame
+request after consent and opens a separate same-origin room socket only after the player opts into sharing.
+Return closes that socket and restores the island zone. The land receives only [the agreed data](privacy.md#breakwater-staging).
+
 ### Enlarged staging destinations
 
 The opt-in venue capacity in the combined checkout selects `venue-motion.js`.

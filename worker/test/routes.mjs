@@ -44,7 +44,7 @@ const load = (name, dependencies, exports) => {
     .replace(/import\s+[\s\S]*?from\s+"[^"]+"(?:\s+with\s*\{[^}]*\})?;/g, "")
     .replace(/import\s+"[^"]+";/g, "")
     .replace(/export\s+\{[^}]*\}\s+from\s+"[^"]+";/g, "")
-    .replace(/export default /g, "const worker = ").replace(/export const /g, "const ");
+    .replace(/export default /g, "const worker = ").replace(/export const /g, "const ").replace(/export class /g, "class ");
   return compileFunction(`"use strict";\n${source}\nreturn { ${exports.join(", ")} };`, Object.keys(dependencies), { filename: url.pathname })(...Object.values(dependencies));
 };
 
@@ -82,9 +82,13 @@ anthropic = class { constructor() { throw new Error("Unexpected Claude call"); }
   const worldReport = load("world-report", {}, ["WORLD_NAME", "worldReporter"]);
   const world = load("world", { ...http, ...inspectReport, ...cpuModel, ...worldReport }, ["handleWorld", "createWorldHandler", "handleWorldLive", "createWorldLiveHandler",
     "answerFor", "REFRESH_MS", "LIVE_MS", "EMPTY_MS", "RETRY_S"]);
+  const travel = load("land-travel", { ...http, ...crypto, ...revisions }, ["handleLandTravel", "landPilot", "landAppearance"]);
+  const { LandSessions } = load("land-sessions", { ...travel, ...joining, ...equipmentModel, equipmentWardrobe,
+    WorkerEntrypoint: class { constructor(ctx, env) { this.env = env; } } }, ["LandSessions"]);
   const main = load("index", {
+    ...travel,
     syncChatHosts: env => syncChatHosts(env, fetcher),
     syncRevisionModerators: (env, at) => syncRevisionModerators(env, at, fetcher),
     ...http, ...db, ...auth, ...api, ...repos, ...moderation, ...equipment, ...donations, ...tess, ...highscores, ...replays, ...replayStore, ...plays, ...reports, ...reviewNotices, ...inspect, ...world, ...summaries, inspectEdge: inspectReport.inspectEdge, gameName, GAME_KINDS }, ["worker"]);
-  return { ...bedrooms, ...http, ...summaries, ...auth, ...api, ...equipment, ...donations, ...tess, ...highscores, ...replays, ...replayStore, ...plays, ...reports, ...reviewNotices, ...inspect, ...worldReport, ...world, ...main };
+  return { LandSessions, ...bedrooms, ...http, ...summaries, ...auth, ...api, ...equipment, ...donations, ...tess, ...highscores, ...replays, ...replayStore, ...plays, ...reports, ...reviewNotices, ...inspect, ...worldReport, ...world, ...main };
 };

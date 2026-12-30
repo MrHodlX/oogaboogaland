@@ -18,6 +18,14 @@ origin referrer and usual request metadata. YouTube controls the requests and
 storage inside its frame. Screen sharing uses the existing island socket in local previews and the approved HQ 2 study. Production allows no external player.
 No YouTube player script is added to the island.
 
+## Breakwater staging
+
+With [approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237200212),
+an invited staging visitor who accepts the [pilot](breakwater-pilot.md) loads a sandboxed frame from
+`breakwater-staging.wickedsmartbitcoin.workers.dev`. It receives the IP address, browser headers and a short-lived
+frame pass, with no referrer or island credentials. The island sends the [agreed public look](privacy.md#breakwater-staging)
+through a message port. Room traffic stays on the island socket dedicated to this visit.
+
 ## What ordinary island requests carry
 
 - The visitor's IP address, user agent and request time, as any browser request does. No host here gets cookies or credentials from us: no call sends credentials to another origin, and many set `credentials: "omit"` explicitly.

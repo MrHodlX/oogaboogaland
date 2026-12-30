@@ -1,5 +1,8 @@
 # Cloudflare setup
 
+The optional [Breakwater staging Worker](breakwater-pilot.md) has separate static assets and a private room.
+Deploy ordinary staging first to register the island service it calls. The extra workflow input defaults to off.
+
 The island runs as two Cloudflare Workers in the account `1e5c1e8f7c343bf6cabced151b1ae2c6`. Each serves the staged site (`npm run build:site` → `_site/`) from static assets plus GitHub sign-in on D1, the island room and voice (see `docs/auth-and-presence.md`):
 
 | Worker | Address | Config | Deploys |
