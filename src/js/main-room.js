@@ -209,6 +209,7 @@
     // Build the same seats and rest frame without opening a use session.
     if (interactive || simple) {
       group.interiors = BL.bedroomInteriors.create(room, group, row, palettes[l.palette], panel, camera, size, !interactive);
+      group.petRug = group.interiors.petRug;
       if (pieces) pieces.interiors = group.interiors;
     }
     return group;
@@ -1000,7 +1001,11 @@
           const props = site.group?.interiors;
           if (props?.sleepingBag) {
             studies.push(props);
-            if (props.rugOwner) rugs.set(props.rugOwner, props);
+            if (props.rugOwner) rugs.set(props.rugOwner, site);
+          } else if (site.layout?.interior && !site.revoked && !site.expiresAt && !site.daysAway) {
+            // Art can arrive or disappear between feed updates. Resolve the
+            // current group only when the owner's follower asks for its spot.
+            rugs.set(BL.characters.ownedBy(site.owner)?.handle || site.owner, site);
           }
           if (site.portable && site.builtIn === "hearth") hearthRoom = room;
           if (site.portable && site.builtIn === "den") denRoom = room;
@@ -1380,7 +1385,7 @@
           if (seat) return seat;
         }
       },
-      petRug: cave => rugs.get(cave.traits.name)?.petRug(cave),
+      petRug: cave => rugs.get(cave.traits.name)?.group?.petRug?.(cave),
       get bedRevision() { return bedRead && Date.now() < bedUntil ? bedRead : 0; },
       get denRoom() { return denRoom; },
       get unifiedBedrooms() { return unifiedBedrooms; },

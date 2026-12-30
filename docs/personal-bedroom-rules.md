@@ -21,6 +21,9 @@ who owns them.
 On a Worker with personal artwork enabled, you can publish validated custom
 interior data from your own Ooga repository and choose it in My Room, including
 the former fixed bedrooms. Use the [interior format and checker](personal-room-format.md).
+Once supported on the island, every custom room can include a
+[resting spot for its owner's walking pet](personal-room-format.md#pet-resting-spot)
+without asking permission.
 Your builder stays in your repository; only the validated data is read.
 Do not add the artwork reference on an older or disabled Worker.
 

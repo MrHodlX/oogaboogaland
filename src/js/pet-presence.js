@@ -68,8 +68,8 @@
     changed = !!next && next.trip === msg.move && home?.trip !== next.trip;
     home = next;
   };
-  // A pet sent home uses the same rug as a follower. Only the pet enters the scene graph.
-  // A new layout at the same door can move the rug, so follow the installed site.
+  // A pet sent home uses the same spot as a follower. Only the pet enters the scene graph.
+  // A new layout at the same door can move the spot, so follow the installed site.
   const visit = (root, site, visible) => {
     if (!home || !site || site.expiresAt || site.daysAway || site.owner !== home.owner) {
       if (guest) drop();
@@ -90,8 +90,10 @@
       BL.characterWardrobe.apply(body, BL.characterWardrobe.compose(body, home.pet ? { pet: home.pet } : null, BL.characterLive?.pet?.(body.traits.baked)));
       installed = site; guest = body;
       if (!body.parts.dog) return;
-      // Rest facing the door. Only a following pet watches visitors with its owner.
-      const petRug = site.group?.interiors?.petRug;
+      // Keep the same pet while artwork loads or is withdrawn. Only a
+      // following pet watches visitors with its owner.
+      const centre = { x: r.x, y: r.floor, z: r.z, yaw: -r.angle, sit: true };
+      const petRug = cave => site.group?.petRug?.(cave) || centre;
       pets = BL.crew.createPets({ groundAt: () => r.floor, petRug, rugVisitor: () => null }, root);
       pets.attach(body);
       const pet = body.pet;
@@ -99,7 +101,6 @@
       body.root.position.x = r.x; body.root.position.z = r.z;
       body.root.position.y = r.floor + body.baseY;
       body.root.rotation.y = -r.angle;
-      if (!petRug?.(body)) pet.hold = { x: r.x, y: r.floor, z: r.z, yaw: -r.angle, sit: true };
       pets.update(body, 1 / 60, false);
       pet.node.sightHidden = !visible;
       pet.node.visible = visible;

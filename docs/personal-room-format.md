@@ -88,6 +88,8 @@ The browser check uses a separate local room feed. It loads the real visitor
 at HQ 13 and B1-10, changes the first node’s daylight brightness in memory,
 reverts to the earlier revision, hides and restores the owner, then withdraws
 the design during a delayed download. Neither door needs to be vacant online.
+If the file has a pet spot, the rehearsal checks that only the owner's
+companion gets it and that replacing the layout releases it.
 
 For a file with a feed anchor, the rehearsal also checks the bedroom prompt,
 the two-second response, cooldown and rejection of stale actions after an
@@ -123,6 +125,9 @@ door, entering, walking to the bed and exiting with reduced motion on and off.
 Compare the actual floor with the intended artwork. Check the owner's
 SLEEP and wake with the bed available; verify that visitors follow the
 shared bed rules (only the owner's Ooga may sleep in their claimed room).
+For a pet spot, watch from both pages as the owner enters, crosses the
+room and leaves. Try **Hide pet** and **Show pet** with the owner inside
+and outside. Check for one companion and that a guest's pet keeps following.
 Have two admitted players try SIT on the same low seat. Only one should
 sit. Check the pose from both pages, delete an earlier saved layout and
 confirm the sitter stays. Stand, switch places and check that replacing
@@ -251,7 +256,7 @@ access or activates a room.
 
 Use `format` equal to `"obl-interior-1"`, a plain `name` (1–64 UTF-16
 units), `frame`, `pictures`, `geometries`, `nodes` and `interactions`.
-The optional fields are `bed`, `motions` and `lights`. Unknown fields fail. Use empty lists for absent
+The optional fields are `bed`, `pet`, `motions` and `lights`. Unknown fields fail. Use empty lists for absent
 pictures and interactions. These limits are for prototype review, not
 production entitlements.
 
@@ -368,6 +373,34 @@ OBL supplies the master and lamp switch positions from the architecture
 it installs, including partition offsets. A standalone interior has no
 inherited switches. With an unknown layout, clearance checks reserve
 all four standard positions. The artwork cannot supply a switch list.
+
+### Pet resting spot
+
+Anyone with a custom HQ or B1 interior can choose where their walking pet
+lies down. No separate permission or OBL pull request is needed. Wait for
+the Worker and page to support this field before publishing it. Older
+readers reject unknown fields.
+
+Add one optional top-level field to `main-room/room-data.json`. For example,
+this puts the pet on a cushion 27 cm above the floor.
+
+```json
+"pet": { "at": [2.5, 0.27, -2.68], "yaw": -2.5 }
+```
+
+`at` is the centre of the spot in room metres, with the cushion top
+0–0.45 m above the floor. Set `yaw` in radians from −π to π. Zero faces
+the window and a positive quarter turn faces the bed. Supply your own
+cushion art or use zero height for a rug. The checker reserves 0.3 m
+on each side and 0.5 m above the spot, clear of the room boundary,
+protected paths, fixtures, seats and moving parts. Leave enough space
+for the size of your pet. The shared floor and player bed stay unchanged.
+
+While you're inside, your four-legged walking pet settles there and
+admitted visitors can see it. It follows you again when you leave.
+Direct control takes priority. **Hide pet** uses the same spot for a
+companion sent home, even when you're out. Visitors' pets keep following
+their own Oogas. Leave out `pet` to keep the usual behavior.
 
 ### Decorative motion
 

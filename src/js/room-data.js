@@ -83,7 +83,7 @@
   const reviewRoom = (text, pilot = false) => reviewData(parse(text, pilot), pilot);
   const reviewData = (data, pilot) => {
     const keys = ["name", "frame", "geometries", "pictures", "nodes", "bed", "interactions"];
-    fields(data, keys.concat(pilot ? ["draft", "suggested", "stand"] : ["format", "motions", "lights"]), "document");
+    fields(data, keys.concat(pilot ? ["draft", "suggested", "stand"] : ["format", "motions", "lights", "pet"]), "document");
     requireField(pilot ? data.draft === 0 : data.format === "obl-interior-1", "version");
     requireField(plainText(data.name, 64), "name");
     const frame = data.frame;
@@ -137,6 +137,11 @@
       fields(data.bed, ["geometry", "mattress"], "bed");
       requireField(data.bed.mattress === "plain", "bed mattress");
       draw(data.bed.geometry, "bed");
+    }
+    if (data.pet !== undefined) {
+      fields(data.pet, ["at", "yaw"], "pet");
+      // The cushion can rise one follower step above the shared floor.
+      requireField(anchor(data.pet.at) && data.pet.at[1] <= .45 && range(data.pet.yaw, -Math.PI, Math.PI), "pet spot");
     }
     if (pilot) {
       if (passage.length) review.push("Remove passage parts: " + passage.join(", "));
@@ -284,6 +289,15 @@
         seats.push(bounds);
       }
     }
+    let cushion = null;
+    if (data.pet) {
+      const [px, py, pz] = data.pet.at;
+      // Reserve the follower's minimum clearance. The room can still draw
+      // a stationary bed under it without supplying any collision geometry.
+      cushion = [px - .3, py, pz - .3, px + .3, py + .5, pz + .3];
+      inspect("pet", cushion);
+      if (seats.some(seat => overlaps(cushion, seat))) issues.add("pet: overlapping seat");
+    }
     const geometry = data.geometries.map(g => ({
       verts: array(g.verts, Float32Array), sizes: array(g.sizes, Uint8Array), index: array(g.index, Uint32Array)
     }));
@@ -340,6 +354,7 @@
         if (faces) faces.push(face);
         if (n.place !== "floor") inspect(n.name, face, n.name === "bed decoration", n.geometry, number);
         if ((move || yaw) && seats.some(seat => overlaps(face, seat))) flag(n.name + ": moving through a seat", face, n.geometry, number);
+        if ((move || yaw) && cushion && overlaps(face, cushion)) flag(n.name + ": moving through the pet spot", face, n.geometry, number);
         number++;
       }
     }
