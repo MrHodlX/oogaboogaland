@@ -574,7 +574,9 @@ own character before previewing their design.
   own jetpack, a board, a shield). Under them it shows how much of the
   32,768 bytes the file takes, with each hook's share, and the lane the intake puts it in.
   It is read again on every save. It stands against the right edge: drag its left edge to
-  make it wider or narrower, and its arrow folds it to a tab on the edge.
+  make it wider or narrower, and its arrow folds it to a tab on the edge. On a phone it starts
+  folded; open, it takes the foot of the screen, or the right side when the phone is held
+  sideways, and the Jump and Hit buttons come back when it is folded.
 - Each reload says what the intake's screen makes of the file (its lane, how full it is,
   or what would be refused). A file that no longer parses is named with its line and the
   page stays as it was; a hook that throws is named at the foot of the page, with the

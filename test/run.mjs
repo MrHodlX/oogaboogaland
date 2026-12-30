@@ -52004,6 +52004,41 @@ const touchEndEater = () => {
     if (window.__eat === "all" || window.__eat === "pointer" && pointer.includes(type)) e.stopImmediatePropagation();
   }, true);
 };
+// At four phone sizes at once: the panel is a place to dress an Ooga, so the Ooga has to show beside it.
+const studioPhone = { name: "studio panel phone", why: "regression: on a phone held sideways the open This Ooga panel had no height left for the wardrobe, upright it and the pose buttons hid the Ooga being dressed, and a group of buttons opened under the list's foot", run: async (b) => {
+  const out = [];
+  for (const [width, height] of [[390, 664], [320, 568], [844, 340], [568, 320]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(300);
+    out.push(await b.evaluate(`(async () => {
+      const B = window.__ooga, bad = [], $ = (q) => document.querySelector(q), panel = $("#studio-features"), edge = $(".studio-features-edge"), side = $(".studio-side");
+      const settle = () => new Promise((done) => setTimeout(done, 350)), shown = (el) => el.checkVisibility({ visibilityProperty: true });
+      const reach = (el, name) => { el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (!hit || hit !== el && !el.contains(hit)) bad.push(name + " out of reach"); };
+      B.studio.place("stand"); B.advance(0.5, 1 / 60);
+      if (panel.dataset.folded !== "true") $("#studio-features .panel-fold").click();
+      await settle();
+      const tab = edge.getBoundingClientRect();
+      if (Math.min(tab.width, tab.height) < 44) bad.push("small tab");
+      reach($("#act"), "act");
+      edge.click(); await settle();
+      const box = panel.getBoundingClientRect(), rail = side.getBoundingClientRect(), p = B.studio.cave.root.position, at = { x: 0, y: 0 };
+      if (box.right > innerWidth + 1 || box.bottom > innerHeight + 1) bad.push("panel off screen");
+      B.renderer.project(p.x, p.y + B.studio.cave.height * 0.85, p.z, at);
+      for (const [name, r] of [["panel", box], ["buttons", rail]]) if (at.x > r.left && at.x < r.right && at.y > r.top && at.y < r.bottom) bad.push("head behind the " + name);
+      if (shown($("#act")) || shown($("#attack-hud"))) bad.push("action buttons over the panel");
+      for (const tile of document.querySelectorAll("#studio-slots .studio-tile")) reach(tile, tile.textContent.trim());
+      reach($("#studio-hat-save"), "save");
+      for (const group of side.querySelectorAll("details")) { group.querySelector("summary").click(); await settle(); reach(group.querySelector("button:not([hidden])"), group.querySelector("summary").textContent); }
+      if (side.querySelectorAll("details[open]").length !== 1) bad.push("groups open together");
+      side.querySelector("details[open] summary").click();
+      $("#studio-features .panel-fold").click(); await settle();
+      if (!shown($("#act"))) bad.push("act stayed away");
+      return { size: innerWidth + "x" + innerHeight, head: [Math.round(at.x), Math.round(at.y)], bad };
+    })()`));
+  }
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
+  record("studio panel phone: upright and sideways the open panel leaves the Ooga's head in view and every wardrobe tile, Save and each group of buttons in reach, and folding it brings the act button back", out.every((r) => !r.bad.length), JSON.stringify(out));
+} };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   // Clears whatever fingers a case left down; a cancel with none down is refused, which is fine here.
@@ -52090,7 +52125,7 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
     at.act.shown && thumbs.length === 4 && thumbs.every(t => t.both.d > 0.3 && t.both.live && stopped(t.afterWalk) && (!t.afterOther || t.afterOther.d > 0.3 && t.afterOther.live))
       && thumbs[0].afterWalk.look, JSON.stringify(thumbs));
 } };
-scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), touchRelease] });
+scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, touchRelease] });
 scene("race", { query: "pos=0&rain=0&draw=0", opts: PHONE_SIZE, steps: [phone("race", { card: '[data-intro="race"]', play: "window.__ooga.race.startRace()", required: ["#joy-move", "#act", "#item-btn", "#race-garage-btn", PHONE_LEAVE] })] });
 scene("drop", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("drop", { card: '[data-intro="drop"]', play: "window.__ooga.drop.start()", required: ["#joy-move", "#joy-look", "#act", PHONE_LEAVE] })] });
 // The new layout's phone screen (the one visitors get) with a block held, upright, sideways and narrow: Drop, the scores and
