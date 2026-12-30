@@ -536,7 +536,7 @@
   // Arriving during a round lands on the watch deck; someone already on the menu chooses to watch.
   const liveBegin = (m, role, map) => {
     if (role === "watch" && !watchVisit && (!arrival || phase === "play")) { renderLive(m); return; }
-    arrival = false;
+    arrival = false; seatLost = ""; liveTag = m.tag; liveOthers = false;
     if (role === "watch") { setupRound(m, map); joinDeckNow(m); return; }
     setupRound(m, map);
     start(m.seed);
@@ -635,12 +635,31 @@
     el.boardHelp.textContent = helpLine(inMatch ? "Sides are dealt when the round starts." : "Pick a side.", rule, target);
   };
   const whoName = (id) => { const rec = BL.net.remotes.get(id); return rec ? (rec.display || rec.login || "an Ooga") : BL.net.state.selfId === id ? "You" : "an Ooga"; };
-  const renderLive = (m) => {
+  // The visitor lost their seat, and why: said once, when the page is back on show and in touch with the room, in that
+  // round or after it. With nobody else seated no NPC takes over: the round ends.
+  let seatLost = "", seatSaid = false, liveTag = -1, liveOthers = false, inTouch = false;
+  const seatRound = (m) => !!m && m.phase === "play" && m.tag === liveTag;
+  const loseSeat = (m, lost) => {
+    seatLost = `${lost ? "Your connection dropped" : "You were away too long"}, so ${seatRound(m) || liveOthers ? "an NPC took your place" : "the round ended"}.`;
+    seatSaid = false;
+  };
+  const saySeat = (m) => {
+    if (!inTouch || !seatLost || seatSaid) return;
+    seatSaid = true;
+    hud.toast(`${seatLost} ${seatRound(m) ? "Watch the round, or join the next one." : `${liveOthers ? "That round is over. " : ""}You can join the next one.`}`);
+  };
+  const renderLive = (m, lost = false) => {
     // A round's last frame lands just before the lobby message: hear its winning capture before anything resets.
     if (onDeck() && (!m || m.phase !== "play")) hearCaptures();
     if (!el.live) return;
     el.live.hidden = !round;
     if (!round) return;
+    // The seat gone from under a round being played (the page was hidden until the room gave the seat to an NPC): back to
+    // the board, which says so, never on alone in a copy of the round. A round that ended as rounds do keeps everyone in
+    // it registered or has a winner; a lobby with neither was the end of an empty one.
+    inTouch = !lost;
+    if (seatRound(m) && WIRE.seatOf(m, BL.net.state.selfId) >= 0) liveOthers = m.seats.some((id) => id && id !== BL.net.state.selfId);
+    if (kept && phase === "play" && !liveRound() && !sim.over && (!m || m.phase === "play" || m.win < 0 && !m.reg.includes(BL.net.state.selfId))) { loseSeat(m, lost); showBoard(); }
     const self = BL.net.state.selfId, play = !!m && m.phase === "play", count = m ? m.reg.length : 0, me = !!m && m.reg.includes(self), mine = !!m && m.reg[0] === self;
     const seated = play && WIRE.seatOf(m, self) >= 0;
     if (!play) chairsFull = false;
@@ -650,7 +669,7 @@
       : !m || !count && !play ? "Play with whoever's here. The first to join picks the map, size and scoring. NPCs fill any empty seats."
       : waiting ? `You're first in · waiting for someone to join · ${matchLine(m)}. You can still change the size here and the map below.`
       : solo ? `You're first in, so you pick · ${matchLine(m)}. Pick the size here and the map below, then start now or wait for players.`
-      : play ? (seated ? "You're in this round." : `${m.seats.filter(Boolean).length} playing. Join now for the next round.`)
+      : play ? (seated ? "You're in this round." : `${seatLost && seatRound(m) ? `${seatLost} ` : ""}${m.seats.filter(Boolean).length} playing. Join now for the next round.`)
       : m.phase === "countdown" ? `Starting in a moment · ${matchLine(m)}.`
       : !me ? `${count} waiting · ${matchLine(m)} · ${whoName(m.reg[0])} was first in and picks. Join them.`
       : `${count} of ${sizeOf(m) * 2} seats filled, NPCs take the rest · ${matchLine(m)}. ${mine ? "You were first in: pick the size here and the map below." : `${whoName(m.reg[0])} was first in and picks the size and map.`} The round starts when everyone is Ready.`;
@@ -677,7 +696,7 @@
     if ((!m || m.phase === "lobby" || m.phase === "countdown") && (onDeck() && !watchVisit || kept && phase === "play" && !liveRound() && !sim.over)) showBoard();
   };
   const openRound = () => {
-    round = BL.blockLive.create({ onMatch: (m) => { if (!m || m.phase !== "play") arrival = false; renderLive(m); }, onStart: liveBegin, onHost: () => { live.block = 0; notice("You're hosting this round now", 2400); },
+    round = BL.blockLive.create({ onMatch: (m, lost) => { if (!m || m.phase !== "play") arrival = false; renderLive(m, lost); }, onStart: liveBegin, onHost: () => { live.block = 0; notice("You're hosting this round now", 2400); },
       onChairsFull: () => { chairsFull = true; if (doorVisit) { chairsBounce = true; return; } if (onDeck()) showBoard(); else renderLive(round.match); } });
     arrival = true;
     round.hello();
@@ -744,6 +763,7 @@
     // The scoring rule is fixed here, as the round starts: the board's pick, which in a match is the match's.
     sim.anyTime = selection.rule === "any";
     SIM.reset(sim, seed);
+    seatLost = "";
     strip.shown = false;
     setTally(false, false); tallySeen.shown = false;
     paintTeams();
@@ -1216,10 +1236,11 @@
     for (const t of SIM.TEAMS) {
       const f = sim.flags[t];
       if (f.state === "dropped" && Math.sin(elapsed * 10) < 0) continue;
+      const at = f.state === "carried" ? sim.actors[f.carrier] : f;
       g.fillStyle = BM.ORANGE;
-      g.fillRect(mapX(f.x) - 3, mapY(f.z) - 3, 6, 6);
+      g.fillRect(mapX(at.x) - 3, mapY(at.z) - 3, 6, 6);
       g.fillStyle = BM.TEAM[t].paint;
-      g.fillRect(mapX(f.x) - 2, mapY(f.z) - 2, 4, 4);
+      g.fillRect(mapX(at.x) - 2, mapY(at.z) - 2, 4, 4);
     }
     g.fillStyle = "#3a2a1c";
     for (const go of sim.gorillas) g.fillRect(mapX(go.x) - 3, mapY(go.z) - 3, 6, 6);
@@ -1438,7 +1459,11 @@
           notice(burnSeen ? "Hot feet! Jump 3 times to cool them" : `OUCH! You stepped in the fire · jump 3 times${keyed("Space")} to cool your feet before you can run or throw`, 3600);
           burnSeen = true;
         }
-      } else if (e.type === "jump" && me && sim.actors[0].burnt > 0) notice(`Hop! ${sim.actors[0].burnt} more to cool off`, 900);
+      } else if (e.type === "jump" && me && sim.actors[0].burnt > 0) {
+        // A guest's own jump is heard before the host has counted it.
+        const left = sim.actors[0].burnt - (round && round.role === "guest" ? 1 : 0);
+        if (left > 0) notice(`Hop! ${left} more to cool off`, 900);
+      }
       else if (e.type === "cooled") { if (me) notice("Feet cooled · back in the game!", 1400); }
       else if (e.type === "mined") {
         center(e.x ? `BLOCK ${e.x}!` : "BLOCK FOUND!", 1500);
@@ -1622,6 +1647,9 @@
     return false;
   };
   let hookBusy = false;
+  // How long a frame may spend on `blockSim.warm`, and the map it has finished.
+  const WARM_MS = 2;
+  let warmed = "";
   // The weapons bar: bottom right unless moved, minimized or not, remembered for this visitor. Touch keeps its safe
   // default spot (no dragging) so the bar never sits under the sticks.
   const BAR_KEY = "ooga-block-bar", bar = { x: null, y: null, min: false };
@@ -2123,9 +2151,11 @@
       let fx = f.x, fz = f.z;
       if (f.state === "carried") {
         const s = sim.actors[f.carrier];
+        // A guest draws the carrier between frames or ahead of them.
+        fx = s.x; fz = s.z;
         y = s.y + 2.45 + Math.sin(elapsed * 6) * 0.04;
         // On a zipline both hands are on the bar, so the block rides on the carrier's back.
-        if (s.riding) { y = s.y + 1.15; fx = s.x - Math.sin(s.heading) * 0.5; fz = s.z - Math.cos(s.heading) * 0.5; }
+        if (s.riding) { y = s.y + 1.15; fx -= Math.sin(s.heading) * 0.5; fz -= Math.cos(s.heading) * 0.5; }
       } else if (f.state === "dropped") y = f.y + 0.5 + Math.sin(elapsed * 3) * 0.06;
       else if (f.state === "flying") y = f.y;
       setVec(b.node.position, fx, y, fz);
@@ -2459,6 +2489,9 @@
     RENDER_OPTS.time = elapsed;
     if (round === null && BL.net.state.blockLive) openRound();
     if (round) round.lobbyTick(dt);
+    if (seatLost && round) saySeat(round.match);
+    // The map's own tables, worked out a little a frame from the board on, so no moment of play waits for them.
+    for (const until = performance.now() + WARM_MS; warmed !== sim.map && performance.now() < until;) if (SIM.warm(sim)) warmed = sim.map;
     if (phase === "play" && paused && !liveRound()) controls.read();
     else if (phase === "play") {
       if (panelLive() || paused) { controls.read(); move.x = move.z = move.sprint = move.jump = move.jet = move.crouch = 0; }
@@ -3380,7 +3413,7 @@
     // The page's other scenes draw at their tier's own density.
     renderer.setScale(1);
     chairsGreeted = false;
-    deck = false; you = 0; kept = null; liveCast = null; watchVisit = false; panelOpen = false;
+    deck = false; you = 0; kept = null; liveCast = null; seatLost = ""; watchVisit = false; panelOpen = false;
     BL.net.setBody(null);
     audio.dispose();
     audio = null;

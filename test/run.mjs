@@ -10364,10 +10364,10 @@ const gameRulesChecks = async (pokerClub) => {
         JSON.stringify({ fresh, out, owned, settled, slots: slots.map((m) => m[1]), named }));
     }
     // The session over a fake room: a guest's input moves its actor on the host, a leaver becomes an NPC, the host hands over.
-    const session = (selfId, arena = "fort") => {
+    const session = (selfId, arena = "fort", resolveBody = () => {}) => {
       const subs = new Set(), frames_ = new Set(), sent = [], bins = [];
       const net = { state: { selfId }, serverNow: () => context.clock + (context.skew || 0), subscribeBf: f => { subs.add(f); return () => subs.delete(f); }, subscribeBfFrame: f => { frames_.add(f); return () => frames_.delete(f); }, sendBf: m => { sent.push(m); return true; }, sendBfInput: m => { sent.push({ ...m, a: m.a && m.a.slice() }); return true; }, sendBfFrame: b => { bins.push(b.slice().buffer); } };
-      const seen = { sim: null, started: 0 }, live = L.create({ net, now: () => context.clock, resolveBody: () => {}, onMatch: () => {}, onHost: () => { seen.tookOver = true; },
+      const seen = { sim: null, started: 0 }, live = L.create({ net, now: () => context.clock, resolveBody, onMatch: () => {}, onHost: () => { seen.tookOver = true; },
         onStart: (m, role, map) => { seen.started++; seen.role = role; const s = S.create({ team: map.team, seed: m.seed, size: m.size, map: arena, prep: 0 }); seen.sim = s; s.anyTime = W.RULES[m.rule] === "any"; S.reset(s, m.seed); live.bind(s); } });
       return { live, sent, bins, seen, tell: m => { for (const f of subs) f({ k: "match", ...m }); }, input: m => { for (const f of subs) f({ k: "input", ...m }); }, frame: b => { for (const f of frames_) f(b); } };
     };
@@ -10530,15 +10530,18 @@ const gameRulesChecks = async (pokerClub) => {
       // Reduced motion: the menu's camera on a narrow screen, the fire and its dancers, and the blocks hold still between
       // two moments; without it each moves.
       const src = readFileSync(new URL("../src/js/scene-block.js", import.meta.url), "utf8"), take = (name) => src.match(new RegExp(`const ${name} = [\\s\\S]*?\\n  \\};`))[0];
-      const pose = (calm, elapsed) => {
+      const pose = (calm, elapsed, carrier) => {
         const node = () => ({ position: {}, rotation: {}, scale: {}, target: {} }), camera = { ...node(), position: {}, target: {} }, fire = node(), dancer = { k: 1, body: node(), armL: node(), armR: node() }, blocks = { blue: { node: node(), tickRoot: node() }, red: { node: node(), tickRoot: node() } };
         let bits = 0; const flags = { blue: { state: "home", x: 1, z: 2, y: 0 }, red: { state: "dropped", x: 3, z: 4, y: 0 } }, el = { previewName: {}, intro: {}, weaponCard: {}, oogaSlot: {} };
+        if (carrier) Object.assign(flags.blue, { state: "carried", carrier: 0 });
         new Function("CLOUD_CALM", "elapsed", "camera", "fireNode", "dancers", "blocks", "fx", "sim", "el", "SIM", `const Math = Object.create(globalThis.Math, { random: { value: () => 0 } }), setVec = (v, x, y, z) => { v.x = x; v.y = y; v.z = z; }, selection = { team: "blue" }, fpGun = null, PREVIEW_MIN_W = 900, window = { innerWidth: 400 }, preview = {}, show = {}, CLOUD_Y = 220, peelNodes = [], ORANGE_BITS = 0, TEAM_INDEX = { blue: 0, red: 1 }, ticks = { blue: [], red: [] };
-          ${take("poseBlocks")} ${take("poseFire")} ${take("boardView")} poseBlocks(elapsed); poseFire(elapsed); boardView(elapsed, 0.1);`)(calm, elapsed, camera, fire, [dancer], blocks, { burst: () => bits++ }, { map: "fort", flags, peels: [], actors: [] }, el, { TEAMS: S.TEAMS, ARENA: S.ARENA, ARENAS: { fort: { fire: [0, 0] } } });
-        return { menu: JSON.stringify(camera), fire: JSON.stringify([fire, dancer]), blocks: JSON.stringify(blocks), bits };
+          ${take("poseBlocks")} ${take("poseFire")} ${take("boardView")} poseBlocks(elapsed); poseFire(elapsed); boardView(elapsed, 0.1);`)(calm, elapsed, camera, fire, [dancer], blocks, { burst: () => bits++ }, { map: "fort", flags, peels: [], actors: carrier ? [carrier] : [] }, el, { TEAMS: S.TEAMS, ARENA: S.ARENA, ARENAS: { fort: { fire: [0, 0] } } });
+        return { menu: JSON.stringify(camera), fire: JSON.stringify([fire, dancer]), blocks: JSON.stringify(blocks), bits, blue: blocks.blue.node.position };
       };
       const [a, b, c, d] = [pose(true, 1), pose(true, 2.7), pose(false, 1), pose(false, 2.7)], parts = ["menu", "fire", "blocks"];
       record("block reduced motion: the menu's camera, the fire, its dancers and the blocks hold still, and move without it", parts.every((k) => a[k] === b[k] && c[k] !== d[k]) && a.bits === 0 && c.bits > 0, JSON.stringify(parts.map((k) => [k, a[k] === b[k], c[k] !== d[k]])));
+      const carrier = { x: -4, y: 9, z: 7, flight: 1 }, block = pose(false, 1, carrier).blue;
+      record("regression: a carried block stays over the Ooga between catapult frames", block.x === carrier.x && block.z === carrier.z && block.y > carrier.y, JSON.stringify(block));
     }
     {
       // One name for each action: whatever a hint tells a touch visitor to press is a button's own label, and no two
@@ -10571,14 +10574,310 @@ const gameRulesChecks = async (pokerClub) => {
       }
       record("block handover: a carrier falling past the edge as the host leaves drops the block beside that edge, on every map, alone or on a teammate", rows.every((q) => q.state === "dropped" && q.off < 6 && q.rode === q.pair), JSON.stringify(rows));
     }
+    {
+      // The rules read only the walls nearby. A copy whose squares each cover the whole map reads every wall, in order, as
+      // the rules once did: seeded rounds on every map, against normal and expert NPCs, play out exactly alike on both, and
+      // a check at one spot reads a small part of the map.
+      const src = readFileSync(new URL("../src/js/block-sim.js", import.meta.url), "utf8"), copy = (code) => { const c = { window: {} }; for (const name of ["math", "grapple"]) runGame(readFileSync(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), c); runGame(code, c); return c.window.BL.blockSim; };
+      const near = copy(src), whole = copy(src.replace("NEAR_CELL = 3,", "NEAR_CELL = 1e6,")), rows = [], state = (r) => JSON.stringify([r.actors, r.flags, r.crates, r.shots.filter((q) => q.live), r.gorillas, r.ghosts, r.hooks, r.score]);
+      for (const map of W.MAPS.slice(W.FIRST_MAP)) for (const skill of ["normal", "expert"]) {
+        const [a, b] = [near, whole].map((R) => { const r = R.create({ map, skill, seed: 77, size: 3, prep: 1 }); r.actors[0].bot = true; return r; });
+        let same = 0;
+        for (let n = 1; n <= 600; n++) { near.tick(a, S.CONFIG.STEP, still()); whole.tick(b, S.CONFIG.STEP, still()); a.eventCount = b.eventCount = 0; if (n % 60 === 0 && state(a) === state(b)) same++; }
+        rows.push({ map, skill, same });
+      }
+      const read = new Set(), M = near.ARENAS.town.BLOCKS, all = M.length;
+      near.reset(near.create({ map: "town" })); M.forEach((box, i) => { M[i] = new Proxy(box, { get: (t, k) => { read.add(i); return t[k]; } }); });
+      near.resolve({ x: 0, y: 0, z: 10 }, 0.45); near.groundAt(0, 10, 9); near.ceilingAt(0, 10, 0); near.solidAt(0, 1, 10); near.clearLine(-2, 10, 2, 10, 0.4);
+      record("block walls: a check reads only the walls nearby, and seeded rounds on every map, normal and expert, are exactly the ones a look at every wall gives", src.includes("NEAR_CELL = 3,") && rows.every((r) => r.same === 10) && read.size < all / 4, JSON.stringify({ rows: rows.filter((r) => r.same !== 10), read: read.size, all }));
+      // Pushed out of one square into the next, a body is held by that one's walls too: any spot on any map, pushed out
+      // of the walls near it, ends where a look at every wall puts it.
+      const pushed = W.MAPS.slice(W.FIRST_MAP).map((map) => {
+        const boxes = near.ARENAS[map].BLOCKS; let unlike = 0;
+        near.reset(near.create({ map })); whole.reset(whole.create({ map }));
+        boxes.forEach((b, i) => { for (let n = 0; n < 60; n++) { const u = (i * 7 + n * 0.618034) % 1, v = (i * 3 + n * 0.414214) % 1, q = { x: b[0] - 0.5 + u * (b[1] - b[0] + 1), y: Math.max(0, b[5]), z: b[2] - 0.5 + v * (b[3] - b[2] + 1) }, w = { ...q }; near.resolve(q, 0.45); whole.resolve(w, 0.45); if (q.x !== w.x || q.z !== w.z) unlike++; } });
+        return { map, unlike };
+      });
+      record("block walls: a body pushed from one square into the next is held by the walls there too", pushed.every((r) => r.unlike === 0), JSON.stringify(pushed));
+      // The first dropped block and the first gorilla's grab need tables of the whole map: `warm` works them out a little a
+      // frame, and with them ready the first of each reads only the walls round it. The answers are those worked out at once.
+      const warmed = [];
+      for (const map of W.MAPS.slice(W.FIRST_MAP)) {
+        const R = copy(src), r = R.create({ map, seed: 5, size: 2, prep: 0 }), boxes = R.ARENAS[map].BLOCKS;
+        let reads = 0, worst = 0, calls = 0, done = false;
+        boxes.forEach((box, i) => { boxes[i] = new Proxy(box, { get: (t, k) => { reads++; return t[k]; } }); });
+        while (!done && calls++ < 5000) { reads = 0; done = R.warm ? R.warm(r) : true; worst = Math.max(worst, reads); }
+        reads = 0;
+        const a = r.actors[0], g = r.gorillas[0], at = { ...R.restSpot(3, 9, 0) };
+        for (const b of r.actors) b.bot = false;
+        Object.assign(g, { state: 2, holding: 0, held: 0, x: a.x, z: a.z }); a.grabbed = 1; R.tick(r, S.CONFIG.STEP, still());
+        S.reset(S.create({ map })); const straight = S.restSpot(3, 9, 0);
+        warmed.push({ map, calls, worst, first: reads, same: at.x === straight.x && at.z === straight.z, held: a.grabbed === 1 && g.state === 2 && g.holding === 0 && Math.hypot(g.vx, g.vz) > 0 });
+      }
+      const sceneSrc = readFileSync(new URL("../src/js/scene-block.js", import.meta.url), "utf8");
+      record("block first drop and first grab: the tables they need are worked out beforehand, a little a frame, so neither stops the round", warmed.every((r) => r.calls > 100 && r.worst < 20000 && r.first < 20000 && r.same && r.held) && /if \(SIM\.warm\(sim\)\) warmed = sim\.map;/.test(sceneSrc), JSON.stringify(warmed));
+      // A hidden hook under a roof: an NPC up on that roof goes on its way instead of standing over the hook for good.
+      const over = [];
+      for (const map of W.MAPS.slice(W.FIRST_MAP)) for (const side of [1, -1]) for (const spot of (S.reset(S.create({ map })), S.ARENA.hookSpots)) {
+        const x = spot[0] * side, z = spot[2] * side, r = S.create({ map, seed: 6, size: 2, prep: 0 }), top = S.groundAt(x, z, 9);
+        if (spot[1] > 0.5 || top < 2) continue;
+        const b = r.actors[1]; b.role = "attack"; Object.assign(b, { x, z, y: top, grounded: true });
+        for (const o of r.actors) if (o !== b) Object.assign(o, { bot: false, guard: 1e9 });
+        r.gorillas.length = 0;
+        r.hooks.forEach((h) => Object.assign(h, { state: 0, holder: -1, x, y: 0, z }));
+        let near = 0; for (let n = 0; n < 15 / S.CONFIG.STEP; n++) { S.tick(r, S.CONFIG.STEP, still()); r.eventCount = 0; b.guard = 1e9; if (b.y > 1.5 && Math.hypot(b.x - x, b.z - z) < 2) near += S.CONFIG.STEP; }
+        over.push({ map, x, z, near: +near.toFixed(1) });
+      }
+      record("block NPCs: one up on a roof doesn't stand there over a hook hidden underneath, on every map", over.length > 0 && over.every((o) => o.near < 5), JSON.stringify(over));
+    }
     // A round of two pages, and the frame that carries one page's sim to the other.
-    const pairUp = (tag, arena) => {
-      const m = { s: "0a0b0c0d0a0b0c0d", phase: "play", size: 2, map: 0, reg: [], ready: [], seats: [51, 0, 52, 0], host: 51, epoch: 1, tag, seed: 9 }, H = session(51, arena), G = session(52, arena);
+    const pairUp = (tag, arena, walls) => {
+      const m = { s: "0a0b0c0d0a0b0c0d", phase: "play", size: 2, map: 0, reg: [], ready: [], seats: [51, 0, 52, 0], host: 51, epoch: 1, tag, seed: 9 }, H = session(51, arena, walls), G = session(52, arena, walls);
       H.tell(m); G.tell(m);
       let q = 0;
       const send = () => { const v = new DataView(new ArrayBuffer(W.FRAME_MAX)), n = L.encode(H.seen.sim, H.live.map, m.tag, m.epoch, ++q, v); G.frame(v.buffer.slice(0, n)); };
       return { m, H, G, send, hs: H.seen.sim, gs: G.seen.sim, end() { H.live.dispose(); G.live.dispose(); } };
     };
+    {
+      // The next frame can still show the air jump after the guest has spent it.
+      const p = pairUp(91, "town"), h = p.hs.actors[p.H.live.map.toLocal[2]], g = p.gs.actors[0];
+      S.parachuteIn(p.hs, h.id); S.parachuteIn(p.gs);
+      p.send(); p.G.live.after(1 / 60, still());
+      S.cutChute(p.hs, h.id); p.send();
+      const left = g.jumps, y = g.y;
+      p.G.live.after(1 / 60, { ...still(), jump: 1 });
+      p.send();
+      record("regression: cutting the parachute gives the guest one immediate air jump, even across a late frame",
+        left === 1 && g.y > y && g.vy > 0 && g.jumps === 0, JSON.stringify({ left, y, up: g.y, vy: g.vy, jumps: g.jumps }));
+      p.end();
+    }
+    {
+      const p = pairUp(92, "town"), h = p.hs.actors[p.H.live.map.toLocal[2]], mate = p.hs.actors[p.H.live.map.toLocal[3]], g = p.gs.actors[0];
+      for (const a of [h, mate, g]) Object.assign(a, { x: -14, z: 3 });
+      S.hopOn(p.hs, mate.id, h.id); p.send();
+      p.G.live.after(1 / 60, { ...still(), jump: 1, face: 1 });
+      const rider = p.gs.actors[1], at = S.rideAt(g);
+      record("regression: a guest's passenger turns and rises with the carrier before the host sees the jump",
+        g.rider === rider.id + 1 && g.y > 0 && rider.x === at.x && rider.y === at.y && rider.z === at.z, JSON.stringify({ at, x: rider.x, y: rider.y, z: rider.z }));
+      p.end();
+    }
+    // Two pages of one round, `trip` ms apart each way, at `fps`: `guest` plays the guest's stick each frame, and each
+    // frame's places, the guest's shots as its host let them go and the messages sent come back.
+    const lineUp = ({ trip = 60, jitter = 0, fps = 60, secs = 3, at = [-14, 3], arena = "town", guest }) => {
+      context.clock = 0;
+      const p = pairUp(97, arena, S.resolve), away = [], h = p.hs.actors[p.H.live.map.toLocal[2]], g = p.gs.actors[0], move = { ...still() }, log = [];
+      for (const b of p.hs.actors) if (b.bot) Object.assign(b, { bot: false, x: 15 + b.id, z: -14, guard: 1e9 });
+      for (const b of [h, g]) Object.assign(b, { x: at[0], z: at[1], y: 0, gold: true, guard: 1e9 });
+      let shots = 0, sentH = 0, sentG = 0, last = 0;
+      // Up to `jitter` ms late, unevenly, and in order, as a socket has them.
+      const due = () => last = Math.max(last, context.clock + trip + jitter * ((sentH * 7 + sentG * 3) % 11) / 10);
+      for (let n = 1; n <= secs * fps; n++) {
+        context.clock = n * 1000 / fps;
+        while (away.length && away[0].due <= context.clock) away.shift().go();
+        guest(n / fps, move, p.G.live, g, h, p.hs); p.G.live.after(1 / fps, move);
+        const heard = p.gs.events.slice(0, p.gs.eventCount).filter((e) => e.actor === 0).map((e) => e.type); p.gs.eventCount = 0;
+        p.H.live.hostStep(); S.step(p.hs, 1 / fps, still()); shots += p.hs.events.slice(0, p.hs.eventCount).filter((e) => e.type === "gunfire" && e.actor === h.id).length;
+        p.H.live.after(1 / fps, still()); p.hs.eventCount = 0; h.guard = 1e9;
+        for (const b of p.H.bins.splice(0)) { sentH++; away.push({ due: jitter ? due() : context.clock + trip, go: () => p.G.frame(b) }); }
+        for (const m of p.G.sent.splice(0)) if (m.k === "input") { sentG++; away.push({ due: jitter ? due() : context.clock + trip, go: () => p.H.input({ ...m, from: 2 }) }); }
+        log.push({ t: n / fps, x: g.x, y: g.y, z: g.z, hx: h.x, hy: h.y, hz: h.z, burnt: g.burnt, rode: g.riding, flight: g.flight, held: g.grabbed, up: g.ride, ax: p.gs.gorillas[0].x, az: p.gs.gorillas[0].z, heard });
+      }
+      p.end();
+      const pace = (a, b) => log.filter((q, i) => i && q.t > a && q.t < b).map((q, i, l) => i ? Math.hypot(q.x - l[i - 1].x, q.z - l[i - 1].z) * fps : null).slice(1);
+      return { log, shots, sentH, sentG, pace, off: Math.hypot(g.x - h.x, g.z - h.z) };
+    };
+    {
+      const rows = [60, 30, 50, 144].map((fps) => { const r = lineUp({ fps, secs: 6, guest: () => {} }); return { fps, host: +(r.sentH / 6).toFixed(1), guest: +(r.sentG / 6).toFixed(1) }; });
+      record("block live: the host's frames and a guest's messages go out as often as the round means them to, whatever the frame rate, and far enough under the room's allowance that a line held up for 1.5 s loses nothing",
+        rows.every((r) => r.host >= W.HZ - 0.4 && r.host <= W.HZ + 0.4 && r.guest >= 15.6 && r.guest * 1.5 <= W.INPUT_HZ + 4 + 0.6 && r.host < W.FRAME_HZ), JSON.stringify(rows));
+    }
+    {
+      // Thrown by a catapult, dragged by a gorilla, on a friend's back or splatted in the middle of a throw, the
+      // guest's Ooga goes the way its host's does: no step far over the host's own longest, and never still while it moves.
+      const step = (q, o, x, y, z) => Math.hypot(q[x] - o[x], y ? q[y] - o[y] : 0, q[z] - o[z]);
+      const once = (h, f) => { if (!h.done) { h.done = true; f(); } };
+      const moves = {
+        catapult: { secs: 4, on: (q) => q.flight > 0, at: (A, team) => A.catapults[team][0], play: (t, live, h) => { if (t > 0.5) once(h, () => live.act("launch", 0)); } },
+        rival: { secs: 3, on: (q) => q.y > 0.3, at: (A, team) => A.catapults[S.other(team)][0], play: (t, live, h) => { if (t > 0.5) once(h, () => live.act("launch", 0)); } },
+        splat: { secs: 3, moves: false, on: (q) => q.flight === 1 || q.y > 0.3, at: (A, team) => A.catapults[team][0], play: (t, live, h) => { if (t > 0.5) once(h, () => live.act("launch", 0)); if (h.flight === 1 && h.y > 9) h.splat = 0.8; } },
+        gorilla: { secs: 3, on: (q) => q.held, ape: true, at: () => [-10, 3], play: (t, live, h, sim) => { if (t > 0.5) once(h, () => { const o = sim.gorillas[0]; o.x = h.x; o.z = h.z; o.state = 2; o.held = 0; o.holding = h.id; h.grabbed = 1; h.grabN = 0; }); } },
+        ride: { secs: 2.9, moves: false, on: (q) => q.up, at: () => [-14, 3], play: (t, live, h, sim, fps) => { const m = sim.actors.find((b) => b.team === h.team && b !== h); if (t > 0.5) once(h, () => { Object.assign(m, { x: h.x + 0.5, z: h.z, y: 0 }); S.hopOn(sim, h.id, m.id); }); if (t > 1) { m.z += 6 / fps; m.heading = 0; } } }
+      };
+      // The first 0.35 s is the Ooga getting onto that way.
+      const rows = [], skip = 0.35;
+      for (const [name, mv] of Object.entries(moves)) for (const arena of ["town", "jungle"]) for (const [fps, trip, jitter] of [[60, 0, 0], [60, 60, 0], [60, 150, 0], [60, 60, 60], [144, 60, 60]]) {
+        const r = lineUp({ trip, jitter, fps, secs: mv.secs, arena, at: mv.at(S.ARENAS[arena], "red"), guest: (t, move, live, g, h, sim) => mv.play(t, live, h, sim, fps) });
+        const from = r.log.findIndex(mv.on), to = r.log.findLastIndex(mv.on), L = r.log, keys = mv.ape ? ["ax", "", "az"] : ["x", "y", "z"];
+        let most = 0, host = name === "ride" ? 6 / fps : name === "gorilla" ? S.CONFIG.GORILLA_DRAG / fps : 0, still = 0, run = 0;
+        if (!host) for (let i = 1; i < L.length; i++) host = Math.max(host, step(L[i], L[i - 1], "hx", "hy", "hz"));
+        for (let i = from + Math.round(skip * fps); from >= 0 && i <= to; i++) { const d = step(L[i], L[i - 1], ...keys); most = Math.max(most, d); run = d < host * 0.2 ? run + 1 : 0; if (mv.moves !== false && L[i].flight !== 2 && L[i].t > 1.1 && i < to - 0.4 * fps) still = Math.max(still, run); }
+        rows.push({ name, arena, fps, trip, jitter, from, most: +most.toFixed(2), host: +host.toFixed(2), still });
+      }
+      record("block live: a guest's Ooga thrown by a catapult, splatted on the way, dragged by a gorilla or on a friend's back is drawn along the host's own way, no freeze and no leap", rows.every((q) => q.from >= 0 && q.most < q.host * 1.3 + 0.02 && q.still < 3), JSON.stringify(rows.filter((q) => !(q.from >= 0 && q.most < q.host * 1.3 + 0.02 && q.still < 3)).slice(0, 6)));
+    }
+    {
+      // A block that fell at the edge goes home three seconds later, also when its host leaves meanwhile. One dropped
+      // inland still stays where it lies.
+      const lie = (edge) => {
+        context.clock = 0;
+        const p = pairUp(96, "town"), h = p.hs.actors[p.H.live.map.toLocal[2]], f = p.gs.flags[p.hs.team], W0 = S.ARENA.W;
+        for (const sim of [p.hs, p.gs]) for (const b of sim.actors) Object.assign(b, { bot: false, x: -14, z: 3 + b.id * 2, guard: 1e9 });
+        const mine = p.hs.flags[p.hs.team]; mine.state = "carried"; mine.carrier = h.id; h.carrying = p.hs.team;
+        Object.assign(h, edge ? { x: W0 + 1, z: 0, y: -1, vy: -2, grounded: false, edgeX: W0 - 1, edgeZ: 0 } : { x: 14, z: 3 });
+        if (!edge) S.drop(p.hs, h.id);
+        S.tick(p.hs, S.CONFIG.STEP, still()); p.send(); p.hs.eventCount = 0; h.y = 0; h.x = -14; h.vy = 0; h.grounded = true; for (let n = 0; n < 60; n++) p.G.live.after(1 / 60, still()); p.gs.eventCount = 0;
+        const dropped = f.state === "dropped"; p.G.tell({ ...p.m, seats: [0, 0, 52, 0], host: 52, epoch: 2 }); for (const b of p.gs.actors) b.bot = false;
+        let t = 1; while (f.state !== "home" && t < 6) { S.tick(p.gs, S.CONFIG.STEP, still()); p.gs.eventCount = 0; t += S.CONFIG.STEP; }
+        p.end(); return { dropped, home: +t.toFixed(1) };
+      };
+      const seen = { edge: lie(true), inland: lie(false) };
+      record("block live: a block dropped at the edge still goes home by itself when the host leaves, and one dropped inland still waits", seen.edge.dropped && Math.abs(seen.edge.home - S.CONFIG.EDGE_HOME_S) < 0.3 && seen.inland.dropped && seen.inland.home >= 6, JSON.stringify(seen));
+    }
+    {
+      // A guest is told why nothing happened, as the host is: an empty tool, no crates, no room.
+      const p = pairUp(95, "town"), a = p.gs.actors[0], act = (name, x = 0, k) => p.G.live.act(name, 0, x, 0, k), z = p.gs.team === "blue" ? 1 : -1;
+      Object.assign(a, { x: -14, z: 6 * z, y: 0, grounded: true, grenade: 1, crates: 1, cooldown: 0 });
+      const seen = { thrown: act("fire", 0, "grenade"), placed: act("build"), left: a.crates, none: act("build") };
+      a.cooldown = 0; a.grenade = 0; seen.empty = act("fire", 0, "grenade"); a.crates = 2; a.z = -6 * z; seen.theirHalf = act("build"); p.end();
+      record("block live: a guest out of grenades or crates, or on the rivals' half, hears so and sends nothing", seen.thrown && seen.placed && seen.left === 0 && !seen.none && !seen.empty && !seen.theirHalf, JSON.stringify(seen));
+    }
+    {
+      // The room gives a hidden guest's seat to an NPC, and at once when its connection drops: the page goes back to the
+      // board, says which it was once it is looked at and in touch again, and offers the round to watch if it still goes
+      // on. It never plays on alone in a copy.
+      const src = readFileSync(new URL("../src/js/scene-block.js", import.meta.url), "utf8"), nodes = {}, node = () => ({ hidden: false, textContent: "", classList: { toggle() {} }, append() {}, setAttribute() {}, querySelectorAll: () => [] });
+      const el = new Proxy(nodes, { get: (t, k) => t[k] ??= node() });
+      let hear, role = () => "none";
+      const live = L.create({ net: { state: { selfId: 7 }, serverNow: () => context.clock, subscribeBf: (f) => { hear = f; return () => {}; }, subscribeBfFrame: () => () => {} }, onMatch: (...said) => page.renderLive(...said), onStart: (m) => page.begin(m), onHost() {} });
+      role = () => live.role;
+      const begin = src.match(/const start = \(seed[\s\S]*?\n  \};/)[0].includes('seatLost = "";') ? 'seatLost = "";' : "";
+      const page = new Function("el", "BL", "WIRE", "role", `let phase = "board", kept = null, chairsFull = false, watchVisit = false, deckLive = false; const sim = { over: false }, round = {}, toasts = [], hud = { toast: (t) => toasts.push(t) }, onDeck = () => false, liveRound = () => role() === "host" || role() === "guest", isReady = () => false, sizeOf = () => 2, matchLine = () => "", whoName = () => "", followMatchMap = () => {}, boardFollowsMatch = () => {}, showBoard = () => { phase = "board"; kept = null; };
+        ${src.match(/  (?:const SEAT_AWAY|let seatLost) = [\s\S]*?\n(?=  const renderLive = )/)?.[0] || ""} ${src.match(/const renderLive = [\s\S]*?\n  \};/)[0]}
+        return { renderLive, begin(m) { if (liveRound()) { ${src.match(/seatLost = ""; liveTag = m\.tag;[^\n]*/)[0]} kept = {}; phase = "play"; } }, solo() { ${begin} phase = "play"; }, over(on) { sim.over = on; }, say(m) { ${src.match(/if \(seatLost && round\) saySeat\(round\.match\);/)[0].replace("round.match", "m")} }, get at() { return { phase, toasts: toasts.splice(0) }; } };`)(el, { net: { state: { selfId: 7 } } }, W, () => role());
+      // The room's own messages (`worker/src/block.js`): a round, the seat gone from it, the lobby after it, no match at
+      // all, and the line cut, which is `net.js`'s word.
+      let tag = 100;
+      const back = (seats, ...said) => {
+        tag += 10; page.over(false);
+        const base = { k: "match", phase: "play", tag, reg: [], ready: [], seats, size: 2, map: 1, rule: 0, host: seats[0], epoch: 1, win: -1, seed: 5 };
+        hear(base); const seated = page.at;
+        for (const make of said) make(base);
+        for (let n = 0; n < 3; n++) page.say(live.match);
+        const r = page.at; return { seated: seated.phase === "play" && !seated.toasts.length, phase: r.phase, said: r.toasts.join(" | "), status: el.liveStatus.textContent, watch: el.liveWatch.hidden === false };
+      };
+      const two = [5, 7, 0, 0], one = [7, 0, 0, 0], gone = (b) => hear({ ...b, seats: [5, 0, 0, 0] }), empty = () => hear({ k: "match", phase: "empty" }), cut = () => hear({ k: "lost" }), next = (b) => hear({ ...b, tag: b.tag + 1, seats: [5, 0, 0, 0] });
+      const lobby = (reg, win = -1) => (b) => hear({ ...b, phase: "lobby", seats: [], host: 0, reg, ready: reg.map(() => 0), win }), solo = () => page.solo(), won = () => page.over(true);
+      const NPC = "so an NPC took your place.", AWAY = "You were away too long,", CUT = "Your connection dropped,", WATCH = "Watch the round, or join the next one.", OVER = "That round is over. You can join the next one.", ENDED = "so the round ended. You can join the next one.";
+      const want = {
+        away: [back(two, gone), `${AWAY} ${NPC} ${WATCH}`], awayOver: [back(two, gone, lobby([5])), `${AWAY} ${NPC} ${OVER}`],
+        cut: [back(two, cut, gone), `${CUT} ${NPC} ${WATCH}`], cutOver: [back(two, cut, lobby([5])), `${CUT} ${NPC} ${OVER}`], cutNext: [back(two, cut, next), `${CUT} ${NPC} ${OVER}`], stillCut: [back(two, cut), ""],
+        // The only one in the round: someone presses Join, or was waiting for the next round already.
+        aloneAway: [back(one, empty, lobby([5])), `${AWAY} ${ENDED}`], aloneWaited: [back(one, lobby([5])), `${AWAY} ${ENDED}`], aloneCut: [back(one, cut, empty), `${CUT} ${ENDED}`],
+        // A round alone, begun while the line is out, is left in peace; so is a round that ends as rounds do.
+        solo: [back(two, cut, solo, gone), ""], ended: [back(two, won, lobby([7, 5], 0)), ""], endedUnseen: [back(two, lobby([7, 5], 0)), ""], endedFull: [back(two, lobby([5], 1)), ""]
+      };
+      live.dispose();
+      const wrong = Object.entries(want).filter(([, [r, text]]) => !r.seated || r.said !== text);
+      record("block live: a guest who lost their seat is back on the board, told once and truly why, also when the round ended first or nobody else was in it, never in a round alone, and can watch one still going",
+        !wrong.length && [want.away, want.cut].every(([r, text]) => r.phase === "board" && r.watch && r.status.startsWith(text.slice(0, text.indexOf(".") + 1))) && [want.awayOver, want.cutNext, want.aloneAway].every(([r]) => !/took your place|round ended/.test(r.status)) && want.stillCut[0].phase === "board" && want.solo[0].phase === "play", JSON.stringify(wrong.length ? wrong : Object.values(want).slice(0, 3)));
+    }
+    {
+      const src = readFileSync(new URL("../src/js/scene-block.js", import.meta.url), "utf8");
+      // A notice leaves nothing behind when its time is up.
+      const gone = new Function(`let noticeTimer = 0, later = null; const el = { notice: { hidden: true, textContent: "" } }, window = { clearTimeout() {}, setTimeout(f) { later = f; } }; ${src.match(/const notice = [\s\S]*?\n  \};/)[0]} notice("Reloading…", 1000); const up = !el.notice.hidden; later(); return { up, box: !el.notice.hidden };`)();
+      record("block notice: no empty box is left on the screen when a notice's time is up", gone.up && !gone.box, JSON.stringify(gone));
+    }
+    {
+      // A guest's own Ooga runs steadily, jumps on the frame it is told to and as high as on its host, and ends where the
+      // host has it; its gun fires as fast as a host's own would, and an altered page that asks more gets no more.
+      const C = S.CONFIG, rows = [];
+      for (const [trip, fps] of [[20, 60], [60, 60], [60, 30], [150, 60]]) {
+        const run = lineUp({ trip, fps, secs: 3.5, at: [0, 20.5], guest: (t, m) => { m.x = t > 0.5 && t < 2.5 ? -1 : 0; } }), v = run.pace(1.1, 2.4);
+        let press = 0;
+        const jump = lineUp({ trip, fps, secs: 2.5, guest: (t, m) => { if (!press && t > 1) { m.jump = 1; press = t; } } }), up = jump.log.find((q) => q.y > 0.05), top = (k) => Math.max(...jump.log.map((q) => q[k]));
+        const fire = (kind) => lineUp({ trip, fps, secs: 3, guest: (t, m, live, g) => { if (t > 0.5 && g.cooldown <= 0) live.act("fire", 0, 0, 0, kind); } }).shots;
+        const own = (kind) => { const r = S.create({ map: "town", seed: 4, size: 2, prep: 0 }), a = r.actors[0]; for (const b of r.actors) Object.assign(b, { bot: false, x: 15 + b.id, z: -14 }); a.gold = true; let n = 0; for (let k = 0; k < 2.5 * fps; k++) { if (a.cooldown <= 0 && S.fire(r, 0, 0, 0, kind)) n++; r.eventCount = 0; S.step(r, 1 / fps, still()); } return n; };
+        rows.push({ trip, fps, slow: +Math.min(...v).toFixed(2), fast: +Math.max(...v).toFixed(2), off: +run.off.toFixed(2), wait: Math.round((up.t - press) * fps), top: +top("y").toFixed(2), hostTop: +top("hy").toFixed(2), jumps: jump.log.flatMap((q) => q.heard).filter((e) => e === "jump").length,
+          ak: [fire("ak"), own("ak")], gold: [fire("gold"), own("gold")] });
+      }
+      const flood = lineUp({ secs: 3, guest: (t, m, live, g) => { g.cooldown = 0; if (t > 0.5) for (let k = 0; k < 4; k++) { g.cooldown = 0; live.act("fire", 0, 0, 0, "gold"); } } }).shots;
+      record("block live: a guest's own Ooga keeps its pace, jumps at once and is heard once, ends where its host has it, and its guns fire as fast as a host's and no faster, whatever a page asks",
+        rows.every((r) => r.slow > C.SPEED - 0.5 && r.fast < C.SPEED + 0.5 && r.off < 0.4 && r.wait <= 1 && Math.abs(r.top - r.hostTop) < 0.15 && r.jumps === 1 && [r.ak, r.gold].every(([n, own]) => n <= own + 1 && n >= own * 0.85)) && flood <= 2.5 / S.TOOLS.gold.cool + 1, JSON.stringify({ rows, flood }));
+      // What the host alone decides still rules a guest: splatted there, it stops here; moved there, it follows.
+      const hit = lineUp({ secs: 4, at: [0, 20.5], guest: (t, m, live, g, h) => { m.x = t < 3 ? -0.4 : 0; if (t > 1 && !h.hitOnce) { h.hitOnce = true; h.splat = 1; } } });
+      const moved = lineUp({ secs: 3, at: [0, 20.5], guest: (t, m, live, g, h) => { if (t > 1 && !h.hitOnce) { h.hitOnce = true; h.x = 6; } } });
+      record("block live: a guest's own Ooga follows its host's word when the host stops it or puts it elsewhere", hit.off < 0.4 && Math.max(...hit.pace(1.5, 1.9)) < 1 && moved.off < 0.3 && Math.abs(moved.log.at(-1).x - 6) < 0.3, JSON.stringify({ hit: hit.off, moved: moved.off }));
+    }
+    {
+      // The host's Ooga ends up on the other side of a thin wall, near enough that no jump there is called for: this
+      // page's own can't walk through, so it is put there soon, and drawn sliding over. Thrown up, it goes up with it.
+      const rows = [];
+      for (const arena of W.MAPS.slice(W.FIRST_MAP)) for (const trip of [20, 100]) {
+        S.reset(S.create({ map: arena }));
+        const free = (x, z) => { const q = { x, y: 0, z }; S.resolve(q, S.CONFIG.BODY_R); return Math.hypot(q.x - x, q.z - z) < 1e-6 && S.groundAt(x, z, 1) < 0.05; };
+        const b = S.ARENA.BLOCKS.find((b) => b[5] < 0.1 && b[4] > 1.5 && b[1] - b[0] < 1.4 && b[3] - b[2] > 2 && [-1.25, 1.25].every((k) => free((b[0] + b[1]) / 2 + k, (b[2] + b[3]) / 2)));
+        if (!b) continue;
+        const x = (b[0] + b[1]) / 2, z = (b[2] + b[3]) / 2, run = lineUp({ trip, secs: 3, arena, at: [x - 1.25, z], guest: (t, m, live, g, h) => { if (t > 1 && !h.hitOnce) { h.hitOnce = true; h.x = x + 1.25; } } });
+        const there = run.log.find((q) => q.t > 1 && q.x > x + 0.3), step = Math.max(...run.log.map((q, i, l) => i ? Math.abs(q.x - l[i - 1].x) : 0));
+        rows.push({ arena, trip, took: there ? +(there.t - 1).toFixed(2) : null, step: +step.toFixed(2), off: +run.off.toFixed(2) });
+      }
+      const up = lineUp({ secs: 3, at: [0, 20.5], guest: (t, m, live, g, h) => { if (t > 1 && !h.hitOnce) { h.hitOnce = true; h.vy = 11; h.grounded = false; } } }), top = (k) => +Math.max(...up.log.map((q) => q[k])).toFixed(2);
+      record("block live: a guest's own Ooga on the wrong side of a wall is on its host's side in half a second, sliding, not hopping, and one thrown up goes up", rows.length >= 4 && rows.every((r) => r.took !== null && r.took < 0.5 && r.step < 0.6 && r.off < 0.3) && top("hy") > 2 && top("y") > top("hy") * 0.7, JSON.stringify({ rows, up: [top("y"), top("hy")] }));
+      // A guest who takes over stays where its page has it, not where the last frame did; and off a hook in the air it
+      // keeps its speed as the rules say.
+      const p = pairUp(93, "town"), a = p.gs.actors[0], h = p.hs.actors[p.H.live.map.toLocal[2]];
+      Object.assign(h, { x: 0, z: 20.5, y: 0 }); p.send(); for (let n = 0; n < 40; n++) p.G.live.after(1 / 60, still());
+      for (let n = 0; n < 20; n++) p.G.live.after(1 / 60, { ...still(), x: -1 });
+      const at = a.x; p.G.tell({ ...p.m, seats: [0, 0, 52, 0], host: 52, epoch: 2 }); const kept = Math.abs(a.x - at) < 0.01 && Math.abs(at) > 1; p.end();
+      const f = pairUp(94, "town"), hook = f.hs.actors[f.H.live.map.toLocal[2]], g = f.gs.actors[0]; hook.hk = S.H_BIT; f.send(); f.G.live.after(1 / 60, still()); const held = g.flingT || 0; hook.hk = 0; f.send(); const flung = g.flingT; f.end();
+      record("block live: a guest who takes over keeps the place its page has it at, and one let go of a hook keeps its speed a while", kept && held === 0 && flung === S.CONFIG.HOOK_FLING_S, JSON.stringify({ at, now: a.x, held, flung }));
+    }
+    {
+      // A whole zipline ride on a guest's page, on every map and both lines: the cable carries it at the cable's own speed
+      // from the tower to the line's end, never held back by what it passes and then thrown forward.
+      const rows = [];
+      for (const arena of S.MAPS) for (const line of ["blue", "red"]) for (const [trip, fps] of [[20, 60], [100, 60], [60, 30]]) {
+        const z = S.ARENAS[arena].zips[line], pace = S.CONFIG.ZIP_SPEED / fps;
+        const run = lineUp({ trip, fps, secs: z.len / S.CONFIG.ZIP_SPEED + 1.5, arena, at: [z.ax, z.az], guest: (t, m, live, g, h) => { if (t > 0.5 && !h.hitOnce) { h.hitOnce = true; Object.assign(h, { riding: true, zipLine: line, zipT: 0, climbing: false, grounded: false }); } else if (t <= 0.5) h.y = z.ay - S.CONFIG.ZIP_HANG; } });
+        const from = run.log.findIndex((q) => q.rode) + Math.ceil(fps * 0.3), to = run.log.findLastIndex((q) => q.rode), step = run.log.map((q, i, l) => i ? Math.hypot(q.x - l[i - 1].x, q.z - l[i - 1].z) : 0);
+        rows.push({ arena, line, trip, fps, most: +Math.max(...step.slice(from, to + fps)).toFixed(2), least: +Math.min(...step.slice(from, to)).toFixed(2), pace: +pace.toFixed(2), rode: +((to - from) / fps).toFixed(1) });
+      }
+      const bad = rows.filter((r) => r.most > r.pace * 1.5 || r.least < r.pace * 0.5);
+      record("block live: a guest's own zipline ride goes at the cable's speed all the way, with no stop and no leap, on every map and both lines", rows.length === S.MAPS.length * 6 && rows.every((r) => r.rode > 2) && !bad.length, JSON.stringify(bad.length ? bad : rows.slice(0, 6)));
+    }
+    {
+      // The host leaves at each frame of that slide: the new host's own Ooga is on the far side of the wall, not back on
+      // the near one.
+      S.reset(S.create({ map: "town" }));
+      const b = S.ARENA.BLOCKS.find((b) => { const x = (b[0] + b[1]) / 2, z = (b[2] + b[3]) / 2; return b[5] < 0.1 && b[4] > 1.5 && b[1] - b[0] < 1.4 && b[3] - b[2] > 2 && [-1.25, 1.25].every((k) => { const q = { x: x + k, y: 0, z }; S.resolve(q, S.CONFIG.BODY_R); return Math.hypot(q.x - x - k, q.z - z) < 1e-6 && S.groundAt(x + k, z, 1) < 0.05; }); });
+      const x = (b[0] + b[1]) / 2, z = (b[2] + b[3]) / 2, ends = [];
+      for (let n = 1; n <= 30; n++) {
+        const p = pairUp(89, "town", S.resolve), h = p.hs.actors[p.H.live.map.toLocal[2]], g = p.gs.actors[0], dt = 1 / 60;
+        for (const sim of [p.hs, p.gs]) for (const a of sim.actors) { a.bot = false; a.guard = 1e9; }
+        Object.assign(h, { x: x - 1.25, z, y: 0 }); Object.assign(g, { x: x - 1.25, z, y: 0 });
+        for (let i = 0; i < 30 + n; i++) { if (i === 30) h.x = x + 1.25; if (i % 6 === 0) p.send(); context.clock += dt * 1000; p.G.live.after(dt, still()); }
+        // Well into the wall, further than easing toward the host's place gets it.
+        const sliding = Math.abs(g.x - x) < 0.35;
+        p.G.tell({ ...p.m, seats: [0, 0, 52, 0], host: 52, epoch: 2 }); for (const a of p.gs.actors) a.bot = false;
+        for (let i = 0; i < 20; i++) S.step(p.gs, dt, still());
+        if (sliding) ends.push(+(g.x - x).toFixed(2));
+        p.end();
+      }
+      record("block live: a guest who takes over while it is sliding past a wall ends on its host's side", ends.length >= 3 && ends.every((d) => d > 0.3), JSON.stringify(ends));
+    }
+    {
+      // Hot feet on a guest's page: it sees the hop the fire gives, and counts its own jumps down as the host does.
+      const src = readFileSync(new URL("../src/js/scene-block.js", import.meta.url), "utf8"), hop = src.match(/\(e\.type === "jump" && me && [\s\S]*?(?=\n      else if \(e\.type === "cooled"\))/)[0];
+      const say = new Function("e", "me", "sim", "round", "notice", `if ${hop}`);
+      const rows = [20, 100].map((trip) => {
+        let fire = false, wait = 0;
+        const said = [], run = lineUp({ trip, secs: 7, at: [S.ARENAS.town.fire[0], S.ARENAS.town.fire[1]], guest: (t, m, live, g) => { if (g.burnt > 0) fire = true; if (fire && g.grounded && t > wait && t > 1 && g.burnt > 0) { m.jump = 1; wait = t + 0.6; } m.x = t > 1 ? 0.8 : 0; } });
+        for (const q of run.log) for (const type of q.heard) { if (type === "cooled") said.push("cooled"); say({ type }, true, { actors: [{ burnt: q.burnt }] }, { role: "guest" }, (s) => said.push(Number(s.match(/\d+/)[0]))); }
+        const lit = run.log.findIndex((q) => q.heard.includes("burn"));
+        return { trip, said: said.join(), up: +Math.max(...run.log.slice(lit, lit + 40).map((q) => q.y)).toFixed(2), host: +Math.max(...run.log.slice(0, lit + 40).map((q) => q.hy)).toFixed(2) };
+      });
+      record("block live: a guest with hot feet hops from the fire and is told the hops left as the host counts them", rows.every((r) => r.said === "2,1,cooled" && r.up > r.host * 0.6), JSON.stringify(rows));
+    }
     {
       // A guest names a mined block only when its own feed has the height the host announced; it never reuses an earlier one.
       // Every other page runs its own rules and has the number, a solo player beside a live round (role `watch`) included.
@@ -10742,7 +11041,7 @@ const gameRulesChecks = async (pokerClub) => {
       record("block live: a frame naming no Ooga where one is required is refused; legal no-Ooga events pass", !L.validFrame(frameOf(event("pickup", -1)), viewS, viewM) && L.validFrame(frameOf(event("go", -1)), viewS, viewM));
       record("regression: Enter, Space and Play share one menu helper that does nothing from the chairs and leaves a live results screen for the shared menu", scene.includes('if (e.key === "Enter" && phase !== "play") beginFromMenu();') && scene.includes('return beginFromMenu();') && /beginFromMenu = \(\) => \{\s*if \(onDeck\(\)\) return false;\s*if \(phase === "results" && kept\) \{ showBoard\(\); return true; \}/.test(scene));
       record("regression: the zoom keys work from the chairs, ahead of the check that ends key handling outside play", scene.indexOf('if (onDeck()) { if (e.key === "+"') > 0 && scene.indexOf('if (onDeck()) { if (e.key === "+"') < scene.indexOf('if (phase !== "play" || e.repeat'));
-      record("regression: the last frame's winning capture is heard before the reset, and a thrown event can't leave the queue full", /renderLive = \(m\) => \{[\s\S]{0,200}hearCaptures\(\)/.test(scene) && scene.includes("} finally { sim.eventCount = 0; }"));
+      record("regression: the last frame's winning capture is heard before the reset, and a thrown event can't leave the queue full", /renderLive = \(m, lost = false\) => \{[\s\S]{0,200}hearCaptures\(\)/.test(scene) && scene.includes("} finally { sim.eventCount = 0; }"));
       record("regression: chairs-full clears out of play and a no-room visit has no dead Register button", scene.includes("if (!play) chairsFull = false;") && scene.includes("el.watchReg.hidden = !round;"));
     }
     {

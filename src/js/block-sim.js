@@ -696,7 +696,7 @@
   // Point the world queries at sim's map and crates.
   const use = (sim) => {
     CRATES = sim.crates;
-    if (ARENA.id !== sim.map) { ARENA = ARENAS[sim.map]; BLOCKS = ARENA.BLOCKS; LEDGES = ARENA.ledges || []; }
+    if (ARENA.id !== sim.map) { ARENA = ARENAS[sim.map]; BLOCKS = ARENA.BLOCKS; LEDGES = ARENA.ledges || []; NEAR = nearFor(ARENA); }
   };
   // The island is an oval, `W` by `L` its half sizes. `edgeDist` is how far (x, z) is inside its rim, about, and writes
   // the unit way out into EDGE; `isleDepth` is the rock under a spot, deepening toward the middle.
@@ -743,11 +743,20 @@
     }
     return false;
   };
-  const restFor = () => {
+  // Worked out a part at a time (`restWork`, `n` cells a call) so `warm` can spread it over frames; `restFor` finishes
+  // whatever is left.
+  const restWork = (n) => {
     let G = restCache[ARENA.id];
-    if (G) return G;
-    const nx = Math.round(2 * ARENA.W / REST_CELL) + 1, nz = Math.round(2 * ARENA.L / REST_CELL) + 1, walk = new Uint8Array(nx * nz), roof = new Float32Array(nx * nz), keep = CRATES;
+    if (G && !G.stack) return G;
+    const nx = Math.round(2 * ARENA.W / REST_CELL) + 1, nz = Math.round(2 * ARENA.L / REST_CELL) + 1, keep = CRATES;
     CRATES = [];
+    if (!G) {
+      const si = Math.round((0.25 + ARENA.W) / REST_CELL), sj = Math.round((ARENA.spawnZ + 0.25 + ARENA.L) / REST_CELL);
+      G = restCache[ARENA.id] = { walk: new Uint8Array(nx * nz), roof: new Float32Array(nx * nz), nx, nz, stack: [si * nz + sj] };
+      G.walk[si * nz + sj] = 1;
+      G.roof[si * nz + sj] = ceilingAt(si * REST_CELL - ARENA.W, sj * REST_CELL - ARENA.L, 0, REST_CELL * 0.5);
+    }
+    const { walk, roof, stack } = G;
     const clear = (i, j) => {
       const x = i * REST_CELL - ARENA.W, z = j * REST_CELL - ARENA.L;
       if (!isleIn(x, z, 1) || nearGrave(x, z)) return false;
@@ -755,10 +764,7 @@
       resolve(REST_BODY, CONFIG.BODY_R * 0.95, 0.05);
       return REST_BODY.x === x && REST_BODY.z === z;
     };
-    const si = Math.round((0.25 + ARENA.W) / REST_CELL), sj = Math.round((ARENA.spawnZ + 0.25 + ARENA.L) / REST_CELL), stack = [si * nz + sj];
-    walk[si * nz + sj] = 1;
-    roof[si * nz + sj] = ceilingAt(si * REST_CELL - ARENA.W, sj * REST_CELL - ARENA.L, 0, REST_CELL * 0.5);
-    while (stack.length) {
+    for (; stack.length && n > 0; n--) {
       const k = stack.pop(), i = Math.floor(k / nz), j = k % nz;
       for (let d = 0; d < 4; d++) {
         const ni = i + (d === 0 ? 1 : d === 1 ? -1 : 0), nj = j + (d === 2 ? 1 : d === 3 ? -1 : 0);
@@ -769,9 +775,10 @@
       }
     }
     CRATES = keep;
-    G = restCache[ARENA.id] = { walk, roof, nx, nz };
+    if (!stack.length) G.stack = null;
     return G;
   };
+  const restFor = () => restWork(Infinity);
   const restSpot = (x, z, y = 0) => {
     const G = restFor(), { walk, roof, nx, nz } = G;
     const i0 = Math.max(0, Math.min(nx - 1, Math.round((x + ARENA.W) / REST_CELL))), j0 = Math.max(0, Math.min(nz - 1, Math.round((z + ARENA.L) / REST_CELL)));
@@ -831,17 +838,52 @@
     return REST;
   };
   const crateBox = (c) => { CB[0] = c.x - CONFIG.CRATE_HALF; CB[1] = c.x + CONFIG.CRATE_HALF; CB[2] = c.z - CONFIG.CRATE_HALF; CB[3] = c.z + CONFIG.CRATE_HALF; CB[4] = c.y + CONFIG.CRATE_H; CB[5] = c.y; return CB; };
-  const boxCount = () => BLOCKS.length + CRATES.length;
-  // The i-th box: a fixed block, then the live crates (a dead crate is an empty box nothing touches).
-  const boxAt = (i) => {
-    if (i < BLOCKS.length) return BLOCKS[i];
-    const c = CRATES[i - BLOCKS.length];
-    if (!c.live) { CB[0] = CB[1] = CB[2] = CB[3] = 1e9; CB[4] = CB[5] = 0; return CB; }
-    return crateBox(c);
+  // The fixed blocks by where they stand, so a check reads only those nearby: the map cut into squares `NEAR_CELL` on a
+  // side, each listing (in the blocks' own order) every block within `NEAR_M` of it. A reach under `NEAR_M` round any
+  // spot in a square therefore finds every block it could touch in that square's list, and the answer is the one a walk
+  // through the whole map gives. Laid once a map.
+  const NEAR_CELL = 3, NEAR_M = 1.25;
+  const nearFor = (A) => {
+    if (A.near) return A.near;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const b of A.BLOCKS) { x0 = Math.min(x0, b[0]); x1 = Math.max(x1, b[1]); z0 = Math.min(z0, b[2]); z1 = Math.max(z1, b[3]); }
+    x0 -= NEAR_M; z0 -= NEAR_M;
+    const nx = Math.floor((x1 + NEAR_M - x0) / NEAR_CELL) + 1, nz = Math.floor((z1 + NEAR_M - z0) / NEAR_CELL) + 1;
+    // One more square, empty, for anywhere off the map.
+    const cells = Array.from({ length: nx * nz + 1 }, () => []), at = (v, v0, n) => Math.max(0, Math.min(n - 1, Math.floor((v - v0) / NEAR_CELL)));
+    A.BLOCKS.forEach((b, n) => {
+      for (let i = at(b[0] - NEAR_M, x0, nx), i1 = at(b[1] + NEAR_M, x0, nx); i <= i1; i++) for (let j = at(b[2] - NEAR_M, z0, nz), j1 = at(b[3] + NEAR_M, z0, nz); j <= j1; j++) cells[i * nz + j].push(n);
+    });
+    const first = new Uint32Array(nx * nz + 2);
+    cells.forEach((c, k) => { first[k + 1] = first[k] + c.length; });
+    return A.near = { x0, z0, nx, nz, first, list: Uint16Array.from(cells.flat()), none: nx * nz };
+  };
+  let NEAR = nearFor(ARENA);
+  // The square (x, z) is in.
+  const nearCell = (x, z) => {
+    const i = Math.floor((x - NEAR.x0) / NEAR_CELL), j = Math.floor((z - NEAR.z0) / NEAR_CELL);
+    return i >= 0 && j >= 0 && i < NEAR.nx && j < NEAR.nz ? i * NEAR.nz + j : NEAR.none;
   };
   // A crouching Ooga is shorter: low cover hides it and a ball thrown at chest height sails over.
   const heightOf = (a) => a.crouch ? CONFIG.CROUCH_H : CONFIG.HEIGHT;
-  // Push a body of radius r out of every box it overlaps in height, and the arena's edge, sliding along what it hits.
+  // One box's part of `resolve`: true when it moved the body.
+  const pushOut = (p, r, step, feet, head, b) => {
+    if (feet >= b[4] - step || head <= b[5]) return false;
+    const cx = p.x < b[0] ? b[0] : p.x > b[1] ? b[1] : p.x, cz = p.z < b[2] ? b[2] : p.z > b[3] ? b[3] : p.z;
+    const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) return false;
+    if (d2 > 1e-9) {
+      const d = Math.sqrt(d2), k = (r - d) / d;
+      p.x += dx * k;
+      p.z += dz * k;
+    } else {
+      // Inside the box: out by the nearest face.
+      const l = p.x - b[0], rt = b[1] - p.x, nn = p.z - b[2], f = b[3] - p.z, m = Math.min(l, rt, nn, f);
+      if (m === l) p.x = b[0] - r; else if (m === rt) p.x = b[1] + r; else if (m === nn) p.z = b[2] - r; else p.z = b[3] + r;
+    }
+    return true;
+  };
+  // Push a body of radius r (under `NEAR_M`) out of every box it overlaps in height, and the arena's edge, sliding along what it hits.
   // A body standing on a box's top, or passing under a floating one, is clear of it.
   // `step` is how far below its top a body's feet may be and still walk onto a box (a stair).
   const resolve = (p, r, step = 0.05) => {
@@ -852,22 +894,20 @@
       if (p.x < g[0] - 0.5 || p.x > g[1] + 0.5 || p.z < g[2] - 0.5 || p.z > g[3] + 0.5) continue;
       p.x = Math.max(g[0] + 0.05, Math.min(g[1] - 0.05, p.x)); p.z = Math.max(g[2] + 0.05, Math.min(g[3] - 0.05, p.z));
     }
-    for (let i = 0, n = boxCount(); i < n; i++) {
-      const b = boxAt(i);
-      if (feet >= b[4] - step || head <= b[5]) continue;
-      const cx = p.x < b[0] ? b[0] : p.x > b[1] ? b[1] : p.x, cz = p.z < b[2] ? b[2] : p.z > b[3] ? b[3] : p.z;
-      const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 >= r * r) continue;
-      if (d2 > 1e-9) {
-        const d = Math.sqrt(d2), k = (r - d) / d;
-        p.x += dx * k;
-        p.z += dz * k;
-      } else {
-        // Inside the box: out by the nearest face.
-        const l = p.x - b[0], rt = b[1] - p.x, nn = p.z - b[2], f = b[3] - p.z, m = Math.min(l, rt, nn, f);
-        if (m === l) p.x = b[0] - r; else if (m === rt) p.x = b[1] + r; else if (m === nn) p.z = b[2] - r; else p.z = b[3] + r;
-      }
+    // The blocks in their own order, each against where the last push left the body: pushed into another square, it goes
+    // on through that one's list from the same place in the order.
+    const { first, list } = NEAR;
+    let cell = nearCell(p.x, p.z);
+    for (let k = first[cell], end = first[cell + 1]; k < end; k++) {
+      const at = list[k];
+      if (!pushOut(p, r, step, feet, head, BLOCKS[at])) continue;
+      const now = nearCell(p.x, p.z);
+      if (now === cell) continue;
+      cell = now; k = first[cell]; end = first[cell + 1];
+      while (k < end && list[k] <= at) k++;
+      k--;
     }
+    for (let i = 0; i < CRATES.length; i++) if (CRATES[i].live) pushOut(p, r, step, feet, head, crateBox(CRATES[i]));
     // The island's edge is open; a body that has gone over it and is down under the top is kept out of the rock, out
     // past the nearest edge, until it climbs back over.
     if (feet < -CONFIG.RIM && head > -isleDepth(p.x, p.z) && onIsland(p.x, p.z) && !inGrave(p.x, p.z)) {
@@ -879,8 +919,15 @@
   // Over the open edge there is nothing (-Infinity), and nor is there for feet already down under the island's top.
   const groundAt = (x, z, y, r = CONFIG.BODY_R * 0.7) => {
     let g = onIsland(x, z) && (y >= -CONFIG.RIM || inGrave(x, z)) ? (inGrave(x, z) ? GRAVE_Y : 0) : -Infinity;
-    for (let i = 0, n = boxCount(); i < n; i++) {
-      const b = boxAt(i);
+    const { first, list } = NEAR, cell = nearCell(x, z);
+    for (let k = first[cell], end = first[cell + 1]; k < end; k++) {
+      const b = BLOCKS[list[k]];
+      if (b[4] > y + 0.05 || b[4] <= g || x < b[0] - r || x > b[1] + r || z < b[2] - r || z > b[3] + r) continue;
+      g = b[4];
+    }
+    for (let i = 0; i < CRATES.length; i++) {
+      if (!CRATES[i].live) continue;
+      const b = crateBox(CRATES[i]);
       if (b[4] > y + 0.05 || b[4] <= g || x < b[0] - r || x > b[1] + r || z < b[2] - r || z > b[3] + r) continue;
       g = b[4];
     }
@@ -895,8 +942,9 @@
   // The lowest bottom of a floating block over a body, above its feet: what its head would hit.
   const ceilingAt = (x, z, y, r = CONFIG.BODY_R * 0.7) => {
     let c = Infinity;
-    for (let i = 0; i < BLOCKS.length; i++) {
-      const b = BLOCKS[i];
+    const { first, list } = NEAR, cell = nearCell(x, z);
+    for (let k = first[cell], end = first[cell + 1]; k < end; k++) {
+      const b = BLOCKS[list[k]];
       if (b[5] <= y + 0.05 || b[5] >= c || x < b[0] - r || x > b[1] + r || z < b[2] - r || z > b[3] + r) continue;
       c = b[5];
     }
@@ -905,8 +953,14 @@
   // True when a point at height y is inside a box or the island's rock; past the open edge is open air.
   const solidAt = (x, y, z) => {
     if (y <= 0) return y > -isleDepth(x, z) && onIsland(x, z) && !(inGrave(x, z) && y > GRAVE_Y);
-    for (let i = 0, n = boxCount(); i < n; i++) {
-      const b = boxAt(i);
+    const { first, list } = NEAR, cell = nearCell(x, z);
+    for (let k = first[cell], end = first[cell + 1]; k < end; k++) {
+      const b = BLOCKS[list[k]];
+      if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && y < b[4] && y > b[5]) return true;
+    }
+    for (let i = 0; i < CRATES.length; i++) {
+      if (!CRATES[i].live) continue;
+      const b = crateBox(CRATES[i]);
       if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && y < b[4] && y > b[5]) return true;
     }
     return false;
@@ -939,8 +993,26 @@
       const g = ARENA.graves[i];
       if (crossesRect(ax, az, bx, bz, g[0] - r, g[1] + r, g[2] - r, g[3] + r)) return false;
     }
-    for (let i = 0, n = boxCount(); i < n; i++) {
-      const b = boxAt(i);
+    // The squares the line passes through, a column of them at a time: a line within r (under `NEAR_M`) of a block has a
+    // point in a square that lists it.
+    const { x0, z0, nx, nz, first, list } = NEAR, dx = bx - ax, dz = bz - az, lo = Math.min(ax, bx), hi = Math.max(ax, bx);
+    const i0 = Math.max(0, Math.floor((lo - x0) / NEAR_CELL)), i1 = Math.min(nx - 1, Math.floor((hi - x0) / NEAR_CELL));
+    for (let i = i0; i <= i1; i++) {
+      let za = az, zb = bz;
+      if (hi - lo > 1e-6) {
+        const left = Math.max(lo, x0 + i * NEAR_CELL), right = Math.min(hi, x0 + (i + 1) * NEAR_CELL);
+        za = az + dz * (left - ax) / dx; zb = az + dz * (right - ax) / dx;
+      }
+      const j0 = Math.max(0, Math.floor((Math.min(za, zb) - z0) / NEAR_CELL)), j1 = Math.min(nz - 1, Math.floor((Math.max(za, zb) - z0) / NEAR_CELL));
+      for (let j = j0; j <= j1; j++) for (let k = first[i * nz + j], end = first[i * nz + j + 1]; k < end; k++) {
+        const b = BLOCKS[list[k]];
+        if (b[5] > floor + 1.4 || b[4] < floor + over) continue;
+        if (crossesRect(ax, az, bx, bz, b[0] - r, b[1] + r, b[2] - r, b[3] + r)) return false;
+      }
+    }
+    for (let i = 0; i < CRATES.length; i++) {
+      if (!CRATES[i].live) continue;
+      const b = crateBox(CRATES[i]);
       if (b[5] > floor + 1.4 || b[4] < floor + over) continue;
       if (crossesRect(ax, az, bx, bz, b[0] - r, b[1] + r, b[2] - r, b[3] + r)) return false;
     }
@@ -1005,8 +1077,15 @@
     const h = CONFIG.CRATE_HALF, top = y + CONFIG.CRATE_H;
     if (!isleIn(x, z, h)) return false;
     for (const t of TEAMS) { const s = ARENA.stands[t]; if (Math.hypot(x - s.x, z - s.z) < CONFIG.STAND_CLEAR) return false; }
-    for (let i = 0, n = boxCount(); i < n; i++) {
-      const b = boxAt(i);
+    const { first, list } = NEAR, cell = nearCell(x, z);
+    for (let k = first[cell], end = first[cell + 1]; k < end; k++) {
+      const b = BLOCKS[list[k]];
+      if (b[5] >= top - 0.01 || b[4] <= y + 0.01) continue;
+      if (x + h > b[0] && x - h < b[1] && z + h > b[2] && z - h < b[3]) return false;
+    }
+    for (let i = 0; i < CRATES.length; i++) {
+      if (!CRATES[i].live) continue;
+      const b = crateBox(CRATES[i]);
       if (b[5] >= top - 0.01 || b[4] <= y + 0.01) continue;
       if (x + h > b[0] && x - h < b[1] && z + h > b[2] && z - h < b[3]) return false;
     }
@@ -1203,15 +1282,23 @@
       emit(sim, "landed", f.team, f.thrower, f.x, f.y, f.z);
     }
   };
+  // Whether actor `a` can place a crate a step along `yaw`, for `build` and for a live guest's page, which asks before it
+  // sends one; where, into BUILD.
+  const BUILD = { x: 0, y: 0, z: 0 };
+  const mayBuild = (sim, a, yaw) => {
+    use(sim);
+    if (sim.over || a.splat > 0 || a.trapped > 0 || a.crates <= 0 || !a.grounded) return false;
+    const x = BUILD.x = a.x + Math.sin(yaw) * 1.4, z = BUILD.z = a.z + Math.cos(yaw) * 1.4;
+    // On the surface in front, no higher than a stack, and none far below the feet: a tower's crate landed on the ground.
+    const y = BUILD.y = groundAt(x, z, a.y + 0.1, 0);
+    return (a.team === "blue" ? z : -z) >= 2 && y <= MAX_STACK_Y && a.y - y <= MAX_STACK_Y && freeSpot(sim, x, z, y);
+  };
   // Place a crate a step from actor `id` along `yaw` (its heading if not given), on their own half, from their stock.
   const build = (sim, id = 0, yaw = sim.actors[id].heading) => {
-    use(sim);
     const a = sim.actors[id];
-    if (sim.over || a.splat > 0 || a.trapped > 0 || a.crates <= 0 || !a.grounded) return false;
-    const x = a.x + Math.sin(yaw) * 1.4, z = a.z + Math.cos(yaw) * 1.4;
-    // On the surface in front, no higher than a stack, and none far below the feet: a tower's crate landed on the ground.
-    const y = groundAt(x, z, a.y + 0.1, 0);
-    if ((a.team === "blue" ? z : -z) < 2 || y > MAX_STACK_Y || a.y - y > MAX_STACK_Y || !addCrate(sim, a.team, x, z, y)) return false;
+    if (!mayBuild(sim, a, yaw)) return false;
+    const { x, y, z } = BUILD;
+    if (!addCrate(sim, a.team, x, z, y)) return false;
     a.crates--;
     emit(sim, "build", a.team, id, x, y, z);
     return true;
@@ -1296,9 +1383,11 @@
   // way (the carrier itself is clear, so straight over its middle always fits). Writes RIDE_AT.
   const RIDE_AT = { x: 0, y: 0, z: 0, crouch: false };
   const RIDE_PROBE = { x: 0, y: 0, z: 0, crouch: false };
+  const RIDE_OFFSETS = [1, 0.66, 0.33, 0];
   const rideAt = (m) => {
     const sh = Math.sin(m.heading), ch = Math.cos(m.heading), y = m.y + CONFIG.RIDE_UP;
-    for (const k of [1, 0.66, 0.33, 0]) {
+    for (let i = 0; i < RIDE_OFFSETS.length; i++) {
+      const k = RIDE_OFFSETS[i];
       const x = m.x - sh * CONFIG.RIDE_BACK * k, z = m.z - ch * CONFIG.RIDE_BACK * k;
       RIDE_PROBE.x = x; RIDE_PROBE.z = z; RIDE_PROBE.y = y;
       resolve(RIDE_PROBE, CONFIG.BODY_R * 0.9, 0.05);
@@ -1468,11 +1557,16 @@
     }
     return best;
   };
+  // Whether actor `a` can fire `kind` now, for `fire` and for a live guest's page, which asks before it sends a shot.
+  const mayFire = (sim, a, kind) => {
+    const tool = TOOLS[kind];
+    return !(sim.over || !tool || a.splat > 0 || a.trapped > 0 || a.cooldown > 0 || (tool.max && a[kind] <= 0) || (kind === "crate") !== a.holding || a.burnt > 0 || a.slip > 0 || a.grabbed || (kind === "gold" && !a.gold) || (kind === "ak" && (a.akMag <= 0 || a.akReload > 0)));
+  };
   // Throw tool `kind` from actor `id` along `yaw` (radians, 0 toward +z) with an upward `pitch` added to the lob.
   const fire = (sim, id, yaw, pitch = 0, kind = "paint") => {
     use(sim);
     const a = sim.actors[id], tool = TOOLS[kind];
-    if (sim.over || !tool || a.splat > 0 || a.trapped > 0 || a.cooldown > 0 || (tool.max && a[kind] <= 0) || (kind === "crate") !== a.holding || a.burnt > 0 || a.slip > 0 || a.grabbed || (kind === "gold" && !a.gold) || (kind === "ak" && (a.akMag <= 0 || a.akReload > 0))) return false;
+    if (!mayFire(sim, a, kind)) return false;
     let s = null;
     for (let i = 0; i < sim.shots.length && !s; i++) if (!sim.shots[i].live) s = sim.shots[i];
     if (!s) return false;
@@ -1639,14 +1733,18 @@
   // nearest stance (a cell by the edge with a clear throw out over it), so a route round the mounds, caves and walls is
   // simply downhill. `stance` is how far in a stance may stand.
   const dragCache = {}, DRAG_STANCE = [0.9, 1.5], DRAG_N = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  const dragFor = () => {
+  // A part at a time, as `restWork`: `n` rows of cells a call, then as many cells of the walk back from the stances.
+  const dragWork = (n) => {
     let D = dragCache[ARENA.id];
-    if (D) return D;
-    const nx = Math.round(2 * ARENA.W / REST_CELL) + 1, nz = Math.round(2 * ARENA.L / REST_CELL) + 1, dist = new Int32Array(nx * nz).fill(-1), queue = new Int32Array(nx * nz), keep = CRATES;
+    if (D && !D.queue) return D;
+    if (!D) {
+      const nx = Math.round(2 * ARENA.W / REST_CELL) + 1, nz = Math.round(2 * ARENA.L / REST_CELL) + 1;
+      D = dragCache[ARENA.id] = { dist: new Int32Array(nx * nz).fill(-1), nx, nz, queue: new Int32Array(nx * nz), open: new Uint8Array(nx * nz), row: 0, head: 0, tail: 0 };
+    }
+    const { dist, nx, nz, queue, open } = D, keep = CRATES;
     CRATES = [];
-    const open = new Uint8Array(nx * nz);
-    let tail = 0;
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    let tail = D.tail;
+    for (; D.row < nx && n > 0; D.row++, n--) for (let i = D.row, j = 0; j < nz; j++) {
       const x = i * REST_CELL - ARENA.W, z = j * REST_CELL - ARENA.L, e = edgeDist(x, z);
       if (e < 0.8) continue;
       REST_BODY.x = x; REST_BODY.y = 0; REST_BODY.z = z;
@@ -1659,10 +1757,11 @@
       dist[i * nz + j] = 0;
       queue[tail++] = i * nz + j;
     }
-    for (let head = 0; head < tail; head++) {
-      const k = queue[head], i = Math.floor(k / nz), j = k % nz;
-      for (let n = 0; n < DRAG_N.length; n++) {
-        const ni = i + DRAG_N[n][0], nj = j + DRAG_N[n][1];
+    CRATES = keep;
+    for (n *= nz; D.row === nx && D.head < tail && n > 0; D.head++, n--) {
+      const k = queue[D.head], i = Math.floor(k / nz), j = k % nz;
+      for (let d = 0; d < DRAG_N.length; d++) {
+        const ni = i + DRAG_N[d][0], nj = j + DRAG_N[d][1];
         if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
         const m = ni * nz + nj;
         if (dist[m] >= 0 || !open[m]) continue;
@@ -1670,10 +1769,11 @@
         queue[tail++] = m;
       }
     }
-    CRATES = keep;
-    D = dragCache[ARENA.id] = { dist, nx, nz };
+    D.tail = tail;
+    if (D.row === nx && D.head === tail) D.queue = D.open = null;
     return D;
   };
+  const dragFor = () => dragWork(Infinity);
   // The cell a gorilla at (x, z) is on: its own, or the nearest on the route (it can be pressed against a wall).
   const dragCell = (D, x, z) => {
     const i0 = Math.max(0, Math.min(D.nx - 1, Math.round((x + ARENA.W) / REST_CELL))), j0 = Math.max(0, Math.min(D.nz - 1, Math.round((z + ARENA.L) / REST_CELL)));
@@ -2332,19 +2432,34 @@
   };
   // ---- Finding the way (maps with a `nav`: Haunted Hollow's houses) ----
   // The nodes of both halves, and which pairs see each other past the fixed blocks, worked out once a map.
+  const HOOK_UNDER = 1.5;
   const navCache = {}, STAIRS_S = 2;
-  const navFor = () => {
+  // A part at a time, as `restWork`: what `rows` more of the nodes see.
+  const navWork = (rows) => {
     let N = navCache[ARENA.id];
-    if (N) return N;
-    const pts = [...ARENA.nav.blue, ...ARENA.nav.red], n = pts.length, keep = CRATES;
+    if (N && N.ready) return N;
+    if (!N) {
+      const pts = [...ARENA.nav.blue, ...ARENA.nav.red], n = pts.length;
+      N = navCache[ARENA.id] = { pts, see: [], linked: new Set(), dist: new Float64Array(n + 1), prev: new Int16Array(n + 1), done: new Uint8Array(n + 1), seeEnd: new Uint8Array(n), ready: false };
+    }
+    const { pts, see, linked } = N, keep = CRATES, lvl = (p) => p[2] || 0;
     CRATES = [];
-    const lvl = (p) => p[2] || 0;
-    const see = Array.from({ length: n }, (_, i) => pts.map((q, j) => i !== j && lvl(pts[i]) === lvl(q) && clearLine(pts[i][0], pts[i][1], q[0], q[1], CONFIG.BODY_R * 0.8, lvl(q) ? 0.05 : 0, lvl(q))));
-    const linked = new Set();
-    for (const [i, j] of ARENA.nav.links || []) { see[i][j] = see[j][i] = true; linked.add(i).add(j); }
+    for (; see.length < pts.length && rows > 0; rows--) {
+      const i = see.length;
+      see.push(pts.map((q, j) => i !== j && lvl(pts[i]) === lvl(q) && clearLine(pts[i][0], pts[i][1], q[0], q[1], CONFIG.BODY_R * 0.8, lvl(q) ? 0.05 : 0, lvl(q))));
+    }
     CRATES = keep;
-    N = navCache[ARENA.id] = { pts, see, linked, dist: new Float64Array(n + 1), prev: new Int16Array(n + 1), done: new Uint8Array(n + 1), seeEnd: new Uint8Array(n) };
+    if (see.length < pts.length) return N;
+    for (const [i, j] of ARENA.nav.links || []) { see[i][j] = see[j][i] = true; linked.add(i).add(j); }
+    N.ready = true;
     return N;
+  };
+  const navFor = () => navWork(Infinity);
+  // A slice of the work a round on `sim`'s map would otherwise stop for in the middle of play: the ground a loose block
+  // can lie on, the gorillas' way to the edge and the bots' way round. Call it a frame at a time until it returns true.
+  const warm = (sim) => {
+    use(sim);
+    return !restWork(100).stack && !dragWork(1).queue && (!ARENA.nav || navWork(4).ready);
   };
   // When the bot can't run straight at its goal (or is up on a house's floor), the next node on the shortest way there through
   // the nodes on its own floor (seen past only that floor's boxes), every half second.
@@ -2672,11 +2787,11 @@
       }
     }
     if (ex && a.hopT > 0) a.hopT -= dt;
-    // A hidden hook in easy reach on the ground: go and get it.
+    // A hidden hook in easy reach on the ground: go and get it, unless it lies under the roof or floor the bot is on.
     if (a.detour <= 0 && !a.hook && !a.carrying && !a.botClimb && sim.prep <= 0) {
       let best = null, bd = 16 * 16;
       for (const h of sim.hooks) {
-        if (h.state !== 0 || h.y > 0.5) continue;
+        if (h.state !== 0 || h.y > 0.5 || a.y - h.y > HOOK_UNDER) continue;
         const dd = (h.x - a.x) ** 2 + (h.z - a.z) ** 2;
         if (dd < bd) { bd = dd; best = h; }
       }
@@ -2942,6 +3057,115 @@
     a.falls++;
     emit(sim, "respawn", a.team, a.id, a.x, 0, a.z);
   };
+  // The three parts of an Ooga's own movement, which a step gives every player and a live guest's page runs ahead of its
+  // host (`ahead`), so both move by one set of rules. `stride` is the stick: crouch, sprint and the speed it runs up to.
+  const stride = (sim, a, dt, input) => {
+    a.crouch = !!input.crouch && a.grounded;
+    // Sprint: Shift held, moving, not crouched or netted, while there's stamina. It runs out after `SPRINT_S`, then
+    // refills after a short rest; run it dry and it must refill to `SPRINT_MIN` before it works again.
+    const wants = !!input.sprint && !a.crouch && a.netted <= 0 && (input.x !== 0 || input.z !== 0);
+    a.sprinting = wants && !a.tired && a.stamina > 0;
+    if (a.sprinting) {
+      a.stamina = Math.max(0, a.stamina - dt);
+      a.rest = CONFIG.SPRINT_REST;
+      if (a.stamina === 0) { a.tired = true; emit(sim, "winded", a.team, a.id, a.x, a.y, a.z); }
+    } else if (a.rest > 0) a.rest -= dt;
+    else {
+      a.stamina = Math.min(CONFIG.SPRINT_S, a.stamina + dt * CONFIG.SPRINT_S / CONFIG.SPRINT_REFILL);
+      if (a.tired && a.stamina >= CONFIG.SPRINT_S * CONFIG.SPRINT_MIN) a.tired = false;
+    }
+    const speed = CONFIG.SPEED * (a.rider ? CONFIG.MOUNT_SLOW : 1) * (a.crouch ? CONFIG.CROUCH_SPEED : 1) * (a.sprinting ? CONFIG.SPRINT : 1) * (a.netted > 0 ? CONFIG.NET_SLOW : 1) * (a.boots > 0 ? CONFIG.BOOTS : 1) * (a.burnt > 0 ? CONFIG.BURN_SLOW : 1) * (a.flight === 2 ? CONFIG.CHUTE_SPEED / CONFIG.SPEED : 1);
+    // On a rope the Ooga swings: the air gives it only a nudge.
+    const tx = input.x * speed, tz = input.z * speed, k = Math.min(1, CONFIG.ACCEL * dt) * (!a.grounded && (a.hk === H_BIT || a.flingT > 0) ? (input.x || input.z ? CONFIG.HOOK_AIR : 0) : 1);
+    a.vx += (tx - a.vx) * k;
+    a.vz += (tz - a.vz) * k;
+  };
+  // A jump from the ground, and one more in the air, carrying or not; a net stops both.
+  const hop = (sim, a) => {
+    if (a.netted > 0 || a.flight) return;
+    const k = a.carrying ? CONFIG.CARRY_JUMP : 1;
+    if (a.grounded) {
+      a.vy = CONFIG.JUMP * k; a.grounded = false; a.jumps = 1;
+      emit(sim, "jump", a.team, a.id, a.x, a.y, a.z);
+      // Each hop cools burnt feet a little; enough of them and the Ooga can run again.
+      if (a.burnt > 0 && --a.burnt === 0) emit(sim, "cooled", a.team, a.id, a.x, a.y, a.z);
+    } else if (a.jumps > 0) { a.vy = CONFIG.JUMP2 * k; a.jumps = 0; emit(sim, "jump2", a.team, a.id, a.x, a.y, a.z); }
+  };
+  // Along, out of whatever is in the way, and up or down: walls, crates (shoved unless `push` is false), stairs, the
+  // jetpack, ladders, floors and ceilings.
+  const travel = (sim, a, dt, input, free, push = true) => {
+    a.x += a.vx * dt;
+    a.z += a.vz * dt;
+    // Fortifying keeps each side to its own half.
+    if (sim.prep > 0) {
+      if (a.team === "blue" && a.z < 1) a.z = 1;
+      else if (a.team === "red" && a.z > -1) a.z = -1;
+    }
+    a.pushing = false;
+    if (push) pushCrates(sim, a);
+    // On foot, a stair (a box no higher than `STEP_UP`) is walked up rather than walked into.
+    const stepUp = a.grounded ? CONFIG.STEP_UP : 0.05;
+    resolve(a, CONFIG.BODY_R, stepUp);
+    // The jetpack, every Ooga's as on the island: Space held in the air, once the jump has lost its lift, thrusts up on
+    // the fuel and keeps thrusting to the top speed, never braking a throw or a bounce already rising faster; standing,
+    // the tank refills.
+    if (a.jetT > 0) a.jetT -= dt;
+    a.jetting = free && (a.bot ? a.jetT > 0 : !!input.jet) && !a.grounded && !a.flight && !a.riding && a.netted <= 0 && a.burnt <= 0 && a.slip <= 0
+      && a.fuel > 0 && a.vy <= (a.jetting ? CONFIG.JET_RISE : 1.5) && a.y < CONFIG.JET_CEILING;
+    if (a.jetting) a.fuel = Math.max(0, a.fuel - dt);
+    else if (a.grounded && a.fuel < CONFIG.JET_FUEL) a.fuel = Math.min(CONFIG.JET_FUEL, a.fuel + dt * CONFIG.JET_FUEL / CONFIG.JET_REFILL);
+    // A ladder: pushing into a tower's ladder climbs it, and at the top steps onto the platform.
+    const ladder = (!a.bot || a.botClimb) && free && a.netted <= 0 && !a.holding && !a.grabbed ? ladderAt(a) : null;
+    a.climbing = !!ladder && (a.bot ? a.botClimb : input.x * ladder.dx + input.z * ladder.dz > 0.3);
+    // Height: fall onto whatever is underneath, and stop at a floor overhead.
+    const ground = groundAt(a.x, a.z, a.y + (stepUp > 0.05 ? stepUp : 0));
+    if (a.climbing) {
+      // Held to the climb's line across, free along it.
+      if (ladder.dx) a.x = (ladder.zone[0] + ladder.zone[1]) / 2; else a.z = (ladder.zone[2] + ladder.zone[3]) / 2;
+      a.vx = a.vz = a.vy = 0;
+      a.y = Math.min(ladder.top, a.y + CONFIG.CLIMB * dt);
+      a.grounded = false;
+      a.jumps = 0;
+      if (a.y >= ladder.top) {
+        a.x += ladder.dx * 0.9; a.z += ladder.dz * 0.9;
+        a.grounded = true; a.climbing = false; a.flight = 0;
+        emit(sim, "climbed", a.team, a.id, a.x, a.y, a.z);
+      }
+    } else if (a.vy !== 0 || a.y > ground) {
+      // Under a parachute the fall is a steady drift.
+      if (a.flight === 2) a.vy = -CONFIG.CHUTE_FALL; else a.vy -= CONFIG.FALL * dt;
+      if (a.jetting) a.vy = Math.min(CONFIG.JET_RISE, (CONFIG.JET_CEILING - a.y) * CONFIG.JET_EASE, a.vy + CONFIG.JET_ACCEL * dt);
+      a.y += a.vy * dt;
+      const ceiling = ceilingAt(a.x, a.z, a.y - a.vy * dt);
+      if (a.vy > 0 && a.y + heightOf(a) > ceiling) { a.y = ceiling - heightOf(a); a.vy = 0; }
+      if (a.y <= ground) {
+        if (!a.grounded && a.vy < -1) emit(sim, "land", a.team, a.id, a.x, ground, a.z);
+        if (a.flight) { a.flight = 0; emit(sim, "touchdown", a.team, a.id, a.x, ground, a.z); }
+        a.y = ground; a.vy = 0; a.grounded = true; a.jumps = 0;
+      } else a.grounded = false;
+    } else { a.y = ground; a.grounded = true; }
+  };
+  // A live guest's own Ooga between its host's frames: one step on this page's own stick. Only what the visitor moves by
+  // themselves is run ahead, never what the host decides, so breath, fuel, burnt feet, the parachute and the crates stay as
+  // it last said.
+  // The caller asks only while the Ooga is free to move (`mayRun`).
+  const AHEAD_EVENTS = ["jump", "jump2", "land"];
+  const mayRun = (a) => a.splat <= 0 && a.trapped <= 0 && !a.grabbed && !a.ride && !a.riding && a.flight !== 1 && a.slip <= 0 && a.knock <= 0 && a.spooked <= 0 && a.hk !== H_BIT;
+  const ahead = (sim, a, dt, input) => {
+    use(sim);
+    const { stamina, rest, tired, fuel, burnt, flight } = a, events = sim.eventCount;
+    stride(sim, a, dt, input);
+    if (input.jump) hop(sim, a);
+    travel(sim, a, dt, input, true, false);
+    if (a.grounded && a.y < 0.05 && a.netted <= 0 && trampAt(a)) { a.vy = CONFIG.BOUNCE; a.grounded = false; a.jumps = 1; }
+    a.stamina = stamina; a.rest = rest; a.tired = tired; a.fuel = fuel; a.burnt = burnt; a.flight = flight;
+    a.moving = Math.hypot(a.vx, a.vz);
+    if (input.face !== undefined) a.heading = input.face;
+    // Its jumps and landings are heard at once (`AHEAD_EVENTS`); everything else waits for the host's word.
+    let kept = events;
+    for (let i = events; i < sim.eventCount; i++) if (AHEAD_EVENTS.includes(sim.events[i].type)) { const e = sim.events[i]; sim.events[i] = sim.events[kept]; sim.events[kept++] = e; }
+    sim.eventCount = kept;
+  };
   // One fixed step. `input` is the player's: `x`, `z` a world-space move direction of length up to 1, `sprint`,
   // `jump` (a press), `crouch` (held), and optionally `face`, the yaw the player looks along. The scene throws, drops and builds through `fire`, `drop` and `build`.
   // `given` is the visitor's input. A live round's host sets `sim.inputs[id]` for each other live Ooga.
@@ -3038,25 +3262,7 @@
         jump = a.botJump;
         a.botJump = false;
       } else if (free) {
-        a.crouch = !!input.crouch && a.grounded;
-        // Sprint: Shift held, moving, not crouched or netted, while there's stamina. It runs out after `SPRINT_S`, then
-        // refills after a short rest; run it dry and it must refill to `SPRINT_MIN` before it works again.
-        const wants = !!input.sprint && !a.crouch && a.netted <= 0 && (input.x !== 0 || input.z !== 0);
-        a.sprinting = wants && !a.tired && a.stamina > 0;
-        if (a.sprinting) {
-          a.stamina = Math.max(0, a.stamina - dt);
-          a.rest = CONFIG.SPRINT_REST;
-          if (a.stamina === 0) { a.tired = true; emit(sim, "winded", a.team, a.id, a.x, a.y, a.z); }
-        } else if (a.rest > 0) a.rest -= dt;
-        else {
-          a.stamina = Math.min(CONFIG.SPRINT_S, a.stamina + dt * CONFIG.SPRINT_S / CONFIG.SPRINT_REFILL);
-          if (a.tired && a.stamina >= CONFIG.SPRINT_S * CONFIG.SPRINT_MIN) a.tired = false;
-        }
-        const speed = CONFIG.SPEED * (a.rider ? CONFIG.MOUNT_SLOW : 1) * (a.crouch ? CONFIG.CROUCH_SPEED : 1) * (a.sprinting ? CONFIG.SPRINT : 1) * (a.netted > 0 ? CONFIG.NET_SLOW : 1) * (a.boots > 0 ? CONFIG.BOOTS : 1) * (a.burnt > 0 ? CONFIG.BURN_SLOW : 1) * (a.flight === 2 ? CONFIG.CHUTE_SPEED / CONFIG.SPEED : 1);
-        // On a rope the Ooga swings: the air gives it only a nudge.
-        const tx = input.x * speed, tz = input.z * speed, k = Math.min(1, CONFIG.ACCEL * dt) * (!a.grounded && (a.hk === H_BIT || a.flingT > 0) ? (input.x || input.z ? CONFIG.HOOK_AIR : 0) : 1);
-        a.vx += (tx - a.vx) * k;
-        a.vz += (tz - a.vz) * k;
+        stride(sim, a, dt, input);
         // A press is used once: the first substep that sees it takes it, so one press is one jump, and the second
         // press in the air is the double jump.
         jump = !!input.jump;
@@ -3086,67 +3292,8 @@
       // A jump in the air drops the parachute.
       if (jump && a.flight === 2) { cutChute(sim, a.id); jump = false; }
       if (jump && a.hk === H_BIT) { hookBack(sim, a, "hookrelease"); a.vy = Math.max(a.vy, CONFIG.HOOK_HOP); jump = false; }
-      // A jump from the ground, and one more in the air, carrying or not; a net stops both.
-      if (jump && free && a.netted <= 0 && !a.flight) {
-        const k = a.carrying ? CONFIG.CARRY_JUMP : 1;
-        if (a.grounded) {
-          a.vy = CONFIG.JUMP * k; a.grounded = false; a.jumps = 1;
-          emit(sim, "jump", a.team, a.id, a.x, a.y, a.z);
-          // Each hop cools burnt feet a little; enough of them and the Ooga can run again.
-          if (a.burnt > 0 && --a.burnt === 0) emit(sim, "cooled", a.team, a.id, a.x, a.y, a.z);
-        }
-        else if (a.jumps > 0) { a.vy = CONFIG.JUMP2 * k; a.jumps = 0; emit(sim, "jump2", a.team, a.id, a.x, a.y, a.z); }
-      }
-      a.x += a.vx * dt;
-      a.z += a.vz * dt;
-      // Fortifying keeps each side to its own half.
-      if (sim.prep > 0) {
-        if (a.team === "blue" && a.z < 1) a.z = 1;
-        else if (a.team === "red" && a.z > -1) a.z = -1;
-      }
-      a.pushing = false;
-      pushCrates(sim, a);
-      // On foot, a stair (a box no higher than `STEP_UP`) is walked up rather than walked into.
-      const stepUp = a.grounded ? CONFIG.STEP_UP : 0.05;
-      resolve(a, CONFIG.BODY_R, stepUp);
-      // The jetpack, every Ooga's as on the island: Space held in the air, once the jump has lost its lift, thrusts up on
-      // the fuel and keeps thrusting to the top speed, never braking a throw or a bounce already rising faster; standing,
-      // the tank refills.
-      if (a.jetT > 0) a.jetT -= dt;
-      a.jetting = free && (a.bot ? a.jetT > 0 : !!input.jet) && !a.grounded && !a.flight && !a.riding && a.netted <= 0 && a.burnt <= 0 && a.slip <= 0
-        && a.fuel > 0 && a.vy <= (a.jetting ? CONFIG.JET_RISE : 1.5) && a.y < CONFIG.JET_CEILING;
-      if (a.jetting) a.fuel = Math.max(0, a.fuel - dt);
-      else if (a.grounded && a.fuel < CONFIG.JET_FUEL) a.fuel = Math.min(CONFIG.JET_FUEL, a.fuel + dt * CONFIG.JET_FUEL / CONFIG.JET_REFILL);
-      // A ladder: pushing into a tower's ladder climbs it, and at the top steps onto the platform.
-      const ladder = (!a.bot || a.botClimb) && free && a.netted <= 0 && !a.holding && !a.grabbed ? ladderAt(a) : null;
-      a.climbing = !!ladder && (a.bot ? a.botClimb : input.x * ladder.dx + input.z * ladder.dz > 0.3);
-      // Height: fall onto whatever is underneath, and stop at a floor overhead.
-      const ground = groundAt(a.x, a.z, a.y + (stepUp > 0.05 ? stepUp : 0));
-      if (a.climbing) {
-        // Held to the climb's line across, free along it.
-        if (ladder.dx) a.x = (ladder.zone[0] + ladder.zone[1]) / 2; else a.z = (ladder.zone[2] + ladder.zone[3]) / 2;
-        a.vx = a.vz = a.vy = 0;
-        a.y = Math.min(ladder.top, a.y + CONFIG.CLIMB * dt);
-        a.grounded = false;
-        a.jumps = 0;
-        if (a.y >= ladder.top) {
-          a.x += ladder.dx * 0.9; a.z += ladder.dz * 0.9;
-          a.grounded = true; a.climbing = false; a.flight = 0;
-          emit(sim, "climbed", a.team, a.id, a.x, a.y, a.z);
-        }
-      } else if (a.vy !== 0 || a.y > ground) {
-        // Under a parachute the fall is a steady drift.
-        if (a.flight === 2) a.vy = -CONFIG.CHUTE_FALL; else a.vy -= CONFIG.FALL * dt;
-        if (a.jetting) a.vy = Math.min(CONFIG.JET_RISE, (CONFIG.JET_CEILING - a.y) * CONFIG.JET_EASE, a.vy + CONFIG.JET_ACCEL * dt);
-        a.y += a.vy * dt;
-        const ceiling = ceilingAt(a.x, a.z, a.y - a.vy * dt);
-        if (a.vy > 0 && a.y + heightOf(a) > ceiling) { a.y = ceiling - heightOf(a); a.vy = 0; }
-        if (a.y <= ground) {
-          if (!a.grounded && a.vy < -1) emit(sim, "land", a.team, a.id, a.x, ground, a.z);
-          if (a.flight) { a.flight = 0; emit(sim, "touchdown", a.team, a.id, a.x, ground, a.z); }
-          a.y = ground; a.vy = 0; a.grounded = true; a.jumps = 0;
-        } else a.grounded = false;
-      } else { a.y = ground; a.grounded = true; }
+      if (jump && free) hop(sim, a);
+      travel(sim, a, dt, input, free);
       // A bitten hook holds the Ooga to the rope; never through the floor.
       if (a.hk === H_BIT && BL.grapple.tether(a, CONFIG.SHOT_Y, a.hookTip.x, a.hookTip.y, a.hookTip.z, a.hookLen)) {
         const below = groundAt(a.x, a.z, a.y + 0.1);
@@ -3329,7 +3476,7 @@
   // The middle of the screen's word for a block mined (the `capture` event `e`), as this page sees it: its own Ooga
   // (actor 0), a teammate by `name`, or the rivals.
   const minedWord = (sim, e, name) => e.team !== sim.team ? "THEY MINED ONE" : e.actor === 0 ? "YOU MINED IT!" : `${name} MINED IT`;
-  BL.blockSim = { WIELD, wield, heldOf, worth, mvp, tallyOf, TALLY, tallyView, tallyChanged, minedWord, ARSENAL, slotState, slotCount, splat, aimRise, flatPitch, settleHooks, takeSeat, parachuteIn, LEAF_TOP, stripView, stripChanged, hopOn, callRide, CONFIG, TOOLS, KINDS, SKILLS, POWERS, ARENAS, MAPS, TEAMS, other, create, reset, step, tick, newBlock, launch, nearCatapult, nearEnemyCatapult, zipSprings, fire, drop, pass, build, grab, zip, nearZip, onTower, escape, clearLine, solidAt, resolve, groundAt, ceilingAt, onIsland, isleDepth, grapple, restSpot, restOn, edgeDist, cutChute, inGrave, inGraveOf, GRAVE_Y, MINER_H, firewallState, firewallIn, inFirewall, inMirage };
+  BL.blockSim = { rideAt, WIELD, wield, heldOf, worth, mvp, tallyOf, TALLY, tallyView, tallyChanged, minedWord, ARSENAL, slotState, slotCount, splat, aimRise, flatPitch, settleHooks, takeSeat, parachuteIn, LEAF_TOP, stripView, stripChanged, hopOn, callRide, CONFIG, TOOLS, KINDS, SKILLS, POWERS, ARENAS, MAPS, TEAMS, other, create, reset, step, tick, warm, ahead, mayRun, AHEAD_EVENTS, H_BIT, mayFire, mayBuild, newBlock, launch, nearCatapult, nearEnemyCatapult, zipSprings, fire, drop, pass, build, grab, zip, nearZip, onTower, escape, clearLine, solidAt, resolve, groundAt, ceilingAt, onIsland, isleDepth, grapple, restSpot, restOn, edgeDist, cutChute, inGrave, inGraveOf, GRAVE_Y, MINER_H, firewallState, firewallIn, inFirewall, inMirage };
   // The map last stepped (or reset), for the scene's and models' reads.
   Object.defineProperty(BL.blockSim, "ARENA", { get: () => ARENA, enumerable: true });
 })();
