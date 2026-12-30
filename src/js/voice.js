@@ -10,8 +10,9 @@
 // `setMuted` changes mute state without acquiring a microphone, including while joining or only listening.
 // Who is speaking is measured here, for the roster: an analyser on the microphone and on each voice
 // received, read every SPEAK_MS while voice is on (`stats.speaking` for this page, `speaking(id)` for
-// others). Local mute stops playback immediately. On the explicit staging pilot it also releases the
-// subscription. Mute and volume are saved locally under this listener's account id; old browser-wide login
+// others). A speaker's own mute silences playback here too, without dropping their track. Local mute
+// stops playback immediately and on the explicit staging pilot also releases the subscription.
+// Mute and volume are saved locally under this listener's account id; old browser-wide login
 // mutes are not imported, since they may belong to another account on a shared browser.
 // The room's lists carry each voice's publication count, so a microphone published again (its owner
 // reconnected or restarted) is pulled again rather than left on a dead track; a connection that fails or stays
@@ -506,13 +507,34 @@
       else param.setTargetAtTime(value, audio.currentTime, GAIN_TAU);
     }
   };
-  // Plays a received voice or silences it for this page: its element's mute, or on GAIN_PLAY its gain, the element
-  // staying muted.
-  const hear = (s, on) => {
-    s.on = on;
-    if (GAIN_PLAY) setLevel(s, !on);
-    else s.el.muted = !on;
+  // Opus can play comfort noise even when the sender delivers silence. Follow the publishing
+  // microphone's mute, keeping its last mark if the roster clears during a linked crossing.
+  const micMuted = (s) => {
+    if (s.cloudId) {
+      // A chat publication can share its account with a body on the island (Room.voiceSource).
+      for (const cloud of BL.net.state.clouds) if (cloud.id === s.cloudId) return cloud.mic === "muted";
+    } else {
+      const peer = BL.net.remotes.get(s.id);
+      if (peer && !peer.outsidePeer) return peer.muted;
+      // A pose from another home carries no mic mark of its own.
+      const audio = BL.net.state.siteRoster?.rows?.get(s.id)?.audio;
+      if (audio != null) return !!(audio & 4);
+    }
+    return s.micMuted;
   };
+  // The element stays muted on GAIN_PLAY. Apply a mic change at once in either direction.
+  const hear = (s, on, muted = micMuted(s)) => {
+    const changed = s.micMuted !== muted;
+    s.micMuted = muted;
+    s.on = on && !muted;
+    if (GAIN_PLAY) setLevel(s, changed || !s.on);
+    else s.el.muted = !s.on;
+  };
+  const refreshMic = (s) => {
+    const muted = micMuted(s);
+    if (s.micMuted !== muted) hear(s, heard(s.id), muted);
+  };
+  const refreshMics = () => subs.forEach(refreshMic);
   const nearSub = (s, id) => {
     if (s.panner) {
       const pan = casinoPan(id);
@@ -629,7 +651,7 @@
     unplug(s);
   };
 
-  // Whether this page plays a remote voice: the room wants it heard and this visitor has not muted them.
+  // Whether this page plays a remote voice when its microphone is on.
   const heard = (id) => {
     if (!preferenceOwner || !wantedGen.has(id)) return false;
     const sub = subs.get(id);
@@ -1868,11 +1890,13 @@
         for (const t of res.tracks) {
           if (t.errorCode || t.id === null) continue;
           if (typeof t.mid !== "string" || subsByMid.has(t.mid) || subs.has(t.id) || !generations.has(t.id)) throw lostReceiver;
-          const el = new Audio(), sub = { id: t.id, mid: t.mid, el, meter: null, gain: null, limiter: null, on: false, gen: generations.get(t.id), near: nearness(t.id), inRange: withinRange(t.id) };
+          const el = new Audio(), gen = generations.get(t.id);
+          const sub = { id: t.id, mid: t.mid, el, meter: null, gain: null, limiter: null, on: false, gen, micMuted: false,
+            cloudId: gen < 0 ? "gh:" + t.id : null, near: nearness(t.id), inRange: withinRange(t.id) };
           setLevel(sub);
           el.autoplay = true;
           el.muted = true;
-          hear(sub, heard(t.id) && generations.get(t.id) === wantedGen.get(t.id));
+          hear(sub, heard(t.id) && gen === wantedGen.get(t.id));
           subs.set(t.id, sub);
           subsByMid.set(t.mid, sub);
         }
@@ -1962,10 +1986,14 @@
   };
 
   const unsubscribeAccount = BL.net.subscribe(() => { elsewhere(); syncPreferences(); });
+  const unsubscribeRoster = BL.net.subscribeRoster(refreshMics);
+  const unsubscribeClouds = BL.net.subscribeClouds(refreshMics);
   syncPreferences();
 
   const dispose = () => {
     unsubscribeAccount();
+    unsubscribeRoster();
+    unsubscribeClouds();
     duels.clear();
     stop();
     subscribers.clear();
