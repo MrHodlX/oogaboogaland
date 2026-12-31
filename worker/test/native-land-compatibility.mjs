@@ -10,19 +10,19 @@ import { lands } from "../src/native/gateway.js";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 
 const fixture = readFileSync(new URL("./native-land-fixture.mjs", import.meta.url), "utf8");
-const entry = `
+const entry = moving => `
 import { NativeGame as Game } from "./service.js";
-import { probe } from "./fixture.js";
-export class NativeGame extends probe(Game) {}
+import { probe, transferProbe } from "./fixture.js";
+export class NativeGame extends ${moving ? "transferProbe" : "probe"}(Game) {}
 export default { fetch() { return new Response(null, { status: 404 }); } };`;
 
-async function sample(tmp, land, build, step) {
-  const modules = { "entry.js": entry, "fixture.js": fixture, ...build.modules };
+export async function withGame(tmp, land, build, run, side) {
+  const modules = { "entry.js": entry(!!side), "fixture.js": fixture, ...build.modules };
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1", port: 0, cf: false, telemetry: { enabled: false },
     resourcePersistencePath: join(tmp, "storage"), compatibilityDate: build.date,
     outboundService: () => new Response("Offline", { status: 403 }),
-    bindings: { NATIVE_RELEASE: build.release },
+    bindings: { NATIVE_RELEASE: build.release, FIXTURE_SIDE: side || "" },
     durableObjects: { GAMES: { className: "NativeGame", useSQLite: true } },
     modulesRoot: tmp, modules: Object.entries(modules).map(([name, contents]) =>
       ({ type: "ESModule", path: join(tmp, name), contents }))
@@ -30,17 +30,21 @@ async function sample(tmp, land, build, step) {
   try {
     const ns = await mf.getDurableObjectNamespace("GAMES");
     const game = ns.get(ns.idFromName(lands[land].name));
-    const result = JSON.parse(await game.sample(step));
-    check(!result.error, land + " " + step + " failed: " + result.error);
-    return result;
+    return await run(game);
   } finally {
     await mf.dispose();
   }
 }
 
+export async function sample(tmp, land, build, step, side) {
+  const result = JSON.parse(await withGame(tmp, land, build, game => game.sample(step), side));
+  check(!result.error, land + " " + step + " failed: " + result.error);
+  return result;
+}
+
 // A load can silently discard a ship or reset the rescue world. Require
 // the expected players and deletions as well as equality across restarts.
-function populated(land, state, updated) {
+export function populated(land, state, updated) {
   const ids = updated ? [81, 91] : [73, 81];
   if (land === "valhodl") {
     check(!state.accounts && state.sea?.length && isDeepStrictEqual(state.ships, ids.map(id => [id, "small", id, 10, 7])),

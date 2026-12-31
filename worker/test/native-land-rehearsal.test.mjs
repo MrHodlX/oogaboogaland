@@ -59,7 +59,7 @@ function load(kind, rows) {
 }
 
 for (const [land, kind] of [["valhodl", keep], ["dsb", rescue]]) {
-  test("contract: " + land + " resumes a sealed transfer and returns the latest saves after a reversal", t => {
+  test("contract: " + land + " resumes a sealed transfer and returns the latest saves after a reversal", async t => {
     const initial = fixture(kind);
     const lab = rehearsal(land, initial, rows => load(kind, rows));
     t.after(lab.close);
@@ -69,41 +69,41 @@ for (const [land, kind] of [["valhodl", keep], ["dsb", rescue]]) {
         assert.throws(() => lab.update(side, rows => rows), /closed/);
       }
     };
-    const id = lab.backup("core");
+    const id = await lab.backup("core");
     closed();
-    assert.equal(lab.backup("core"), id);
-    assert.throws(() => lab.prepare("core", "0".repeat(64)), /Wrong checkpoint/);
+    assert.equal(await lab.backup("core"), id);
+    await assert.rejects(lab.prepare("core", "0".repeat(64)), /Wrong checkpoint/);
     assert.throws(() => lab.recover("land", id), /Wrong checkpoint/);
     const backup = lab.archive(id);
     writeFileSync(backup, "{}");
-    assert.throws(() => lab.prepare("core", id), /Changed backup/);
+    await assert.rejects(lab.prepare("core", id), /Changed backup/);
     assert.deepEqual(lab.phases(), ["frozen", "empty"]);
-    lab.cancel("core", id);
+    await lab.cancel("core", id);
     assert.deepEqual(lab.read("core"), initial);
 
-    const cancelled = lab.backup("core");
-    assert.deepEqual(lab.prepare("core", cancelled), initial);
+    const cancelled = await lab.backup("core");
+    assert.deepEqual(await lab.prepare("core", cancelled), initial);
     const copy = readFileSync(lab.archive(cancelled));
     writeFileSync(lab.archive(cancelled), "{}");
-    assert.throws(() => lab.advance("core", cancelled), /Changed backup/);
+    await assert.rejects(lab.advance("core", cancelled), /Changed backup/);
     writeFileSync(lab.archive(cancelled), copy);
     closed();
-    lab.cancel("core", cancelled);
+    await lab.cancel("core", cancelled);
     assert.deepEqual(lab.phases(), ["open", "empty"]);
-    const move = lab.backup("core");
+    const move = await lab.backup("core");
     assert.notEqual(move, cancelled);
-    assert.throws(() => lab.prepare("core", cancelled), /Wrong checkpoint/);
-    assert.deepEqual(lab.prepare("core", move), initial);
-    assert.deepEqual(lab.prepare("core", move), initial);
-    assert.equal(lab.advance("core", move), "sealed");
-    assert.throws(() => lab.cancel("core", move), /after sealing/);
+    await assert.rejects(lab.prepare("core", cancelled), /Wrong checkpoint/);
+    assert.deepEqual(await lab.prepare("core", move), initial);
+    assert.deepEqual(await lab.prepare("core", move), initial);
+    assert.equal(await lab.advance("core", move), "sealed");
+    await assert.rejects(lab.cancel("core", move), /after sealing/);
     unlinkSync(lab.archive(move));
     closed();
-    assert.equal(lab.advance("core", move), "retired");
+    assert.equal(await lab.advance("core", move), "retired");
     closed();
-    assert.throws(() => lab.advance("core", cancelled), /retired receipt/);
-    assert.equal(lab.advance("core", move), "complete");
-    assert.equal(lab.advance("core", move), "complete");
+    await assert.rejects(lab.advance("core", cancelled), /retired receipt/);
+    assert.equal(await lab.advance("core", move), "complete");
+    assert.equal(await lab.advance("core", move), "complete");
     assert.deepEqual(lab.read("land"), initial);
 
     lab.update("land", rows => {
@@ -126,15 +126,15 @@ for (const [land, kind] of [["valhodl", keep], ["dsb", rescue]]) {
       assert.equal(initial.accounts.length, 2);
       assert.deepEqual(latest.accounts.map(([id]) => id), [81]);
     }
-    assert.equal(lab.advance("core", move), "complete");
+    assert.equal(await lab.advance("core", move), "complete");
     assert.deepEqual(lab.read("land"), latest);
-    const reverse = lab.backup("land");
+    const reverse = await lab.backup("land");
     assert.deepEqual(lab.recover("land", reverse), latest);
-    assert.throws(() => lab.prepare("land", move), /Wrong checkpoint/);
-    lab.prepare("land", reverse);
-    assert.equal(lab.advance("land", reverse), "sealed");
-    assert.equal(lab.advance("land", reverse), "retired");
-    assert.equal(lab.advance("land", reverse), "complete");
+    await assert.rejects(lab.prepare("land", move), /Wrong checkpoint/);
+    await lab.prepare("land", reverse);
+    assert.equal(await lab.advance("land", reverse), "sealed");
+    assert.equal(await lab.advance("land", reverse), "retired");
+    assert.equal(await lab.advance("land", reverse), "complete");
     assert.deepEqual(lab.phases(), ["open", "retired"]);
     assert.deepEqual(lab.read("core"), latest);
     assert.deepEqual(lab.recover("core", cancelled), initial);
