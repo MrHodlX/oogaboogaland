@@ -185,6 +185,14 @@ select {
   color: inherit;
 }
 
+/* Safari on an iPhone zooms the page into a field smaller than 16px as it takes focus and leaves it zoomed, a game's
+   controls off the screen. Every field typed or picked in is 16px on a touch screen, but the two that are larger. */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select):not(.keep-word-text, #poker:not([data-chair-view]) .poker-amount input) {
+    font-size: 16px !important;
+  }
+}
+
 /* Reserve the same space through the panels' later padding and background shorthands. Keep
    system arrows on list boxes and in forced colors, where background images can disappear. */
 @media (forced-colors: none) {

@@ -33354,6 +33354,12 @@ const phone = (id, { card = null, play = null, required, sheet = false }) => ({ 
       && seen.resized.reset === "false")
     && seen.empty.rows === seen.empty.donors && seen.empty.latest === seen.empty.retained && bananaWindowsMatch(seen.empty, seen.lists));
   record(`${id} phone: ${card ? "the title card reads in touch words and its go button starts the game, then " : ""}nothing is clipped, wrapped by accident or off screen, and every control is under a thumb${sheet ? ", with the sheet open and the sticks still free, its footers as roomy under as over them, and the Bananas slab scrolling above Feed the Oogas, which stays whole at the panel's foot signed out and signed in under the 40px bell, over lists that each scroll in a five-row window" : ""}`, ok, JSON.stringify(seen));
+  // A larger field's own stylesheet comes with its room, so it is read there alone.
+  const small = await b.evaluate(`(() => { const made = ["input", "textarea", "select"].map((t) => document.body.appendChild(document.createElement(t)));
+    const list = [...document.querySelectorAll("input, textarea, select")].filter((e) => !/^(checkbox|radio|range|hidden|file|color|button|submit)$/.test(e.type) && !(${id !== "keep"} && e.matches(".keep-word-text")) && !(${id !== "poker"} && e.matches(".poker-amount input")))
+      .map((e) => (e.id || e.name || e.closest("[id]")?.id || "a new field") + " " + getComputedStyle(e).fontSize).filter((line) => parseFloat(line.split(" ").pop()) < 16);
+    for (const e of made) e.remove(); return list; })()`);
+  record(`${id} phone fields: every field typed or picked in is at least 16px, under which Safari on an iPhone zooms the page into it`, !small.length, small.join(", "));
 } });
 
 // ---- The Lightning Factory ----
