@@ -318,7 +318,7 @@
     // The pet branch takes every pointer before interact.js sees it, so it reads a two-finger pinch itself;
     // its gesture ids are negative, apart from interact.js's wheel ids.
     const petFingerA = { id: -1, x: 0, y: 0 }, petFingerB = { id: -1, x: 0, y: 0 };
-    let petDragX = 0, petDragY = 0, petPinchDist = 0, petPinchGesture = 0, petZoomSpent = null;
+    let petDragX = 0, petDragY = 0, petPinchDist = 0, petPinchGesture = 0, petZoomSpent = null, petTook = false;
     const petPinch = (e) => {
       const a = petFingerA, b = petFingerB;
       const f = a.id === e.pointerId ? a : b.id === e.pointerId ? b : null;
@@ -326,7 +326,10 @@
       // A finger already down when the ride began is taken up at its first move, which turns nothing.
       if (e.type === "pointerdown" || !f && e.type === "pointermove" && e.buttons) {
         const free = f || (a.id < 0 ? a : b.id < 0 ? b : null);
-        if (free) { free.id = e.pointerId; free.x = e.clientX; free.y = e.clientY; }
+        if (free) {
+          free.id = e.pointerId; free.x = e.clientX; free.y = e.clientY;
+          if (e.type === "pointermove") canvas.setPointerCapture(e.pointerId);
+        }
       } else if (f && e.type === "pointermove") {
         petDragX = e.clientX - f.x; petDragY = e.clientY - f.y;
         f.x = e.clientX; f.y = e.clientY;
@@ -1574,9 +1577,14 @@
         || e.target !== canvas && e.button === 2 && (e.type === "pointerdown" || e.type === "pointermove" && (e.buttons & 2))) clearRightGesture();
     };
     const aimPointer = (e) => {
+      // interact.js hears nothing while the pet view takes the pointers, so it first lets go of the fingers it holds:
+      // one lifted unheard would make the next single finger a pinch.
+      const takes = petCamera() && !menuOpen && active;
+      if (takes && !petTook) input.reset();
+      petTook = takes;
       // Fingers are tracked with the menu open too, so one lifted under it frees its slot.
       const pinching = petCamera() && active && e.pointerType !== "mouse" && petPinch(e);
-      if (petCamera() && !menuOpen && active) {
+      if (takes) {
         if (!pinching && e.type === "pointermove" && (e.buttons || document.pointerLockElement === canvas)) {
           // A finger's own travel: a touch screen's browser may report none.
           const finger = e.pointerType !== "mouse", dx = finger ? petDragX : e.movementX, dy = finger ? petDragY : e.movementY;
