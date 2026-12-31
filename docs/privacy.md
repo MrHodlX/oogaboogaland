@@ -283,13 +283,15 @@ players and game records in a separate temporary store. It removes that store on
 leftover `obl-compatibility-` directory after a forced stop. The result contains only the land,
 plan identifiers, selection revision and outcome.
 The [Worker transfer rehearsal](native-land-rehearsal.md#move-saves-between-local-workers) also
-uses a temporary Core build, two disposable local stores and synthetic backups. The local sockets
-use fixture identities and a simulated DSB session check. Each store also records whether it is
+uses a temporary Core build, two disposable local stores and synthetic backups. The drain simulates
+a delayed DSB admission. The reconnect checks use synthetic session cookies and an in-memory
+database of test accounts and session hashes. Each store also records whether it is
 waiting for players to finish or ready to freeze. Temporary recovery records contain release
 and run identifiers, direction and checksums of the synthetic state. The fixture refuses DSB
 account deletion from the start of a drain until cancellation or handoff. Waiting for players
 has no deadline. A refusal leaves the record in place and requires a retry against the current
-owner. The rehearsal exercises only the game record, with no real sign-in or account deletion.
+owner. The local account API marks the synthetic deletion pending and Rescue refuses reentry.
+On success the game record, test account and sessions are removed. No real accounts are used.
 The parent removes these files on exit. Discard leftover private `obl-transfer-` and `obl-native-`
 directories after a forced stop.
 The result identifies the land, reviewed Core commit, plan, selection revision and outcome.

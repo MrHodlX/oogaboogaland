@@ -115,8 +115,8 @@ export const transferProbe = Host => class extends probe(Host) {
     if (!super.bind(name)) return false;
     if (this.env.VISITS && this.kind.accounts) {
       this.kind = { ...this.kind, admit: async (env, id, proof) => {
-        if (proof === "hold") return (await env.VISITS.fetch("https://fixture.test/")).ok;
-        return proof === "fixture";
+        const request = { method: "POST", body: JSON.stringify({ id, proof }) };
+        return (await env.VISITS.fetch("https://fixture.test/admit", request)).ok;
       } };
     }
     return true;

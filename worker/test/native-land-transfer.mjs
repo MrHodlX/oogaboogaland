@@ -63,6 +63,8 @@ function invoke(command) {
 }
 
 export async function moveSaves(tmp, land, core, active, selection) {
+  // Operator subprocesses need the store adapter alone.
+  const { sessionRoutes } = await import("./native-land-session.mjs");
   for (const side of ["core", "land"]) mkdirSync(join(tmp, side));
   const stores = { core: worker(tmp, land, core, "core"), land: worker(tmp, land, active, "land") };
   const initial = (await stores.core.sample("seed")).after;
@@ -70,6 +72,7 @@ export async function moveSaves(tmp, land, core, active, selection) {
   await stores.land.closed();
   let latest = (await stores.core.read()).rows;
   const lab = rehearsal(land, latest, rows => assert.deepEqual(rows, latest), stores);
+  const sessions = sessionRoutes(land);
   const { dir, run } = lab.session;
   const scope = (from, id) => ({ ...selection(), land, from, id, original: core.release, release: active.release });
   function record(from, id, expected) {
@@ -102,7 +105,7 @@ export async function moveSaves(tmp, land, core, active, selection) {
     await closed();
     assert.equal(await restart("commit", "sealed"), "interrupted");
     await closed();
-    await checkRoutes(tmp, land, core, active, from, id);
+    await checkRoutes(tmp, land, core, active, sessions, from, id);
     await assert.rejects(restart("cancel"), /after sealing/);
     unlinkSync(lab.archive(id));
     assert.equal(await restart("commit", "retired"), "interrupted");
@@ -111,11 +114,12 @@ export async function moveSaves(tmp, land, core, active, selection) {
     assert.equal(await restart("commit"), "complete");
     await stores[from].closed();
     assert.deepEqual((await stores[to].read()).rows, latest);
-    const reconnected = await checkRoutes(tmp, land, core, active, from, id, final);
+    const reconnected = await checkRoutes(tmp, land, core, active, sessions, from, id, final);
     return { id, restart, final: reconnected };
   }
 
   try {
+    await sessions.start();
     // Simulate an interruption with a damaged backup before committing.
     await stores.core.idle();
     latest = (await stores.core.read()).rows;
@@ -160,6 +164,7 @@ export async function moveSaves(tmp, land, core, active, selection) {
     assert.deepEqual((await stores.core.sample("read")).before, back.final);
     await stores.land.closed();
   } finally {
+    sessions.close();
     lab.close();
   }
 }
