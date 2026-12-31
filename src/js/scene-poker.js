@@ -6696,10 +6696,15 @@
     floorGuide(view,project) { journey?.floorGuide(view,project); },
     // Hold a linked suite address while a guest uses its public lock.
     get routeZone() { return suiteVisit?.arrival?.zone; },
-    // Never publish a private hand, a pending room admission or a suite with unknown lock state.
+    // An admitted host can stream their own seat. Only the public floor
+    // shares a cosmetic camera pose with nearby avatars.
+    get gameplayReady() { return !!suiteVisit && !leaving && suiteVisit.gameplayReady; },
     get gameplayPublic() {
-      return !!suiteVisit && !leaving && !seated && seatTable < 0 && !blackjack?.active &&
-        suiteVisit.gameplayPublic;
+      return scene.gameplayReady && !seated && seatTable < 0 && !blackjack?.active && !suiteVisit.view.locked;
+    },
+    paintGameplay(ctx, width, height) {
+      if (blackjack.active) blackjack.paintGameplay(ctx, width, height);
+      else if (seatedUi.shown) seatedUi.paintGameplay(ctx, width, height);
     },
     onDonation(donation, counted = null) {
       game.recordDonation(donation, counted && counted.exact);

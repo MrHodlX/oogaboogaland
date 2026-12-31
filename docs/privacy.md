@@ -294,6 +294,10 @@ The offline [Valhodl and DSB Land rehearsal](native-land-rehearsal.md) uses synt
 The test discards its private temporary stores and backups on teardown. A separate local source export
 retains Git author and committer details, messages and earlier revisions of the selected files.
 Keep each export private, never upload it and discard it after review, including partial exports.
+The separate [owner starter](native-land-rehearsal.md#prepare-and-verify-an-owner-starter)
+omits Git history, invitations and game saves. Source files and credits can identify contributors.
+Keep it private until sharing is approved. Discard incomplete or rejected copies. The local receipt
+contains only the land, OBL commit, file count and digest.
 The [offline release rehearsal](native-land-rehearsal.md#rehearse-a-code-release) keeps source packages,
 commit IDs and local selections in a private working directory until the operator discards it.
 The packages omit Git history and game saves. Source text can still identify contributors.
@@ -810,7 +814,19 @@ number, the rollout time and two global times.
 
 ### Go Live pilot
 
-Camera setup and unconfirmed framing changes stay on the host device. During publication the chat includes the publisher account in its internal Room membership record until the next non-live report or removal. World poses carry a cosmetic camera location, direction, mount, operator facing and normalized controller actions for other players in the same public scene, including players who have not opened gameplay. These fields expire on silence and are not saved in socket attachments. No raw input is sent. Guides and controls never enter the picture. Only after the host presses Start in the island panel can the browser publish the game picture and game audio through the existing Realtime SFU. Watching is opt-in. Stage voice stays on the existing voice path. Gameplay does not request a microphone, desktop, camera or system audio. The chat object keeps the active connections, negotiation identifiers and SFU session IDs for access control and cleanup. Failed negotiations expire after 30 seconds. On close the object drops the entry and retires its tracks through the existing media cleanup queue. No recording or playback archive is created.
+A confirmed drone continues to broadcast the public game view and the host's chosen game audio
+while the tab is hidden. Leaving the drone's zone switches to My View
+on a visible page. Hiding My View or losing the island session pauses publication.
+
+My View shares gameplay in every zone, including personal bedrooms, the locked Conference
+Room and private poker suites. Viewers may see other avatars in a room they could
+not enter themselves. They also see the host's poker and blackjack cards. Go Live warns
+hosts before they start. Stop streaming before a private visit or hand to keep it off camera.
+The stream excludes bedroom screen shares, PIN pads in use, chat and menus. During travel
+and pending admission the connection stays open with gameplay hidden and game sound off.
+Sharing resumes on the first admitted frame. Voice chat keeps its own controls.
+
+Camera setup and unconfirmed framing changes stay on the host device. During publication the chat includes the publisher account in its internal Room membership record until the next non-live report or removal. World poses carry a cosmetic camera location, direction, mount, operator facing and normalized controller actions for other players in the same public scene, including players who have not opened gameplay. These fields expire on silence and are not saved in socket attachments. No raw input is sent. Guides and controls never enter the picture. The host confirms the warning in the island panel before publishing the game picture and game audio through the existing Realtime SFU. A new host or a host on a new connection must confirm it again on Resume. Watching is opt-in. Stage voice stays on the existing voice path. Gameplay does not request a microphone, desktop, camera or system audio. The chat object keeps the active connections, negotiation identifiers and SFU session IDs for access control and cleanup. Failed negotiations expire after 30 seconds. On close the object drops the entry and retires its tracks through the existing media cleanup queue. No recording or playback archive is created.
 
 Starting gameplay invites mutual links by default. Hosts can pause links during setup or while live.
 Only linked players receive the room title, code, host ID and stream key through private island link
@@ -825,8 +841,10 @@ record keep the link choice, host, stream key, host overrides and temporary per-
 broadcast. While streaming, the chat includes removed GitHub account IDs in the internal membership
 report so the island and its occupied homes and venues can withhold invitations. The island replaces
 this list on each update and drops it with the stream. The list stays out of public counts and link
-packets. The host can view their mutual partners' IDs, available display names and stream link status
-in a private reply. For local voice on numbered homes the chat combines those mutual partners
+packets. Only the host receives the private list of mutual partners' IDs, GitHub usernames,
+display names and stream link status. When a username is missing from the live rosters, the
+chat reads the existing island player record by account ID, even if the partner is offline.
+Link records still store only IDs. For local voice on numbered homes the chat combines those mutual partners
 across occupied homes, enabled venues and the island when the host uses the controls. The reply
 does not identify the source Room. A host resume leaves players' own pauses in effect.
 Stopping the stream, changing hosts or ending the chat clears the stream choices. Existing voice link asks are unchanged.

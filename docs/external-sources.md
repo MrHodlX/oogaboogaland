@@ -50,7 +50,7 @@ use. The normal production configuration enables neither request. Local rehearsa
 - The visitor's IP address, user agent and request time, as any browser request does. No host here gets cookies or credentials from us: no call sends credentials to another origin, and many set `credentials: "omit"` explicitly.
 - No page address. `src/index.html` sets `<meta name="referrer" content="no-referrer">`.
 - Nothing else unless the table says so. None of these requests names the visitor, their account, their Ooga or where they are on the island.
-- Voice and Go Live carry a person's own content (the last row). A visitor's microphone audio is sent only while they have voice on. The voices they hear can arrive without it, since a signed-in visitor overhears some places and Ooga Chat listens on its own. Starting Go Live also sends public gameplay video and game audio while broadcasting, independently of the microphone.
+- Voice and Go Live carry a person's own content (the last row). A visitor's microphone audio is sent only while they have voice on. The voices they hear can arrive without it, since a signed-in visitor overhears some places and Ooga Chat listens on its own. Go Live sends gameplay video and game audio independently of the microphone, including the host's view inside private rooms and their own cards at the table.
 
 The content policy in `src/index.html` lets fetches and sockets reach any `https:` or `wss:` host, an owner decision so the feeds can be polled. Audio is limited to the two radio streams below, and images to the page itself and `data:` URLs. Scripts, styles and fonts never come from another origin.
 

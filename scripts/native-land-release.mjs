@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { check, digest } from "./land-package.mjs";
 import { limit, syntax } from "./native-owner/package.mjs";
+import { ownerFiles, ownerTemplates } from "./native-land-owner.mjs";
 import { pathsFor } from "./native-land-source.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -57,6 +58,16 @@ function sources(git, commit, paths, binary = false) {
     offset++;
   }
   return files;
+}
+
+// The same baseline as the first-release desk, including committed tooling.
+export function ownerSnapshot(land, commit, core = root) {
+  const git = repository(core);
+  reviewedCommit(git, commit);
+  check(git(["rev-parse", "HEAD"]).toString().trim() === commit, "Check out the approved OBL commit");
+  const paths = pathsFor(land, git(["cat-file", "blob", commit + ":src/index.html"]).toString());
+  const templates = sources(git, commit, Object.values(ownerTemplates), true);
+  return { ...sources(git, commit, paths, true), ...ownerFiles(land, commit, paths, path => templates[path], true) };
 }
 
 // Build from committed OBL modules only. The archive contributes neither

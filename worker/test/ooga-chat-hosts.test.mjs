@@ -2242,7 +2242,7 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   stream.linked = false;
   await broadcast();
   assert.equal(room.streamMasks.get(1).size, 0);
-  assert.deepEqual(Array.from(await room.streamPartners(1), p => p.id), ["gh:2", "gh:4"]);
+  assert.deepEqual(Array.from(await room.streamPartners(1), p => [p.id, p.login]), [["gh:2", "p2"], ["gh:4", ""]]);
   stream.exceptions = ["gh:2", "gh:4"];
   await broadcast();
   assert.equal(invited(2), false, "a personal pause overrides a host resume");
@@ -2293,7 +2293,7 @@ test("the bridge's /catalog: only Ooga Chat's edge of the same environment, answ
   assert.equal((await off.json()).error, "catalog_disabled");
 });
 
-test("gameplay reserves the last seat once, releases failed peers and pauses without ending stage voice", async () => {
+test("gameplay reserves the last seat once, releases failed peers and pauses without ending stage voice", async t => {
   now += START_GAP_MS;
   const w = await world(), { chat } = await startChat(w.env, host(1), { title: "Watch", zone: "live" }, true);
   const island = await connect(w, chat.id, 1, { principal: "ob_1" }), a = w.objects.get(chatName(chat.id)).a;
@@ -2375,6 +2375,12 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().stream.linked, true);
   assert.equal(you(app).streamKey, key);
   const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
+  // Regression: offline mutual partners used to have only GitHub numbers.
+  const DB = islandDb();
+  t.after(() => DB.raw.close());
+  DB.raw.exec(`INSERT INTO players (id, login, display, created_at, last_login_at) VALUES
+    (2, 'old-bea', 'Old Bea', 1, 1), (3, 'cyd', NULL, 1, 1), (4, 'dot', 'Dot Com', 1, 1)`);
+  w.env.DB = DB;
   let lastStream, acceptReports = true;
   const graphs = [], unavailable = new Set();
   w.env.ROOM = { getByName: name => ({
@@ -2384,7 +2390,7 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
       if (n !== 1) return [];
       if (name === "island:3") return [{ id: "gh:6" }, { id: "gh:2", quiet: false }];
       if (name === "island:4") return [{ id: "gh:7" }, { id: "gh:4", quiet: null }];
-      return [{ id: "gh:2", display: "Bea", quiet: null }, { id: "gh:4", display: "Dot", quiet: true }];
+      return [{ id: "gh:2", display: "Bea", quiet: null }, { id: "gh:4", display: "", quiet: true }];
     },
     chatMembers: async (...args) => {
       if (!acceptReports) throw Error("island away");
@@ -2398,6 +2404,11 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal((await manage({ id: "gh:3", on: false })).error.code, "not_allowed");
   const partners = (await manage()).streamLinks.partners;
   assert.deepEqual(partners.map(p => p.on), [true, true]);
+  assert.deepEqual(partners.map(p => [p.id, p.login, p.display]),
+    [["gh:2", "bea", "Bea"], ["gh:4", "dot", "Dot Com"]]);
+  assert.ok(!other.ws.sent.some(m => m.streamLinks));
+  DB.raw.exec("UPDATE players SET login = 'new-dot', display = NULL WHERE id = 4");
+  assert.equal((await manage()).streamLinks.partners[1].display, "new-dot", "refresh follows the account ID");
   assert.equal(partners[1].paused, true, "a partner's own pause is visible separately from the host setting");
   assert.equal(graphs.at(-1), "island");
   graphs.length = 0;
@@ -2457,8 +2468,11 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(you(linked).speak, "none");
   assert.equal((await ask(linked, { type: "setRole", role: "speaker" })).error.code, "not_allowed");
   assert.equal(a.model.conns.get(linked.connId).lease, null);
+  w.env.DB = { prepare() { throw new Error("D1 unavailable"); } };
   const one = await manage({ id: "gh:4", on: false });
+  assert.equal(one.streamLinks.partners[1].display, "GitHub #4", "a missing name leaves the link usable");
   assert.equal(one.streamLinks.partners[1].on, false);
+  w.env.DB = DB;
   const listener = await connect(w, chat.id, 4);
   listeners();
   assert.ok((await ask(linked, { type: "ask" })).ok);

@@ -7,7 +7,7 @@
   const host={x:0,y:0,z:0}, probe={x:0,y:0,z:0}, start={x:0,y:0,z:0};
   let scene=null, owner=null, editor=null, editing=false, manual=false, fixed=false, returning=false;
   let live=false, fade=0, blocked=0, notify=null, reason="", available=false;
-  const mode=()=> returning ? "Returning to My View" : editing ? "Flying the drone" : fixed ? "Drone" : "My View";
+  const mode=()=> BL.gameplayCapture.held ? "Connecting" : returning ? "Returning to My View" : editing ? "Flying the drone" : fixed ? "Drone" : "My View";
   let badge=null;
   const update=()=>{
     if (live && !badge) {
@@ -36,11 +36,12 @@
     fixed=returning=false; owner=null; fade=0; shot.reset();
     update();
   };
-  const stop=()=>{
-    live=false; reset(); BL.broadcastGear.stop(); scene=null; available=false; reason="";
+  const leaveScene=()=>{
+    reset(); BL.broadcastGear.stop(); scene=null; available=false; reason="";
     if (editor) { editor.dispose(); editor=null; }
     update();
   };
+  const stop=()=>{ live=false; leaveScene(); };
   const home=()=>{
     release();
     if (live && fixed) { returning=true; shot.reset(); update(); BL.sheet.closePanel("cloud"); }
@@ -61,6 +62,7 @@
   // Traverse the same finite public volume for a tap, a joystick step or
   // the path from a player's shoulder to the initial preview.
   const clear=(a,b)=>{
+    if (Math.max(Math.abs(b.x),Math.abs(b.y),Math.abs(b.z))>BL.broadcastWire.MAX_POSITION) return false;
     const space=scene.broadcast, n=Math.max(1,Math.ceil(F.distance(a,b)/.18));
     if (!Number.isFinite(n) || n>650) return false;
     if (n===1) return space.clear(a,b);
@@ -79,7 +81,7 @@
     const f=Math.cos(c.pitch)-v*k*Math.sin(c.pitch);
     point.x=p.x+3*(s*f+u*ratio*k*t); point.z=p.z+3*(-t*f+u*ratio*k*s);
     point.y=p.y+3*(Math.sin(c.pitch)+v*k*Math.cos(c.pitch));
-    if (F.distance(host,point)<=F.LIMIT && clear(p,point)) { Object.assign(p,point); draft.reset(); F.aim(c); }
+    if (clear(p,point)) { Object.assign(p,point); draft.reset(); F.aim(c); }
     else blocked=.7;
   };
   const begin=()=>{
@@ -92,7 +94,7 @@
       F.read(c,scene.camera);
       Object.assign(point,host); point.y+=1.65;
       if (!clear(point,point)) { reason="Move to a public area to fly the drone."; update(); return; }
-      if (F.distance(host,c.position)>F.LIMIT || !clear(point,c.position)) {
+      if (!clear(point,c.position)) {
         Object.assign(c.position,point); c.pitch=0; F.aim(c);
       }
     }
@@ -117,21 +119,30 @@
     if (scene && scene!==active && (editing || fixed)) return false;
     scene=active;
     const player=scene.debug?.pilot?.player;
-    if (live) BL.broadcastGear.track(scene);
-    const ok=!!scene.broadcast?.ready() && !!player && renderer.kind!=="canvas2d" && source.width/source.height<5;
+    // Only the original public pose scopes carry camera gear on the wire.
+    if (live && (scene.id==="hub" || scene.id==="dsb" || scene.id==="poker")) BL.broadcastGear.track(scene);
+    // An entrance can start moving the camera before the zone name changes.
+    // Cut to the approved player view before drawing another detached frame.
+    const exterior=!!scene.broadcast?.ready();
+    if (live && fixed && !exterior) {
+      if (document.hidden) return false;
+      reset();
+    }
+    const ok=exterior && !!player && renderer.kind!=="canvas2d" && source.width/source.height<5;
     if (ok!==available) { available=ok; reason=ok?"":"The drone needs a public outdoor Ooga view."; update(); }
     if (!fixed && !editing) { fade=Math.max(0,fade-elapsed/F.FADE); return true; }
     if (!ok || player!==owner) return false;
     Object.assign(host,player.root.position); host.y-=player.baseY;
-    if (fixed && !shot.valid(host,clear)) return false;
+    if (fixed && !shot.valid(clear)) return false;
     const dt=Math.min(.05,elapsed);
-    if (editing) editor.read(); // A gamepad action can close the editor.
-    if (editing) {
+    if (manual && document.hidden) shot.reset();
+    if (editing && !document.hidden) editor.read(); // A gamepad action can close the editor.
+    if (editing && !document.hidden) {
       const flight=manual ? shot : draft;
-      if (!flight.valid(host,clear)) { if (manual) return false; cancel(); }
+      if (!flight.valid(clear)) { if (manual) return false; cancel(); }
       else {
         // A refused move leaves the lens at the public position validated above.
-        if (!flight.fly(dt,host,clear,editor.axes)) blocked=.6;
+        if (!flight.fly(dt,clear,editor.axes)) blocked=.6;
         blocked=Math.max(0,blocked-dt);
         const c=flight.camera;
         editor.status(F.distance(host,c.position),blocked?"Outside the public camera area":"");
@@ -139,16 +150,16 @@
       }
     }
     if (returning) {
-      const done=shot.follow(dt,host,clear,scene.camera);
+      const done=shot.follow(dt,clear,scene.camera);
       fade=shot.fade;
       if (done) { fixed=returning=false; owner=null; update(); }
     }
     const due=capture?.due();
-    if (fixed && (due || manual)) {
+    if (fixed && (due || manual && !document.hidden)) {
       const frame=draw(shot.camera,renderer,rigs,source);
       if (!frame) return false;
       if (due) capture.draw(frame,fade,null,source);
-      if (manual) editor.draw(frame,source);
+      if (manual && !document.hidden) editor.draw(frame,source);
     }
     if (editing && !manual) {
       const frame=draw(draft.camera,renderer,rigs,source);
@@ -179,7 +190,8 @@
       back.setAttribute("aria-description",returning?"Returning…":drone && live?"Return to player":"Follows you");
       fly.setAttribute("aria-description",!available?"Unavailable":connecting?"Connecting…":
         live ? (drone?"Adjust on air":"Live to viewers") : (drone?"Adjust shot":"Private preview"));
-      status.textContent=reason || (!available?"The drone needs a public outdoor Ooga view.":"");
+      status.textContent=BL.gameplayCapture.held?"Waiting for the room to connect.":reason || (!available?"The drone needs a public outdoor Ooga view.":
+        drone && !returning?"Switching tabs keeps the drone live. Entering another zone switches to My View.":"");
       back.setAttribute("aria-pressed",String(!drone));
       fly.setAttribute("aria-pressed",String(drone));
       back.disabled=returning;
@@ -193,8 +205,9 @@
       else if(notify===paint) notify=null;
     }};
   };
-  BL.broadcastCamera={step,stop,menu,reset,home,
+  BL.broadcastCamera={step,stop,leaveScene,menu,reset,home,refresh:update,
     publish(){ live=true; update(); },
+    get hovering(){return live && fixed && !returning;},
     get available(){return available;}, get controlling(){return editing;}, get detached(){return fixed;}, get fade(){return fade;},
     get active(){return live;}, get lens(){return fixed?shot.camera:null;},
     get actions(){return manual?editor.axes:null;}

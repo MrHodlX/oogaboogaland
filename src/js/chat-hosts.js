@@ -211,6 +211,7 @@
     el.type = "button";
     return el;
   };
+  const streamWarning = "Viewers can see your gameplay in private rooms and your cards at the table. Voice chat stays separate.";
   const startDialog = ({ zone: first = "none", openIsland, submit }) => {
     const dialog = make("dialog", "hc-start"), heading = make("h2", "", "Start a chat");
     heading.id = "hc-start-head";
@@ -253,10 +254,10 @@
         if (value !== "live") BL.broadcastCamera.reset();
       }
       // The island confirms the new chat's settings before starting a stream.
-      setup.hidden = value !== "live" || !existing && !openIsland;
-      setup.textContent = !existing ? "Choose your camera and start streaming in Ooga Booga Land." : openIsland
-        ? "Open Ooga Booga Land in a new tab and choose Go live there. Your microphone and room stay here."
-        : "Share your gameplay and game sounds with this room. Everyone stays in voice chat.";
+      setup.hidden = value !== "live";
+      setup.textContent = !openIsland ? streamWarning
+        : existing ? "Open Ooga Booga Land in a new tab and choose Go live there. Your microphone and room stay here."
+        : "Choose your camera and start streaming in Ooga Booga Land.";
       go.textContent = value !== "live" ? "Start chat" : !openIsland ? "Start stream"
         : existing ? "Open island" : "Open Ooga Booga Land";
       for (const card of zones) {
@@ -658,7 +659,8 @@
       move.addEventListener("click", transfer.open, { signal });
       space.parts.list.before(move);
     }
-    const gameplay = BL.chatGameplay.create(chats, space.parts.list, make, button, !openIsland, signal, say);
+    const gameplay = BL.chatGameplay.create(chats, space.parts.list, make, button, !openIsland, signal, say,
+      (at, resume) => confirm(at, streamWarning, "Resume gameplay", resume));
     const goLive = tap("foot-button foot-primary", BL.nativeIcons.svg("stream"), "Go live");
     goLive.setAttribute("aria-haspopup", "dialog");
     const voiceBar = make("section", "hc-gameplay hc-voice-mode", make("div", "hc-live-controls",
@@ -1123,7 +1125,9 @@
         list.replaceChildren();
         let active = 0, paused = 0;
         for (const p of data.partners) {
-          const name = clean(p.display, 50);
+          const display = clean(p.display, 50), login = clean(p.login, 39);
+          const name = !login ? display : display && display.toLowerCase() !== login.toLowerCase()
+            ? `${display} (@${login})` : "@" + login;
           const note = make("span", "help", p.removed ? "Removed from chat" : p.paused ? "Voice link paused" :
             !p.on ? "Paused by you" : p.unknown ? "Link status unknown" : "Invites on");
           const row = make("div", "hc-link-row", make("div", "", make("strong", "", name), note));

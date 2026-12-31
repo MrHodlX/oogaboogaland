@@ -16,6 +16,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import v8 from "node:v8";
 import { createHash, webcrypto } from "node:crypto";
 import { externalizeAudio } from "../scripts/distribution-audio.mjs";
+import { writeHiddenClock } from "../scripts/distribution-clock.mjs";
 import { bakeKeepGeometry, writeKeepGeometry } from "../scripts/distribution-keep.mjs";
 import { PICTURE_MODULES, externalizeModules, externalizePage, externalizePictures } from "../scripts/distribution-modules.mjs";
 import { minifyCss, minifyJs, pack } from "../scripts/distribution-minify.mjs";
@@ -8871,6 +8872,25 @@ const environmentSoundChecks = async () => {
   record("environment sound: saved mute, live footsteps, new effects, storage failure, cross-tab changes and disposal share one gate",
     startsMuted && opened && quiet && countsQuiet && released && reused && blockedStorage && newMuted && crossTab && output.gain.calls === closedCalls,
     JSON.stringify({ startsMuted, opened, quiet, countsQuiet, released, reused, blockedStorage, newMuted, crossTab }));
+  {
+    // An iPhone interrupts every context for a call, Siri or a locked screen and leaves it so.
+    const heard = [], page = { hidden: true }, phone = { window: { addEventListener: (k, fn) => heard.push([k, fn]) }, document: page, localStorage: { getItem: () => null, setItem() {} } };
+    runInNewContext(await readFile(join(root, "src/js/sound.js"), "utf8"), phone);
+    const fire = (kind, isTrusted = true) => { for (const [k, fn] of heard) if (k === kind) fn({ isTrusted }); };
+    const kept = ["interrupted", "suspended", "running", "closed"].map(state => { const c = new AudioContext(); phone.window.BL.sound.output(c); c.state = state; c.woken = 0;
+      c.resume = () => { c.woken++; return c.refuse ? Promise.reject(Error("still in the call")) : (c.state = "running", Promise.resolve()); }; return c; });
+    const woken = () => kept.map(c => c.woken).join();
+    const lost = kept[0], returns = {};
+    fire("visibilitychange"); returns.hidden = woken();
+    page.hidden = false; lost.refuse = true; fire("visibilitychange"); returns.back = woken();
+    fire("pointerup", false); returns.scripted = woken();
+    lost.refuse = false; fire("pointerup"); returns.tap = woken(); returns.state = lost.state;
+    fire("pointerup"); fire("keydown"); returns.after = woken();
+    lost.state = "interrupted"; fire("keydown"); returns.key = woken();
+    record("environment sound: a sound the phone interrupted wakes as the page is shown again or at the next tap or key, and one its place put to sleep is left asleep",
+      returns.hidden === "0,0,0,0" && returns.back === "1,0,0,0" && returns.scripted === "1,0,0,0" && returns.tap === "2,0,0,0" && returns.state === "running"
+        && returns.after === "2,0,0,0" && returns.key === "3,0,0,0", JSON.stringify(returns));
+  }
   const BL=context.window.BL,S=BL.scene,owner={root:S.createNode(),parts:{torso:S.createNode()},pet:{node:S.createNode(),mode:4,ride:{kind:2,yaw:0,stomach:{x:0,y:0,z:0}}}};
   BL.crew={poseStomachRide(){}};
   const near={root:S.createNode({position:{x:2,y:0,z:0}})},far={root:S.createNode({position:{x:3,y:0,z:0}})};
@@ -26179,7 +26199,7 @@ const buildHostedPage = (out, keepGeometry) => {
   // A hosted-only group (the lounge's recordings) is not in the page at all: its bundle comes from the source, as
   // scripts/site.mjs builds it.
   const block = (src) => { const start = html.indexOf(`// ---- ${src} ----\n`); return start < 0 ? `// ---- ${src} ----\n${readFileSync(join(root, "src", src), "utf8").trim()}` : html.slice(start, html.indexOf("\n\n// ---- ", start + 1)); };
-  return externalizePage(externalizeModules(html, out, deferred, block, null, (src, text) => /^js\/ghost-(track-|boss-audio)/.test(src) ? readFileSync(join(root, "src", src), "utf8") : text, [], null, keepGeometry), out, block, ["js/jumbotron-data.js"]);
+  return externalizePage(externalizeModules(html, out, deferred, block, null, (src, text) => /^js\/ghost-(track-|boss-audio)/.test(src) ? readFileSync(join(root, "src", src), "utf8") : text, [], null, keepGeometry, writeHiddenClock(root, out)), out, block, ["js/jumbotron-data.js"]);
 };
 // Share only the read-only build. Each test owns its origin, failures and request history.
 const hostedSite = async ({ page, out }) => {
@@ -33354,6 +33374,12 @@ const phone = (id, { card = null, play = null, required, sheet = false }) => ({ 
       && seen.resized.reset === "false")
     && seen.empty.rows === seen.empty.donors && seen.empty.latest === seen.empty.retained && bananaWindowsMatch(seen.empty, seen.lists));
   record(`${id} phone: ${card ? "the title card reads in touch words and its go button starts the game, then " : ""}nothing is clipped, wrapped by accident or off screen, and every control is under a thumb${sheet ? ", with the sheet open and the sticks still free, its footers as roomy under as over them, and the Bananas slab scrolling above Feed the Oogas, which stays whole at the panel's foot signed out and signed in under the 40px bell, over lists that each scroll in a five-row window" : ""}`, ok, JSON.stringify(seen));
+  // A larger field's own stylesheet comes with its room, so it is read there alone.
+  const small = await b.evaluate(`(() => { const made = ["input", "textarea", "select"].map((t) => document.body.appendChild(document.createElement(t)));
+    const list = [...document.querySelectorAll("input, textarea, select")].filter((e) => !/^(checkbox|radio|range|hidden|file|color|button|submit)$/.test(e.type) && !(${id !== "keep"} && e.matches(".keep-word-text")) && !(${id !== "poker"} && e.matches(".poker-amount input")))
+      .map((e) => (e.id || e.name || e.closest("[id]")?.id || "a new field") + " " + getComputedStyle(e).fontSize).filter((line) => parseFloat(line.split(" ").pop()) < 16);
+    for (const e of made) e.remove(); return list; })()`);
+  record(`${id} phone fields: every field typed or picked in is at least 16px, under which Safari on an iPhone zooms the page into it`, !small.length, small.join(", "));
 } });
 
 // ---- The Lightning Factory ----
@@ -36451,6 +36477,23 @@ const hostedChatsIsland = (phone) => ({ name: phone ? "hosted chats island phone
   await click('.hc-start button[type="submit"]');
   await showStage();
   const hosting = await until((s) => s.chip === "Requests 2");
+  // A host who inherited a paused stream has never confirmed this connection's warning.
+  const resumeWarning = await b.evaluate(`(async () => {
+    const room = BL.chatCall.room, broker = BL.chatCall.gameplay(room.id);
+    const send = action => broker.call("gameplay", { action, connection: room.connection });
+    await send("start");
+    try {
+      await send("pause");
+      const resume = document.querySelector('button[aria-label="Resume gameplay"]');
+      if (!resume || resume.hidden || resume.disabled) return false;
+      resume.click();
+      const pop = document.querySelector(".hc-confirm:not([hidden])");
+      if (!pop || !/private rooms.*your cards/.test(pop.textContent)) return false;
+      const fits = pop.scrollWidth <= pop.clientWidth && pop.getBoundingClientRect().right <= innerWidth + 1;
+      [...pop.querySelectorAll("button")].find(el => el.textContent === "Cancel").click();
+      return fits && pop.hidden && !resume.hidden && !BL.broadcastCamera.active;
+    } finally { await send("stop"); }
+  })()`);
   // A hidden listener changes appearance without the hosted roster changing.
   const listenerRefresh = await b.evaluate(`(async () => {
     const panel = document.getElementById("cloud-panel"), roster = BL.chatCall.state.audience;
@@ -36584,7 +36627,7 @@ const hostedChatsIsland = (phone) => ({ name: phone ? "hosted chats island phone
   const rejoined = await until((s) => s.offer === 0 && s.foot.includes("Listen only") && /\(you\), co-host, speaking/.test(s.tiles));
   await click(".hc-leave");
   const left = await until((s) => s.space === "list");
-  const ok = { listenerRefresh, list: list.space === "list" && list.rows === 2 && !list.call,
+  const ok = { resumeWarning, listenerRefresh, list: list.space === "list" && list.rows === 2 && !list.call,
     dialog: dialog.open && dialog.title.endsWith("'s chat") && dialog.zones === "none:true,live:false" && dialog.layer,
     links: voiceLink === "https://ooga.chat/fixtureStarted01" && liveLink === "https://ooga.chat/fixtureChatOak01",
     hosting: hosting.space === "on" && hosting.call && hosting.foot.includes("End chat") && /asked to speak/.test(hosting.toast) && hosting.chipBeside
@@ -39345,6 +39388,14 @@ const droneScenery = { name: "drone scenery", why: "regression: crossing ordinar
     B.dsb?.entrance?.skip();
     B.advance(.1);
     const player = B.pilot.player, {x,z} = player.root.position, ground = space.ground(x,z);
+    const parent = BL.scene.createNode(), observer = BL.broadcastGear.observer(parent);
+    const rec = { camera: [0,200,10000,0,0,0,0], cameraAt: BL.net.serverNow(), zone: B.scene, cameraZone: B.scene };
+    observer.update(player,rec,.05,false);
+    const distant = parent.children[0].position.z === 100;
+    rec.camera = [0,200,0,0,0,4,0];
+    observer.update(player,rec,.05,false);
+    const caughtUp = distant && parent.children[0].position.z === 0;
+    observer.dispose();
     const source = document.createElement("canvas");
     let frames = 0, renders = 0, covered = false;
     const renderer = {render() { renders++; return true; }};
@@ -39392,24 +39443,108 @@ const droneScenery = { name: "drone scenery", why: "regression: crossing ordinar
         const site = B.dsb.noderunner.building, inside = {x:site.x,y:site.floor+1,z:site.z};
         building = space.clear({x:site.x,y:site.floor+7,z:site.z},inside);
       } else underground = !space.clear(p,{x,y:-2,z});
+      p.y = ground+54;
+      const far = move("KeyE",12) && p.y > ground+55;
       p.y = ground-.25;
       document.querySelector(".bc-editor .foot-primary").click();
       const beforeLock = renders;
       const locked = selected(fly,home) && !camera.controlling && camera.detached && step() && p.y === ground-.25 &&
         (B.dsb ? !covered : covered && renders === beforeLock);
-      p.y = ground+60;
-      const range = !step();
+      const feet = player.root.position, height = feet.y;
+      let parked;
+      try {
+        feet.y += 70;
+        parked = step() && camera.detached && p.y === ground-.25;
+      } finally { feet.y = height; }
+      p.y = 401;
+      const bounded = !step();
       p.y = ground-.25;
       home.click();
       let returned = true;
       for (let i=0;i<80 && camera.detached;i++) if (!step()) { returned = false; break; }
-      return {initial,flying,near,down,up,tree,building,underground,edge,locked,range,returned:returned && !camera.detached && selected(home,fly)};
+      return {initial,flying,near,down,up,tree,building,underground,edge,locked,far,parked,bounded,caughtUp,returned:returned && !camera.detached && selected(home,fly)};
     } finally { menu.show(false); camera.stop(); }
   })()`);
-  record("broadcast drone flies below and back through ground without losing a frame and still respects scene and range limits",
-    result.initial && result.flying && result.near && result.down && result.up && result.tree && result.building && result.underground && result.edge && result.locked && result.range && result.returned, JSON.stringify(result));
+  record("broadcast drone crosses scenery, flies and parks beyond 55 m and respects public scene and pose bounds",
+    result.initial && result.flying && result.near && result.down && result.up && result.tree && result.building && result.underground && result.edge && result.locked && result.far && result.parked && result.bounded && result.caughtUp && result.returned, JSON.stringify(result));
+} };
+// Use local WebRTC peers so a stalled encoder cannot pass just because the editor says LIVE.
+const droneTravel = { name: "drone tab and travel", why: "regression: switching tabs froze the drone and leaving its zone ended the stream", run: async b => {
+  let tab;
+  const sample = () => b.evaluate("__droneViewer.sample()");
+  const wait = async (ready, ms = 8000) => {
+    const until = Date.now() + ms;
+    let state;
+    do {
+      await b.sleep(120);
+      state = await sample();
+      if (ready(state)) return state;
+    } while (Date.now() < until && state.live);
+    throw Error("Stream did not advance: " + JSON.stringify(state));
+  };
+  try {
+    await b.focus(false);
+    if (!await untilPage(b, "BL.gameplayCapture.safe && BL.broadcastCamera.available")) throw Error("No outdoor camera");
+    await b.evaluate(`(async () => {
+      const camera = BL.broadcastCamera, capture = BL.gameplayCapture;
+      const make = (tag,cls,...children) => { const el = document.createElement(tag); el.append(...children); return el; };
+      const menu = camera.menu(make,(cls,label) => make("button",cls,label));
+      menu.show(true);
+      menu.box.querySelectorAll("button")[1].click();
+      document.querySelector(".bc-editor .foot-primary").click();
+      const stream = capture.open(() => {}), track = stream.stream.getVideoTracks()[0];
+      const out = new RTCPeerConnection(), receiver = new RTCPeerConnection(), video = document.createElement("video");
+      const sender = out.addTrack(track,stream.stream);
+      window.__droneViewer = {
+        close() { menu.show(false); stream.close(); out.close(); receiver.close(); video.srcObject = null; },
+        async sample() {
+          const stats = await receiver.getStats();
+          let frames = 0;
+          stats.forEach(r => { if (r.type === "inbound-rtp" && r.kind === "video") frames = r.framesDecoded; });
+          return { frames, hidden: document.hidden, scene: __ooga.scene, held: capture.held, drone: capture.liveDrone,
+            live: camera.active && sender.track === track && track.readyState === "live" && (capture.held || track.enabled) };
+        }
+      };
+      video.muted = true;
+      receiver.ontrack = e => { video.srcObject = e.streams[0]; video.play(); };
+      const exchange = async (from,to) => {
+        await from.setLocalDescription();
+        if (from.iceGatheringState !== "complete") await new Promise(resolve => {
+          from.onicegatheringstatechange = () => { if (from.iceGatheringState === "complete") resolve(); };
+        });
+        await to.setRemoteDescription(from.localDescription);
+      };
+      await exchange(out,receiver);
+      await exchange(receiver,out);
+      camera.publish();
+    })()`);
+    const start = await wait(s => s.live && s.drone && s.frames > 1);
+    tab = (await b.send("Target.createTarget", { url: "about:blank" })).result.targetId;
+    await b.send("Target.activateTarget", { targetId: tab });
+    const hidden = await wait(s => s.hidden && s.live && s.drone);
+    // Let any frames queued in the foreground drain before measuring the hidden tab.
+    await b.sleep(1500);
+    const away = await sample();
+    await b.sleep(3000);
+    const later = await sample();
+    await b.send("Page.bringToFront");
+    const back = await wait(s => !s.hidden && s.drone && s.live && s.frames > later.frames);
+    const held = await b.evaluate('(__ooga.go("lab"), BL.gameplayCapture.held)');
+    const lab = await wait(s => s.scene === "lab" && !s.held && !s.drone && s.live, 30000);
+    const resumed = await wait(s => s.frames > lab.frames + 1 && s.live && !s.held && !s.drone);
+    record("a hidden drone delivers video and the same track switches to My View on arrival",
+      away.hidden && away.live && away.drone && later.hidden && later.live && later.drone && later.frames > away.frames && held,
+      JSON.stringify({start,hidden,away,later,back,held,lab,resumed}));
+  } finally {
+    if (tab) await b.send("Target.closeTarget", { targetId: tab });
+    await b.evaluate("window.__droneViewer?.close(); delete window.__droneViewer");
+    await b.focus(true);
+  }
 } };
 for (const id of ["hub","dsb"]) scene(id, { label: "broadcast drone", query: "solo=1&character=portlandhodl&pos=0", steps: [droneScenery] });
+// Only the hosted build includes the worker that ticks independently of background page timers.
+scene("hub", { label: "hosted broadcast drone", opts: { hosted: true },
+  query: "net=0&chats=fixture&solo=1&character=portlandhodl&pos=0&fps=60", steps: [droneTravel] });
 
 const heldViewHead = { name: "held view head", why: "regression: a view moved after the pilot judged the head (the moon portrait booth, a held pilot under a tour or a doorway's walk) drew the first-person Ooga with its head hidden", run: async (b) => {
   const read = `__ooga.pilot.player.parts.head.cameraHidden`;
@@ -50445,6 +50580,12 @@ scene("poker", { label: "canvas2d", query: "canvas2d=1", steps: [{ name: "poker 
   })()`);
   record("rule: on Canvas 2D a fold runs its toss through the scene's prop calls", lite.ok, JSON.stringify(lite));
 } }] });
+// Read the card rows actually painted into the outgoing picture, without starting a live peer.
+const gameplayCards = `const rows = [], picture = document.createElement("canvas").getContext("2d");
+  picture.translate = () => rows.push("");
+  picture.fillText = text => { rows[rows.length - 1] += text; };
+  BL.scenes.poker.paintGameplay(picture, 960, 540);
+  const names = cards => cards.filter(Number.isInteger).map(c => BL.pokerRules.cardName(c).replace(/^T/, "10")).join("");`;
 // Seated in 3D (#959 parts 9 and 14): a first sit opens the Ooga's own first-person view in the chair, not the 2D panel;
 // a held Space peeks (the fists go to the cards, their near halves bend up, the faces show on this page only and the pose carries the
 // flag), the arrows look round without acting, C acts on the visitor's turn, the first person plays the hand to its end
@@ -50517,6 +50658,8 @@ const pokerSeatedStep = { name: "poker seated 3D", why: "playthrough: a visitor 
   const peek = await b.evaluate(`(() => { ${kit}
     B.advance(0.6, 1 / 30);
     const j = own(), cave = D.pilot.player, faces = back[j].children.map(c => c.geometry !== backGeo);
+    ${gameplayCards}
+    if (rows.at(-1) !== names(t.snapshot(HERO).seats[j].cards)) throw Error("Go Live missed the host's poker hand");
     return { k: Q.peek, faces, lifted: P.seated.lifted[j], flag: (cave.visualData[3] & 64) !== 0, reach: !!cave.parts.armR.quaternion && !!cave.parts.armL.quaternion, bent: back[j].children.every((c, i) => c.geometry === BL.pokerCards.bent(t.snapshot(HERO).seats[j].cards[i], BL.pokerCards.BENDS, true)), others: othersBacks() };
   })()`);
   await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space" });
@@ -50972,6 +51115,10 @@ scene("poker", { label: "blackjack controller", query: "character=portlandhodl",
         table.open(0); push();
         const split=btn("split").getAttribute("aria-label"); move("split");
         const soft=panel.querySelector(".bj-own-hand[data-turn] .bj-total")?.getAttribute("aria-label"), first=state();
+        ${gameplayCards}
+        const visible=game.snapshot();
+        if (rows.length!==3 || rows[0]!==names(visible.dealer) || !visible.seats[3].hands.every((h,k)=>rows[k+1]===names(h.cards)))
+          throw Error("Go Live cards disagree with the visible dealer and split hands");
         move("stand"); const second=state(), double=btn("double").getAttribute("aria-label");
         move("double"); game.step(game.state.due); push(); advance();
         const items=[...panel.querySelectorAll(".bj-recap li")].map(n=>n.textContent);

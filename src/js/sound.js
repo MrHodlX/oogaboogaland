@@ -194,6 +194,13 @@
       changed();
     }
   });
+  // A phone call, Siri or a locked screen leaves an iPhone's contexts "interrupted", silent until the page resumes them.
+  // Tried as the page is shown again, then inside each tap or key until it takes. One a place suspended stays asleep.
+  const wake = (event) => {
+    if (!event.isTrusted || document.hidden) return;
+    for (const context of gates.values()) if (context.state === "interrupted") context.resume().catch(() => {});
+  };
+  for (const kind of ["visibilitychange", "pointerup", "keydown"]) window.addEventListener(kind, wake, true);
   BL.sound = { soundscape, setMuted, toggle: () => setMuted(!muted), subscribe, output, holdOutput, channel, channels, setLevel, setMaster, resetLevels, watch,
     setMusic: (value) => setLevel("music", value),
     get muted() { return muted; }, get master() { return master; }, get music() { return musicRecord.level; } };
