@@ -20,7 +20,11 @@ export function rosterSources(env) {
   return names.concat(destinations.filter(([flag]) => env[flag] === "1").map(([, name]) => name));
 }
 const TRANSFER_MS = 3000, RESYNC_MS = 2000;
-const rowOf = p => ({ id: p.id, display: p.display || p.login, zone: zoneOf(p), since: p.joinedAt, held: !!p.held });
+// The split profiles carry private link pauses even with local-only audio.
+export const rosterPauses = env => env.SITE_VOICE === "1" || multiplayerRuntime(env) &&
+  (env.MOVEMENT_HOST === "partitioned" || env.MOVEMENT_HOST === "drain");
+const rowOf = (p, env) => ({ id: p.id, display: p.display || p.login, zone: zoneOf(p), since: p.joinedAt, held: !!p.held,
+  ...(rosterPauses(env) ? { paused: !!p.linksPaused } : {}) });
 
 // A lost reply must not block subsequent batches. This bounds the wait only.
 // The receiver still fences late deliveries by its wake identity and the directory's batch number.
@@ -43,6 +47,7 @@ export function roomRoster(room, clock = Date.now) {
   const name = room.ctx?.id?.name;
   if (room.copy || !rosterEnabled(room.env) || !room.env.ROSTER || !rosterSources(room.env).includes(name)) return null;
   const routes = new Map();
+  let paused = new Set();
   let encoded = null;
   const separate = () => room.capacity > 32 || name.startsWith("island:");
   // Full repair and welcome share one immutable public frame for a revision.
@@ -53,10 +58,12 @@ export function roomRoster(room, clock = Date.now) {
     room.send(p.ws, encoded);
   };
   const clear = () => {
+    const lost = current && room.streamMasks?.size;
+    paused.clear();
     encoded = null;
     current = null;
     silent = false;
-    if (routes.size) {
+    if (routes.size || lost) {
       routes.clear();
       room.siteVoiceChanged?.();
     }
@@ -121,13 +128,18 @@ export function roomRoster(room, clock = Date.now) {
     // The directory's own retries end. A Room that has still heard nothing asks again at each sweep.
     check() { if (!current && room.players.size) changed(); },
     voices: () => routes,
+    linkPaused: id => rosterPauses(room.env) && current?.has(id) ? paused.has(id) || routes.get(id)?.paused === true : undefined,
+    async linkPauses() {
+      try { return await rosterReply(room.env.ROSTER.getByName(ROSTER_NAME).linkPauses()); }
+      catch { return null; }
+    },
     depart(p, transfer) {
       cancel(p.id);
       if (transfer) {
         // The old heading covers only the socket switch. This holds no admission slot, body or audio.
         if (pending.size >= (room.capacity || 32)) cancel(pending.keys().next().value);
         const id = p.id, until = clock() + TRANSFER_MS;
-        pending.set(id, { ...rowOf(p), until, after: sample });
+        pending.set(id, { ...rowOf(p, room.env), until, after: sample });
         if (!expiry) expiry = setTimeout(expire, TRANSFER_MS);
       }
       if (!room.players.size) clear();
@@ -149,7 +161,7 @@ export function roomRoster(room, clock = Date.now) {
       }
       const rows = [];
       for (const p of room.players.values()) {
-        const row = rowOf(p);
+        const row = rowOf(p, room.env);
         // Use the authenticated owner of the public profile. No body,
         // wardrobe or account login is copied from the player record.
         if (profile && multiplayerRuntime(room.env) && !p.held && !p.travel && !p.suite && !p.suiteEntry && !p.roomLock) {
@@ -191,11 +203,12 @@ export function roomRoster(room, clock = Date.now) {
         if (frame.batch) batch = frame.batch;
         // A private route can change without any public membership change.
         // A repair at this same revision replaces the entire private map.
+        if (frame.paused) paused = new Set(frame.paused);
         if (frame.routes) {
           if (frame.full) routes.clear();
           for (const route of frame.routes) routes.set(route.id, route);
-          room.siteVoiceChanged?.();
         }
+        if (frame.routes || frame.paused) room.siteVoiceChanged?.();
         return true;
       }
       if (!frame.full && (!current || frame.revision !== revision + 1)) return false;
@@ -221,7 +234,8 @@ export function roomRoster(room, clock = Date.now) {
       verifyAt = clock() + 60000;
       chatOnline = frame.chatOnline;
       if (frame.routes) for (const route of frame.routes) routes.set(route.id, route);
-      if (hadRoutes || routes.size) room.siteVoiceChanged?.();
+      if (frame.paused || frame.full) paused = new Set(frame.paused);
+      if (hadRoutes || routes.size || (frame.full || frame.paused || frame.changes.length) && room.streamMasks?.size) room.siteVoiceChanged?.();
       send({ revision, full: frame.full, reconcile: frame.full, changes: frame.changes, chatOnline: frame.chatOnline });
       return true;
     },

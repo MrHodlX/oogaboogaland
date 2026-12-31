@@ -168,7 +168,7 @@
     const li = document.createElement("li"), dots = document.createElement("span"), presence = document.createElement("span"), name = document.createElement("span");
     const label = document.createElement("span"), host = document.createElement("span"), marks = document.createElement("span");
     const voice = document.createElement("button"), look = document.createElement("button"), distance = document.createElement("span");
-    const link = makeLink(), call = document.createElement("span");
+    const link = makeLink(), call = document.createElement("button");
     const note = document.createElement("span"), id = `players-name-${++serial}`;
     const toggle = document.createElement("button");
     toggle.type = "button"; toggle.className = "roster-name players-name-toggle"; toggle.setAttribute("aria-haspopup", "dialog");
@@ -187,9 +187,10 @@
     toggle.append(label); name.append(toggle); dots.append(presence, host);
     marks.className = "roster-marks";
     voice.className = "roster-voice"; voice.type = "button"; voice.hidden = true; voice.setAttribute("aria-describedby", id); voice.append(BL.nativeIcons.voice());
-    // In a hosted chat's voice (call-v1): the island voice paused, so a cloud where the voice mark would be.
-    call.className = "call-mark"; call.hidden = true; call.setAttribute("role", "img"); call.setAttribute("aria-label", "In a chat"); call.title = "In a chat";
-    call.append(BL.nativeIcons.svg("cloud"));
+    // Previewing a hosted chat never toggles either microphone.
+    call.type = "button"; call.className = "call-mark"; call.hidden = true;
+    if (!self) call.setAttribute("aria-haspopup", "dialog");
+    call.append(BL.nativeIcons.svg("offbeat"));
     marks.append(call, voice, link);
     look.className = "players-look"; look.type = "button"; look.setAttribute("aria-describedby", id); look.append(crosshair.cloneNode(true));
     distance.className = "players-distance"; distance.append("");
@@ -213,7 +214,10 @@
     }
     // Ooga Chat is separate from the game's zones.
     const heading = key === "ooga-chat" ? "Ooga Chat" : key === IN_CHATS ? "Active chats" : Z.heading(key);
-    if (group.head.textContent !== heading) group.head.textContent = heading;
+    if (group.head.textContent !== heading) {
+      group.head.textContent = heading;
+      if (key === "ooga-chat") group.head.insertBefore(BL.nativeIcons.svg("offbeat"), group.head.firstChild);
+    }
     return group;
   };
   count.addEventListener("click", () => {
@@ -255,7 +259,7 @@
     for (const row of rows.values()) {
       if (row.away) {
         const audio = current(row)?.audio || 0;
-        const look = audio & 2 ? audio & 4 ? "muted" : !row.faded && BL.voice.speaking(row.id) ? "speaking" : "on" : "";
+        const look = (audio & 2) && !(audio & 8) ? audio & 4 ? "muted" : !row.faded && BL.voice.speaking(row.id) ? "speaking" : "on" : "";
         paintMark(row, look, row.name, false, false, "");
         paintCall(row, !!(audio & 8));
         paintLink(row, awayLink(row.id, audio), row.name);
@@ -263,8 +267,8 @@
       }
       const rec = current(row);
       if (!rec) continue;
-      // A player out of voice shows no mic at all.
-      const look = rec.voice ? rec.muted ? "muted" : !row.faded && BL.voice.speaking(rec.id) ? "speaking" : "on" : "";
+      // A hosted call takes the mic column even if its island voice update is still on the way.
+      const look = rec.voice && !rec.call ? rec.muted ? "muted" : !row.faded && BL.voice.speaking(rec.id) ? "speaking" : "on" : "";
       paintMark(row, look, rec.login, false, rec.id === s.hostId, rec.hand ? (rec.handEmoji || BL.reactionPolicy.HANDS[rec.handTone]) : "");
       paintCall(row, !!rec.call);
       paintLink(row, s.voiceLinks ? net.voiceLink(rec.id) : "", rec.display);
@@ -576,6 +580,8 @@
       rowIndex++;
       if (row.label.textContent !== row.name) { row.label.textContent = row.name; row.label.title = row.name; }
       if (row.listener || row.cloud) continue;
+      const chat = row.self ? "Open your Ooga Chat" : `Preview ${row.name}'s Ooga Chat`;
+      if (row.call.title !== chat) { row.call.title = chat; row.call.setAttribute("aria-label", chat); }
       if (row.away && row.toggle.disabled) {
         row.toggle.title = "";
         row.toggle.removeAttribute("aria-label");
@@ -647,6 +653,18 @@
   list.addEventListener("click", (e) => {
     const li = e.target.closest("li");
     if (!showing || stale || !li || net.state.room !== "live" || !net.state.me) return;
+    const call = e.target.closest(".call-mark");
+    if (call) {
+      const row = rowOf(li);
+      if (!row || row.call !== call || call.hidden || call.getAttribute("aria-busy")) return;
+      if (row.self) {
+        if (net.state.call && BL.chatCall.room) BL.cloudPanel.preview(BL.chatCall.room.id, call);
+        return;
+      }
+      const rec = current(row);
+      if (row.away ? rec?.audio & 8 : rec?.call) BL.cloudPanel.preview(null, call, row.id);
+      return;
+    }
     if (li.dataset.id && !li.dataset.cloud && !li.dataset.listener) {
       const row = rowOf(li);
       if (!row || row.li !== li) return;

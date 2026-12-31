@@ -125,7 +125,7 @@ export async function acceptTransfer(room, p, arrival, source) {
     // Both floors read the Commons links before admission. Only wait for
     // a listener count without a receive MID if a mutual link exists.
     if (!claim.keep.length && v.pub && (room.casino || room.aquarium) && !p.linksPaused) {
-      for (const id of room.links.get(p.id) || []) if (voiceLinked(room.links, p.id, id)) {
+      for (const id of room.links.get(p.id) || []) if (voiceLinked(room.audibleLinks || room.links, p.id, id)) {
         await room.siteBridge().prepareTransfer(p);
         break;
       }
@@ -148,7 +148,7 @@ export async function acceptTransfer(room, p, arrival, source) {
         return rows.every(row => live.get(row.id) === row.gen);
       }));
       if (!verified.every(Boolean)) return;
-      const view = await bounded(room.env.ROOM.getByName("island").linkViewOf(p.id));
+      const view = await bounded(room.env.ROOM.getByName("island").linkViewOf(p.id, true));
       for (const [owner, rows] of sources) for (const row of rows) {
         const route = room.roster.voices().get(row.id);
         if (!view?.linked.includes(row.id) || route?.paused || route?.source !== owner || route.gen !== row.gen) return;

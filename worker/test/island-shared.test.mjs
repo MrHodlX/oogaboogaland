@@ -80,10 +80,10 @@ function world(t) {
       await new Promise(r => setImmediate(r));
     }
   };
-  async function join(id, home, zone = "outside") {
+  async function join(id, home, zone = "outside", headers = new Headers()) {
     const room = rooms.get(home) || await open(home), at = room.accepted.length;
     // Past the seat directory and the crossing, which have checks of their own.
-    await room.openPlayer({ url: "https://island.invalid/room", headers: new Headers() }, { id, login: "ooga" + id, display: "Ooga " + id, contributor: true });
+    await room.openPlayer({ url: "https://island.invalid/room", headers }, { id, login: "ooga" + id, display: "Ooga " + id, contributor: true });
     const ws = room.accepted[at], p = room.players.get(id);
     Object.assign(p, { body: "fixture-" + id, zone, inHub: true });
     // The Room and record as they are now: a home that woke is a new object.
@@ -548,6 +548,69 @@ test("regression: Tess keeps one queue for every home (#1993)", async t => {
   assert.equal(w.rooms.get("island").tessQueue.entries[0].away, 0, "the home they left cannot give it up");
 });
 
+test("regression: the aquarium follows stream invitations without numbered homes", async t => {
+  const w = world(t), chat = "a".repeat(16);
+  w.env.MOVEMENT_HOST = "off";
+  let island = await w.open("island");
+  assert.ok(!island.partitionedIsland && !island.shared?.owner);
+  const host = await w.join(1, "island");
+  const pause = async (player, on) => {
+    player.p.linksPaused = player.p.manualPause = on;
+    player.room().bedroomVoiceChanged();
+    await w.settle();
+  };
+  island.links.set(1, new Set([2]));
+  island.links.set(2, new Set([1]));
+  await island.writeLinks();
+  const publish = linked => island.chatMembers(chat, "Fireside", 1, 0, [], [], "gh:1",
+    { host: "gh:1", key: "live", linked, paused: [], startedAt: Date.now() });
+  publish(true);
+  await w.settle();
+  const q = await w.join(2, "emberden-aquarium", "emberden-aquarium");
+  await q.room().refreshLinks();
+  const invitation = () => q.heard("links").at(-1).invites?.[0]?.id;
+  assert.equal(invitation(), chat, "a late arrival hears about an existing stream");
+  await pause(host, true);
+  assert.equal(invitation(), undefined, "a personal pause on the island reaches the aquarium");
+  await pause(host, false);
+  assert.equal(invitation(), chat);
+  const reverse = "b".repeat(16);
+  const other = () => host.heard("links").at(-1).invites?.[0]?.id;
+  await pause(q, true);
+  island.chatMembers(reverse, "Other", 1, 0, [], [], "gh:2",
+    { host: "gh:2", key: "other", linked: true, paused: [], startedAt: Date.now() });
+  await w.settle();
+  assert.equal(other(), undefined, "a paused host in the aquarium never invites the island");
+  await pause(q, false);
+  assert.equal(other(), reverse);
+  assert.equal(invitation(), chat);
+  w.down.add("island");
+  await pause(q, true);
+  assert.equal(other(), reverse, "the island socket slept through the host's pause");
+  w.down.delete("island");
+  island = await w.wake("island");
+  assert.equal(other(), undefined, "a restored island socket hears the missing withdrawal");
+  island.chatMembers(reverse, "", 0, 0, []);
+  await pause(q, false);
+  assert.equal(invitation(), chat);
+  w.down.add("emberden-aquarium");
+  publish(false);
+  await w.settle();
+  assert.equal(invitation(), chat, "the sleeping page still has the old invitation");
+  w.down.delete("emberden-aquarium");
+  await w.wake("emberden-aquarium");
+  assert.equal(invitation(), undefined, "wake clears a previously visible card");
+  assert.equal(protocol.voiceLinked(q.room().audibleLinks, 2, 1), false, "the pause survives a wake");
+  publish(true);
+  await w.settle();
+  assert.equal(invitation(), chat);
+  island.chatMembers(chat, "", 0, 0, []);
+  await w.settle();
+  assert.equal(invitation(), undefined, "the end clears the invitation");
+  assert.deepEqual(q.room().linkViewOf(2).linked, [1]);
+  assert.ok(!w.stores.get("emberden-aquarium").has("chatMembers"));
+});
+
 test("regression: every home and venue shows the hosted chats, and only those reach a venue (#1993)", async t => {
   const w = world(t), chat = "a".repeat(16), a = await w.join(1, "island:1"), v = await w.join(9, "arcade", "arcade.hall"), q = await w.join(8, "emberden-aquarium", "emberden-aquarium");
   const island = await w.open("island");
@@ -559,6 +622,52 @@ test("regression: every home and venue shows the hosted chats, and only those re
   assert.equal(a.room().chatRosters.get(chat).publisher, "gh:1", "so their camera is let through there");
   const b = await w.join(2, "island:2");
   assert.equal(b.room().chatRosters.size, 1, "a home that opens later has them too");
+  // A host changes only their temporary link policy. The home must still hear the change.
+  island.links.set(1, new Set([2]));
+  island.links.set(2, new Set([1]));
+  await b.room().refreshLinks();
+  const publish = (linked, removed = []) => say("Fireside", 1, 4, ["gh:1", "x:7"], [], "gh:1",
+    { host: "gh:1", key: "show", linked, paused: [], removed, startedAt: Date.now() });
+  publish(true);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites, undefined, "a remote host needs a verified pause flag");
+  const home = b.room();
+  Object.assign(w.env, { SITE_VOICE: "0", SITE_ROSTER_ENABLED: "1", ROSTER: { getByName: () => ({ changed: async () => {} }) } });
+  home.roster = protocol.roomRoster(home);
+  const flags = paused => home.roster.apply({ full: true, revision: 1, changes: [{ id: 1 }, { id: 2 }], paused });
+  flags([1]);
+  assert.equal(b.heard("links").at(-1).invites, undefined, "a pause crosses homes without an audio route");
+  flags([]);
+  assert.equal(b.heard("links").at(-1).invites[0].id, chat);
+  home.roster.apply({ revision: 2, changes: [{ id: 1, left: true }] });
+  assert.equal(b.heard("links").at(-1).invites, undefined, "a membership-only departure withdraws the card");
+  home.roster.apply({ revision: 3, changes: [{ id: 1 }] });
+  assert.equal(b.heard("links").at(-1).invites[0].id, chat, "a membership-only return restores it");
+  assert.ok(!v.heard("links").some(m => m.invites));
+  // A new socket can bring a pause while a home still has an invitation from before it arrived.
+  island.links.get(1).add(7);
+  island.links.set(7, new Set([1]));
+  await b.room().refreshLinks();
+  assert.ok(b.room().liveInvites.has(7));
+  const paused = await w.join(7, "island:2", "outside", new Headers({ "sec-websocket-protocol": "ooga-links-v1-1" }));
+  assert.ok(paused.p.linksPaused);
+  assert.ok(!paused.heard("links").some(m => m.invites));
+  assert.ok(!paused.room().liveInvites.has(7), "admission refreshed the cached invitation before welcome");
+  await paused.go();
+  publish(true, ["gh:2"]);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites, undefined, "no invitation after removal");
+  assert.ok(!JSON.stringify(b.heard("links")).includes("removed"));
+  assert.deepEqual(island.linkViewOf(2).linked, [1]);
+  publish(true);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites[0].id, chat, "allowing them back restores invitations");
+  publish(false);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites, undefined);
+  assert.deepEqual(island.linkViewOf(2).linked, [1], "the saved link remains");
+  assert.deepEqual(island.linkViewOf(2, true).linked, [], "cross-room audio respects the pause");
+  assert.equal(protocol.voiceLinked(b.room().audibleLinks, 2, 1), false);
   const before = w.calls.filter(([n, op]) => n === "arcade" && op === "sharedCast").length;
   await a.board();
   await a.say(chalk("take"));
@@ -570,6 +679,7 @@ test("regression: every home and venue shows the hosted chats, and only those re
     assert.equal(x.room().chatRosters.size, 0);
     assert.equal(x.heard("chat-summary").at(-1).listeners, 0);
   }
+  assert.equal(protocol.voiceLinked(b.room().audibleLinks, 2, 1), true, "ending the stream restores link audio");
   // Names stay in memory there, so an empty Room never keeps them past the chat.
   for (const name of ["island:1", "island:2", "arcade", "emberden-aquarium"]) assert.equal(w.stores.get(name).has("chatMembers"), false);
   // A home sleeps with a page connected, and the chat ends meanwhile.
@@ -609,6 +719,14 @@ test("regression: every home and venue shows the hosted chats, and only those re
   assert.equal(w.calls.filter(([n]) => n === "arcade").length, asleep);
   const back = await w.join(9, "arcade", "arcade.hall");
   assert.equal(back.room().chatRosters.get(chat).listeners, 1);
+  // During a roster outage a local host can still be verified, until they drop.
+  const nearby = await w.join(7, "island:1");
+  await a.room().refreshLinks();
+  publish(true);
+  await w.settle();
+  assert.equal(nearby.heard("links").at(-1).invites[0].id, chat);
+  await a.go();
+  assert.equal(nearby.heard("links").at(-1).invites, undefined, "a departing local host needs fresh verification");
 });
 
 test("regression: DSB Land's free wallets are seen from every home (#1993)", async t => {

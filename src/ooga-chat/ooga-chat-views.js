@@ -503,8 +503,9 @@
       foot.update(state);
       if (!state.session || state.room !== room || state.session.identity.participant !== self) showBar(false);
       room = state.room;
-      footRow.classList.toggle("hc-stage-actions", !!room);
-      footRow.classList.toggle("oc-idle", !!state.session && !!state.boot?.features.chats && !room);
+      const stage = !!room;
+      footRow.classList.toggle("hc-stage-actions", stage);
+      footRow.classList.toggle("oc-idle", !!state.session && !!state.boot?.features.chats && !stage);
       if (!state.session) { footRow.hidden = false; chooseVolume(null); return; }
       const { audience: now, zone } = state;
       // The feed's state first; then voice's (playback the browser held back, a receiver that gave up, what the last try

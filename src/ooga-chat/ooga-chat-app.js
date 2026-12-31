@@ -230,7 +230,7 @@
           if (room && msg?.you && state.room === room) room.you = msg.you;
           if (room && msg?.chat) {
             room.chat = msg.chat;
-            if (msg.chat.zone === "none") room.zone = "none";
+            if (msg.chat.zone === "none" || msg.chat.zone === "live") room.zone = msg.chat.zone;
           }
           if (room && msg?.type === "snapshot") { room.connection = msg.connection; room.throwState = msg.throws; }
           if (room && msg?.type === "throws") { media.heard(msg); for (const fn of heardChat) fn(msg); return; }

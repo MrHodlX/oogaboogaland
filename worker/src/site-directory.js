@@ -129,6 +129,8 @@ export class Directory {
       } catch { /* The last count stands. */ }
     }
     const changes = [], next = new Map(), pending = [], totals = new Map(), routes = [], lifts = new Map();
+    const paused = [];
+    let pausesChanged = false;
     for (const [name, view] of this.views) {
       totals.set(name, { name, sampled: view.at, connected: 0, held: 0, pending: 0 });
       // Destination arrived first. A subsequent disconnect there must not resurrect the old
@@ -163,6 +165,11 @@ export class Directory {
       }
       const route = v ? { id, source: p.source, zone: p.zone, gen: v.gen, listener: v.listener, at: v.at, paused: v.paused } : null;
       if (route) row.audio = v.audio;
+      // A private room or a crossing has no audio route. Keep a pause independent
+      // of that route, and suppress invitations from a source that stopped answering.
+      const quiet = route || p.paused !== undefined ? missed.has(p.source) || !!(p.paused || route?.paused) : undefined;
+      if (quiet) paused.push(id);
+      if (!!quiet !== !!old?.quiet) pausesChanged = true;
       const publish = !same || old.row.display !== row.display || old.row.zone !== row.zone ||
         old.row.audio !== row.audio || old.row.profile !== row.profile || old.row.outfit !== row.outfit;
       if (publish) changes.push(row);
@@ -170,21 +177,25 @@ export class Directory {
       // pause, travels on the private batch without a public revision.
       if (route && (publish || old.route?.gen !== route.gen || old.route?.listener !== route.listener ||
           old.route?.at !== route.at || old.route?.paused !== route.paused)) routes.push(route);
-      next.set(id, { source: p.source, since: p.since, row, route, mailbox: !p.until && !p.held && p.mailbox });
+      next.set(id, { source: p.source, since: p.since, row, route, quiet, mailbox: !p.until && !p.held && p.mailbox });
     }
-    for (const [id, old] of this.rows) if (!next.has(id)) changes.push({ id, generation: old.row.generation, left: true });
+    for (const [id, old] of this.rows) if (!next.has(id)) {
+      if (old.quiet) pausesChanged = true;
+      changes.push({ id, generation: old.row.generation, left: true });
+    }
     const changed = changes.length || chatOnline !== this.chatOnline;
     this.rows = next;
     this.chatOnline = chatOnline;
     if (changed) this.revision++;
     const revision = this.revision, delta = { revision, chatOnline, pending, changes, ...(routes.length ? { routes } : {}) };
+    if (pausesChanged) delta.paused = paused;
     let snapshot;
-    const full = () => snapshot ||= { ...delta, full: true, changes: [...next.values()].map(p => p.row),
+    const full = () => snapshot ||= { ...delta, paused, full: true, changes: [...next.values()].map(p => p.row),
       routes: [...next.values()].filter(p => p.route).map(p => p.route) };
     // One slow or resetting relay cannot prevent the others receiving this batch. A missing base takes a snapshot.
     const delivery = await Promise.allSettled(targets.map(async name => {
       const view = this.views.get(name);
-      if (view.revision === revision && !routes.length && !this.repair.has(name)) return;
+      if (view.revision === revision && !routes.length && !pausesChanged && !this.repair.has(name)) return;
       const room = this.rooms.getByName(name);
       const send = frame => rosterReply(room.rosterUpdate({ ...frame, batch, epoch: view.epoch, sample: view.sample,
         ...(lifts.has(name) ? { lifts: lifts.get(name) } : {}) }), this.wait(name));

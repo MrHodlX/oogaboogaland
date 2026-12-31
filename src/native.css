@@ -631,8 +631,8 @@ details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
 }
 #donation-popup[data-demo="true"] #donation-help { color: var(--ui-gold-bright); font-weight: 650; }
 
-/* Ooga Chat's waveform on the same rounded square as its favicon (scripts/ooga-chat.mjs). */
-.offbeat-icon { background: var(--bg); border-radius: 21.875%; }
+/* Only the standalone app's brand uses the favicon tile. Island waveforms sit on the panel glass. */
+.oc-brand .offbeat-icon { background: var(--bg); border-radius: 21.875%; }
 
 /* Private invitations and file choices keep their own lock, recipient and conversation tint. */
 #chat-panel #pm { gap: 10px; }

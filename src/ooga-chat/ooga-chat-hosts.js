@@ -25,13 +25,14 @@
   };
   const create = (ctx, { node, head, space }) => {
     const c = ctx.chats, chats = { media: (id) => c.call("media", id), list: () => c.call("chats"), start: (body) => c.call("startChat", body), preview: (id) => c.call("chatPreview", id),
-      island: ctx.island, open: c.open, leave: c.leave, request: c.request, hear: c.hear };
+      island: ctx.island, fixture: !!ctx.demo, open: c.open, leave: c.leave, request: c.request, hear: c.hear };
     let last = null;
-    // The chat's name goes in the address's fragment, which the browser keeps from every server (cloud-panel.js reads it).
-    const openIsland = (title) => {
+    // Keep the new chat setup in the fragment until the island confirms it (cloud-panel.js).
+    const openIsland = (title, linked, openMic) => {
       const island = ctx.island();
       if (!island) return "The island can't be reached from here.";
-      location.assign(new URL("/?goLive=1#title=" + encodeURIComponent(title), island));
+      const setup = new URLSearchParams({ title, links: linked ? "add" : "pause", open: openMic ? "1" : "0" });
+      location.assign(new URL("/?goLive=1#" + setup, island));
       return "";
     };
     const view = BL.chatHosts.create({ node, head, space, chats, joinVoice: () => ctx.actions.joinVoice(), mute: () => ctx.actions.mute(), faceOf, openIsland,
@@ -73,7 +74,7 @@
       view.update(state);
     };
     const off = BL.oogaChatPortraits.onChange(() => { faces.clear(); view.redraw(); });
-    return { update, dispose() { off(); ctx.actions.messageControls(null); delete ctx.actions.messageControls; home.remove(); delete ctx.actions.signOutFrom; view.dispose(); } };
+    return { update, dispose() { last = null; off(); ctx.actions.messageControls(null); delete ctx.actions.messageControls; home.remove(); delete ctx.actions.signOutFrom; view.dispose(); } };
   };
   const call = (ask, json, boot, init, query = "") => ask(boot.paths.chats + query, { ...init, headers: { "content-type": "application/json", accept: "application/json" } }, undefined, json)
     .then(({ response, data }) => response.ok ? data : data?.error || {}, () => ({}));

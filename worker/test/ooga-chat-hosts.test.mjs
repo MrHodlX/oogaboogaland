@@ -295,7 +295,7 @@ test("contract: both signed-in start routes use the private roster and respect e
     GITHUB_CLIENT_SECRET: "fixture", OBL: { call: (envelope) => handleEnvelope(w.env, envelope, OPS) } };
   t.after(() => { DB.raw.close(); oc.DB.raw.close(); });
   const post = (url, cookie, zone) => new Request(url, { method: "POST", headers: { origin: new URL(url).origin, cookie },
-    body: JSON.stringify({ title: "Team", zone, id: "gh:95375789", login: "w-s-bitcoin" }) });
+    body: JSON.stringify({ title: "Team", zone, open: true, id: "gh:95375789", login: "w-s-bitcoin" }) });
   const startIsland = async (id, login) => {
     await db.upsertPlayerFromGitHub(DB, { id, login });
     const token = await db.createSession(DB, id, "test");
@@ -320,7 +320,14 @@ test("contract: both signed-in start routes use the private roster and respect e
   assert.equal(chat.zone, "live");
   const voice = await startChatApp(3104223, "portlandhodl");
   assert.equal(voice.status, 201);
-  await w.directory.end((await voice.json()).chat.id);
+  const voiceId = (await voice.json()).chat.id;
+  for (const id of [chat.id, voiceId]) {
+    assert.equal(w.directory.list().find(c => c.id === id).open, true, "open mic is listed before the host connects");
+    const a = w.env.AUDIENCE.getByName(chatName(id));
+    assert.equal((await a.preview()).chat.open, true, "the first preview agrees with setup");
+    assert.equal((await w.objects.get(chatName(id)).ctx.storage.get("roles")).open, true, "the opening decision survives a wake");
+  }
+  await w.directory.end(voiceId);
   assert.equal((await startIsland(51, "test-guest")).status, 403);
   assert.equal((await startChatApp(51, "test-guest")).status, 403);
   DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (95375789, 0, 'revoke')");
@@ -409,8 +416,9 @@ test("refused host access reads spend the same bounded budget across both surfac
 
 test("the directory: one chat a host, a start every five minutes, at most twenty, listed busiest first", async () => {
   const w = await world();
-  const first = await startChat(w.env, host(1), { title: "Amy's", zone: "none" });
+  const first = await startChat(w.env, host(1), { title: "Amy's", zone: "none", open: "false" });
   assert.equal(first.ok, true);
+  assert.equal(w.directory.list()[0].open, false, "only boolean true can open a stage");
   assert.equal((await startChat(w.env, host(1), { title: "Again", zone: "none" })).code, "already_hosting");
   assert.equal((await startChat(w.env, host(2), { title: "", zone: "none" })).code, "bad_title");
   assert.equal((await startChat(w.env, host(2), { title: "Ok", zone: "moon" })).code, "zone_unavailable");
@@ -522,7 +530,7 @@ test("rule: hosted throws drain one at a time, with account cooldowns and a sepa
   const lob = (p, to = "gh:4") => ask(p, { type: "throw", item: "poop", to, from: "gh:42" });
   const settings = (p, threshold, enabled = true) => ask(p, { type: "throwSettings", threshold, enabled });
   const meter = () => a.throws.snapshot("gh:1").meters.find(([id]) => id === "gh:4")?.[1];
-  assert.deepEqual(a.chatInfo().throws, { enabled: true, threshold: 5 });
+  assert.deepEqual(a.chatInfo().throws, { enabled: true, threshold: 5, gap: 10000, fade: 1000, duration: 10000, recovery: 10000 });
   assert.equal((await lob(amy, "gh:1")).error.code, "not_allowed");
   assert.equal((await lob(amy)).error.code, "not_speaking");
   assert.equal((await lob(amy, "gh:333")).error.code, "not_speaking");
@@ -591,6 +599,24 @@ test("rule: hosted throws drain one at a time, with account cooldowns and a sepa
   assert.ok((await lob(group[3], "gh:2")).ok);
   assert.ok((await lob(group[4], "gh:1")).ok);
   assert.deepEqual(a.throws.snapshot("gh:1").meters, []);
+  const custom = { enabled: true, threshold: 3, gap: 5000, fade: 2000, duration: 15000, recovery: 30000 };
+  const change = (p, opts) => ask(p, { type: "throwSettings", ...custom, ...opts });
+  assert.equal((await change(bea)).error.code, "not_host");
+  for (const key of ["gap", "fade", "duration", "recovery"]) assert.equal((await change(amy, { [key]: 1 })).error.code, "malformed");
+  assert.ok((await change(amy)).ok);
+  assert.deepEqual(a.chatInfo().throws, custom);
+  assert.ok((await lob(group[0])).ok);
+  assert.equal(meter().drain, now + 2000);
+  assert.equal((await lob(again)).error.retryAfter, 5);
+  for (const p of group.slice(1, 3)) assert.ok((await lob(p)).ok);
+  assert.equal(meter().mute, now + 15000);
+  assert.ok((await change(amy, { duration: 3000, recovery: 5000 })).ok);
+  now += 15000;
+  await a.alarm();
+  assert.equal(meter().mute, now);
+  now += 30000;
+  await a.alarm();
+  assert.equal(meter(), undefined);
   await ask(amy, { type: "end" });
   await w.settle();
   for (const prefix of ["meter:", "throw:"]) assert.equal((await ctx.storage.list({ prefix })).size, 0);
@@ -975,6 +1001,49 @@ test("the island room: an account on a chat's stage leaves island voice, shows i
 
 
 
+test("contract: a player waveform resolves one live public chat without exposing app listeners or held seats", async t => {
+  now += START_GAP_MS;
+  const w = await world(), db = await import("../src/db.js"), { handleChats } = await import("../src/chats.js");
+  const DB = islandDb();
+  t.after(() => DB.raw.close());
+  const config = readJsonc(new URL("../../wrangler.production.jsonc", import.meta.url));
+  const env = { ...w.env, ...config.vars, DB, OOGATRON: { fetch: async () => Response.json({ contributors: [] }) } };
+  await db.upsertPlayerFromGitHub(DB, { id: 95375789, login: "w-s-bitcoin" });
+  const cookie = "__Host-obl_session=" + await db.createSession(DB, 95375789, "test");
+  const lookup = (player, headers = {}) => {
+    const req = new Request(env.SITE_ORIGIN + "/api/chats/player", { method: "POST",
+      headers: { cookie, origin: env.SITE_ORIGIN, ...headers }, body: JSON.stringify({ player }) });
+    return handleChats(req, env, new URL(req.url));
+  };
+  assert.equal((await lookup(2, { cookie: "" })).status, 401);
+  assert.equal((await lookup(2, { origin: "https://elsewhere.invalid" })).status, 403);
+  assert.equal((await lookup("gh:2")).status, 400);
+  const first = (await startChat(w.env, host(1), { title: "Room", zone: "none" })).chat;
+  const other = (await startChat(w.env, host(2), { title: "Room", zone: "live" }, true)).chat;
+  const bea = await connect(w, other.id, 2);
+  await connect(w, first.id, 3);
+  assert.deepEqual(await (await lookup(3)).json(), { chat: null }, "standalone listener");
+  const island = await connect(w, first.id, 2, { principal: "ob_2" });
+  await w.settle();
+  const result = await lookup(2);
+  assert.equal(result.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await result.json(), { chat: w.directory.list().find(c => c.id === first.id) });
+  assert.equal((await ask(bea, { type: "setRole", role: "speaker" })).ok, true);
+  await speakerOn(w, other.id, bea);
+  assert.equal((await (await lookup(2)).json()).chat.id, other.id, "the active stage wins across devices");
+  await bea.a.webSocketClose(bea.ws);
+  assert.equal((await (await lookup(2)).json()).chat.id, first.id, "a held stage is not a call");
+  await island.a.webSocketClose(island.ws);
+  assert.deepEqual(await (await lookup(2)).json(), { chat: null });
+  await connect(w, first.id, 4, { principal: "ob_4" });
+  await w.settle();
+  await w.directory.end(first.id);
+  assert.deepEqual(await (await lookup(4)).json(), { chat: null }, "an unlisted chat cannot be opened");
+  env.ROOM_LIMITER = { limit: async () => ({ success: false }) };
+  assert.equal((await lookup(2)).status, 429);
+  await w.settle();
+});
+
 test("the preview: a chat's stage and counts, before joining; an open stage invites an asker at once and everyone hears it opened", async () => {
   now += START_GAP_MS;
   const w = await world();
@@ -999,6 +1068,12 @@ test("the preview: a chat's stage and counts, before joining; an open stage invi
   assert.equal(notices(amy, "asked").length, 1, "and asks no host");
   await w.settle();
   assert.equal(w.directory.list()[0].open, true, "the list shows an open stage");
+  assert.equal((await ask(amy, { type: "open", on: false })).ok, true);
+  const newcomer = await connect(w, chat.id, 5);
+  assert.equal((await ask(newcomer, { type: "ask" })).ok, true);
+  const closed = await previewChat(w.env, chat.id);
+  assert.equal(closed.chat.open, false);
+  assert.equal(closed.requests, 1, "new requests wait again after the host switches open mic off");
 });
 
 
@@ -1070,7 +1145,9 @@ test("legacy land starts and standalone broadcasts are refused, two live session
   const replies = await Promise.all([1, 2, 3].map((n) => start(n, "live")));
   assert.equal(replies.filter((r) => r.ok).length, 2);
   assert.equal(replies[2].code, "streams_full");
-  assert.ok((await start(3, "none", false)).ok);
+  const voice = await start(3, "none", false);
+  assert.ok(voice.ok);
+  assert.equal((await w.directory.reserveLive(voice.chat.id, host(3).id)).code, "streams_full");
   await w.directory.end(replies[0].chat.id);
   assert.ok((await start(4, "live")).ok);
 });
@@ -1444,12 +1521,128 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
     ["CCCCCCCCCCCCCCCC", { title: "Old", members: [{ id: "gh:1", login: "amy", display: "Amy", role: "speaker" }, { id: "x:9", login: "zed", display: "Zed", role: "listener" }], more: 3 }]]);
   assert.deepEqual([...woke.chatRosters.keys()], ["AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB", "CCCCCCCCCCCCCCCC"]);
   assert.deepEqual(woke.chatRosters.get("CCCCCCCCCCCCCCCC"), { title: "Old", speakers: 1, listeners: 4, ids: [], people: [] }, "an older entry's names are let go");
-  assert.ok(CHATS_KEPT >= 2);
+  assert.ok(CHATS_KEPT >= CHATS_MAX && CHATS_KEPT >= 2, "the room can track the whole directory");
+  // Only mutual, audible links get a private stream invitation. Pauses never rewrite the asks.
+  const stream = { key: "episode-1", host: "gh:1", linked: true, paused: [], startedAt: now - 1000 };
+  room.links = new Map([[1, new Set([2, 3, 4])], [2, new Set([1])], [4, new Set([1])]]);
+  const invited = n => room.liveInvites.get(n)?.some(s => s.id === "AAAAAAAAAAAAAAAA" && s.key === stream.key) === true;
+  const broadcast = () => room.chatMembers("AAAAAAAAAAAAAAAA", "Dev call", 3, 12, ["gh:5", "gh:2", "x:9"], [], "gh:1", stream);
+  await broadcast();
+  assert.equal(invited(2), true);
+  assert.equal(invited(3), false);
+  const packet = () => bea.ws.sent.findLast(m => m.t === "links");
+  assert.deepEqual(packet().invites, [{ id: "AAAAAAAAAAAAAAAA", title: "Dev call", host: "gh:1", key: stream.key }]);
+  assert.equal(packet().live, undefined, "an older page cannot auto-join from an invitation");
+  assert.equal(room.linkViewOf(2).invites, undefined, "the separate app doesn't receive the island's invitation");
+  assert.ok(!JSON.stringify(chatMembersRoom.welcome(room)).includes(stream.key));
+  // A route update from a remote host must refresh the invitation even with the same link graph.
+  const env = room.env;
+  room.env = { ...env, ENVIRONMENT: "staging", SITE_VOICE: "1", SITE_ROSTER_ENABLED: "1", MOVEMENT_HOST: "partitioned", ROSTER: {} };
+  room.ctx.id = { name: "island:2" };
+  room.roster = protocol.roomRoster(room);
+  room.siteBridge = () => ({ changed() {} });
+  const roster = (revision, routes, paused = []) => room.roster.apply({ full: true, revision, changes: [{ id: 1 }], routes, paused });
+  roster(1, [{ id: 1, paused: true }]);
+  assert.equal(packet().invites, undefined);
+  assert.equal((await room.streamPartners(2))[0].quiet, true);
+  room.roster.apply({ unavailable: true });
+  assert.equal(packet().invites, undefined, "a roster outage cannot cancel the host's pause");
+  assert.equal((await room.streamPartners(2))[0].quiet, null);
+  roster(2, [{ id: 1, paused: false }]);
+  assert.equal(packet().invites[0].key, stream.key);
+  roster(3, []);
+  assert.equal(packet().invites[0].key, stream.key, "travel or a private room does not revoke the invite");
+  room.roster.apply({ unavailable: true });
+  assert.equal(packet().invites, undefined, "an outage still matters when the previous list had no routes");
+  roster(4, []);
+  assert.equal(packet().invites[0].key, stream.key, "a healthy roster restores it even without a voice route");
+  roster(4, [], [1]);
+  assert.equal(packet().invites, undefined, "a host's personal pause survives a route-less room");
+  assert.equal((await room.streamPartners(2))[0].quiet, true);
+  room.roster.apply({ revision: 5, changes: [{ id: 1, left: true }], paused: [] });
+  assert.equal(packet().invites, undefined, "a paused host leaving every home is not a resume");
+  room.roster.apply({ revision: 6, changes: [{ id: 1 }] });
+  assert.equal(packet().invites[0].key, stream.key, "an unpaused host returned without a voice route");
+  delete room.env.SITE_VOICE;
+  room.env.MOVEMENT_HOST = "off";
+  assert.equal((await room.streamPartners(2))[0].quiet, null, "roster presence alone does not prove a partner resumed");
+  delete room.siteBridge;
+  delete room.roster;
+  delete room.ctx.id;
+  room.env = env;
+  const central = make("chats");
+  central.links = room.links;
+  central.ctx.id = { name: "island" };
+  const flags = new Map([[2, true], [3, false], [4, false]]);
+  Object.assign(central.env, { ENVIRONMENT: "staging", SITE_VOICE: "1", MOVEMENT_HOST: "partitioned",
+    SITE_ROSTER_ENABLED: "1", ROSTER: { getByName: () => ({ linkPauses: async () => flags }) } });
+  central.roster = protocol.roomRoster(central);
+  assert.deepEqual(Array.from(await central.streamPartners(1), p => [p.id, p.quiet]), [["gh:2", true], ["gh:4", false]],
+    "the empty island matches private pause flags only to mutual partners");
+  flags.clear();
+  assert.equal((await central.streamPartners(1))[0].quiet, null, "missing status is unknown");
+  // The same player can choose between two linked streams. Ending one keeps the other's identity.
+  room.links.get(2).add(4);
+  room.links.get(4).add(2);
+  const second = { key: "episode-2", host: "gh:4", linked: true, paused: [], startedAt: now };
+  await room.chatMembers("DDDDDDDDDDDDDDDD", "Second stream", 1, 0, [], [], "gh:4", second);
+  assert.deepEqual(packet().invites.map(s => [s.host, s.key]), [["gh:4", second.key], ["gh:1", stream.key]], "newest chat first");
+  assert.ok(!("startedAt" in packet().invites[0]), "sorting does not add fields to a private invitation");
+  const restored = make("chats");
+  chatMembersRoom.restore(restored, structuredClone(stored.get("chatMembers")));
+  restored.links = room.links;
+  restored.linksReady = false;
+  chatMembersRoom.syncLinks(restored);
+  assert.deepEqual(restored.liveInvites.get(2), packet().invites, "waking keeps the newest chat first");
+  // Exercise the delivery path independently of the current Go Live admission limit.
+  const extra = [];
+  for (let n = 10; n < 24; n++) {
+    const host = "gh:" + n, id = String(n).padStart(16, "E"), key = "episode-" + n;
+    room.links.get(2).add(n);
+    room.links.set(n, new Set([2]));
+    await room.chatMembers(id, "Stream " + n, 1, 0, [], [], host, { ...stream, key, host, startedAt: now - 5000 + n });
+    extra.unshift({ id, title: "Stream " + n, host, key });
+  }
+  assert.equal(packet().invites[0].key, second.key, "a delayed report from an older room does not take priority");
+  assert.deepEqual(packet().invites.slice(2), extra, "all other hosts are ordered by chat start");
+  const middle = extra.splice(5, 1)[0];
+  await room.chatMembers(middle.id, "", 0, 0, []);
+  assert.deepEqual(packet().invites.slice(2), extra, "a departure leaves every other invitation intact");
+  for (const link of extra) await room.chatMembers(link.id, "", 0, 0, []);
+  await room.chatMembers("DDDDDDDDDDDDDDDD", "", 0, 0, []);
+  assert.deepEqual(packet().invites, [{ id: "AAAAAAAAAAAAAAAA", title: "Dev call", host: "gh:1", key: stream.key }]);
+  bea.p.linksPaused = true;
+  chatMembersRoom.syncLinks(room);
+  assert.equal(invited(2), false);
+  assert.equal(packet().invites, undefined, "pausing withdraws the invitation");
+  bea.p.linksPaused = false;
+  stream.exceptions = [...Array.from({ length: 64 }, (_, i) => "gh:" + (200 + i)), "gh:2"];
+  await broadcast();
+  assert.equal(invited(2), false, "choices across multiple homes can exceed a single link list");
+  assert.equal(invited(4), true);
+  delete stream.exceptions;
+  stream.paused.push("gh:2");
+  await broadcast();
+  assert.equal(invited(2), false);
+  assert.equal(invited(4), true);
+  stream.linked = false;
+  await broadcast();
+  assert.equal(room.streamMasks.get(1).size, 0);
+  assert.deepEqual(Array.from(await room.streamPartners(1), p => p.id), ["gh:2", "gh:4"]);
+  stream.exceptions = ["gh:2", "gh:4"];
+  await broadcast();
+  assert.equal(invited(2), false, "a personal pause overrides a host resume");
+  assert.equal(invited(4), true);
+  stream.linked = true;
+  await broadcast();
+  assert.equal(invited(4), false, "a host can pause one link");
+  assert.deepEqual([...room.links.get(1)], [2, 3, 4]);
   // Nobody in it drops the chat, and every page hears it.
   await room.chatMembers("AAAAAAAAAAAAAAAA", "", 0, 0, []);
   assert.deepEqual(heard().at(-1), { t: "chat-summary", chat: "AAAAAAAAAAAAAAAA", title: "", speakers: 0, listeners: 0 });
   assert.equal(online().at(-1), 2, "its accounts no longer counted");
   assert.equal(room.chatRosters.has("AAAAAAAAAAAAAAAA"), false);
+  assert.equal(room.streamMasks.size, 0);
   assert.deepEqual(stored.get("chatMembers").map(([id]) => id), ["BBBBBBBBBBBBBBBB"]);
   // The sweep drops a chat the directory no longer lists, and never one it could not read.
   listed = [];
@@ -1513,6 +1706,8 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().publisher, undefined);
   await call(island, "ready");
   assert.equal(a.summaryOf().publisher, host(1).id);
+  assert.equal(a.summaryOf().stream.linked, true, "new live rooms default to inviting linked players");
+  assert.equal(a.summaryOf().stream.startedAt, a.chat.startedAt);
   assert.equal((await call(viewers[0], "watch", { mbps: 0.1 })).status, 409);
   assert.equal((await call(viewers[0], "watch", { playable: false })).status, 409);
   assert.equal(sessions, 1);
@@ -1526,9 +1721,19 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
     assert.ok((await call(p, "answer")).ok);
     assert.ok((await call(p, "ready")).ok);
   }
+  // A broadcast opened before link controls has playing peers but no stream record.
+  delete a.chat.stream;
+  await a.ctx.storage.put("chat", a.chat);
   a.gameplay = createGameplay(a, sfu);
   await a.gameplay.restore();
   assert.equal(a.gameplay.info().full, true);
+  assert.equal(a.summaryOf().publisher, "gh:1");
+  const restored = (await a.ctx.storage.get("chat")).stream;
+  assert.equal(restored.linked, true);
+  assert.equal(you(app).streamKey, restored.key);
+  a.gameplay = createGameplay(a, sfu);
+  await a.gameplay.restore();
+  assert.equal(a.summaryOf().stream.key, restored.key, "another wake keeps the broadcast and its settings");
   assert.ok((await call(viewers[0], "close")).ok);
   assert.ok((await call(viewers[25], "watch", { mbps: null })).ok);
   a.gameplay.sweep(now + 31000);
@@ -1545,4 +1750,162 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.chatInfo().zone, "none");
   assert.equal(a.model.conns.get(island.connId).lease, lease);
   assert.equal(a.roles.ended, false);
+  assert.equal((await call(app, "start")).status, 403);
+  assert.equal((await call(viewers[0], "start")).status, 403);
+  assert.ok((await call(island, "start")).ok);
+  await w.settle();
+  assert.equal((await w.directory.list()).find(c => c.id === chat.id).zone, "live");
+  assert.ok((await call(island, "publish")).ok);
+  assert.ok((await call(island, "ready")).ok);
+  const key = a.summaryOf().stream.key;
+  assert.equal(a.summaryOf().stream.linked, true);
+  assert.equal(you(app).streamKey, key);
+  const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
+  let lastStream, acceptReports = true;
+  const graphs = [], unavailable = new Set();
+  w.env.ROOM = { getByName: name => ({
+    streamPartners: async n => {
+      graphs.push(name);
+      if (unavailable.has(name)) throw Error("Room unavailable");
+      if (n !== 1) return [];
+      if (name === "island:3") return [{ id: "gh:6" }, { id: "gh:2", quiet: false }];
+      if (name === "island:4") return [{ id: "gh:7" }, { id: "gh:4", quiet: null }];
+      return [{ id: "gh:2", display: "Bea", quiet: null }, { id: "gh:4", display: "Dot", quiet: true }];
+    },
+    chatMembers: async (...args) => {
+      if (!acceptReports) throw Error("island away");
+      lastStream = args[7];
+      return { ok: true };
+    }, chatVoice: async () => ({ ok: true }) }) };
+  const manage = (fields = {}, p = app) => ask(p, { type: "streamLinks", key, ...fields });
+  assert.equal(you(other).streamKey, undefined);
+  assert.equal((await manage({}, other)).error.code, "not_host");
+  assert.equal((await manage({ key: "previous", id: "all", on: false })).error.code, "malformed");
+  assert.equal((await manage({ id: "gh:3", on: false })).error.code, "not_allowed");
+  const partners = (await manage()).streamLinks.partners;
+  assert.deepEqual(partners.map(p => p.on), [true, true]);
+  assert.equal(partners[1].paused, true, "a partner's own pause is visible separately from the host setting");
+  assert.equal(graphs.at(-1), "island");
+  graphs.length = 0;
+  const homes = [{ home: 3, seats: 1 }, { home: 4, seats: 1 }];
+  Object.assign(w.env, { MOVEMENT_HOST: "partitioned", SITE_VOICE: "0", DESTINATION_ADMISSION: "1", DESTINATION_CASINO: "1",
+    MOVEMENT_CONTROL: { command: async q => ({ ok: q.op === "socketCounts", homes }) } });
+  const combined = (await manage({ id: "gh:6", on: false })).streamLinks;
+  assert.deepEqual(graphs, ["island", "island:3", "island:4"], "both floors share one list alongside each occupied home");
+  assert.deepEqual(combined.partners.map(p => p.id), ["gh:2", "gh:4", "gh:6", "gh:7"]);
+  assert.equal(combined.partners[0].unknown, false);
+  assert.equal(combined.partners[1].paused, true);
+  homes[0].seats = 0;
+  const away = (await manage({ id: "gh:2", on: false })).streamLinks;
+  assert.deepEqual(away.partners.map(p => p.on), [false, true, true], "a partner from the shared island list can be paused separately");
+  homes[0].seats = 1;
+  assert.deepEqual((await manage()).streamLinks.partners.map(p => p.on), [false, true, false, true], "the earlier pause survives an empty home");
+  assert.equal((await manage({ id: "all", on: true })).streamLinks.overrides, false);
+  now += 1000;
+  unavailable.add("island:4");
+  const subset = (await manage({ id: "gh:6", on: false })).streamLinks;
+  assert.equal(subset.partial, true);
+  assert.deepEqual(subset.partners.map(p => [p.id, p.on]), [["gh:2", true], ["gh:4", true], ["gh:6", false]]);
+  assert.equal((await manage({ id: "gh:7", on: false })).error.code, "unavailable");
+  // Keep an older individual request in flight while the other tab pauses everyone.
+  const seats = w.env.MOVEMENT_CONTROL.command;
+  const pending = [];
+  w.env.MOVEMENT_CONTROL.command = () => new Promise(resolve => pending.push(resolve));
+  unavailable.add("island");
+  const late = manage({ id: "gh:6", on: true });
+  const pausedAll = manage({ id: "all", on: false }, island);
+  // Let both socket calls through the fake host's startup gate. Neither discovery can finish yet.
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  assert.equal(a.summaryOf().stream.linked, false, "the global pause applies before discovery finishes");
+  pending[0]({ ok: true, homes });
+  pending[1]({ ok: false });
+  assert.equal((await late).error.code, "unavailable");
+  const empty = (await pausedAll).streamLinks;
+  assert.equal(empty.partial, true);
+  assert.deepEqual(empty.partners, []);
+  assert.equal(empty.linked, false, "a directory outage still permits Pause all");
+  assert.deepEqual(a.summaryOf().stream.exceptions, [], "the older resume cannot undo it");
+  unavailable.clear();
+  w.env.MOVEMENT_CONTROL.command = seats;
+  assert.equal((await manage({ id: "all", on: true })).streamLinks.partial, false);
+  w.env.MOVEMENT_HOST = "off";
+  // A link never grants a lease or reserves a seat, even to an older client that tries to claim one.
+  const listeners = () => {
+    for (const id of ["gh:2", "gh:4"]) {
+      const row = a.model.zones.main.rows.get(id);
+      assert.equal(row.role, "listener");
+      assert.equal(row.mic, "off");
+      assert.ok(!a.roles.isCleared(id));
+    }
+  };
+  assert.equal(await ask(linked, { type: "linkStage", key }), undefined);
+  assert.equal(you(linked).speak, "none");
+  assert.equal((await ask(linked, { type: "setRole", role: "speaker" })).error.code, "not_allowed");
+  assert.equal(a.model.conns.get(linked.connId).lease, null);
+  const one = await manage({ id: "gh:4", on: false });
+  assert.equal(one.streamLinks.partners[1].on, false);
+  const listener = await connect(w, chat.id, 4);
+  listeners();
+  assert.ok((await ask(linked, { type: "ask" })).ok);
+  assert.equal(you(linked).request, "asked");
+  assert.ok((await manage({ id: "all", on: false })).ok);
+  const resumed = await manage({ id: "gh:4", on: true }, island);
+  assert.equal(resumed.streamLinks.linked, false);
+  assert.equal(resumed.streamLinks.partners[1].on, true);
+  listeners();
+  assert.deepEqual((await manage({ id: "all", on: true })).streamLinks.partners.map(p => p.on), [true, true]);
+  assert.equal(you(linked).request, "asked", "changing invite preferences leaves normal moderation intact");
+  assert.equal(you(listener).speak, "none");
+  listeners();
+  assert.ok((await call(app, "stop")).ok);
+  assert.equal(a.model.zones.main.rows.get("gh:4").role, "listener");
+  assert.equal(you(listener).speak, "none");
+  await w.settle();
+  assert.equal((await w.directory.list()).find(c => c.id === chat.id).zone, "none");
+  assert.equal(a.model.conns.get(island.connId).lease, lease);
+  assert.equal(a.summaryOf().stream, undefined);
+  assert.equal(you(app).streamKey, undefined);
+  assert.ok((await ask(app, { type: "remove", id: "gh:2" })).ok);
+  assert.ok((await call(island, "start", { linkSpeakers: false })).ok);
+  assert.ok((await call(island, "publish")).ok);
+  assert.ok((await call(island, "ready")).ok);
+  assert.equal(a.summaryOf().stream.linked, false);
+  assert.equal((await manage({ id: "all", on: true })).error.code, "malformed");
+  assert.deepEqual(a.summaryOf().stream.removed, ["gh:2"], "removal before going live blocks invitations");
+  assert.ok((await ask(app, { type: "allow", id: "gh:2" })).ok);
+  await w.settle();
+  assert.deepEqual(lastStream.removed, []);
+  assert.ok((await ask(app, { type: "remove", id: "gh:4" })).ok);
+  await w.settle();
+  assert.deepEqual(lastStream.removed, ["gh:4"], "moderation reaches the island immediately");
+  assert.equal((await manage({ key: lastStream.key })).streamLinks.partners[1].removed, true);
+  const successor = await connect(w, chat.id, 2, { principal: "ob_2" });
+  assert.ok((await ask(app, { type: "cohost", id: "gh:2", on: true })).ok);
+  assert.ok((await ask(successor, { type: "cohostAnswer", accept: true })).ok);
+  assert.ok((await ask(app, { type: "handover", id: "gh:2" })).ok);
+  assert.equal(a.summaryOf().stream, undefined);
+  assert.ok((await call(successor, "publish")).ok);
+  assert.ok((await call(successor, "ready")).ok);
+  assert.equal(a.summaryOf().stream.host, "gh:2");
+  assert.equal(a.summaryOf().stream.linked, true, "a successor never inherits Pause all");
+  assert.deepEqual(a.summaryOf().stream.removed, ["gh:4"], "chat moderation survives a handover");
+  // An idle chat can hibernate between a failed pause report and the next alarm.
+  const manageNext = on => manage({ key: a.summaryOf().stream.key, id: "all", on }, successor);
+  assert.ok((await manageNext(true)).ok);
+  await w.settle();
+  assert.equal(lastStream.linked, true);
+  acceptReports = false;
+  assert.ok((await manageNext(false)).ok);
+  await w.settle();
+  assert.equal(lastStream.linked, true, "the island missed the pause");
+  assert.equal(await a.ctx.storage.get("membersPending"), true);
+  assert.ok(a.ctx.alarm && a.ctx.alarm < now + SWEEP_MS, "retry before the normal silence check");
+  acceptReports = true;
+  const woke = new Audience(a.ctx, w.env);
+  await w.settle();
+  assert.equal(lastStream.linked, false, "wake delivers the pause without a new roster change");
+  assert.equal(lastStream.key, a.summaryOf().stream.key);
+  assert.equal(await a.ctx.storage.get("membersPending"), undefined);
+  assert.ok((await woke.gameplay.request(woke.model.conns.get(successor.connId), { action: "stop" })).ok);
 });

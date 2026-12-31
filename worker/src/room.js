@@ -274,7 +274,7 @@ export class Room extends DurableObject {
     this.links = new Map();
     // Consent remains intact. Pause only removes the extra hearing it grants.
     this.audibleLinks = this.bedrooms?.audibleLinks ||
-      { get: id => this.players.get(id)?.linksPaused ? undefined : this.links.get(id) };
+      { get: id => this.players.get(id)?.linksPaused ? undefined : this.streamMasks?.get(id) || this.links.get(id) };
     this.linkRead = 0;
     // Until the stored voice links load, the island's word to the Audience waits (room-audience.js `world`): sent sooner,
     // it would name no linked partner and close every pull a partner in Ooga Chat holds.
@@ -394,6 +394,7 @@ export class Room extends DurableObject {
       // word, held back until now, goes with every linked partner in it.
       // Rebuild pauses before the first partner list can reach Ooga Chat.
       if (this.bedrooms) await this.bedrooms.refresh();
+      chatMembersRoom.syncLinks(this);
       this.linksReady = true;
       audienceRoom.restore(this);
       // A rollback must reach even a quiet receiver that survived a deployment.
@@ -440,6 +441,11 @@ export class Room extends DurableObject {
       }
       // Woken with players: read again what `island` keeps, now that this Room's own records are back.
       if (this.shared?.home && this.players.size) this.shared.arrived();
+      // The island already restored its own chat snapshot. Replace any invitation
+      // still on a surviving page, including while a remote pause check is pending.
+      else if (this.shared) for (const p of this.players.values()) {
+        if (!p.held && this.links.has(p.id)) this.sendLinks(p);
+      }
     });
     // A woken room rebuilds its roster from the attachments its sockets carry. The runtime still lists a socket that is
     // closing, newest first, and a half-open one can stay closing for minutes: it must never take a player's record from
@@ -1406,7 +1412,13 @@ export class Room extends DurableObject {
   // Binding-only notification from character-repos.js: characters published (a digest) or withdrawn (null) from a
   // contributor's repository. Every live page fetches the file once and swaps that Ooga in place (character-live.js).
   // The editor and furniture hosts use these on the island binding only.
-  bedroomVoiceChanged() { audienceRoom.world(this); }
+  bedroomVoiceChanged(synced = false) {
+    if (!synced) {
+      if (this.partitionedIsland || this.env.SITE_VOICE === "1") this.roster?.changed();
+      if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
+    }
+    audienceRoom.world(this);
+  }
   bedroomRecipients(key) { return this.bedrooms?.occupants(key) || []; }
   relocateBedroom(key, ids = null) { return this.bedrooms?.evacuate(key, ids) || 0; }
 
@@ -1929,6 +1941,9 @@ export class Room extends DurableObject {
 
   // Everything a page hears as its socket opens, a new record's or a resumed one's (`resumed`, its voice kept).
   welcome(p, resumed) {
+    // A fresh socket can carry a stricter pause than the last roster entry.
+    // This page gets its links in order below, after its welcome.
+    if (this.streamMasks?.size && this.links.has(p.id)) chatMembersRoom.syncLinks(this, p.id);
     p.awaitingWelcome = false;
     p.lighting = null;
     const server = p.ws, others = [];
@@ -2810,6 +2825,7 @@ export class Room extends DurableObject {
     step("pm", () => this.privateLeave(p));
     if (this.pendingSeats && this.arrivals.has(p.id)) this.pendingSeats.add(p.id);
     this.players.delete(p.id);
+    if (this.streamMasks?.has(p.id)) chatMembersRoom.syncLinks(this);
     this.motion?.changed(p);
     this.sockets.delete(p.ws);
     step("bedroom", () => this.bedrooms?.leave(p, false));
@@ -3041,6 +3057,7 @@ export class Room extends DurableObject {
     }
     if (revision !== this.linkRead) return;
     this.links = restoreLinks(links, this.linkLimit());
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     this.enforceStudio();
   }
 
@@ -3281,7 +3298,7 @@ export class Room extends DurableObject {
       for (const id of this.links.get(p.id) || []) {
         if (!this.links.get(id)?.has(p.id)) continue;
         const local = this.players.get(id);
-        if (local ? local.linksPaused : this.roster?.voices?.().get(id)?.paused) paused.push(id);
+        if (local ? local.linksPaused : this.roster?.linkPaused?.(id) ?? this.roster?.voices?.().get(id)?.paused) paused.push(id);
       }
       const packet = JSON.stringify({ t: "link-pause", paused, manual: !!p.manualPause,
         auto: !!p.autoPause, quiet: !!p.linksPaused });
@@ -3290,7 +3307,7 @@ export class Room extends DurableObject {
       } else if (!view) return;
     }
     view ??= linkView(this.links, p.id);
-    const game = { t: "links", ...view, app: audienceRoom.partners(this, p.id), ...reply };
+    const game = { t: "links", ...view, ...(!p.linksPaused && this.liveInvites?.has(p.id) ? { invites: this.liveInvites.get(p.id) } : {}), app: audienceRoom.partners(this, p.id), ...reply };
     if (paused?.length) {
       game.mutual = view.linked;
       game.linked = view.linked.filter(id => !paused.includes(id));
@@ -3304,7 +3321,7 @@ export class Room extends DurableObject {
   // Chat members (room-commons.js), hear the same asks and links without it. An island socket also hears `app`, its
   // linked partners in Ooga Chat, who can hear it wherever it is, so Online Oogas shows each of them with the link.
   sendLinks(p, refused, all, n, incoming) {
-    const view = linkView(this.links, p.id), q = this.players.get(p.id);
+    const view = this.linkViewOf(p.id), q = this.players.get(p.id);
     const reply = refused || all ? { ...(refused ? { refused } : {}), ...(all ? { all, n } : {}) } : null;
     if (p.peers) p.reply = { refused, all, n };
     else if (p !== q) this.send(p.ws, { t: "links", ...view, ...reply });
@@ -3315,9 +3332,28 @@ export class Room extends DurableObject {
   tellLinks(id) {
     const q = this.players.get(id);
     if (q) this.sendLinks(q);
-    else commonsRoom.links(this, id, { t: "links", ...linkView(this.links, id) });
+    else commonsRoom.links(this, id, { t: "links", ...this.linkViewOf(id) });
   }
-  linkViewOf(id) { return linkView(this.links, id); }
+  // Controls show the saved relationship. Cross-room audio must also respect temporary pauses.
+  linkViewOf(id, audible = false) { return linkView(audible ? this.audibleLinks || this.links : this.links, id); }
+  // Private Audience RPC. Only mutual partners are eligible for a host's stream controls.
+  async streamPartners(host) {
+    // With numbered homes the island owns the links but has no players or route feed.
+    // Read the shared pause flags before checking which partners are still mutual.
+    const central = this.ctx.id?.name === "island" && !this.players.size;
+    const pauses = central && (this.partitionedIsland || this.env.SITE_VOICE === "1") ? await this.roster?.linkPauses() : null;
+    const partners = new Map(), routes = this.roster?.voices?.();
+    for (const id of linkView(this.links, host).linked) {
+      const p = this.players.get(id);
+      const quiet = p ? !!p.linksPaused : this.roster?.linkPaused?.(id) ?? routes?.get(id)?.paused ?? pauses?.get(id) ?? null;
+      partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "", quiet });
+    }
+    for (const m of this.community?.values() || []) {
+      const partner = partners.get(m.id);
+      if (partner && !partner.display) partner.display = m.display || m.login;
+    }
+    return [...partners.values()];
+  }
 
   // One durable set of asks, on the island. Only account ids are needed
   // to check that an aquarium request names someone in the same room.
@@ -3364,6 +3400,7 @@ export class Room extends DurableObject {
     links[Symbol.dispose]?.();
     if (revision !== this.linkRead) return;
     this.links = restoreLinks(links, this.linkLimit());
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     this.enforceStudio();
     const incoming = new Map();
     for (const id of this.players.keys()) incoming.set(id, []);
@@ -3375,6 +3412,7 @@ export class Room extends DurableObject {
   }
 
   saveLinks(p) {
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     this.linkVersion = null;
     if (this.linkPages || this.linkLimit() > LINK_ACCOUNTS) {
       this.background(this.writeLinks(p?.id));
@@ -3458,6 +3496,7 @@ export class Room extends DurableObject {
       if (!wants.size) this.links.delete(other);
     }
     if (!changed) return forgetting;
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     if (!this.aquarium && (!this.siteBridge() || authority)) {
       await this.writeLinks();
       if (this.siteBridge()) this.voiceBridge.invalidate();
@@ -3566,6 +3605,8 @@ export class Room extends DurableObject {
   }
   siteVoiceSummary(p) { return this.siteBridge()?.summary(p); }
   siteVoiceChanged() {
+    // Private pause updates also reach numbered homes with local-only voice.
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     const bridge = this.siteBridge();
     if (!bridge) return;
     // A private route can change while both outside players stay put.
@@ -3735,6 +3776,7 @@ export class Room extends DurableObject {
     this.keepChatVoices();
     if (this.players.get(p.id) !== p) return;
     if (!audienceRoom.elsewhere(this, p.id)) this.send(p.ws, { t: "voice-elsewhere", on: false });
+    this.siteBridge()?.observe(p);
     this.broadcast({ t: "call", id: p.id, on: this.inCall(p) });
   }
 
@@ -3784,13 +3826,14 @@ export class Room extends DurableObject {
     }
     // A page that is itself in the chat has paused its own voice already: it needs no Switch here.
     if (!p.call) this.send(p.ws, { t: "voice-elsewhere", on });
+    this.siteBridge()?.observe(p);
     this.broadcast({ t: "call", id: p.id, on: this.inCall(p) });
     return { ok: true };
   }
 
 
   // A hosted chat's members now (audience.js `reportMembers`), an empty list as it ends: every page's Online Oogas hears.
-  chatMembers(chat, title, speakers, listeners, ids, people, publisher) { return chatMembersRoom.update(this, chat, title, speakers, listeners, ids, people, publisher); }
+  chatMembers(chat, title, speakers, listeners, ids, people, publisher, stream) { return chatMembersRoom.update(this, chat, title, speakers, listeners, ids, people, publisher, stream); }
 
   // Ooga Chat's audience (audience.js) sends each change of a zone a panel here watches, and its speakers' publications.
   audienceDelta(delta) { audienceRoom.delta(this, delta); }
@@ -4878,6 +4921,7 @@ export class Room extends DurableObject {
       }
       await commonsRoom.sweep(this, now, (login, id) => !!ownedBody(this.cast, login, true, id), STALE_MS);
         // A chat that ended without its last word reaching here leaves every page's Online Oogas.
+        if (this.streamMasks?.size) this.shared?.readPauses?.();
         if (this.shared?.home) this.shared.sweep();
         else if (this.players.size) await chatMembersRoom.sweep(this);
     }
@@ -5063,6 +5107,8 @@ export class Room extends DurableObject {
   // Private calls between `island` and the other Rooms (island-shared.js).
   occupied() { return occupiedRooms(this.env); }
   sharedSync(home, held) { return this.shared.sync(home, held); }
+  sharedHostPauses() { return this.shared?.localPauses?.(); }
+  refreshHostPauses() { this.shared?.readPauses?.(); }
   sharedAsk(home, asks, known) { return this.shared.ask(home, asks, known); }
   sharedSeat(home, seat) { return this.shared.seat(home, seat); }
   sharedSeats(home, seats) { return this.shared.seatsOf(home, seats); }

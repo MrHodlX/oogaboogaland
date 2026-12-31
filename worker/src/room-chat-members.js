@@ -1,7 +1,7 @@
 // Each hosted chat as the island's Online Oogas shows it (docs/ooga-chat-hosts.md, Who the island sees in chats): the
-// Room's side. Each chat's Audience object tells the Room its title and counts as they change (`chatMembers`, at most
-// every 2 s a chat, all zero as it ends): how many speak, how many listen, and which accounts are there through Ooga
-// Chat's app rather than the island's page (`ids`, `gh:<n>` or `x:<n>`, at most IDS_MAX). Pages never see an id: every
+// Room's side. Each chat's Audience object tells the Room its title and counts as they change (`chatMembers`, normally
+// at most every 2 s, immediately for stream link changes, all zero as it ends): how many speak, how many listen, and which accounts are there through Ooga
+// Chat's app rather than the island's page (`ids`, `gh:<n>` or `x:<n>`, at most IDS_MAX). Public counts carry no account ids. Every
 // page hears each chat's title and counts as they change (`{ t: "chat-summary", chat, title, speakers, listeners }`) and
 // the whole set in its welcome (`chatSummaries`), and one number, how many are in chats through the app and not on the
 // island, each account once however many chats it is in (`{ t: "chat-online", n }`, the welcome's `chatOnline`), which
@@ -16,11 +16,13 @@
 // No timer of its own: an entry for a chat the directory no longer lists goes at the sweep the Room already runs.
 // Re-exported by protocol.js, as the audience glue is, so the Room's checks load it with the protocol.
 
+import { rosterPauses } from "./room-roster.js";
 import { bridgeFeatures } from "./chat-bridge-protocol.js";
+import "../../src/js/chat-policy.js";
 
 export const CHAT_SUMMARY_FEATURE = "chat-summary-v1";
 // At most this many chats kept, and no count above COUNT_MAX.
-export const CHATS_KEPT = 32;
+export const { CHATS_KEPT } = globalThis.BL.chatPolicy;
 const COUNT_MAX = 1e6;
 const CHAT = /^[A-Za-z0-9_-]{16}$/, CONTROL = /[\u0000-\u001f\u007f]/;
 // A chat's people at most: its listeners (`AUDIENCE_LISTENERS`, at most 5000) and its speakers (at most 32).
@@ -72,7 +74,73 @@ const peopleOf = (room) => {
   return [...out.values()].sort((a, b) => COLLATE.compare(a.display, b.display) || (a.id < b.id ? -1 : 1)).slice(0, PEOPLE_MAX);
 };
 
+// Only the two ends of a mutual link can use it. Keep the island's saved asks untouched.
+// The host's effective set filters paused partners in both directions, even for an app listener.
+// A stream can span many local link lists. Bound the choices independently of any one Room.
+export const STREAM_OVERRIDES_MAX = 4096;
+const streamIds = (list, max = globalThis.BL.chatPolicy.LINK_MAX) => Array.isArray(list) ? list.slice(0, max).filter(id => typeof id === "string" && IDENTITY.test(id)) : [];
+// Only GitHub accounts have island links. If the private list outgrows a report, withhold
+// invitations for this stream until it fits again. Never truncate a moderation decision.
+const exclusions = ids => {
+  const out = [];
+  for (const id of ids) if (typeof id === "string" && id.startsWith("gh:") && IDENTITY.test(id)) {
+    if (out.length === IDS_MAX) return null;
+    out.push(id);
+  }
+  return out;
+};
+const streamOf = (s) => {
+  if (!s || typeof s.host !== "string" || !/^gh:[1-9][0-9]{0,15}$/.test(s.host) ||
+      typeof s.key !== "string" || !/^[\w-]{1,64}$/.test(s.key) || !Array.isArray(s.paused)) return null;
+  const startedAt = Number.isSafeInteger(s.startedAt) && s.startedAt > 0 ? s.startedAt : 0;
+  return { host: s.host, key: s.key, startedAt, linked: s.linked === true, paused: streamIds(s.paused), exceptions: streamIds(s.exceptions, STREAM_OVERRIDES_MAX),
+    removed: s.removed === undefined ? [] : Array.isArray(s.removed) ? exclusions(s.removed) : null };
+};
+
 export const chatMembersRoom = {
+  exclusions,
+  // The host's exceptions reverse the stream default. A player's own pause always wins.
+  allows(s, id) { return s.linked !== !!s.exceptions?.includes(id) && !s.paused.includes(id); },
+  syncLinks(room, welcoming = 0) {
+    if (!room.links || !room.chatRosters || !on(room)) return;
+    const before = room.liveInvites, invites = new Map(), masks = new Map();
+    // Reports can arrive out of order. Sort once for all linked players, never by roster activity.
+    // Older records without a start time stay behind dated ones. Keep the timestamp off the wire.
+    const streams = [];
+    for (const [id, e] of room.chatRosters) if (e.stream) streams.push({ id, title: e.title, stream: e.stream });
+    streams.sort((a, b) => b.stream.startedAt - a.stream.startedAt);
+    const routes = room.roster?.voices?.();
+    // A listed host can lack an audio route during travel or in a private room.
+    // A missing host has no verified pause state, even when the roster is healthy.
+    const unavailable = streams.length > 0 && room.env.SITE_VOICE === "1" && !room.roster?.summary().ready;
+    const quiet = n => room.players.get(n)?.linksPaused ??
+      (room.roster?.linkPaused?.(n) || routes?.get(n)?.paused || unavailable);
+    for (const { id, title, stream: s } of streams) {
+      const invite = { id, title, host: s.host, key: s.key };
+      const host = Number(s.host.slice(3)), allowed = new Set();
+      masks.set(host, allowed);
+      const unverified = !room.players.has(host) && (rosterPauses(room.env)
+        ? room.roster?.linkPaused?.(host) !== false : room.shared?.hostPaused?.(host));
+      const silent = quiet(host) || s.removed === null || unverified;
+      for (const other of room.links.get(host) || []) {
+        if (!room.links.get(other)?.has(host) || !chatMembersRoom.allows(s, "gh:" + other)) continue;
+        allowed.add(other);
+        // A chat removal blocks joining, independently of the saved island voice link.
+        if (silent || quiet(other) || s.removed?.includes("gh:" + other)) continue;
+        if (!invites.has(other)) invites.set(other, []);
+        invites.get(other).push(invite);
+      }
+    }
+    room.liveInvites = invites;
+    room.streamMasks = masks;
+    room.shared?.syncPauses?.();
+    if (room.linksReady === false || room.chatsReading) return;
+    for (const n of new Set([...(before?.keys() || []), ...invites.keys()])) {
+      const was = before?.get(n) || [], next = invites.get(n) || [];
+      if (n === welcoming || JSON.stringify(was) === JSON.stringify(next)) continue;
+      room.tellLinks(n);
+    }
+  },
   FEATURE: CHAT_SUMMARY_FEATURE,
   features: (room) => (on(room) ? [CHAT_SUMMARY_FEATURE] : []),
   /** The stored entries, checked as they load; one stored with its members' names before keeps only its counts. */
@@ -84,6 +152,8 @@ export const chatMembersRoom = {
       const e = named ? entry(kept.title, named.filter((m) => m && m.role === "speaker").length, named.filter((m) => m && m.role !== "speaker").length + count(kept.more), [])
         : entry(kept.title, kept.speakers, kept.listeners, kept.ids, kept.people);
       if (e && typeof kept.publisher === "string" && /^gh:[1-9][0-9]{0,15}$/.test(kept.publisher)) e.publisher = kept.publisher;
+      const stream = streamOf(kept.stream);
+      if (e && stream) e.stream = stream;
       if (e) room.chatRosters.set(raw[0], e);
     }
     // Not worked out here: the woken Room's players come back after this, so the next change works it out afresh and
@@ -106,20 +176,27 @@ export const chatMembersRoom = {
     room.chatIdsKept = [...room.chatRosters.keys()].join();
   },
   /** A chat's word: its title and counts now, replacing what was kept; nobody in it drops it. Every page hears a change. */
-  update(room, chat, title, speakers, listeners, ids, people = [], publisher = null) {
+  update(room, chat, title, speakers, listeners, ids, people = [], publisher = null, stream = null) {
     if (typeof chat !== "string" || !CHAT.test(chat)) return { ok: false };
     if (!room.chatRosters) room.chatRosters = new Map();
     const e = on(room) ? entry(title, speakers, listeners, ids, people) : null;
     // Internal only. Never expose the account id in a roster message.
     if (e && typeof publisher === "string" && /^gh:[1-9][0-9]{0,15}$/.test(publisher)) e.publisher = publisher;
+    const live = streamOf(stream);
+    if (e && live) e.stream = live;
     const before = room.chatRosters.get(chat);
     if (!e && !before) return { ok: true };
     if (e && !before && room.chatRosters.size >= CHATS_KEPT) return { ok: true };
     if (e && before && JSON.stringify(e) === JSON.stringify(before)) return { ok: true };
     const shown = before?.unread || JSON.stringify(message(chat, before)) !== JSON.stringify(message(chat, e));
     if (e) room.chatRosters.set(chat, e); else room.chatRosters.delete(chat);
+    if (JSON.stringify(before?.stream) !== JSON.stringify(e?.stream)) {
+      chatMembersRoom.syncLinks(room);
+      room.bedroomVoiceChanged?.(true);
+      room.enforceStudio?.();
+    }
     chatMembersRoom.keep(room);
-    if (room.shared?.owner) room.shared.cast("chat", [chat, e]);
+    room.shared?.cast?.("chat", [chat, e]);
     room.roster?.changed();
     if (on(room) && shown) room.broadcast(message(chat, e));
     // Several chats read at once are named together: one list after each would say who is in which.

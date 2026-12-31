@@ -6,11 +6,11 @@ const P = globalThis.BL.chatThrowPolicy;
 const KEY = "throw:", TARGET = "meter:", BATCH = 64;
 export const createThrows = (aud) => {
   const storage = aud.ctx.storage, ready = new Map(), meters = new Map(), pending = [];
-  let timer = 0, serial = Date.now() * 1000, enabled = true, threshold = 5;
-  const settings = () => ({ enabled, threshold });
+  let timer = 0, serial = Date.now() * 1000, rules = P.defaults;
+  const settings = () => rules;
   const restore = async () => {
     const saved = await storage.get("throwSettings");
-    if (saved) { enabled = saved.enabled; threshold = saved.threshold; }
+    if (saved) rules = P.read(saved) || P.defaults;
     for (const [k, at] of await storage.list({ prefix: KEY })) ready.set(k.slice(KEY.length), at);
     for (const [k, m] of await storage.list({ prefix: TARGET })) meters.set(k.slice(TARGET.length), m);
   };
@@ -45,11 +45,11 @@ export const createThrows = (aud) => {
     if (aud.roles.ended || c.zone !== aud.zoneOf() || aud.roles.isRemoved(c.id)) return { ok: false, code: "not_allowed" };
     if (msg.type === "throwSettings") {
       if (aud.roles.host !== c.id) return { ok: false, code: "not_host" };
-      if (typeof msg.enabled !== "boolean" || !P.thresholds.includes(msg.threshold)) return { ok: false, code: "malformed" };
-      if (enabled === msg.enabled && threshold === msg.threshold) return { ok: true };
+      const next = P.read(msg, rules);
+      if (!next) return { ok: false, code: "malformed" };
+      if (P.same(rules, next)) return { ok: true };
       flush();
-      enabled = msg.enabled;
-      threshold = msg.threshold;
+      rules = next;
       const keys = [];
       for (const [id, m] of meters) if (!m.mute) { meters.delete(id); keys.push(TARGET + id); }
       remove(keys);
@@ -58,15 +58,15 @@ export const createThrows = (aud) => {
       return { ok: true };
     }
     const to = msg.to, now = Date.now();
-    if (!enabled || to === c.id) return { ok: false, code: "not_allowed" };
+    if (!rules.enabled || to === c.id) return { ok: false, code: "not_allowed" };
     if (typeof to !== "string" || msg.item !== "poop") return { ok: false, code: "malformed" };
     const row = aud.model.zones[c.zone].rows.get(to);
     if (!P.eligible(row) || !aud.present(to) || aud.roles.isRemoved(to)) return { ok: false, code: "not_speaking" };
     const wait = (ready.get(c.id) || 0) - now;
     if (wait > 0) return { ok: false, code: "cooldown", retryAfter: Math.ceil(wait / 1000), retryable: true };
-    const old = meters.get(to), m = P.hit(old, threshold, now);
-    ready.set(c.id, now + P.GAP);
-    const write = { [KEY + c.id]: now + P.GAP };
+    const old = meters.get(to), m = P.hit(old, rules, now);
+    ready.set(c.id, now + rules.gap);
+    const write = { [KEY + c.id]: now + rules.gap };
     if (m && old !== m) {
       meters.set(to, m);
       write[TARGET + to] = m;

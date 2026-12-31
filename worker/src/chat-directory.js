@@ -13,10 +13,16 @@ import { ID } from "./audience-model.js";
 import { hostAccess } from "./chat-host-roster.js";
 import "../../src/js/chat-policy.js";
 
-export const CHATS_MAX = 20;
+export const { CHATS_MAX } = globalThis.BL.chatPolicy;
+export const STREAMS_MAX = 2;
 export const START_GAP_MS = 5 * 60 * 1000;
 const STARTS_KEPT = 256;
 const WINDOW_MS = 60000, PER_ACCOUNT = 4, LOOKUPS = 60;
+const streamsFull = (chats) => {
+  let live = 0;
+  for (const c of chats.values()) if (c.zone === "live" && ++live >= STREAMS_MAX) return true;
+  return false;
+};
 
 const refuse = (code, extra = {}) => ({ ok: false, code, ...extra });
 const count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
@@ -78,7 +84,7 @@ export class ChatDirectory extends DurableObject {
     } finally { this.checking.delete(id); }
   }
 
-  /** Room for a new chat: `{ id, title, zone, host, hostInfo }`, already checked by `startChat`. */
+  /** Room for a new chat: `{ id, title, zone, host, hostInfo, open }`, already checked by `startChat`. */
   async start(entry, now = Date.now()) {
     if (!entry || !CHAT_ID.test(entry.id) || !isChatLand(entry.zone) || !ID.test(entry.host) || typeof entry.title !== "string") return refuse("malformed");
     const info = hostInfo(entry.hostInfo);
@@ -86,7 +92,7 @@ export class ChatDirectory extends DurableObject {
     // Check again after D1 answers. Another account may have claimed the last stream meanwhile.
     const unavailable = () => {
       for (const c of this.chats.values()) if (c.host === entry.host) return refuse("already_hosting");
-      if (entry.zone === "live" && [...this.chats.values()].filter((c) => c.zone === "live").length >= 2) return refuse("streams_full");
+      if (entry.zone === "live" && streamsFull(this.chats)) return refuse("streams_full");
       if (this.chats.size >= CHATS_MAX) return refuse("chats_full", { retryable: true });
       const last = this.starts.get(entry.host) || 0;
       if (now - last < START_GAP_MS) return refuse("rate_limited", { retryable: true, retryAfter: Math.ceil((last + START_GAP_MS - now) / 1000) });
@@ -95,7 +101,22 @@ export class ChatDirectory extends DurableObject {
     if (denied) return denied;
     this.starts.set(entry.host, now);
     for (const [id, at] of this.starts) if (now - at >= START_GAP_MS || this.starts.size > STARTS_KEPT) this.starts.delete(id);
-    this.chats.set(entry.id, { id: entry.id, title: entry.title, zone: entry.zone, host: entry.host, hostInfo: info, startedAt: now, speakers: 0, listeners: 0 });
+    this.chats.set(entry.id, { id: entry.id, title: entry.title, zone: entry.zone, host: entry.host, hostInfo: info, open: entry.open === true, startedAt: now, speakers: 0, listeners: 0 });
+    await this.keep();
+    return { ok: true };
+  }
+
+  // An existing chat needs a stream slot, never a new chat or another start cooldown.
+  async reserveLive(id, host) {
+    const chat = this.chats.get(id);
+    const check = () => {
+      if (!chat || this.chats.get(id) !== chat || chat.host !== host) return refuse("host_required");
+      if (chat.zone !== "none") return refuse("already_connected");
+      if (streamsFull(this.chats)) return refuse("streams_full");
+    };
+    const denied = check() || await this.authorize(host) || check();
+    if (denied) return denied;
+    chat.zone = "live";
     await this.keep();
     return { ok: true };
   }
@@ -163,10 +184,11 @@ export const startChat = async (env, host, body, island = false) => {
   const id = newChatId();
   const info = { login: host.login, display: host.display || host.login, character: host.character || null };
   const directory = env.CHATS.getByName(DIRECTORY_NAME);
-  const placed = await directory.start({ id, title, zone: body.zone, host: host.id, hostInfo: info });
+  const entry = { id, title, zone: body.zone, host: host.id, hostInfo: info, open: body.open === true };
+  const placed = await directory.start(entry);
   if (!placed.ok) return placed;
   let opened;
-  try { opened = await env.AUDIENCE.getByName(chatName(id)).open({ id, title, zone: body.zone, host: host.id, hostInfo: info }); } catch { opened = null; }
+  try { opened = await env.AUDIENCE.getByName(chatName(id)).open({ ...entry, linkSpeakers: body.linkSpeakers !== false }); } catch { opened = null; }
   if (!opened || !opened.ok) { await directory.end(id); return refuse("unavailable", { retryable: true }); }
   return { ok: true, chat: { id, title, zone: body.zone } };
 };

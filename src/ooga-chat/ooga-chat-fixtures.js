@@ -53,7 +53,20 @@
   const SIGNED_IN = { listener: "listener", contributor: "contributor", ineligible: "ineligible", unknown: "unknown", revoked: "revoked", expiring: "contributor", "signout-fails": "contributor" };
   const ROSTERS = ["mixed", "empty", "crowd", "reconnecting", "reauth", "full", "none"];
   const VOICES = ["ok", "denied", "blocked", "refused", "off", "elsewhere"];
-  const CHATS = ["off", "on", "mine"];
+  const CHATS = ["off", "on", "mine", "linked"];
+  // Island preview only. Model more simultaneous hosts than the directory currently admits.
+  const linked = typeof location === "object" && Number(new URLSearchParams(location.search).get("linked"));
+  const liveLinks = [];
+  if (Number.isInteger(linked) && linked > 0) {
+    liveLinks.push({ id: "fixtureChatOak01", title: "Sample Oak's chat", host: "gh:9001", name: "Sample Oak", key: "sample-link" });
+    if (linked >= 2) liveLinks.push({ id: "fixtureChatDune1", title: "Building DSB Land", host: "gh:9011", name: "Sample Dune", key: "sample-dune" });
+    const samples = [["Willow", "Night flight"], ["Sage", "Open mic at the arcade"], ["Hazel", "Island tour"],
+      ["Cedar", "Mining museum"], ["Fern", "Rooftop race"], ["RedwoodExplorer", "Sunset over Merge Rock"]];
+    for (let i = 3; i <= Math.min(linked, BL.chatPolicy.LINK_MAX); i++) {
+      const [name, title] = samples[i - 3] || ["Host " + i, "Island session " + i];
+      liveLinks.push({ id: "fixtureLive" + String(i).padStart(5, "0"), host: "gh:" + (9100 + i), key: "sample-" + i, name, title });
+    }
+  }
   // Hosted chats' sample members, keyed as the server keys an account.
   const member = (n, login, role, extra = {}) => ({ id: `gh:${9000 + n}`, generation: 1, source: "app", role, login, display: login, muted: role === "speaker" ? false : undefined, ...extra });
   const person = (id, source, role, login, extra = {}) => ({ id: `fixture:${id}`, generation: 1, source, role, login, display: login, ...extra });
@@ -218,7 +231,7 @@
     const volleys = typeof location === "object" && new URLSearchParams(location.search).get("throws") === "demo";
     const room = (id, title, zone, ago, cast, roles = {}) => rooms.set(id, { id, title, zone, startedAt: now() - ago, cast, throws: { enabled: true, threshold: 5 }, meters: new Map(), ready: new Map(), serial: 0, host: roles.host, cohosts: new Map((roles.cohosts || []).map((c) => [c, now() - 500000])),
       queue: new Map(roles.queue || []), invites: new Map(roles.invites || []), offers: new Map(), stage: new Set(), removed: new Set(), removedInfo: new Map(), cooldown: new Map(), ended: false, sample: true, feeds: new Set() });
-    if (offered === "on" || offered === "mine") {
+    if (offered === "on" || offered === "mine" || offered === "linked") {
       // Listening and speaking from both apps (`via`), each here or on the stage since a different moment (`since`).
       const ago = (s) => now() - s * 1000;
       room("fixtureChatOak01", "Sample Oak's chat", "live", 600000, [member(1, "sample-oak", "speaker", { via: "island", since: ago(590) }),
@@ -232,10 +245,18 @@
         if (roster === "crowd") names.push("moss", "elm", "swift", "birch", "hare", "sage", "finch", "ivy", "fox", "maple", "cedar", "eagle", "wolf");
         for (const [i, name] of names.entries()) oak.cast.push(member(8 + i, "sample-" + name, "listener", { via: "app", since: ago(90 - i) }));
       }
-      room("fixtureChatDune1", "Building DSB Land", "none", 120000, [member(11, "sample-dune", "speaker", { via: "app", since: ago(110) }),
+      room("fixtureChatDune1", "Building DSB Land", liveLinks.length >= 2 ? "live" : "none", 120000, [member(11, "sample-dune", "speaker", { via: "app", since: ago(110) }),
         member(12, "sample-gull", "listener", { via: "app", since: ago(60) })], { host: "gh:9011" });
       // Its stage is open: a request there is approved the moment it is made.
       rooms.get("fixtureChatDune1").open = true;
+      for (const link of liveLinks.slice(2)) {
+        const n = Number(link.host.slice(3)) - 9000;
+        const age = 20 + n - 100;
+        room(link.id, link.title, "live", age * 1000, [member(n, "sample-" + n, "speaker", { via: "island", display: link.name, since: ago(age - 1) })],
+          { host: link.host });
+      }
+      // Like the island, order by the room's start, independently of directory popularity.
+      if (liveLinks.length) BL.oogaChatFixtures.liveLinks = liveLinks.slice().sort((a, b) => rooms.get(b.id).startedAt - rooms.get(a.id).startedAt);
       // `mine`: the signed-in sample account hosts a chat already, as after a reload, so its row leads straight back.
       if (offered === "mine") room("fixtureChatMine1", "sample-contributor's chat", "none", 300000, [member(21, "sample-pine", "listener", { via: "app", since: ago(200) })], { host: "gh:1" });
     }
@@ -254,7 +275,9 @@
       return { id: r.id, title: r.title, zone: r.zone, startedAt: r.startedAt, host: { login: host.login, display: host.display || host.login, character: null }, speakers, listeners: r.cast.length + r.feeds.size - speakers, open: !!r.open };
     }).sort((a, b) => b.speakers + b.listeners - a.speakers - a.listeners || b.startedAt - a.startedAt);
     const chats = async () => ({ chats: listing() });
-    const chatInfo = (r) => ({ throws: r.throws, id: r.id, title: r.title, zone: r.zone, startedAt: r.startedAt, ...(r.zone === "live" ? { gameplay: { phase: r.sample ? "live" : "paused" } } : {}), host: r.host, cohosts: [...r.cohosts.keys()], offers: [...r.offers.keys()], open: !!r.open });
+    const playerChat = async (boot, player) => ({ chat: listing().find(({ id }) =>
+      rooms.get(id).cast.some(p => p.id === `gh:${player}` && (p.via === "island" || p.role === "speaker"))) || null });
+    const chatInfo = (r) => ({ throws: r.throws, id: r.id, title: r.title, zone: r.zone, startedAt: r.startedAt, ...(r.zone === "live" ? { gameplay: { phase: r.sample || r.stream ? "live" : "paused" } } : {}), host: r.host, cohosts: [...r.cohosts.keys()], offers: [...r.offers.keys()], open: !!r.open });
     // How a sample answers a co-host offer, a moment after it is made: Sample Pebble accepts, Sample Otter says not now,
     // and everyone else leaves it open, so a host sees every state (docs/ooga-chat-hosts.md, Roles).
     const COHOST_ANSWERS = { "sample-pebble": true, "sample-otter": false };
@@ -268,7 +291,7 @@
       return { chat: chatInfo(r), stage, listeners: rows.length - stage.length + r.feeds.size, requests: r.queue.size };
     };
     let started = 0;
-    const startChat = async (boot, { title, zone }) => {
+    const startChat = async (boot, { title, zone, open }) => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       const who = account && parseSession(account, now()), id = who && `gh:${who.identity.providerUserId}`;
       if (!who) return { code: "auth_required", retryable: false, retryAfter: 0 };
@@ -280,6 +303,7 @@
       const chat = `fixtureStarted${String(++started).padStart(2, "0")}`;
       room(chat, text, zone, 0, [], { host: id });
       rooms.get(chat).sample = false;
+      rooms.get(chat).open = open === true;
       return { chat: { id: chat, title: text, zone } };
     };
     const expiresAt = state === "expiring" ? now() + 20000 : null;
@@ -317,7 +341,7 @@
         const id = self()[0]?.id || null;
         if (r) {
           const until = invitedUntil(r, id), rank = level(r, id);
-          return { id, speak: lease ? active ? "active" : "pending" : mayLease(r, id) ? "eligible" : "none", ...(lease ? { lease } : {}),
+          return { id, ...(rank === 2 && r.stream ? { streamKey: r.stream.key, linkRevision: r.stream.revision } : {}), speak: lease ? active ? "active" : "pending" : mayLease(r, id) ? "eligible" : "none", ...(lease ? { lease } : {}),
             rank: rank === 2 ? "host" : rank ? "cohost" : "", request: requestOf(r, id), ...(until ? { inviteUntil: until } : {}) };
         }
         if (lease) return { id, speak: active ? "active" : "pending", lease };
@@ -530,10 +554,11 @@
         if (crowd) for (const p of r.cast) {
           if (p.role === "listener" && p.id !== to && !(r.ready.get(p.id) > at)) hits.push([p.id, to, at]);
         }
+        const rules = P.read(r.throws);
         let m = r.meters.get(to);
         for (const [id] of hits) {
-          r.ready.set(id, at + P.GAP);
-          m = P.hit(m, r.throws.threshold, at);
+          r.ready.set(id, at + rules.gap);
+          m = P.hit(m, rules, at);
         }
         if (m) r.meters.set(to, m);
         r.serial += hits.length;
@@ -566,9 +591,10 @@
             .forEach(([n, login, via, asks, at]) => after(at, () => {
               const p = member(n, login, "listener", { via, since: now() });
               r.cast = [...r.cast, p];
-              if (asks) r.queue.set(p.id, now());
+              if (asks && !r.open) r.queue.set(p.id, now());
               delta([standing(r, p)]);
-              if (asks) notice({ kind: "asked", id: p.id });
+              if (asks && r.open) openInvite(p.id, r.host);
+              else if (asks) notice({ kind: "asked", id: p.id });
             }));
         });
         after(500, () => {
@@ -598,6 +624,17 @@
       };
       // What the fake broker reaches by this feed's connection: the voices to pull, a lease's steps and its end.
       const link = {
+        gameplay(action, linked = true) {
+          if (!r || r.ended || r.host !== self()[0]?.id) return false;
+          if (action === "start" || action === "stop") {
+            r.zone = action === "start" ? "live" : "none";
+            r.stream = action === "start" ? { key: "fixture-" + now(), revision: 0, linked,
+              partners: [{ id: "gh:9001", display: "Sample Oak", on: linked }, { id: "gh:9002", display: "Sample Reed", on: linked },
+                { id: "gh:9003", display: "Sample Moss", paused: true, on: false }] } : null;
+            message({ type: "chat", chat: chatInfo(r), you: you() });
+          }
+          return true;
+        },
         sync() {
           const speakers = new Set(people.filter((p) => p.role === "speaker" && p.id !== self()[0]?.id).map((p) => p.id));
           const closedMids = [];
@@ -654,11 +691,21 @@
           if (closed || !zone) return 0;
           const requestId = ++requests, mine = self()[0], me = mine && people.find((p) => p.id === mine.id);
           after(120, () => {
+            if (type === "streamLinks" && r?.stream && r.host === me?.id && fields.key === r.stream.key) {
+              const s = r.stream;
+              if (typeof fields.on === "boolean") {
+                if (fields.id === "all") s.linked = fields.on;
+                for (const p of s.partners) if (!p.paused && (fields.id === "all" || p.id === fields.id)) p.on = fields.on;
+                s.revision++;
+              }
+              return message({ type: "result", requestId, ok: true, streamLinks: s, you: you() });
+            }
             if (type === "throwSettings" && r && me) {
-              if (me.id !== r.host || !BL.chatThrowPolicy.thresholds.includes(fields.threshold) || typeof fields.enabled !== "boolean")
+              const P = BL.chatThrowPolicy, rules = P.read(fields, P.read(r.throws));
+              if (me.id !== r.host || !rules)
                 return message({ type: "result", requestId, ok: false, error: { code: "not_allowed" } });
               for (const [id, m] of r.meters) if (!m.mute) r.meters.delete(id);
-              r.throws = { enabled: fields.enabled, threshold: fields.threshold };
+              r.throws = rules;
               message({ type: "chat", chat: chatInfo(r) });
               return message({ type: "result", requestId, ok: true });
             }
@@ -758,6 +805,7 @@
       call: (op, body) => new Promise((resolve, reject) => setTimeout(() => {
         const link = links.get(body && body.connection), refuse = (code) => reject(Object.assign(new Error(code), { code, retryable: false }));
         if (disposed || !link) return refuse("stale_epoch");
+        if (op === "gameplay") return link.gameplay(body.action, body.linkSpeakers) ? resolve({}) : refuse("host_required");
         if (op === "ice") return resolve({});
         if (op === "receive/sync") return resolve(link.sync());
         if (op === "publish/open" || op === "publish/offer" || op === "publish/ready") {
@@ -834,7 +882,7 @@
       resolve({ status: 200, profile: { handle: account.character.handle, display: owner.display, equipment: null, ...next } });
     }, 300));
     const contributors = async () => state === "unavailable" ? null : PUBLIC(now());
-    return { kind: "fixture", state, bootstrap, session, signIn, signOut, audience, commons, profile, saveProfile, media, chats, startChat, chatPreview, rtc, contributors, dispose, pending: 0, demo };
+    return { kind: "fixture", state, bootstrap, session, signIn, signOut, audience, commons, profile, saveProfile, media, chats, startChat, chatPreview, playerChat, rtc, contributors, dispose, pending: 0, demo };
   };
-  BL.oogaChatFixtures = { create, STATES, ROSTERS, VOICES, CHATS, demo, rtc: null };
+  BL.oogaChatFixtures = { create, liveLinks, STATES, ROSTERS, VOICES, CHATS, demo, rtc: null };
 })();

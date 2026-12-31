@@ -4,6 +4,11 @@ This is the internal #1484 checkpoint in the [presence plan](https://github.com/
 
 ## Voice across island partitions and public floors
 
+During a hosted stream, cross-room voice and transfers check the current link permissions
+including [temporary host pauses](ooga-chat-hosts.md). A pause leaves the saved requests
+and the sound of the shared place intact. The existing shared chat updates carry these choices
+to numbered homes and venues.
+
 The ordinary game keeps each Room's voice local. The optional bridge requires the site roster from #1492. Transfers also need destination admission from #1500. This branch alone does not enable either integration. The [private outside pilot](#private-outside-pilot) runs separately.
 
 With a synchronized public profile reference, Online Oogas and Contributing Oogas
@@ -45,7 +50,21 @@ partner IDs. This also works when the canonical island holds no player sockets.
 After a crossing, a numbered home can receive an unlink before its roster arrives.
 It asks the seat directory which Room should refresh the other player's links.
 Withdrawing all requests or losing the directory lookup triggers a refresh in
-occupied Rooms. The roster receives no partner IDs.
+occupied Rooms. The roster receives no partner IDs. An empty canonical island can read the
+directory’s current pause flags for a host’s private Links panel. Only the island matches
+those flags to saved links. A roster outage withholds remote invitations until the roster
+returns. A private pause flag stays with the account during a crossing or a visit to a private
+room even though neither has a public audio route. Numbered homes also carry those flags
+with local-only voice. A remote host needs a verified status before an invitation can appear.
+Adding or removing that host’s roster row updates invitations even without an audio route.
+With local audio the host panel reads mutual partners from the island and each occupied home
+and configured venue that owns its own links. Each partner has one setting across Rooms.
+A failed Room read leaves the other results usable. Setting the default for everyone takes
+effect before those reads and supersedes individual edits still waiting for a reply.
+Without numbered homes or the site voice bridge, the island and aquarium check each other’s
+current stream host pauses directly. The island resends current
+link state to its restored players after loading its chat records. An aquarium, home or other
+venue resends it after its first successful chat sync. A list with no invitations clears old cards.
 
 A link can change while neither player is in a Room that somebody else keeps running (#1996). So every
 admission to a numbered home or a venue, a resumed connection's included, compares the island's link

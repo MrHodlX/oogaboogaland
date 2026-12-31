@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { Directory } from "../src/site-directory.js";
 import { multiplayerRuntime } from "../src/multiplayer-runtime.js";
-import { roomRoster, rosterEnabled, rosterSources, rosterReply, SOURCES } from "../src/room-roster.js";
+import { roomRoster, rosterEnabled, rosterSources, rosterReply, rosterPauses, SOURCES } from "../src/room-roster.js";
 import { chatMembersRoom } from "../src/room-chat-members.js";
 import "../../src/js/site-roster.js";
 
@@ -36,7 +36,7 @@ const player = (id, zone, joinedAt = 1) => ({ id, display: "Ooga " + id, zone, j
 
 test("contract: every staging partition and casino relay shares one panel without leaking private voice routes", async () => {
   const env = { ENVIRONMENT: "staging", MOVEMENT_HOST: "partitioned", DESTINATION_ADMISSION: "1", DESTINATION_CASINO: "1",
-    DESTINATION_SPHERE: "1", DESTINATION_STUDIO: "1", DESTINATION_ARCADE: "1" };
+    DESTINATION_SPHERE: "1", DESTINATION_STUDIO: "1", DESTINATION_ARCADE: "1", SITE_VOICE: "1" };
   const names = rosterSources(env);
   assert.equal(names.length, 38);
   assert.deepEqual(names.slice(-4), ["emberden-casino", "timechain-sphere", "dsb-studio", "arcade"]);
@@ -107,6 +107,18 @@ test("contract: every staging partition and casino relay shares one panel withou
   assert.equal(panel.rows.get(peer.id).outfit, undefined);
   assert.equal(up.roster.voices().has(peer.id), false);
   assert.equal(panel.rows.size, id - 1);
+  const heldRevision = up.roster.view().revision;
+  source.env.SITE_VOICE = "0";
+  up.env.SITE_VOICE = "0";
+  peer.linksPaused = true;
+  await flush(source);
+  assert.equal(up.roster.linkPaused(peer.id), true, "a private pause needs no route");
+  assert.equal(up.roster.view().revision, heldRevision);
+  source.players.delete(peer.id);
+  source.roster.depart(peer, true);
+  await flush(source);
+  assert.equal(up.roster.linkPaused(peer.id), true, "the pause travels with the crossing hold");
+  assert.doesNotMatch(JSON.stringify(up.sent), /"paused"|island:32/);
 });
 
 test("regression #1483: two rooms share a single arrival across a lift, suite entry and replacement", async () => {
@@ -456,7 +468,7 @@ test("contract: the directory coalesces invalidations, retries missing sources a
   };
   const src = readFileSync(new URL("../src/site-roster.js", import.meta.url), "utf8")
     .replace(/^import .*;$/gm, "").replace("export class SiteRoster", "class SiteRoster") + "\nglobalThis.SiteRoster = SiteRoster;";
-  const context = { Directory, rosterEnabled, rosterSources, rosterReply, multiplayerRuntime, clearTimeout() {}, setTimeout: (fn, delay) => timers.push({ fn, delay }),
+  const context = { Directory, rosterEnabled, rosterSources, rosterReply, rosterPauses, multiplayerRuntime, clearTimeout() {}, setTimeout: (fn, delay) => timers.push({ fn, delay }),
     DurableObject: class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } } };
   runInNewContext(src, context);
   const env = { SITE_ROSTER_ENABLED: "1", ROOM: { getByName: name => name === "island" ? up : down } };
@@ -519,7 +531,7 @@ test("contract: the directory coalesces invalidations, retries missing sources a
   await run(500);
   assert.equal(next.inspectorSummary().accounts, 2, "an unrelated signal repairs an exhausted source");
   assert.equal(next.inspectorSummary().status, "ready");
-  // One rebuild serves the first PM and an overlapping canonical-island revocation.
+  // One rebuild serves the first PM, an overlapping revocation and the host's Links panel.
   Object.assign(env, { ENVIRONMENT: "staging", SITE_VOICE: "1", SITE_PM: "1" });
   for (const r of [up, down]) {
     r.env.SITE_PM = "1";
@@ -527,11 +539,14 @@ test("contract: the directory coalesces invalidations, retries missing sources a
   }
   let refreshes = 0;
   down.siteLinkRefresh = () => { refreshes++; };
+  down.siteVoiceSummary = () => ({ gen: 3, audio: 1, paused: true });
   const cold = new context.SiteRoster(ctx, env);
   await boot;
   const route = cold.privateRoute({ source: "island", id: 1, to: 8, mailbox: "endpoint-1" });
   const invalidate = cold.invalidateVoice();
+  const pauses = cold.linkPauses();
   await run(0);
+  assert.deepEqual(structuredClone(await pauses), new Map([[8, true]]), "the island's Links panel gets only pause flags from the same cold read");
   assert.deepEqual(await route, { source: "emberden-aquarium", mailbox: "endpoint-8" });
   await invalidate;
   assert.equal(refreshes, 1);

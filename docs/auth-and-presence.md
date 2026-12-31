@@ -404,6 +404,14 @@ Neither kind of tab changes consent by pausing. A crossing carries only
 audible links. The Online Oogas panel withholds
 the distance and camera shortcut for someone in another bedroom.
 
+For a hosted livestream the island overlays the [host’s link choice](ooga-chat-hosts.md) on the saved asks.
+Only a mutual partner with an active link receives a private `links.invites` entry on the island.
+The page checks for active island voice before showing an invitation, including after a late voice join.
+Opening the invitation uses the ordinary listener path. A link confers no stage or microphone permission.
+The host's private `streamLinks` request checks the broadcast key and current mutual links. Individual
+exceptions override the host's default. Bulk changes reset exceptions and preserve players' own pauses.
+Neither form of pause blocks a manual join. A camera pause keeps the choice. Returning to Voice Only clears it.
+
 The hub checks the final eye of a targeted or pet view against the same
 socket decisions as the ordinary camera sweep. The pet camera also checks
 the distance from the pet's body to its eyes so a long muzzle cannot see
@@ -894,7 +902,8 @@ Signed-in players are spread over numbered homes (`island:1` to `island:32`), ye
 the chalkboard, each cabinet by the Arcade's mouth, Tess's queue, what hosted chats say of themselves, and where a free
 wallet lies. `worker/src/island-shared.js` gives each of them one owner, the Room named `island`, as voice links have.
 The player stays on their home, and the page's messages are the same as in one Room. Where players are not on numbered
-homes the module is off and the Room keeps these things itself.
+homes the aquarium still receives hosted chat reports. The two Rooms share current stream host pauses
+privately if the site voice bridge is off. Other game systems stay on the island.
 
 - **Asking.** A home checks what only it knows (the body, where it stands, how fast its page sends), then passes the
   message to `island`, in order. `island` decides and answers.

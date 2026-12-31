@@ -9,6 +9,10 @@ The game, the studio and browser regression checks use the same layout.
 At startup the jungle curtain covers restored windows, notices and account prompts.
 The donation link and sign-in or X linking results open their dialogs once the curtain has lifted.
 If loading fails, the visitor can still retry or reload.
+The bridge preparation screen also hides panels during an island rebuild.
+
+A linked player in island voice sees the newest eligible stream invitation. Arrows cycle through
+other invitations in place. Select the host to see the title and **Not now**, or **Join** to listen.
 
 ## What goes where
 
@@ -164,7 +168,9 @@ portraits keep their own artwork.
 
 Standalone [Ooga Chat](ooga-chat-app.md) keeps its near-black page and the shared glass. Its waveform purple
 (`#b18aff`) marks primary actions, keyboard focus, selections and slider levels. The island's Ooga Chat panel
-keeps the island colours.
+keeps the island colours. The purple waveform sits directly on the glass in Menu, the panel heading
+and Online Oogas. Press it beside an island player to preview their hosted chat, including when
+they're listening. Your own waveform brings your chat back into view.
 
 On small screens the chalkboard reserves room for tools before fitting its 8 by 5 canvas. In phone landscape
 the tools sit beside it. The controller editor scrolls between its header and footer. On narrow portrait screens, both pages keep the live controller diagram. Button mapping also shows the layout picker.

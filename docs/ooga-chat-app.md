@@ -67,7 +67,7 @@ Shared with the island, one copy each:
 | `src/js/voice-handoff.js` | The voice switch prompt's card, the island's and Ooga Chat's alike (Voice on another device, below): Switch here inside its click, Not now, and no focus taken by itself |
 | `src/js/chat-policy.js`, `src/js/reaction-policy.js`, `src/js/commons-log.js` | The Commons for an eligible contributor (#670): the island's chat rules, the raised hand in each tone, and the conversation's log and composer, run over the app's own `/api/chat/commons` socket (`ooga-chat-http.js` `commons`). Their look is placed by `ooga-chat.css` |
 | `src/js/qr.js`, `src/js/banana-icon.js`, `src/js/jumbotron-font.js`, `src/js/factory-kiosk-core.js`, `src/js/factory-kiosk.js`, `src/js/donation-popup.js` | Feed the Oogas: the island's donation dialog and its kiosk screen, with the QR codes, the banana and the 5x7 letters they draw. The app opens it from its menu's Feed the Oogas while the feed is live (the fixture entry's demo aside), real over its own `/donations` relay, with `ooga-chat-donor.js` as its `game`; its frame is placed by `ooga-chat.css` |
-| `src/js/native-icons.js` | Shared menu and roster icons, including the cloud for people in a call and the mode icons for Browse chats and Start a chat. The Offbeat mark also supplies the app icons and favicons. |
+| `src/js/native-icons.js` | Shared menu and roster icons, including the Offbeat waveform for people in a call and the mode icons for Browse chats and Start a chat. The Offbeat mark also supplies the app icons and favicons. |
 
 A module the app may load is either `src/ooga-chat/ooga-chat-*.js` or named in `SHARED` in `scripts/ooga-chat.mjs`;
 the build fails on anything else, so a renderer, scene, socket or game cannot reach the app by accident. A shared
@@ -198,6 +198,13 @@ counts is purple for **Voice Only** and green for **OBL Live Stream**. The previ
 joining. If the stream is paused, reconnecting or full, it says that voice is still available.
 Video starts only on **Watch gameplay**. On narrow screens the rows put the mode below the counts to leave
 room for the title. When the list is empty, the island illustration replaces the search field and phone filters.
+
+Hosts can start gameplay from a Voice Only room with **Go live**. **Open island** keeps the call here
+while the island tab handles camera setup. **Stop stream** returns everyone to the same voice room.
+The [voice link choice](ooga-chat-hosts.md) defaults to inviting linked players. **Links** lets a live
+host pause or resume individual links or all of them. The invitation appears on the device in island
+voice. The app directory and The Commons stay in place. Players can always choose a room manually,
+subject to normal capacity and moderation.
 
 Search matches titles and host names on this device, ignoring case. It clears on sign-out or a change of
 account and saves and sends nothing. Refreshes keep keyboard focus on the same chat when it remains listed.
@@ -387,9 +394,14 @@ stays on its tile. The list has one tab stop; arrow keys, Home and End move thro
 row of the grid. Smaller circles in a panel under 400px wide (the island's drawer, a phone). A status line under the
 zones says when the list is not simply live, or is empty.
 
+**Open mic.** The host can enable it when starting either kind of chat. In a running chat, the switch
+at the top of **Room settings** or **Requests to speak** takes effect immediately. Switching it on
+approves pending and future requests to speak. Listeners still decide whether to speak.
+
 **Poop throws.** The [room rules](ooga-chat-hosts.md#poop-throws) apply to the stage and Room chat.
 When throws are enabled, select another host, co-host or speaker for **Lob poop** and **View profile**.
-The menu shows your cooldown and their meter. Hosts can change the threshold during a chat.
+The menu shows your cooldown and their meter. Hosts can adjust the cooldown, hit threshold, time per hit,
+mute duration and recovery under **Room settings**. Changes take effect on **Apply lob rules**.
 
 **View profile.** The badge beside a participant's name shows their current room role (Host, Co-host, Speaker
 or Listener). It follows the live roster while the profile is open and disappears when either person leaves.

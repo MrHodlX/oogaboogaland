@@ -1,9 +1,11 @@
-// Ooga Chat's text contract, shared unchanged by the classic page and Worker. Donation notes and display names
+// Ooga Chat's limits and text contract, shared unchanged by the classic page and Worker. Donation notes and display names
 // retain their own policies. Text is data, never HTML, a URL action, a database expression or AI instructions.
 (() => {
   "use strict";
   const scope = typeof window === "undefined" ? globalThis : window;
   const BL = scope.BL = scope.BL || {};
+  // Keep room snapshots large enough for the directory. One invitation per mutual voice link.
+  const CHATS_MAX = 20, CHATS_KEPT = Math.max(32, CHATS_MAX), LINK_MAX = 64;
   const MAX = 160, FEATURE = "chat-unicode-v1";
   const blocked = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
   const legacy = text => !/[^\w .,!?'@#:-]/.test(text);
@@ -23,5 +25,5 @@
     const line = text(value);
     return !line ? "empty" : line.length > MAX ? "length" : null;
   };
-  BL.chatPolicy = Object.freeze({ MAX, FEATURE, text, error, legacy });
+  BL.chatPolicy = Object.freeze({ MAX, FEATURE, text, error, legacy, CHATS_MAX, CHATS_KEPT, LINK_MAX });
 })();

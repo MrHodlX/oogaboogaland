@@ -5,7 +5,7 @@
 // panel, `head` its title, after which the chat's bar, notice line and list go; `space` the panel's roster
 // (`parts.list`, `parts.footRow`, and the footer's `parts.foot.join`, `.mute` and `.actions`) and `setMenu(fn)`, the
 // tiles' menu hook. Both pages supply `parts.participant(row, tile)` for the portrait, icons and personal volume.
-// `chats` the page's `{ list(), start(body), preview(id), open(entry), leave(), request(type,
+// `chats` the page's `{ voice, list(), start(body), preview(id), open(entry), leave(), request(type,
 // fields), hear(fn) }`; `joinVoice()` its Join voice, called inside Start speaking's press; `faceOf(character)` a
 // portrait's address; `startZone()` the zone Start a chat chooses first; `toast(text)` the page's own announced toast,
 // if it has one; `shown()` whether the panel can be seen now; `rowFace(row)` a preview tile's portrait;
@@ -24,15 +24,15 @@
 //   listener (the amber one) or Ask to speak (Join as speaker on an open stage), which asks once the chat's snapshot is here: on an open stage the
 //   invite that answers it goes straight on to Join voice (the visitor's own press), the invite card showing only if that
 //   could not start; Start a chat for a GitHub account, one dialog (`startDialog`): a title
-//   prefilled "<name>'s chat", two chat modes, Voice only first (`startZone()` chosen first), Start chat and Cancel, with
+//   prefilled "<name>'s chat", two chat modes, Voice Only first (`startZone()` chosen first), Open mic, Start chat and Cancel, with
 //   the server's refusal in words; from inside a chat (`browsing`), that chat leads the list in purple, "You're in this
 //   chat · <role>", and brings it back, and another chat's preview says what joining does there by the visitor's role
 //   (a host makes a co-host host or ends it first, `hostGo`) and leaves it as it joins (`moveTo`), Stay changing nothing;
 // - in a chat: Back to chats (to the list, the chat playing on: `browse`) and its title; for a host or co-host the Requests button, in the panel's title right of the
 //   zone tag, and its pop-up: the queue, then who was removed with Allow back (`allow`, the server's `removed` list); the footer's
 //   Ask to speak, Cancel request or Speak now. Speakers can switch to Listen only. Hosts stay on stage until
-//   they end the chat or hand it over. The Requests button has no badge while none wait, an Open stage tag beside the title, and in the Requests
-//   pop-up the host's switch for it (`open`);
+//   they end the chat or hand it over. The Requests button has no badge while none wait, an Open stage tag beside the title and one host switch
+//   shared by Room settings and Requests (`open`);
 //   the invite card, focused unless editing or in another dialog, Start speaking being Join voice inside its press; the co-host offer card
 //   (Accept, then Join voice off stage; Not now), again when a co-host left the stage; and a tile's menu, opened by
 //   a press on its portrait or Enter or Space on the focused tile, offering what the viewer's rank allows over that
@@ -104,9 +104,9 @@
     const rows = raw.stage.slice(0, 64).map((r) => BL.oogaChatRoster.parseParticipant(r)).filter(Boolean);
     const game = raw.chat.gameplay;
     return { open: raw.chat.open === true, stage: order(rows), listeners: count(raw.listeners), requests: count(raw.requests),
-      voiceOnly: raw.chat.zone === "none", full: game?.full === true, paused: game?.phase === "paused", reconnecting: game?.phase === "reconnecting" };
+      zone: raw.chat.zone, full: game?.full === true, paused: game?.phase === "paused", reconnecting: game?.phase === "reconnecting" || game?.phase === "connecting" };
   };
-  const parseList = (raw) => Array.isArray(raw) ? raw.slice(0, 50).map(parseEntry).filter(Boolean) : null;
+  const parseList = (raw) => Array.isArray(raw) ? raw.slice(0, Math.max(50, BL.chatPolicy.CHATS_KEPT)).map(parseEntry).filter(Boolean) : null;
   // What the viewer (`{ id, rank, slots }`, `slots` the co-hosts and open offers the chat holds) may do to a participant
   // row: only over someone they outrank, never themselves. The host offers co-hosting (an item `disabled` with its
   // `reason` while every slot is held), withdraws an offer, or makes a co-host a plain speaker (a plain listener if off stage).
@@ -173,12 +173,24 @@
     queue_full: () => "Too many people are asking. Try again soon.", cohosts_full: () => SLOTS_FULL, not_offered: () => "That invitation has gone", not_asked: () => "That request is gone",
     not_speaking: () => "They aren't speaking now", already_allowed: () => "You may speak already: Join voice", ended: () => "The chat ended",
     not_host: () => "Only a host can do that", not_allowed: () => "You can't do that here", not_removed: () => "They can join already" };
-  const STARTS = { streams_full: () => "Both gameplay streams are busy. Voice Only is still available.", bad_title: () => "Give it a title of 1–60 characters.", zone_unavailable: () => "Open the island to start gameplay.",
+  const STARTS = { streams_full: () => "All gameplay streams are busy. Voice Only is still available.", bad_title: () => "Give it a title of 1–60 characters.", zone_unavailable: () => "Open the island to start gameplay.",
     already_hosting: () => "You're hosting a chat already.", rate_limited: (s) => `You started one a moment ago. Try again in ${s || 300} s.`,
     chats_full: () => "Every chat spot is taken. Try again soon.", capability_required: () => "This GitHub account doesn’t have permission to host chats.",
     auth_required: () => "Sign in again to start a chat." };
 
-  // The Start a chat dialog: `open(name)` prefills the title, `close()`; `submit({ title, zone })` resolves to "" when the
+  // Open mic changes stage access. Each listener still chooses whether to speak.
+  const stageSwitch = (id, help) => {
+    const input = make("input"), note = make("small", "", help);
+    input.type = "checkbox";
+    input.setAttribute("role", "switch");
+    input.setAttribute("aria-label", "Open mic");
+    note.id = id;
+    input.setAttribute("aria-describedby", id);
+    const words = make("span", "", make("strong", "", "Open mic"), note);
+    return { input, label: make("label", "hc-open-switch", words, input) };
+  };
+
+  // The Start a chat dialog: `open(name)` prefills the title, `close()`; `submit({ title, zone, open })` resolves to "" when the
   // chat started, else the words for why not. The zone cards are one radio group: a press or the arrow keys choose.
   // A button of several parts.
   const tap = (className, ...parts) => {
@@ -203,17 +215,34 @@
       cards.append(card);
       return card;
     });
-    const setup = openIsland && make("p", "help", "Choose your camera and start streaming in Ooga Booga Land.");
-    let zone = first;
+    const stage = stageSwitch("hc-start-mic", "Let listeners speak without waiting for approval.");
+    const setup = make("p", "help");
+    const links = make("select", "hc-start-title",
+      make("option", "", "Invite linked players"), make("option", "", "Pause all links"));
+    links.options[0].value = "add";
+    links.options[1].value = "pause";
+    const detail = make("p", "help");
+    const linkChoice = make("div", "hc-link-choice", make("label", "hc-start-label", "Voice links during this stream", links), detail);
+    const explain = () => {
+      detail.textContent = links.value === "add" ? "Linked players in island voice can join as listeners."
+        : "Resume any link while live. Pauses end with the stream.";
+    };
+    links.addEventListener("change", explain);
+    let zone = first, existing = null;
     const choose = (value, focus = false) => {
       zone = value;
+      linkChoice.hidden = value !== "live";
       if (camera) {
         camera.show(value === "live");
         if (value !== "live") BL.broadcastCamera.reset();
       }
-      // Ooga Chat only names a Go Live chat; the island's own dialog opens with the name and starts it.
-      if (setup) setup.hidden = value !== "live";
-      go.textContent = openIsland && value === "live" ? "Open Ooga Booga Land" : value === "live" ? "Start" : "Start chat";
+      // The island confirms the new chat's settings before starting a stream.
+      setup.hidden = value !== "live" || !existing && !openIsland;
+      setup.textContent = !existing ? "Choose your camera and start streaming in Ooga Booga Land." : openIsland
+        ? "Open Ooga Booga Land in a new tab and choose Go live there. Your microphone and room stay here."
+        : "Share your gameplay and game sounds with this room. Everyone stays in voice chat.";
+      go.textContent = value !== "live" ? "Start chat" : !openIsland ? "Start stream"
+        : existing ? "Open island" : "Open Ooga Booga Land";
       for (const card of zones) {
         const on = card.dataset.zone === value;
         card.setAttribute("aria-checked", String(on));
@@ -232,15 +261,17 @@
     const go = button("foot-button foot-primary", "Start chat"), cancel = button("foot-button", "Cancel"), why = make("p", "hc-start-why");
     why.setAttribute("role", "alert");
     go.type = "submit";
-    const form = make("form", "slab hc-start-slab", label, cards, why, make("div", "hc-start-go", go, cancel));
-    if (setup) cards.after(setup);
-    const camera = !openIsland && BL.broadcastCamera?.menu(make,button);
+    const camera = !openIsland && BL.broadcastCamera?.menu(make, button, true);
+    const view = make("div", "hc-start-view", label, cards);
+    const access = make("div", "hc-start-access", stage.label, setup, linkChoice, why, make("div", "hc-start-go", go, cancel));
+    const form = make("form", "slab hc-start-slab", view, access);
     if (camera) {
-      cards.after(camera.box);
+      view.append(camera.box, setup);
       dialog.addEventListener("close", () => { camera.show(false); if (!started) BL.broadcastCamera.reset(); });
     }
     let started = false;
     dialog.append(heading, form);
+    dialog.addEventListener("close", () => { if (!dialog.open) existing = null; });
     // Keep the confirmed view while Start is in flight. Escape and backdrop
     // clicks reach the dialog even when the form itself is inert.
     dialog.addEventListener("cancel", (event) => { if (form.inert) event.preventDefault(); });
@@ -255,23 +286,192 @@
       form.inert = !!camera && zone === "live";
       why.textContent = form.inert ? "Starting…" : "";
       let words;
-      try { words = await submit({ title: text, zone }); }
+      const body = { title: text, zone };
+      if (!existing) body.open = stage.input.checked;
+      if (zone === "live") body.linkSpeakers = links.value === "add";
+      try { words = await submit(body, existing); }
       finally { go.disabled = form.inert = false; }
       if (!dialog.open) return;
       if (words) why.textContent = words;
       else { started = true; dialog.close(); }
     });
-    const open = (name, zone = first, called = "") => {
+    const open = (name, zone = first, called = "", current = null, linked = true, openMic = false) => {
       if (form.inert) return;
+      existing = current;
+      links.value = (current?.linkSpeakers ?? linked) ? "add" : "pause";
+      explain();
+      heading.textContent = existing ? "Go live in this chat?" : "Start a chat";
+      label.hidden = cards.hidden = stage.label.hidden = !!existing;
+      stage.input.checked = openMic;
       started = false;
       title.value = (called.trim() || `${name}'s chat`).slice(0, TITLE_MAX);
       why.textContent = "";
       choose(ZONES.includes(zone) ? zone : first);
       dialog.showModal();
+      if (existing) return go.focus();
       title.focus();
       title.select();
     };
-    return { node: dialog, open, close: () => dialog.close(), get zone() { return zone; } };
+    const sync = (room, rank) => {
+      if (dialog.open && existing && (room !== existing || rank !== "host" || room.zone !== "none" && !form.inert)) dialog.close();
+    };
+    return { node: dialog, open, close: () => dialog.close(), sync, get zone() { return zone; } };
+  };
+
+  // An island voice link advertises a live room. No chat connection, lease or change to
+  // island audio until Join chat. Keep dismissal local to this page and broadcast.
+  const streamInvite = ({ current, hostName, open, voice, signal }) => {
+    const name = make("strong"), status = make("span");
+    const words = make("span", "hc-linked-words", name, status);
+    words.setAttribute("aria-live", "polite");
+    words.setAttribute("aria-atomic", "true");
+    const fold = tap("foot-button hc-linked-fold", BL.nativeIcons.svg("offbeat"), words, icon("M6 9l6 6 6-6"));
+    const prev = tap("foot-button hc-linked-step", icon("M15 6l-6 6 6 6"));
+    const next = tap("foot-button hc-linked-step", icon("M9 6l6 6-6 6"));
+    prev.setAttribute("aria-label", "Previous invitation");
+    next.setAttribute("aria-label", "Next invitation");
+    const join = button("foot-button foot-primary hc-linked-join", "Join");
+    const bar = make("div", "hc-linked-bar", prev, fold, next, join);
+    const title = make("strong"), dismiss = button("foot-button", "Not now");
+    const hint = make("span", "", "Joining pauses island voice. You’ll listen with your mic off.");
+    const detail = make("div", "hc-linked-detail", make("div", "", title, hint), dismiss);
+    detail.id = "hc-invite-detail";
+    fold.setAttribute("aria-controls", detail.id);
+    const banner = make("aside", "hc-linked", bar, detail);
+    banner.setAttribute("aria-label", "Live chat invitation");
+    banner.hidden = detail.hidden = true;
+    document.body.append(banner);
+
+    // The island sends newest chats first. One card serves the whole list, including
+    // late arrivals. A roster refresh keeps the player's choice until a new chat leads.
+    const pending = [], dismissed = new Set();
+    let index = 0;
+    const forget = (key, invites) => {
+      if (dismissed.has(key)) return;
+      if (dismissed.size >= BL.chatPolicy.LINK_MAX) {
+        for (const old of dismissed) {
+          if (!invites.some(s => s.key === old)) { dismissed.delete(old); break; }
+        }
+      }
+      dismissed.add(key);
+    };
+    const paint = () => {
+      const item = pending[index], count = pending.length, multiple = count > 1;
+      const topic = clean(item.title, TITLE_MAX), host = hostName(item) || topic || "Linked player";
+      const label = (detail.hidden ? "Expand" : "Minimize") + " invitation from " + host;
+      const position = multiple ? " · " + (index + 1) + " of " + count : "";
+      set(name, "textContent", host);
+      set(status, "textContent", "Live" + position);
+      set(title, "textContent", topic);
+      set(prev, "hidden", !multiple);
+      set(next, "hidden", !multiple);
+      banner.classList.toggle("hc-linked-many", multiple);
+      banner.toggleAttribute("data-own-escape", !detail.hidden);
+      attr(fold, "aria-expanded", String(!detail.hidden));
+      attr(fold, "aria-label", label + position);
+      set(fold, "title", label + " · " + topic);
+      attr(join, "aria-label", "Join " + host + " as a listener");
+      set(join, "title", "Pause island voice and listen to " + host + " with your mic off");
+      attr(dismiss, "aria-label", "Dismiss invitation from " + host);
+    };
+    const update = () => {
+      const invites = current(), v = voice.stats, room = BL.chatCall.room;
+      const shown = pending[index]?.key;
+      const newest = invites?.length && invites.find(s => !dismissed.has(s.key));
+      const incoming = newest && newest.key !== pending[0]?.key && !pending.some(s => s.key === newest.key);
+      pending.length = 0;
+      index = 0;
+      if (invites?.length) {
+        if (room) {
+          const here = invites.find(s => s.id === room.id);
+          if (here) forget(here.key, invites);
+        } else if (v.enabled && !v.passive && !v.joining && !v.reconnecting) {
+          for (const invite of invites) {
+            if (dismissed.has(invite.key)) continue;
+            if (invite.key === shown) index = pending.length;
+            pending.push(invite);
+          }
+        }
+      }
+      if (!pending.length) {
+        if (!banner.hidden) banner.hidden = detail.hidden = true;
+        return;
+      }
+      if (banner.hidden && document.getElementById("curtain")) BL.sheet.deferRestore("cloud");
+      if (incoming) index = 0;
+      const refocus = pending.length === 1 && (document.activeElement === prev || document.activeElement === next);
+      set(banner, "hidden", false);
+      paint();
+      if (refocus) fold.focus({ preventScroll: true });
+    };
+    const step = delta => {
+      index = (index + delta + pending.length) % pending.length;
+      paint();
+    };
+    banner.addEventListener("keydown", event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || !pending.length) return;
+      if (event.key === "Escape" && !detail.hidden) {
+        detail.hidden = true;
+        paint();
+        fold.focus({ preventScroll: true });
+      } else if (pending.length > 1 && event.key === "ArrowRight") step(1);
+      else if (pending.length > 1 && event.key === "ArrowLeft") step(-1);
+      else if (event.key === "Home") step(-index);
+      else if (event.key === "End") step(-index - 1);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, { signal });
+
+    // A swipe across the name changes only the displayed invitation. A new arrival
+    // between pointer down and release must never redirect Join or Not now.
+    let pressed = null, pointer = -1, x = 0, y = 0;
+    banner.addEventListener("pointerdown", event => {
+      if (pointer !== -1) { pressed = null; return; }
+      pressed = pending[index]?.key;
+      if (event.button !== 0 || pending.length < 2 || !fold.contains(event.target)) return;
+      pointer = event.pointerId;
+      x = event.clientX;
+      y = event.clientY;
+      fold.setPointerCapture(pointer);
+    }, { signal });
+    fold.addEventListener("pointerup", event => {
+      if (event.pointerId !== pointer) return;
+      pointer = -1;
+      const dx = event.clientX - x, dy = event.clientY - y;
+      if (Math.hypot(dx, dy) < 10) return;
+      if (pressed && pressed === pending[index]?.key && Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+      pressed = null;
+    }, { signal });
+    const cancel = event => {
+      if (event.pointerId === pointer) { pointer = -1; pressed = null; }
+    };
+    banner.addEventListener("pointercancel", cancel, { signal });
+    fold.addEventListener("lostpointercapture", cancel, { signal });
+    banner.addEventListener("click", event => {
+      const target = event.target.closest("button");
+      if (!target) return;
+      const key = event.detail ? pressed : pending[index]?.key;
+      pressed = null;
+      update();
+      const item = pending[index];
+      if (!item || key !== item.key) return;
+      if (target === fold) {
+        detail.hidden = !detail.hidden;
+        paint();
+      } else if (target === prev || target === next) {
+        step(target === next ? 1 : -1);
+      } else if (target === dismiss) {
+        forget(key, current());
+        update();
+      } else if (target === join) {
+        forget(key, current());
+        banner.hidden = detail.hidden = true;
+        open({ id: item.id, title: title.textContent, zone: "live", listener: true });
+      }
+    }, { signal });
+    signal.addEventListener("abort", () => banner.remove(), { once: true });
+    return update;
   };
 
   const create = ({ node, head, space, chats, joinVoice, faceOf: portrait = () => "", startZone = () => "none", toast = null, shown = () => !node.closest("[hidden]"),
@@ -353,12 +553,14 @@
         const face = make("span", "cloud-portrait"), own = hosting(c), inIt = !!here && c.id === here.id;
         paintFace(face, c.host, true);
         const hostLine = inIt ? `You're in this chat · ${roleIn()}` : own ? "Hosted by you" : `Hosted by ${c.host.display}`;
-        const counts = c.bare ? "Tap to go back" : `${c.speakers} speaking · ${c.listeners} listening` + (inIt ? " · tap to go back" : "");
+        const action = "Tap to go back";
+        const counts = c.bare ? action : `${c.speakers} speaking · ${c.listeners} listening` + (inIt ? " · " + action.toLowerCase() : "");
         const text = make("span", "hc-chat-row-text", Object.assign(make("span", "hc-chat-row-title", c.title), { title: c.title }),
           make("span", "hc-chat-row-host", hostLine), make("span", "hc-chat-row-count", counts));
-        const pick = tap("hc-chat-row", face, text, tagged(make("span", "panel-chip"), c.zone, OC_MODES));
+        const mode = inIt ? here.zone : c.zone;
+        const pick = tap("hc-chat-row", face, text, tagged(make("span", "panel-chip"), mode, OC_MODES));
         pick.dataset.chat = c.id;
-        pick.dataset.zone = c.zone;
+        pick.dataset.zone = mode;
         pick.dataset.host = c.host.display;
         if (focused === c.id) restore = pick;
         if (inIt) {
@@ -408,9 +610,33 @@
       move.addEventListener("click", transfer.open, { signal });
       space.parts.list.before(move);
     }
-    const gameplay = BL.chatGameplay.create(chats, space.parts.list, make, button, !openIsland, signal);
-    const starter = startDialog({ openIsland, submit: async (body) => {
-      if (body.zone === "live" && openIsland) return openIsland(body.title);
+    const gameplay = BL.chatGameplay.create(chats, space.parts.list, make, button, !openIsland, signal, say);
+    const goLive = tap("foot-button foot-primary", BL.nativeIcons.svg("stream"), "Go live");
+    goLive.setAttribute("aria-haspopup", "dialog");
+    const voiceBar = make("section", "hc-gameplay hc-voice-mode", make("div", "hc-live-controls",
+      make("strong", "hc-mode", BL.nativeIcons.svg("wave"), "Voice Only"), goLive));
+    voiceBar.hidden = true;
+    space.parts.list.before(voiceBar);
+    goLive.addEventListener("click", () => starter.open("", "live", room.title, room), { signal });
+    const starter = startDialog({ openIsland, submit: async (body, existing) => {
+      if (existing) {
+        if (room !== existing || rank !== "host" || room.zone !== "none") return "This room has changed.";
+        if (openIsland && !chats.fixture) {
+          transfer.studio(body.linkSpeakers);
+          return "";
+        }
+        if (!openIsland && !BL.gameplayCapture.safe) return "Return to a public area to go live.";
+        const key = room.connection, placed = !!BL.broadcastCamera?.detached;
+        try { await chats.media(room.id).call("gameplay", { connection: key, action: "start", linkSpeakers: body.linkSpeakers }); }
+        catch (error) {
+          if (error.code === "rate_limited") return "Too many attempts. Wait a minute and try again.";
+          return STARTS[error.code]?.() || "Couldn’t start the stream. Voice chat is still open.";
+        }
+        if (!openIsland && room === existing && rank === "host" && room.connection === key && starter.node.open)
+          gameplay.start(room.id, placed, key);
+        return "";
+      }
+      if (body.zone === "live" && openIsland) return openIsland(body.title, body.linkSpeakers, body.open);
       const placed = body.zone === "live" && BL.broadcastCamera.detached;
       const answer = await chats.start(body);
       if (listeners.signal.aborted || !starter.node.open) return "";
@@ -441,13 +667,13 @@
     previewCount.after(viewing);
     // A host may pause or stop streaming while the preview is open. Voice stays available.
     const previewMode = (entry, shown) => {
-      if (shown?.voiceOnly) entry.zone = "none";
+      if (ZONES.includes(shown?.zone)) entry.zone = shown.zone;
       tagged(previewZone, entry.zone, labels);
       viewing.hidden = entry.zone !== "live";
       if (!viewing.hidden) set(viewing, "textContent", shown?.paused ? "Gameplay is paused. You can still join the voice chat."
         : shown?.reconnecting ? "The stream is reconnecting. You can still join the voice chat."
           : shown?.full ? "All viewing spots are taken. You can still join the voice chat."
-            : BL.chatGameplay.reason() || "Join to listen, then choose Watch gameplay to see the stream.");
+            : BL.chatGameplay.reason() || "Join with voice only. Choose Watch gameplay when you’re ready for video.");
     };
     // The stage drawn as the chat draws it, to look at only: no menu, no volume, no microphone to press.
     const previewTiles = BL.audienceTiles.create(previewStage);
@@ -471,8 +697,8 @@
     };
     // The visitor's part in the chat they are in, as the list's row and a switch say it.
     const roleIn = () => rank === "host" ? "hosting" : rank === "cohost" ? "co-hosting" : state?.voice?.role === "speaker" ? "speaking" : "listening";
-    // The visitor's own chat (its host is this account): never previewed or joined as a listener, only gone back to, on
-    // the stage, inside the press that chose it (`rejoin`). Roles belong to the account, so the chat still knows them.
+    // Choosing a chat marked Hosted by you goes straight back to its stage. A player's waveform
+    // never implies that choice, even when it leads to the visitor's own chat on another device.
     // Only a GitHub account hosts (the list names the host by login alone), so an X handle that spells the same is not them.
     const hosting = (entry) => state?.session?.identity.provider === "github" && entry.host.login.toLowerCase() === state.session.identity.login.toLowerCase();
     const rejoin = (entry) => { wantSpeak = entry.id; chats.open(entry); };
@@ -487,22 +713,22 @@
       previewMode(entry, shown);
       previewOpen.hidden = !shown.open;
       // A co-host (or the host, under another name) on its stage goes back as what they are: one button, no listening.
-      const mine = shown.stage.find((p) => p.id === me && (p.rank === "host" || p.rank === "cohost"));
+      const mine = answer.chat.host === me ? "host" : shown.stage.find(p => p.id === me && p.rank)?.rank;
       joinListener.hidden = !!mine || switchHost;
       joinSpeaker.hidden = switchHost;
       joinSpeaker.classList.toggle("foot-primary", !!mine);
-      set(joinSpeaker, "textContent", mine ? (mine.rank === "host" ? "Back to your chat" : "Rejoin as co-host") : shown.open ? "Join as speaker" : "Ask to speak");
+      set(joinSpeaker, "textContent", mine ? (mine === "host" ? "Back to your chat" : "Rejoin as co-host") : shown.open ? "Join as speaker" : "Ask to speak");
       if (mine && document.activeElement === joinListener) joinSpeaker.focus();
       previewTiles.draw(shown.stage, previewDescribe);
       set(previewCount, "textContent", `${shown.listeners} listening · ${shown.requests} waiting to speak`);
     };
     // Read when it opens and every PREVIEW_MS while it stays open; nothing runs once it closes. Opened from elsewhere on
     // the page (the island's Online Oogas, `preview`) while the panel is hidden, it stands in the page's body until it closes.
-    const showPreview = (entry, from) => {
+    const showPreview = (entry, from = null, confirmHost = false) => {
       if (room && entry.id === room.id) return browse(false);
-      if (hosting(entry)) return rejoin(entry);
-      joinListener.hidden = false;
-      joinSpeaker.classList.remove("foot-primary");
+      const own = hosting(entry);
+      if (own && !confirmHost) return rejoin(entry);
+      joinSpeaker.classList.toggle("foot-primary", own);
       // From inside another chat: what joining does there. Its host first hands it on or ends it.
       const switching = !!room, host = switchHost = switching && rank === "host";
       switchLine.hidden = !switching;
@@ -532,19 +758,21 @@
         })()] : []));
       }
       hostGo.hidden = !host;
-      joinListener.hidden = joinSpeaker.hidden = host;
-      if (!node.offsetParent && preview.parentNode !== node.ownerDocument.body) node.ownerDocument.body.append(preview);
+      joinListener.hidden = host || own;
+      joinSpeaker.hidden = host;
+      // A closed floating panel retains its layout box while sliding away, but its body is already inert.
+      if ((!shown() || !node.offsetParent) && preview.parentNode !== node.ownerDocument.body) node.ownerDocument.body.append(preview);
       previewing = entry;
       previewFrom = from;
       set(previewTitle, "textContent", entry.title);
       previewMode(entry);
       previewOpen.hidden = !entry.open;
       // On an open stage joining as a speaker speaks at once; otherwise it joins and asks.
-      set(joinSpeaker, "textContent", entry.open ? "Join as speaker" : "Ask to speak");
+      set(joinSpeaker, "textContent", own ? "Back to your chat" : entry.open ? "Join as speaker" : "Ask to speak");
       previewTiles.clear();
       set(previewCount, "textContent", `${entry.listeners} listening`);
       preview.showModal();
-      (host ? previewCancel : joinListener).focus();
+      (host ? previewCancel : own ? joinSpeaker : joinListener).focus();
       clearInterval(previewTimer);
       previewTimer = setInterval(readPreview, PREVIEW_MS);
       readPreview();
@@ -578,7 +806,7 @@
 
     // --- in a chat: its bar, the invite card and the footer's own buttons ---
     const back = button("link hc-room-back", "Back to chats"), roomTitle = make("span", "hc-room-title"), requests = button("hc-requests", "");
-    const openTag = make("span", "panel-chip hc-open-tag", "Open stage");
+    const openTag = make("span", "hc-open-tag", "Open stage");
     // Leaving, for everyone but the host, who hands the chat over first (`leaveAsHost`).
     const goOut = (at) => rank === "host" ? leaveAsHost(at) : chats.leave();
     back.addEventListener("click", () => browse(true), { signal });
@@ -589,8 +817,11 @@
     requests.append(requestsWord, requestsBadge);
     requests.setAttribute("aria-haspopup", "dialog");
     // Under the title, how many speak and listen, so the roster needs no headings of its own.
-    const roomCount = make("span", "hc-room-count"), titles = make("span", "hc-room-titles", roomTitle, roomCount);
-    const bar = make("div", "hc-room-bar", back, titles, openTag);
+    const speakers = make("span", "hc-total"), listenersTotal = make("span", "hc-total");
+    const roomCount = make("span", "hc-room-count", speakers, make("span", "hc-count-words", " speaking · "),
+      listenersTotal, make("span", "hc-count-words", " listening"));
+    const titles = make("span", "hc-room-titles", roomTitle, make("span", "hc-room-stats", openTag, roomCount));
+    const bar = make("div", "hc-room-bar", back, titles);
     // Both surfaces share a standalone room address, including the empty stage’s Share link.
     // Its icon is the platform's own, as the share sheet it opens is: the arrow over a wide, shallow tray on Apple's devices (iPadOS
     // says Macintosh), the three joined dots elsewhere.
@@ -614,11 +845,11 @@
     aloneShare.addEventListener("click", (e) => { if (e.detail) aloneShare.blur(); shareChat(); }, { signal });
     const alone = make("div", "slab hc-alone", make("p", "hc-alone-head", "Just you so far"), make("p", "hc-alone-note", "Share the link to bring people in."), aloneShare);
     alone.hidden = true;
-    // The host's switch, in the Requests pop-up: an open stage approves every request the moment it is made.
-    const openSwitch = make("input"), openLabel = make("label", "hc-open-switch", openSwitch, make("span", "", "Open stage: anyone who asks may speak"));
-    Object.assign(openSwitch, { type: "checkbox" });
-    openSwitch.setAttribute("role", "switch");
-    openSwitch.addEventListener("change", () => send("open", { on: openSwitch.checked }, () => paint()), { signal });
+    // Requests and Room settings share one live switch, independent of the throw draft.
+    const { input: openSwitch, label: openLabel } = stageSwitch("hc-room-mic", "Instantly approve new and pending requests to speak.");
+    openSwitch.addEventListener("change", () => {
+      if (!send("open", { on: openSwitch.checked }, paint)) paint();
+    }, { signal });
     const inviteHead = make("strong", "", "A host invited you to speak"), startSpeaking = button("foot-button foot-primary", "Start speaking"), notNow = button("foot-button", "Not now");
     inviteHead.id = "hc-invite-head";
     const inviteNote = make("span", "hc-invite-note");
@@ -644,12 +875,20 @@
     settings.setAttribute("aria-label", "Room settings");
     settings.title = "Room settings";
     settings.setAttribute("aria-haspopup", "dialog");
+    settings.setAttribute("aria-expanded", "false");
     settings.append(icon("M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"));
     settings.addEventListener("click", () => {
       if (popKind === "settings") return closePop();
-      openPop("settings", settings, "Room settings", [{ node: throws.settings },
-        { label: "Done", run: () => closePop() }], "dialog", false);
-      throws.toggle.focus({ preventScroll: true });
+      const body = make("div", "hc-room-options", openLabel);
+      const items = [{ node: body }];
+      if (room.chat.throws) {
+        body.append(throws.settings);
+        items.push({ node: throws.actions });
+      }
+      openPop("settings", settings, "Room settings", items, "dialog", false);
+      if (room.chat.throws) throws.open(() => { if (pop.contains(body)) closePop(); });
+      settings.setAttribute("aria-expanded", "true");
+      openSwitch.focus({ preventScroll: true });
     }, { signal });
     startSpeaking.addEventListener("click", () => { triedInvite = true; joinVoice(); }, { signal });
     notNow.addEventListener("click", () => send("decline"), { signal });
@@ -711,12 +950,15 @@
     // The Requests panel opens in the panel's own flow, under the chat's bar, so it moves the roster down rather than
     // covering it; a tile's menu and a confirmation float by what opened them.
     const dock = make("div", "hc-dock");
+    let linkPanel = null;
     let anchor = null, popKind = "", whys = 0, menuRow = null, menuRank = "";
     const closePop = (refocus = true) => {
       if (pop.hidden) return;
       pop.hidden = true;
       pop.replaceChildren();
       if (popKind === "queue") requests.setAttribute("aria-expanded", "false");
+      if (popKind === "settings") settings.setAttribute("aria-expanded", "false");
+      if (popKind === "links") { gameplay.links.setAttribute("aria-expanded", "false"); linkPanel = null; }
       popKind = "";
       menuRow = null;
       const to = anchor;
@@ -726,7 +968,7 @@
     const place = () => {
       if (pop.hidden || !anchor || pop.parentNode === dock) return;
       if (!anchor.isConnected) return closePop(false);
-      const participant = popKind === "settings" || pop.classList.contains("hc-participant") || (popKind === "handover" && !!space.parts.participant);
+      const participant = popKind === "settings" || popKind === "links" || pop.classList.contains("hc-participant") || (popKind === "handover" && !!space.parts.participant);
       if (matchMedia(participant ? "(max-width: 680px)" : "(max-width: 399px)").matches) { pop.style.removeProperty("top"); pop.style.removeProperty("left"); return; }
       const a = (anchor.closest(".chat-row") || anchor).getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
       if (participant) {
@@ -747,16 +989,16 @@
       popKind = kind;
       pop.classList.toggle("hc-participant", !!participant);
       pop.classList.toggle("hc-handover", kind === "handover");
-      pop.classList.toggle("hc-settings", kind === "settings");
+      pop.classList.toggle("hc-settings", kind === "settings" || kind === "links");
       pop.classList.toggle("hc-confirm", kind === "confirm");
       pop.classList.toggle("hc-leave-options", kind === "leave");
       pop.setAttribute("role", participant ? "dialog" : role);
       pop.setAttribute("aria-label", heading);
       const slab = make("div", "slab hc-pop-slab");
       let group = slab;
-      if (kind === "queue" || participant) {
+      if (kind === "queue" || kind === "settings" || kind === "links" || participant) {
         const close = button(participant ? "hc-pop-close hc-pop-cancel" : "hc-pop-close", "×");
-        close.setAttribute("aria-label", participant ? "Close participant menu" : "Close requests");
+        close.setAttribute("aria-label", participant ? "Close participant menu" : kind === "settings" ? "Close room settings" : kind === "links" ? "Close voice links" : "Close requests");
         close.addEventListener("click", () => closePop());
         slab.append(make("div", "hc-pop-top", participant ? participant.head : make("p", "hc-pop-head", heading), close));
         if (participant) {
@@ -804,9 +1046,92 @@
         (pop.querySelector(first) || pop.querySelector("button"))?.focus({ preventScroll: true });
       }
     };
+    // The private list lives only for this opening. The island camera and the chat tab can both
+    // manage it, so a new host or moderation decision refreshes an open list. Refresh also reads personal pauses.
+    gameplay.links.addEventListener("click", () => {
+      if (popKind === "links") return closePop();
+      const key = room?.you?.streamKey, connection = room?.connection;
+      if (!key || !connection || rank !== "host") return;
+      const status = make("p", "help", "Checking voice links…");
+      status.setAttribute("role", "status");
+      const refresh = button("foot-button", "Refresh");
+      const list = make("div", "hc-link-list");
+      const body = make("div", "hc-link-body", make("div", "hc-link-summary", status, refresh), list,
+        make("p", "help", "Pausing stops invitations. People already in the chat stay. Manual joining is still available."));
+      const pauseAll = button("foot-button", "Pause all"), resumeAll = button("foot-button foot-primary", "Resume all");
+      const actions = make("div", "hc-settings-actions", pauseAll, resumeAll);
+      openPop("links", gameplay.links, "Voice links", [{ node: body }, { node: actions }], "dialog", false);
+      gameplay.links.setAttribute("aria-expanded", "true");
+      pop.querySelector(".hc-pop-close").focus({ preventScroll: true });
+      let busy = false, revision = -1, latest = 0;
+      const render = data => {
+        revision = data.revision;
+        const focus = document.activeElement?.dataset.linkId, scroll = body.scrollTop;
+        list.replaceChildren();
+        let active = 0, paused = 0;
+        for (const p of data.partners) {
+          const name = clean(p.display, 50);
+          const note = make("span", "help", p.removed ? "Removed from chat" : p.paused ? "Voice link paused" :
+            !p.on ? "Paused by you" : p.unknown ? "Link status unknown" : "Invites on");
+          const row = make("div", "hc-link-row", make("div", "", make("strong", "", name), note));
+          if (!p.paused && !p.removed) {
+            if (p.on) active++; else paused++;
+            const action = button("foot-button", p.on ? "Pause" : "Resume");
+            action.setAttribute("aria-label", action.textContent + " link with " + name);
+            action.dataset.linkId = p.id;
+            action.addEventListener("click", () => request({ id: p.id, on: !p.on }));
+            row.append(action);
+          }
+          list.append(row);
+        }
+        const count = data.partners.length ? active + " of " + data.partners.length + " enabled" : "No mutual links";
+        status.textContent = (data.partial ? "Some links unavailable. Try Refresh." : count) +
+          (data.linked ? " · New links invited" : " · New links paused");
+        // An individual choice can belong to a partner on a temporarily empty home.
+        pauseAll.disabled = !active && !data.linked && !data.overrides;
+        resumeAll.disabled = !paused && data.linked && !data.overrides;
+        if (focus) ([...list.querySelectorAll("button")].find(b => b.dataset.linkId === focus) || refresh).focus({ preventScroll: true });
+        body.scrollTop = scroll;
+        place();
+      };
+      const request = (fields = {}) => {
+        const all = fields.id === "all";
+        if (linkPanel !== panel || busy && !all) return;
+        const ticket = ++latest;
+        busy = true;
+        if (all) {
+          pauseAll.disabled = resumeAll.disabled = true;
+          status.textContent = fields.on ? "Resuming all links…" : "Pausing all links…";
+        }
+        body.setAttribute("aria-busy", "true");
+        const done = answer => {
+          if (linkPanel !== panel || ticket !== latest) return;
+          busy = false;
+          body.removeAttribute("aria-busy");
+          const data = answer?.streamLinks;
+          if (!answer?.ok || data?.key !== key || !Array.isArray(data.partners)) {
+            pauseAll.disabled = resumeAll.disabled = false;
+            status.textContent = "Couldn’t update links. Try Refresh.";
+            revision = room.you?.linkRevision;
+            return;
+          }
+          render(data);
+        };
+        if (!send("streamLinks", { key, ...fields }, done)) done(null);
+      };
+      const panel = linkPanel = () => {
+        if (rank !== "host" || room?.zone !== "live" || room.you?.streamKey !== key || room.connection !== connection || state.audience.status !== "live" || gameplay.links.hidden)
+          return closePop(false);
+        if (revision !== room.you.linkRevision) request();
+      };
+      refresh.onclick = () => request();
+      pauseAll.onclick = () => request({ id: "all", on: false });
+      resumeAll.onclick = () => request({ id: "all", on: true });
+      request();
+    }, { signal });
     // On a phone the participant sheet's backdrop catches the tap before it can press a room control.
     pop.addEventListener("click", (event) => {
-      if (event.target === pop && (menuRow || popKind === "settings")) closePop();
+      if (event.target === pop && (menuRow || popKind === "settings" || popKind === "links")) closePop();
     }, { signal });
     // Keyboard users can switch from Room chat to The Commons without an outside pointer press.
     pop.addEventListener("focusout", (event) => {
@@ -884,7 +1209,7 @@
       const waiting = queue(), now = [rank, ...waiting, ...removed].map((p) => p.id ? `${p.id} ${p.display}` : p).join();
       if (!opening && now === queued) return;
       queued = now;
-      const held = !opening && pop.contains(document.activeElement);
+      const held = !opening && pop.contains(document.activeElement), heldSwitch = document.activeElement === openSwitch;
       // A row: the person's face (their portrait, else their initial), their name, then its buttons.
       const rowOf = (p, ...buttons) => {
         const face = make("span", "hc-queue-face"), name = make("span", "hc-queue-name", p.display);
@@ -913,7 +1238,8 @@
         ? waiting.map((p) => ({ node: rowOf(p, decision(p, true), decision(p, false)) }))
         : [{ node: make("p", "hc-pop-note", "No requests right now.") }], ...back], "dialog", opening);
       requests.setAttribute("aria-expanded", "true");
-      if (held && !pop.contains(document.activeElement)) (pop.querySelector("button:not(.hc-pop-close)") || requests).focus();
+      if (heldSwitch && rank === "host") openSwitch.focus({ preventScroll: true });
+      else if (held && !pop.contains(document.activeElement)) (pop.querySelector("button:not(.hc-pop-close)") || requests).focus();
     };
     requests.addEventListener("click", () => popKind === "queue" ? closePop() : openQueue(true), { signal });
     end.addEventListener("click", () => confirm(end, "End this chat for everyone?", "End chat", () => send("end"), true), { signal });
@@ -977,7 +1303,7 @@
       // The picker follows its co-hosts: one reconnecting, back or gone is offered or not as it stands now.
       else if (popKind === "leave" && cohostsOf().map((p) => p.id + (p.reconnecting ? "~" : "")).join() !== leaveAway) leaveAsHost(anchor, false);
       const manager = !!LEVEL[you.rank];
-      settings.hidden = !hosting || browsing || !r?.chat?.throws;
+      settings.hidden = !hosting || browsing || !r?.chat;
       if (settings.hidden && popKind === "settings") closePop(false);
       requests.hidden = !r || !manager;
       if (manager) {
@@ -1098,15 +1424,20 @@
       if (!was && room) { readAt = -Infinity; }
       me = next.session?.identity.participant || null;
       rank = room?.you?.rank || "";
-      gameplay.update(next.voice.playbackHeld ? null : room, rank);
+      voiceBar.hidden = !room || rank !== "host" || room.zone !== "none" || browsing;
+      goLive.disabled = !room?.connection || next.audience.status !== "live";
+      if (room?.zone === "live" && room.linkSpeakers !== undefined) delete room.linkSpeakers;
+      starter.sync(room, rank);
+      gameplay.update(next.voice.playbackHeld && !room?.studio ? null : room, rank);
+      linkPanel?.();
       if (transfer) {
         move.hidden = !room || browsing || next.voice.role !== "listener" || rank === "host";
-        if (was !== room || next.voice.role !== "listener") transfer.cancel();
+        if (was !== room || (transfer.hosting ? rank !== "host" : next.voice.role !== "listener")) transfer.cancel();
       }
       people = next.audience.list;
       throws.update(room, me);
       // Rejoined the chat it was speaking in within the hold: voice comes back by itself, as it was.
-      if (room && room !== was && !returning && !next.voice.playbackHeld) {
+      if (room && room !== was && !room.listener && !returning && !next.voice.playbackHeld) {
         const k = keptBack();
         if (k && k.chat === room.id && k.who === me && Date.now() - k.at < BACK_MS) returning = { step: "join", live: !k.muted, chat: room.id };
       }
@@ -1130,6 +1461,7 @@
       }
       rememberVoice(next, before);
       // Joined as a speaker: once the chat's snapshot says where the visitor stands, they ask (or, allowed already, speak).
+      if (room?.listener && room !== was) wantSpeak = "";
       if (room && room.id === wantSpeak && room.you) {
         wantSpeak = "";
         if (room.you.speak === "eligible") Promise.resolve().then(joinVoice);
@@ -1138,7 +1470,8 @@
       set(roomTitle, "textContent", room ? room.title : "");
       set(roomTitle, "title", room ? room.title : "");
       const speaking = people.reduce((n, p) => n + (p.role === "speaker" ? 1 : 0), 0);
-      set(roomCount, "textContent", room ? `${speaking} speaking · ${people.length - speaking} listening` : "");
+      set(speakers, "textContent", String(speaking));
+      set(listenersTotal, "textContent", String(people.length - speaking));
       bar.hidden = !room || browsing;
       set(share, "hidden", !room || browsing);
       // Alone in the chat (only the visitor's own tile): an invitation to share it, in the roster's empty room.
@@ -1203,7 +1536,7 @@
       previewTiles.dispose();
       off();
       space.setMenu(null);
-      for (const el of [bar, dock, noticeHost, list, invite, offer, pop, ask, end, leave, requests, settings, share, alone, starter.node, preview]) el.remove();
+      for (const el of [bar, dock, noticeHost, list, invite, offer, pop, ask, end, leave, requests, settings, share, alone, voiceBar, starter.node, preview]) el.remove();
     };
     // Sign out from any footer (`go` signs out): a host is asked first, in the panel pressed from, since signing out leaves
     // the chat with them gone, a co-host taking it over after HOST_HOLD_MS (worker/src/chat-roles.js) or, with none, the
@@ -1214,7 +1547,7 @@
       confirm(at, cohostsOf().length ? "Sign out? You'll leave your chat, and a co-host takes it over in about a minute."
         : "Sign out? Your chat ends in about a minute unless you sign back in.", "Sign out", out, true);
     };
-    return { setupLive: (called) => starter.open(state.session.identity.display, "live", called), update: (next) => { attach(); update(next); }, redraw, preview: (entry, from = null) => showPreview(entry, from), invitationsBefore, signOutFrom, dispose };
+    return { setupLive: (called, linked, openMic) => starter.open(state.session.identity.display, "live", called, null, linked, openMic), update: (next) => { attach(); update(next); }, redraw, preview: showPreview, showRoom() { if (browsing) browse(false); }, invitationsBefore, signOutFrom, dispose };
   };
-  BL.chatHosts = { shareUrl, create, startDialog, icon, ZONE_NAMES, ZONE_TAGS, OC_MODES, tagged, rosterZone, order, parseRemoved, parsePreview, parseEntry, parseList, canModerate, authorMenus, actionsFor, noticeText, joinNames, REFUSED, STARTS, LIST_MS, ASKED_MS, COHOST_SLOTS };
+  BL.chatHosts = { shareUrl, create, streamInvite, startDialog, icon, ZONE_NAMES, ZONE_TAGS, OC_MODES, tagged, rosterZone, order, parseRemoved, parsePreview, parseEntry, parseList, canModerate, authorMenus, actionsFor, noticeText, joinNames, REFUSED, STARTS, LIST_MS, ASKED_MS, COHOST_SLOTS };
 })();
