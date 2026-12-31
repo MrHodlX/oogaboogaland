@@ -256,6 +256,7 @@
           call("onGrabEnd", gesture.hit, p, null, true);
           canvas.style.cursor = "grab";
         }
+        if (gesture && gesture.mode === "orbit") BL.controls.markLook();
         pinchSpan(PINCH);
         pinchDist = PINCH.d;
         zoomGesture++;

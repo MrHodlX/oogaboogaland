@@ -27,6 +27,9 @@
   const TAP_PX = 7, TAP_MS = 420, TOGETHER_MS = 150;
   // iOS Safari takes a press this near the screen's side for its own swipe back.
   const EDGE_PX = 32;
+  // A looking thumb pushed on to this near the screen's side has no room left, so the view goes on turning that way, at
+  // full speed `TURN_FULL` farther out.
+  const TURN_PX = 44, TURN_FULL = 28;
   const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
   const THUMB_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
   // How long after a press's pointer lifts its own click may still arrive (a phone sends it a beat later).
@@ -201,13 +204,29 @@
   // The stick of the Ooga driven by touch, while there is one: interact.js offers it each finger that comes down on the
   // view (`land`, `unland`), and shows where the other thumb is turning the view (`markLook`, away without a place).
   let floating = null;
+  const lookThumb = { on: false, x: 0, y: 0, low: 0, high: 0, turn: 0 };
   const driving = () => !!floating;
   const land = (e, end = null) => !!floating && e.pointerType === "touch" && floating.land(e, end);
   const unland = (e) => floating && e.pointerType === "touch" ? floating.unland(e) : null;
   const markLook = (x = null, y = 0) => {
     const mark = document.getElementById("look-mark");
-    if (x !== null) mark.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-    mark.toggleAttribute("data-on", x !== null);
+    if (x !== null) {
+      mark.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      lookThumb.x = x; lookThumb.y = y;
+      lookThumb.low = lookThumb.on ? Math.min(lookThumb.low, x) : x;
+      lookThumb.high = lookThumb.on ? Math.max(lookThumb.high, x) : x;
+      // Only a thumb on its way there: one that came down by the side has to push on first.
+      lookThumb.turn = clamp((x - Math.max(window.innerWidth - TURN_PX, lookThumb.low + TAP_PX)) / TURN_FULL, 0, 1)
+        - clamp((Math.min(TURN_PX, lookThumb.high - TAP_PX) - x) / TURN_FULL, 0, 1);
+    } else lookThumb.turn = 0;
+    lookThumb.on = x !== null;
+    mark.toggleAttribute("data-on", lookThumb.on);
+  };
+  // The look ends when no finger is left where its thumb was, since the lift itself may go unheard (`joystick`).
+  const checkLook = (e) => {
+    if (!lookThumb.on || e.type === "touchmove") return;
+    for (let i = 0; i < e.touches.length; i++) if (Math.hypot(e.touches[i].clientX - lookThumb.x, e.touches[i].clientY - lookThumb.y) < TURN_PX) return;
+    markLook();
   };
   // Joystick bases, a hold-to-climb button, a canvas whose mouse chord walks, and a Space handler
   // The keys physically down, whichever scene is listening. A scene's controls learn of a key only from its events, so a
@@ -394,7 +413,7 @@
       axes.orbitYaw = held.yawLeft - held.yawRight;
       // The pad's look speed scales its share after the clamp, so above 1 a full push turns faster, not just sooner.
       const look = gamepad.feel.look;
-      axes.yaw = clamp((shooter() ? 0 : held.yawLeft - held.yawRight) - (lookStick ? lookStick.x : 0), -1, 1);
+      axes.yaw = clamp((shooter() ? 0 : held.yawLeft - held.yawRight) - (lookStick ? lookStick.x : 0) - (thumbs ? lookThumb.turn : 0), -1, 1);
       axes.yaw = clamp(axes.yaw - pad.rx * look, -Math.max(1, pad.rx ? look : 1), Math.max(1, pad.rx ? look : 1));
       // R and F pitch the view unless a scene borrows them (`borrowPitch`), which reads them as `keyPitch` instead.
       axes.keyPitch = held.pitchDown - held.pitchUp;
@@ -452,7 +471,7 @@
       if (e.type !== "pointerdown") { if (e.pointerId === drag.id) endDrag(); }
       else if (button && onDrag && drag.id === null && e.pointerType === "touch") { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; }
     };
-    const releaseThumbs = () => { endDrag(); for (const button of document.querySelectorAll(".act[data-pressed]")) button.removeAttribute("data-pressed"); };
+    const releaseThumbs = () => { endDrag(); if (floating === moveStick) markLook(); for (const button of document.querySelectorAll(".act[data-pressed]")) button.removeAttribute("data-pressed"); };
     // On the view and the stick that swipe stays the thumb's. Pointer events still come, so a tap there still taps.
     const keepEdge = (e) => {
       const x = e.changedTouches[0].clientX;
@@ -464,9 +483,12 @@
       const method = on ? "addEventListener" : "removeEventListener";
       for (const type of THUMB_EVENTS) window[method](type, pressThumb, true);
       for (const el of [document.getElementById("scene"), move]) if (el) el[method]("touchstart", keepEdge, { passive: false });
+      for (const type of TOUCH_EVENTS) window[method](type, checkLook, { capture: true, passive: true });
       window[method]("blur", releaseThumbs);
+      window[method]("pagehide", releaseThumbs);
+      document[method]("visibilitychange", releaseThumbs);
       if (on) floating = moveStick;
-      else { releaseThumbs(); if (floating === moveStick) { floating = null; markLook(); } }
+      else { releaseThumbs(); if (floating === moveStick) floating = null; }
     };
     setThumbs(true);
     let listening = true;

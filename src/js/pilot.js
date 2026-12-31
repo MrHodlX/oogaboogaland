@@ -1598,11 +1598,13 @@
       // Fingers are tracked with the menu open too, so one lifted under it frees its slot.
       const pinching = petCamera() && active && e.pointerType !== "mouse" && petPinch(e);
       if (takes) {
-        if (!pinching && e.type === "pointermove" && (e.buttons || document.pointerLockElement === canvas)) {
+        const turns = !pinching && e.type === "pointermove" && (e.buttons || document.pointerLockElement === canvas);
+        if (turns) {
           // A finger's own travel: a touch screen's browser may report none.
           const finger = e.pointerType !== "mouse";
           turnPet(finger ? petDragX : e.movementX, finger ? petDragY : e.movementY);
         }
+        if (e.pointerType === "touch" && BL.controls.driving()) BL.controls.markLook(turns ? e.clientX : null, e.clientY);
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
       if (!active || externalControl || e.pointerType !== "mouse") return;
