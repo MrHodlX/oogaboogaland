@@ -9924,8 +9924,8 @@ const npcPaths = (backend) => [`NPC paths ${backend}`, async (b) => {
 // every game's stored best, the tickets a machine spends and the jackpot wheel's odds.
 const GAME_SOURCES = ["math", "grapple", "contributor-identities", "donations", "rocket-parts", "mine-rigs", "mine-sim", "block-wire", "block-sim", "block-live", "highscore-rules", "format-large", "game", "cloud-hopper-levels"];
 const gameRulesChecks = async (pokerClub) => {
-  const store = new Map();
-  const context = { window: {}, URLSearchParams, location: { search: "" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
+  const store = new Map(), closing = [];
+  const context = { window: { addEventListener: (type, fn) => { if (type === "pagehide") closing.push(fn); } }, URLSearchParams, location: { search: "" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
   for (const name of GAME_SOURCES) runGame(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
   const BL = context.window.BL, M = BL.mineSim, R = BL.mineRigs;
   {
@@ -12607,6 +12607,14 @@ const gameRulesChecks = async (pokerClub) => {
     const cleared = make().state.arcade.tickets === 0;
     record("saves across tabs: whatever a tab left open saves, the tickets and medals won in another stay, and a reset stays reset",
       !lost.length && cleared, JSON.stringify({ lost, cleared }));
+    // Regression: a reset reloads the page, and the scene it closed (a mining run, a raid with a score) saved once more on
+    // the way out, so the run or the whole save was back.
+    store.clear();
+    const left = make(), run = M.create({ seed: 42 }); left.addTickets(120); M.save(run, "tester");
+    left.resetAll(); left.addTickets(3); M.save(run, "tester");
+    const wroteBack = store.size === 2;
+    for (const fn of closing) fn();
+    record("saves: a reset holds when the scene it closes saves on its way out", wroteBack && !store.size, JSON.stringify({ wroteBack, kept: [...store.keys()] }));
     store.clear();
   }
   {

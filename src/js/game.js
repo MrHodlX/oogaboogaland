@@ -282,7 +282,7 @@
       state.handFed += 1;
       save(state);
     };
-    const resetAll = () => {
+    const forget = () => {
       try {
         localStorage.removeItem("oogaboogaland.mine"); // Ooga Mine's own save (mine-sim.js, whose code may not be here yet).
         localStorage.removeItem(STORAGE_KEY);
@@ -291,6 +291,11 @@
       } catch {
         // Storage unavailable, but the reload still resets.
       }
+    };
+    // The page that asked saves once more as it closes (a mining run, a raid's tickets), so the saves go again after that.
+    const resetAll = () => {
+      forget();
+      window.addEventListener("pagehide", forget);
     };
     // A track's best keeps its best medal too: the medal is earned by place as well as time, so it is
     // not something the times alone can say.
