@@ -12580,6 +12580,36 @@ const gameRulesChecks = async (pokerClub) => {
     record("tickets: a spend refuses when the tickets fall short or the cost is no whole number above nothing, spending nothing, and one that goes through is saved", short && malformed && spent, JSON.stringify({ short, malformed, spent }));
   }
   {
+    // Regression: each open tab kept the save it booted with and wrote it back whole, so a tip heard by an idle tab
+    // wiped what had been won in another. Whatever a tab left behind saves, the other tab's winnings stay.
+    const make = () => BL.game.create(), now = Date.now();
+    const saves = {
+      recordDonation: [{ id: "tip", sats: 4000, handle: "Ooga", message: "", at: now }], rememberHandle: ["Ooga"], recordHandFed: [],
+      recordRace: ["peak", 30000, 100000, "gold"], recordCup: [1, 40], recordJump: [], recordDrop: [{ score: 900, rings: 5, ringTotal: 8, landing: "stand" }],
+      recordOrbit: [{ score: 1500, orbit: true, landing: "pad" }], recordBlock: [{ won: true, ms: 90000 }],
+      recordMine: [{ sats: 5e8, seconds: 1200, ending: "left", won: false, score: 500, continued: false }], recordRaid: [{ score: 700, stage: 2, looped: false }],
+      setRaidCheat: ["lives", true], setRaidStart: [2], settleRaid: [{ score: 700, stage: 2, looped: false, tickets: 3, cheats: [], start: 0 }],
+      recordCloudHopper: ["", 1, 90000, 4], playCloudHopper: [2], recordArcade: ["darts", 180, "darts-1"], addTickets: [5], spendTickets: [20],
+      redeem: ["crown", 50], setOrbitBuild: [[]], setIdentity: [{ handle: "Ooga", message: "" }], recordDen: ["visit"], recordDenWin: ["Ooga", 500, 1]
+    };
+    const lost = [], spent = { spendTickets: 20, redeem: 50 }, paid = { addTickets: 5, settleRaid: 3 };
+    for (const [name, args] of Object.entries(saves)) {
+      store.clear();
+      const idle = make(), arcade = idle.state.arcade, playing = make();
+      playing.addTickets(120); playing.recordRace("bay", 30000, 100000, "gold");
+      idle[name](...args);
+      const kept = make().state, tickets = 120 - (spent[name] || 0) + (paid[name] || 0);
+      if (kept.arcade.tickets !== tickets || kept.race.best.bay?.medal !== "gold" || idle.state.arcade !== arcade) lost.push(name);
+    }
+    store.clear();
+    const old = make(); old.addTickets(120);
+    const reset = make(); reset.resetAll(); old.recordHandFed();
+    const cleared = make().state.arcade.tickets === 0;
+    record("saves across tabs: whatever a tab left open saves, the tickets and medals won in another stay, and a reset stays reset",
+      !lost.length && cleared, JSON.stringify({ lost, cleared }));
+    store.clear();
+  }
+  {
     store.set("oogaboogaland.v1", JSON.stringify({ arcade: { darts: 540, tickets: 17, prizes: [] } }));
     const make = () => BL.game.create(), game = make();
     const fresh = game.arcadeBest("darts-1") === 0 && game.arcadeBest("darts-2") === 0;
