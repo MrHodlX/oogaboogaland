@@ -12615,6 +12615,22 @@ const gameRulesChecks = async (pokerClub) => {
     const wroteBack = store.size === 2;
     for (const fn of closing) fn();
     record("saves: a reset holds when the scene it closes saves on its way out", wroteBack && !store.size, JSON.stringify({ wroteBack, kept: [...store.keys()] }));
+    // A room edit's beforeunload prompt can cancel a reload. The reset request must not clear progress or leave a delayed wipe.
+    store.clear(); closing.length = 0;
+    const editing = make(); editing.addTickets(120);
+    let reloads = 0, warned = false;
+    context.location.reload = () => { reloads++; };
+    BL.roomEditor = { hasUnsavedEdits: () => true };
+    const refused = !BL.game.requestReset(editing, { toast: () => { warned = true; } });
+    editing.addTickets(7);
+    for (const fn of closing) fn();
+    const protectedSave = make().state.arcade.tickets === 127 && closing.length === 0 && reloads === 0;
+    BL.roomEditor.hasUnsavedEdits = () => false;
+    const accepted = BL.game.requestReset(editing, { toast: () => {} }) && reloads === 1;
+    editing.addTickets(3);
+    for (const fn of closing) fn();
+    record("saves: a reset cannot arm a delayed wipe while a room edit can cancel navigation", refused && warned && protectedSave && accepted && !store.size, JSON.stringify({ refused, warned, protectedSave, accepted, kept: [...store.keys()] }));
+    delete BL.roomEditor; delete context.location.reload; closing.length = 0;
     store.clear();
   }
   {

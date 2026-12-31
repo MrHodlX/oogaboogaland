@@ -1993,8 +1993,7 @@
       else if (action === "act") act();
       else if (action === "mute") toggleMute();
       else if (action === "reset") {
-        game.resetAll();
-        location.reload();
+        BL.game.requestReset(game, hud);
       }
     });
     for (const c of contributors.roster) hud.setRosterRow(c.name, contributors.stateFor(c), contributors.ageLabel(c));

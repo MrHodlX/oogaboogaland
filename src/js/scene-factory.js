@@ -1969,7 +1969,7 @@
       return true;
     };
     hud.onAction((action, value) => {
-      if (action === "reset") { game.resetAll(); location.reload(); }
+      if (action === "reset") { BL.game.requestReset(game, hud); }
       else if (action === "leave") hud.toast("Walk through the shield to return to the island.");
       else if (action === "factory-mute") hud.toast(audio.setMuted(!audio.muted) ? "Sound off" : "Sound on");
       else if (action === "reset-view") pilot.resetCamera();

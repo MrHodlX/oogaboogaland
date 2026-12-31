@@ -314,8 +314,7 @@
     if (!donations.real) onDonation({ id: `demo-${Date.now()}`, sats, handle: game.state.handle, message: game.state.message, at: Date.now() });
   };
   const resetDemo = () => {
-    game.resetAll();
-    location.reload();
+    BL.game.requestReset(game, hud);
   };
   const onKey = (e) => {
     if (BL.controls.matches(e, "resetView") && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { pilot.resetCamera(); return; }

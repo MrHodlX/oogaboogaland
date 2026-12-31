@@ -542,5 +542,12 @@
     }
     return api;
   };
-  BL.game = { create, RAID_CHEATS, RAID_LOOKS, RAID_STAGES, raidCheated, ARCADE_KINDS: Object.keys(ARCADE_MAX), SATS_PER_BANANA, bananasFor, formatLarge, formatThree, formatFeeRate };
+  // An unsaved room edit can cancel a reload. Do not clear progress or arm the exit cleanup in that case.
+  const requestReset = (game, hud) => {
+    if (BL.roomEditor?.hasUnsavedEdits?.()) { hud.toast("Save or discard the room edits before resetting"); return false; }
+    game.resetAll();
+    location.reload();
+    return true;
+  };
+  BL.game = { create, requestReset, RAID_CHEATS, RAID_LOOKS, RAID_STAGES, raidCheated, ARCADE_KINDS: Object.keys(ARCADE_MAX), SATS_PER_BANANA, bananasFor, formatLarge, formatThree, formatFeeRate };
 })();

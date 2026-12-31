@@ -7,6 +7,7 @@
   const { clamp } = BL.math;
   const { home, dimensions, position, same, obstruction } = BL.roomPlacement;
   const HISTORY = 21;
+  const dirtyEditors = new Set();
   // The private library supplies the build, never the destination door.
   // Keep the camera in the standard room frame, even after a swap.
   const builtIn = row => !row.layout.interior && !row.layout.palette && (row.layout.builtIn || row.builtIn);
@@ -270,6 +271,7 @@
       if (disposed) return;
       disposed = true;
       window.removeEventListener("beforeunload", warn);
+      dirtyEditors.delete(warn);
       cancelAnimationFrame(frame);
       observer.disconnect();
       release();
@@ -482,8 +484,8 @@
       const wasDirty = changed.length > 0;
       changed = Object.keys(changes);
       const dirty = changed.length > 0;
-      if (dirty && !wasDirty) window.addEventListener("beforeunload", warn);
-      if (!dirty && wasDirty) window.removeEventListener("beforeunload", warn);
+      if (dirty && !wasDirty) { dirtyEditors.add(warn); window.addEventListener("beforeunload", warn); }
+      if (!dirty && wasDirty) { dirtyEditors.delete(warn); window.removeEventListener("beforeunload", warn); }
       taken = occupiedChange();
       selectedTaken = editing && !!occupied(id);
       const reason = !discarding && (dirty ? problem() :
@@ -871,5 +873,5 @@
     if (state) show(start ?? state.conflict?.index ?? state.active);
     return { dispose, step, sync };
   };
-  BL.roomEditor = { open };
+  BL.roomEditor = { open, hasUnsavedEdits: () => dirtyEditors.size > 0 };
 })();
