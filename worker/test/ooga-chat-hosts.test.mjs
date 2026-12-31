@@ -1762,10 +1762,11 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(you(app).streamKey, key);
   const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
   let lastStream;
-  const graphs = [];
+  const graphs = [], unavailable = new Set();
   w.env.ROOM = { getByName: name => ({
     streamPartners: async n => {
       graphs.push(name);
+      if (unavailable.has(name)) throw Error("Room unavailable");
       if (n !== 1) return [];
       if (name === "island:3") return [{ id: "gh:6" }, { id: "gh:2", quiet: false }];
       if (name === "island:4") return [{ id: "gh:7" }, { id: "gh:4", quiet: null }];
@@ -1796,6 +1797,34 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   homes[0].seats = 1;
   assert.deepEqual((await manage()).streamLinks.partners.map(p => p.on), [false, true, false, true], "the earlier pause survives an empty home");
   assert.equal((await manage({ id: "all", on: true })).streamLinks.overrides, false);
+  now += 1000;
+  unavailable.add("island:4");
+  const subset = (await manage({ id: "gh:6", on: false })).streamLinks;
+  assert.equal(subset.partial, true);
+  assert.deepEqual(subset.partners.map(p => [p.id, p.on]), [["gh:2", true], ["gh:4", true], ["gh:6", false]]);
+  assert.equal((await manage({ id: "gh:7", on: false })).error.code, "unavailable");
+  // Keep an older individual request in flight while the other tab pauses everyone.
+  const seats = w.env.MOVEMENT_CONTROL.command;
+  const pending = [];
+  w.env.MOVEMENT_CONTROL.command = () => new Promise(resolve => pending.push(resolve));
+  unavailable.add("island");
+  const late = manage({ id: "gh:6", on: true });
+  const pausedAll = manage({ id: "all", on: false }, island);
+  // Let both socket calls through the fake host's startup gate. Neither discovery can finish yet.
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  assert.equal(a.summaryOf().stream.linked, false, "the global pause applies before discovery finishes");
+  pending[0]({ ok: true, homes });
+  pending[1]({ ok: false });
+  assert.equal((await late).error.code, "unavailable");
+  const empty = (await pausedAll).streamLinks;
+  assert.equal(empty.partial, true);
+  assert.deepEqual(empty.partners, []);
+  assert.equal(empty.linked, false, "a directory outage still permits Pause all");
+  assert.deepEqual(a.summaryOf().stream.exceptions, [], "the older resume cannot undo it");
+  unavailable.clear();
+  w.env.MOVEMENT_CONTROL.command = seats;
+  assert.equal((await manage({ id: "all", on: true })).streamLinks.partial, false);
   w.env.MOVEMENT_HOST = "off";
   // A link never grants a lease or reserves a seat, even to an older client that tries to claim one.
   const listeners = () => {

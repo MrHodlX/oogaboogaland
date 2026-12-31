@@ -21,7 +21,7 @@
 
 import { multiplayerRuntime } from "./multiplayer-runtime.js";
 import { splitIsland } from "./socket-home.js";
-import { occupiedRooms } from "./world-homes.js";
+import { occupiedRooms, worldNames } from "./world-homes.js";
 import { rosterReply } from "./room-roster.js";
 import { createGameplay } from "./chat-gameplay.js";
 import { DurableObject } from "cloudflare:workers";
@@ -934,16 +934,28 @@ export class Audience extends DurableObject {
     const key = this.chat.stream.key;
     const write = msg.on !== undefined || msg.id !== undefined;
     if (msg.key !== key || write && (typeof msg.on !== "boolean" || typeof msg.id !== "string")) return { ok: false, code: "malformed" };
-    const host = Number(c.id.slice(3));
+    const host = Number(c.id.slice(3)), before = this.chat.stream, all = msg.id === "all";
+    // The global choice needs no partner lookup. Apply it even during a Room outage.
+    if (all) this.changeLinks({ ...before, linked: msg.on, exceptions: [] });
     const partners = new Map();
-    try {
+    let partial = false, owners = ["island"];
+    if (splitIsland(this.env) && this.env.SITE_VOICE !== "1") {
       // With local audio, a partner can receive a card from a different home than
       // the host's. The aquarium and casino both use the island's saved links.
-      const owners = splitIsland(this.env) && this.env.SITE_VOICE !== "1"
-        ? (await occupiedRooms(this.env)).filter(name => name !== "emberden-aquarium" && name !== "emberden-casino")
-        : ["island"];
-      const groups = await Promise.all(owners.map(name => rosterReply(this.env.ROOM.getByName(name).streamPartners(host))));
-      for (const group of groups) for (const p of group) {
+      try { owners = await occupiedRooms(this.env); }
+      catch {
+        partial = true;
+        owners = worldNames(this.env).filter(name => !name.startsWith("island:"));
+      }
+      owners = owners.filter(name => name !== "emberden-aquarium" && name !== "emberden-casino");
+      if (!own() || this.chat.stream.key !== key) return { ok: false, code: "not_host" };
+    }
+    // Allow the island's own roster read to time out and return unknown statuses.
+    const groups = await Promise.allSettled(owners.map(async name =>
+      rosterReply(this.env.ROOM.getByName(name).streamPartners(host), name === "island" ? 5000 : 3000)));
+    for (const group of groups) {
+      if (group.status === "rejected") { partial = true; continue; }
+      for (const p of group.value) {
         const prior = partners.get(p.id);
         if (!prior) partners.set(p.id, p);
         else {
@@ -951,22 +963,23 @@ export class Audience extends DurableObject {
           if (p.quiet || prior.quiet == null) prior.quiet = p.quiet;
         }
       }
-    } catch { return { ok: false, code: "unavailable" }; }
+    }
     if (!own() || this.chat.stream.key !== key) return { ok: false, code: "not_host" };
     let s = this.chat.stream;
-    if (write) {
-      const all = msg.id === "all";
-      if (!all && (!partners.has(msg.id) || s.paused.includes(msg.id))) return { ok: false, code: "not_allowed" };
+    if (write && !all) {
+      // A delayed individual edit must not undo a newer global choice in either host tab.
+      if (s !== before || partial && !partners.has(msg.id)) return { ok: false, code: "unavailable" };
+      if (!partners.has(msg.id) || s.paused.includes(msg.id)) return { ok: false, code: "not_allowed" };
       // A home that emptied during the stream can become occupied again.
-      const exceptions = all ? [] : (s.exceptions || []).filter(id => id !== msg.id);
-      if (!all && msg.on !== s.linked) {
+      const exceptions = (s.exceptions || []).filter(id => id !== msg.id);
+      if (msg.on !== s.linked) {
         if (exceptions.length >= STREAM_OVERRIDES_MAX) return { ok: false, code: "full" };
         exceptions.push(msg.id);
       }
-      s = { ...s, linked: all ? msg.on : s.linked, exceptions };
+      s = { ...s, exceptions };
       this.changeLinks(s);
     }
-    return { ok: true, reply: { streamLinks: { key, linked: s.linked, overrides: !!s.exceptions?.length, revision: s.revision || 0,
+    return { ok: true, reply: { streamLinks: { key, partial, linked: s.linked, overrides: !!s.exceptions?.length, revision: s.revision || 0,
       partners: Array.from(partners.values(), ({ id, display, quiet }) => ({ id, display: display || this.model.people.get(id)?.info.display || "GitHub #" + id.slice(3),
         on: chatMembersRoom.allows(s, id), paused: s.paused.includes(id) || !!quiet, unknown: quiet === null, removed: this.roles.isRemoved(id) })) } } };
   }

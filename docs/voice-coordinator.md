@@ -59,6 +59,8 @@ with local-only voice. A remote host needs a verified status before an invitatio
 Adding or removing that host’s roster row updates invitations even without an audio route.
 With local audio the host panel reads mutual partners from the island and each occupied home
 and configured venue that owns its own links. Each partner has one setting across Rooms.
+A failed Room read leaves the other results usable. Setting the default for everyone takes
+effect before those reads and supersedes individual edits still waiting for a reply.
 Without numbered homes or the site voice bridge, the island and aquarium check each other’s
 current stream host pauses directly. The island resends current
 link state to its restored players after loading its chat records. An aquarium, home or other

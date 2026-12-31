@@ -1063,7 +1063,7 @@
       openPop("links", gameplay.links, "Voice links", [{ node: body }, { node: actions }], "dialog", false);
       gameplay.links.setAttribute("aria-expanded", "true");
       pop.querySelector(".hc-pop-close").focus({ preventScroll: true });
-      let busy = false, revision = -1;
+      let busy = false, revision = -1, latest = 0;
       const render = data => {
         revision = data.revision;
         const focus = document.activeElement?.dataset.linkId, scroll = body.scrollTop;
@@ -1084,7 +1084,8 @@
           }
           list.append(row);
         }
-        status.textContent = (data.partners.length ? active + " of " + data.partners.length + " enabled" : "No mutual links") +
+        const count = data.partners.length ? active + " of " + data.partners.length + " enabled" : "No mutual links";
+        status.textContent = (data.partial ? "Some links unavailable. Try Refresh." : count) +
           (data.linked ? " · New links invited" : " · New links paused");
         // An individual choice can belong to a partner on a temporarily empty home.
         pauseAll.disabled = !active && !data.linked && !data.overrides;
@@ -1094,15 +1095,22 @@
         place();
       };
       const request = (fields = {}) => {
-        if (busy || linkPanel !== panel) return;
+        const all = fields.id === "all";
+        if (linkPanel !== panel || busy && !all) return;
+        const ticket = ++latest;
         busy = true;
+        if (all) {
+          pauseAll.disabled = resumeAll.disabled = true;
+          status.textContent = fields.on ? "Resuming all links…" : "Pausing all links…";
+        }
         body.setAttribute("aria-busy", "true");
         const done = answer => {
-          if (linkPanel !== panel) return;
+          if (linkPanel !== panel || ticket !== latest) return;
           busy = false;
           body.removeAttribute("aria-busy");
           const data = answer?.streamLinks;
           if (!answer?.ok || data?.key !== key || !Array.isArray(data.partners)) {
+            pauseAll.disabled = resumeAll.disabled = false;
             status.textContent = "Couldn’t update links. Try Refresh.";
             revision = room.you?.linkRevision;
             return;
@@ -1116,7 +1124,6 @@
           return closePop(false);
         if (revision !== room.you.linkRevision) request();
       };
-      pauseAll.disabled = resumeAll.disabled = true;
       refresh.onclick = () => request();
       pauseAll.onclick = () => request({ id: "all", on: false });
       resumeAll.onclick = () => request({ id: "all", on: true });

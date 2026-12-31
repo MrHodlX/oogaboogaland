@@ -171,7 +171,9 @@ can exceed the live directory’s admission limits.
 
 Hosts can choose **Pause all links** during setup. Once on air, **Links** on either host page shows
 mutual partners. **Pause** and **Resume** affect one link. **Pause all** and **Resume all** also set
-the default for new links and clear individual host choices. Personal pauses and moderation still apply.
+the default for new links and clear individual host choices. Both take effect without waiting for
+the list. If some Rooms cannot reply, the panel marks the list as incomplete and the host can
+still manage partners who appear. Personal pauses and moderation still apply.
 **Refresh** looks up the current list, including partners who paused their own links. If the island
 cannot verify a partner’s pause, the panel shows **Link status unknown**. While voice spans homes,
 a roster outage withholds remote invitations. Travel or a private room can omit a voice route

@@ -719,6 +719,14 @@ test("regression: every home and venue shows the hosted chats, and only those re
   assert.equal(w.calls.filter(([n]) => n === "arcade").length, asleep);
   const back = await w.join(9, "arcade", "arcade.hall");
   assert.equal(back.room().chatRosters.get(chat).listeners, 1);
+  // During a roster outage a local host can still be verified, until they drop.
+  const nearby = await w.join(7, "island:1");
+  await a.room().refreshLinks();
+  publish(true);
+  await w.settle();
+  assert.equal(nearby.heard("links").at(-1).invites[0].id, chat);
+  await a.go();
+  assert.equal(nearby.heard("links").at(-1).invites, undefined, "a departing local host needs fresh verification");
 });
 
 test("regression: DSB Land's free wallets are seen from every home (#1993)", async t => {

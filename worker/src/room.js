@@ -2825,7 +2825,7 @@ export class Room extends DurableObject {
     step("pm", () => this.privateLeave(p));
     if (this.pendingSeats && this.arrivals.has(p.id)) this.pendingSeats.add(p.id);
     this.players.delete(p.id);
-    if (this.streamMasks?.has(p.id) && this.shared?.syncPauses) chatMembersRoom.syncLinks(this);
+    if (this.streamMasks?.has(p.id)) chatMembersRoom.syncLinks(this);
     this.motion?.changed(p);
     this.sockets.delete(p.ws);
     step("bedroom", () => this.bedrooms?.leave(p, false));
