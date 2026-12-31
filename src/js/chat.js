@@ -31,11 +31,11 @@
   // The conversation itself, the log and the composer, is commons-log.js's, shared with Ooga Chat; this page's socket
   // carries the lines.
   const paintFace = (face) => {
-    const handle = face.dataset.handle;
-    if (!handle || !BL.characters.get(handle)) return face.replaceChildren(BL.nativeIcons.svg("roster"));
+    const url = BL.cloudPanel.faceUrl(face.dataset.handle);
+    if (!url) return face.replaceChildren(BL.nativeIcons.svg("roster"));
     const img = document.createElement("img");
     img.alt = "";
-    img.src = BL.cloudPanel.faceUrl(handle);
+    img.src = url;
     face.replaceChildren(img);
   };
   log.addEventListener("click", (event) => {

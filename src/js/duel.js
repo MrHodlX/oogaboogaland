@@ -193,6 +193,20 @@
       }, { signal: request.signal });
       paintVoice();
     };
+    // A selected player can get a new body without a new roster entry.
+    // Crew swap their parts in place. Keep the card and its controls intact.
+    const paintTargetFace = () => {
+      const body = card.cave || (card.player.bodyKind === "ooga" && remotes.body(card.player.id));
+      if (!body) {
+        if (!face.hidden) face.hidden = true;
+        return;
+      }
+      if (!face.hidden && card.head === body.portraitHead && card.template === body.template) return;
+      face.hidden = false;
+      card.head = body.portraitHead;
+      card.template = body.template;
+      BL.hud.renderFaceIcon(face, body, null, 72);
+    };
     const bindTarget = (player, cave) => {
       if (card) {
         card.request.abort();
@@ -210,9 +224,7 @@
       const handle = cave ? cave.traits.name : own?.handle || (BL.characters.get(login) ? null : login);
       const request = new AbortController();
       card = { player, cave, login, handle, request, tips: null };
-      const body = cave || remotes.body(player.id);
-      face.hidden = !body || !cave && player.bodyKind !== "ooga";
-      if (!face.hidden) BL.hud.renderFaceIcon(face, body, null, 72);
+      paintTargetFace();
       targetName.textContent = cave ? cave.traits.display : nameOf(target);
       targetName.title = "@" + (handle || login);
       volumeRow.hidden = !player;
@@ -594,6 +606,7 @@
     const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     const update = (dt) => {
       if (!unsub) { unsub = net.subscribeDuel(heard); active = api; }
+      if (card) paintTargetFace();
       t += dt;
       const now = performance.now();
       // The flag pool by index: no iterator a frame. A duel with no flag is dropped as it ends (`finish`).

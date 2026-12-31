@@ -113,7 +113,7 @@
   const MiB = 1024 * 1024;
   const limits = Object.freeze({ bodies: small ? 24 : 64, bytes: (small ? 8 : 24) * MiB,
     verts: small ? 320000 : 960000, faces: small ? 240000 : 720000 });
-  const costs = new WeakMap(), resident = new Map(), parked = new Set();
+  const costs = new WeakMap(), resident = new Map(), parked = new Set(), hidden = new Map();
   const measure = (data, cost) => costs.set(data, cost);
   const totals = except => {
     const sum = { bodies: 0, bytes: 0, verts: 0, faces: 0 };
@@ -124,9 +124,17 @@
   };
   const fits = (sum, cost) => sum.bodies < limits.bodies && sum.bytes + cost.bytes <= limits.bytes
     && sum.verts + cost.verts <= limits.verts && sum.faces + cost.faces <= limits.faces;
-  const release = handle => { resident.delete(handle); parked.delete(handle); };
-  // Do not evict anybody until the entire replacement fits. Prefer an
-  // off-screen body, then the farthest visible one. Never evict on a tie.
+  // A locally hidden download can stay in its existing slot for an instant
+  // undo. It still counts against every limit and yields to any visible or
+  // offscreen request before we displace a character in use.
+  const release = (handle, keep) => {
+    parked.delete(handle);
+    if (keep && resident.has(handle)) hidden.set(handle, keep);
+    else { resident.delete(handle); hidden.delete(handle); }
+  };
+  // Do not evict anybody until the entire replacement fits. After hidden
+  // copies, prefer off-screen bodies, then the farthest visible one.
+  // Bodies in use never displace one another on a tie.
   const admit = (handle, data, build) => {
     const cost = costs.get(data);
     if (!cost) { // baked into the page
@@ -142,6 +150,7 @@
         let worst = score, victim = null;
         for (const name of resident.keys()) {
           if (name === handle || victims.includes(name)) continue;
+          if (hidden.has(name)) { victim = name; break; }
           const rank = priority(name, now, own);
           if (rank > worst) { worst = rank; victim = name; }
         }
@@ -152,7 +161,11 @@
       }
     }
     if (build && !build()) return false;
-    for (const name of victims) { BL.characterLive.retire(name); parked.add(name); }
+    for (const name of victims) {
+      if (hidden.has(name)) release(name);
+      else { BL.characterLive.retire(name); parked.add(name); }
+    }
+    hidden.delete(handle);
     parked.delete(handle);
     resident.set(handle, cost);
     return true;
@@ -172,5 +185,5 @@
 
   const forget = handle => { cancel(handle); views.delete(handle); release(handle); };
   const stats = () => ({ active, waiting: waiting.length, turns: turns.length, reads: READS, limits, ...totals() });
-  BL.characterLoads = { isParked: handle => parked.has(handle), request, cancel, turn, forget, view, display, stats, measure, admit, release, rebuild, full };
+  BL.characterLoads = { retained: handle => hidden.get(handle), isParked: handle => parked.has(handle), request, cancel, turn, forget, view, display, stats, measure, admit, release, rebuild, full };
 })();

@@ -2541,6 +2541,13 @@
   // Each place's face is painted again only when the Ooga in it changes. `clear` takes the rows away with the visit.
   const faceScores = (list) => {
     const pool = [];
+    // The score can stay unchanged through a local hide and restore.
+    const offFaces = BL.characterLive.subscribe(handle => {
+      const key = handle.toLowerCase();
+      for (const r of pool) if (r.cave?.traits.name.toLowerCase() === key) {
+        renderFaceIcon(r.canvas, BL.models.caveman(BL.contributors.traitsFor(handle)), null, 68);
+      }
+    });
     const set = (rows, count = 0) => {
       if (rows === null) { list.hidden = true; return; }
       list.hidden = false;
@@ -2576,7 +2583,7 @@
         }
       }
     };
-    const clear = () => { for (const r of pool) r.li.remove(); pool.length = 0; };
+    const clear = () => { offFaces(); for (const r of pool) r.li.remove(); pool.length = 0; };
     return { set, clear };
   };
   BL.hud = { REFUSALS, tooltipFloor: 0, toastShown, clearToast, chat: chatLine, clearChat, create, renderIcon, renderFaceIcon, renderBodyIcon, faceScores, signLettering, showAccount, openRecipe: showRecipe, showMic, showMicButton, placeMic, showVoices, showLevels, setDonationStats, donationValueText, toast, offerReload, offerUpdate, holdRow, leaveTo, STATE_LABELS, statusFor, voiceWords };

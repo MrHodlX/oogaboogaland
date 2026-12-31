@@ -78,11 +78,14 @@
   // Portraits: an Ooga's current face, or the native Ooga face.
   const faces = new Map();
   const faceUrl = (handle) => {
-    const key = handle.toLowerCase();
+    if (!handle) return "";
+    const character = BL.characters.get(handle);
+    if (!character && !BL.characters.visibility?.hidden(handle)) return "";
+    const key = (character?.handle || handle).toLowerCase();
     if (!faces.has(key)) {
       if (faces.size >= 256) faces.delete(faces.keys().next().value);
       const canvas = document.createElement("canvas");
-      BL.hud.renderFaceIcon(canvas, BL.models.caveman(BL.contributors.traitsFor(handle)), null, 64);
+      BL.hud.renderFaceIcon(canvas, BL.models.caveman(BL.contributors.traitsFor(character?.handle || key)), null, 64);
       faces.set(key, canvas.toDataURL("image/png"));
     }
     return faces.get(key);
@@ -100,7 +103,7 @@
     const blocked = speaker && !row.self && voice.mutedLocally(row.login);
     t.id = id; t.display = row.display; t.role = row.role; t.source = row.source || ""; t.self = row.self; t.rank = t.request = ""; t.chat = false; t.reconnecting = false;
     const handle = BL.audienceTiles.portraitHandle(row) || row.character;
-    t.face = handle && BL.characters.get(handle) ? faceUrl(handle) : key ? `/api/avatar/${key}` : "";
+    t.face = faceUrl(handle) || (key ? `/api/avatar/${key}` : "");
     t.look = look; t.hand = row.hand; t.micPressed = blocked;
     // A hand raised from this page: one raised in Ooga Chat's app is that page's to lower.
     t.lower = row.self && row.source === "world" && net.state.hand;
@@ -113,8 +116,7 @@
   const myId = () => { const me = calls.identity(); return me ? me.participant : null; };
   const chatFace = (p) => {
     const handle = BL.audienceTiles.portraitHandle(p) || p.character;
-    return handle && BL.characters.get(handle) ? faceUrl(handle)
-      : !calls.fixture && /^gh:\d+$/.test(p.id) ? `/api/avatar/${p.id.slice(3)}` : "";
+    return faceUrl(handle) || (!calls.fixture && /^gh:\d+$/.test(p.id) ? `/api/avatar/${p.id.slice(3)}` : "");
   };
   const chatDescribe = (p, t) => {
     const m = calls.state.voice, speaker = p.role === "speaker", self = p.id === myId(), own = self && m.role === "speaker";
@@ -467,7 +469,7 @@
       tiles.clear();
       chatDrawn = drawnVersion = -1;
       if (on) hosts = BL.chatHosts.create({ node: panel, head: panel.querySelector(".panel-title"), space: spaceOf(), chats: { media: calls.gameplay, list: calls.list, start: calls.start, preview: calls.preview, open: (entry) => openChat(entry), leave: (kind) => calls.leave(kind), request: calls.request, hear: calls.hear },
-        joinVoice: () => calls.media.join(), faceOf: (c) => BL.characters.get(c) ? faceUrl(c) : "", toast: (text) => BL.hud.toast(text), shown: () => showing,
+        joinVoice: () => calls.media.join(), faceOf: faceUrl, toast: (text) => BL.hud.toast(text), shown: () => showing,
         // A preview's portraits as this panel draws a chat's: the Ooga, else the GitHub picture, never Ooga Chat's paths.
         rowFace: chatFace,
         pageVoice: true, mute: () => calls.media.mute() });

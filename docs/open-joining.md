@@ -59,10 +59,12 @@ There is no account age limit and no daily cap on joining, on purpose: many play
 
 ## Moderation
 
-Open another player's profile and choose **Hide custom look & actions** to
-see a default Ooga with its usual movements on this device. The preview changes
-too. Voice, chat and other players' views stay the same. To undo it, choose
-**Restore** there or on your own profile, even after the player leaves.
+Open another player's profile and find **On this device**.
+Choose **Hide custom look & actions** to see that player's default Ooga with its usual movements.
+Their profile preview and portraits change too, including those in earlier chat messages.
+Voice, message text and other players' views stay the same. Choose **Restore** there or on your own
+profile, even after the player leaves. The current look and actions return immediately when the
+game still has an approved copy. Otherwise the game loads the allowed look as it becomes available.
 A host's recording or stream includes their local view.
 
 Only [synced OBL admins and maintainers](#revision-moderator-sync) can manage account bans.

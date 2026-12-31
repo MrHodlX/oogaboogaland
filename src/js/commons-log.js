@@ -338,7 +338,7 @@
   const avatars = new WeakMap();
   const drawFace = (face, paintFace) => {
     const who = face.dataset.handle, avatar = avatars.get(face);
-    if (avatar && !BL.characters?.get(who)?.filtered && !BL.characterLive?.observedRevision(who)) {
+    if (avatar && !BL.characters?.get(who)?.filtered && !BL.characters?.visibility?.hidden(who) && !BL.characterLive?.observedRevision(who)) {
       if (face.firstChild !== avatar) face.replaceChildren(avatar);
     } else paintFace(face);
   };

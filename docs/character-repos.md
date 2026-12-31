@@ -1580,8 +1580,11 @@ a pause or after a [daily limit](open-joining.md) is reached.
   bundled and downloaded copies, including deferred replies. A verified
   rollback may show the approved alternative while the hold remains.
   If an older revision is held, the approved current revision can still
-  load. A failed replacement falls back to stock. Rebuilding a player for
-  a local hide or restore uses the ordinary refresh schedule.
+  load. A failed replacement falls back to stock. A local hide keeps the validated body
+  within the same memory budget. Hidden bodies are the first to go under pressure.
+  Restore reuses a matching body and the current movements immediately, or starts
+  loading a missing body. It waits for pending decisions and never extends a rollback.
+  Neither button sends a list of hidden players or changes which handles the page checks.
   HQ checks room décor independently on its existing 20-second visit poll.
   The hub also reads the worn equipment
   for public wardrobes. See [ghost tracks](auth-and-presence.md).

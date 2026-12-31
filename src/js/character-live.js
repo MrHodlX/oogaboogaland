@@ -84,7 +84,7 @@
   // The registry back to the page's own character, or on to a published revision of it.
   const loads = BL.characterLoads, failed = new Map(), owners = new WeakMap();
   let staging = null;
-  const show = (handle, character) => {
+  const show = (handle, character, keep = false) => {
     const current = BL.characters.get(handle);
     if (!current || current === character) return;
     if (!original.has(handle.toLowerCase())) original.set(handle.toLowerCase(), current);
@@ -107,17 +107,18 @@
       };
       if (!loads.admit(handle, character.baked, build)) {
         BL.characters.replace(current);
+        if (loads.retained(handle) === character) loads.release(handle);
         BL.models.forgetBaked(handle);
         return;
       }
-    } else loads.release(handle);
+    } else loads.release(handle, keep && current);
     displayed.delete(current);
     bindExtras(handle.toLowerCase(), character);
     for (const fn of listeners) fn(character.handle);
   };
   // Do not fall back to the bundled copy of a withdrawn or locally hidden
   // character. Keep identity and roster position, discard all authored hooks.
-  const stock = key => {
+  const stock = (key, local = false) => {
     const c = BL.characters.get(key);
     if (!c) return;
     loads.cancel(c.handle, null);
@@ -125,11 +126,18 @@
     // A local choice must never enroll an otherwise unknown handle in
     // the network refresh set. The full cast response still identifies it.
     if (wanted.has(key) || requested.has(key) || visibility?.held(key)) wanted.set(key, null);
-    if (c.filtered) return;
+    const row = requested.get(key);
+    if (c.filtered) {
+      if (local) return;
+      const saved = loads.retained(c.handle);
+      if (saved && (visibility.held(key) || saved.digest !== row?.digest)) loads.release(c.handle);
+      return;
+    }
     if (c.baked) { motions.delete(c.baked); pets.delete(c.baked); }
     displayed.delete(c);
     const { handle, github, display } = c;
-    show(handle, { handle, github, display, generated: true, filtered: true, look: { filtered: true } });
+    const keep = local && c.baked && !visibility.held(key) && (!row || row.digest === c.digest);
+    show(handle, { handle, github, display, generated: true, filtered: true, look: { filtered: true } }, keep);
   };
   const setHidden = (handle, on, id) => {
     // Include offline cast members and temporary players with the same
@@ -137,17 +145,24 @@
     const keys = new Set([handle.toLowerCase(), ...wanted.keys(), ...original.keys()]);
     if (on) {
       if (!visibility.hide(handle)) return false;
-      for (const key of keys) if (visibility.hidden(key)) stock(key);
+      for (const key of keys) if (visibility.hidden(key)) stock(key, true);
     } else {
       for (const key of keys) if (!visibility.hidden(key)) keys.delete(key);
       visibility.restore(handle, id);
       for (const key of keys) if (!visibility.hidden(key)) {
         const own = original.get(key), row = requested.get(key);
-        // Restoration never sends a targeted list request. Reuse a recent
-        // decision or wait for the normal refresh if authority has expired.
-        if (row?.digest && Date.now() - checked.get(row) < RECHECK_MS) want(key, row.digest);
-        else if (own && !row && !visibility.held(key)) show(own.handle, own);
+        // A normal publication stays current until a notice or a changed
+        // stamp. Never race a new decision or extend a temporary rollback.
+        if (asking.has(key) || pending.has(key)) continue;
+        if (row?.digest) {
+          if (!visibility.held(key) || row.guardFallback || Date.now() - checked.get(row) < RECHECK_MS) want(key, row.digest);
+        } else if (own && !row && !visibility.held(key)) show(own.handle, loads.retained(own.handle) || own);
       }
+    }
+    // A chat-only account can have a profile and portraits without a body.
+    if (!BL.characters.get(handle)) {
+      if (!on) BL.models.forgetCharacter(handle.toLowerCase());
+      for (const fn of listeners) fn(handle);
     }
     return true;
   };
@@ -281,6 +296,8 @@
         return follow();
       }
     };
+    const saved = loads.retained(current.handle);
+    if (saved && saved.digest === digest) return publish(saved);
     if (own && own.digest === digest) return publish(own);
     let data;
     try { data = await BL.characterLoads.request(`${LIST}/pack/${digest}`, `${LIST}/json/${digest}`, own || current, digest); }

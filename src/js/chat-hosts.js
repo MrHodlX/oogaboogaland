@@ -534,6 +534,7 @@
     const redraw = () => {
       for (const face of rows.querySelectorAll(".cloud-portrait")) paintFace(face, subjects.get(face), true);
       if (popKind === "queue") for (const face of pop.querySelectorAll(".hc-queue-face")) paintFace(face, subjects.get(face), false);
+      if (menuRow) for (const face of pop.querySelectorAll(".hc-pop-head .cloud-portrait")) paintFace(face, menuRow, false);
       if (preview.open) previewTiles.repaint(previewDescribe, true);
     };
     const drawList = () => {
