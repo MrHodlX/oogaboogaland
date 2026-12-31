@@ -1019,7 +1019,7 @@
     hud.toast(diving ? "The Ooga Deep · descend toward the Rai Gate" : "The Ooga Deep · beneath the Timechain Sphere");
     Object.assign(deepScene, {
       root, camera, input,
-      debug: { deep: { block: strike, swimmer, stone, beam, view, layout: LAYOUT, instrument, rooms, guide, stoneAt: STONE, life: { mantas, whales, seahorses, octopus }, get region() { return region; }, dive() { region = "grotto"; Object.assign(swimmer.position, { x: GROTTO.x, y: GROTTO.floor + 4, z: GROTTO.z + 5 }); } } }
+      debug: { hud, deep: { block: strike, swimmer, stone, beam, view, layout: LAYOUT, instrument, rooms, guide, stoneAt: STONE, life: { mantas, whales, seahorses, octopus }, get region() { return region; }, dive() { region = "grotto"; Object.assign(swimmer.position, { x: GROTTO.x, y: GROTTO.floor + 4, z: GROTTO.z + 5 }); } } }
     });
     placeCamera();
   };
