@@ -17,7 +17,10 @@ test("contract: a profile claiming Ooga+ cannot change hosting rights or public 
   const { accounts, clock } = membershipFixture(), now = clock();
   const roster = accounts.filter(a => a.team).map(a => a.id);
   const snapshot = DB.raw.prepare("INSERT OR REPLACE INTO chat_host_roster (singleton, checked_at, github_ids) VALUES (1, ?, ?)");
-  const env = { DB, ENVIRONMENT: "production", PERSONAL_BEDROOMS: "1", CHARACTER_REPOS: "1", BEDROOM_HQ2_MEDIA: "1" };
+  // Give one roster member a separate poker grant. The chat roster alone cannot confer it.
+  const pokerHost = accounts.find(a => a.name === "team").id;
+  const env = { DB, TEAM_IDS: String(pokerHost), ENVIRONMENT: "production",
+    PERSONAL_BEDROOMS: "1", CHARACTER_REPOS: "1", BEDROOM_HQ2_MEDIA: "1" };
   const bridge = profileOps({ contributorForEnv: () => async () => null });
   for (const a of accounts) {
     const { id, login } = a;
@@ -32,6 +35,7 @@ test("contract: a profile claiming Ooga+ cannot change hosting rights or public 
     if (a.unavailable) DB.raw.exec("DELETE FROM chat_host_roster");
     else snapshot.run(now, JSON.stringify(roster));
     const chat = await hostAccess(DB, id, now);
+    assert.equal(mayHost(env, id), id === pokerHost, a.name);
     await award(DB, id, "lab-explorer", now);
     const saved = await saveProfile(env, { id, login, character: login }, {
       revision: 0, bio: "Hello", memberSince: a.expected.memberSince || "2027-01",
@@ -44,8 +48,8 @@ test("contract: a profile claiming Ooga+ cannot change hosting rights or public 
     assert.deepEqual((await bridge.profile.run(env, { payload: { handle: login } })).profile, profile, a.name);
     assert.deepEqual(profile.collection, { badges: [{ id: "lab-explorer", at: now }] }, a.name);
     for (const field of ["memberSince", "grants", "moderator"]) assert.ok(!Object.hasOwn(profile, field), a.name);
-    assert.equal(teamMember(env, id), false, a.name);
-    assert.equal(mayHost(env, id), false, a.name);
+    assert.equal(teamMember(env, id), id === pokerHost, a.name);
+    assert.equal(mayHost(env, id), id === pokerHost, a.name);
     assert.equal(canHost(env, id, "HQ-22"), false, a.name);
     assert.equal(await hostAccess(DB, id, now), chat, a.name);
   }
