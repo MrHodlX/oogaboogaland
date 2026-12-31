@@ -3,9 +3,8 @@
 import { allowed, clientIp, fromSite, getSessionFromRequest, json, readBody } from "./http.js";
 import { randomToken, sha256Hex, toBase64Url } from "./crypto.js";
 import { visibleRevisions } from "./appearance-revisions.js";
+import { breakwaterRelease } from "./land/release.js";
 
-const STAGING = "https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev";
-const LAND = "https://breakwater-staging.wickedsmartbitcoin.workers.dev";
 const ID = "breakwater", PATH = "/x/" + ID;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/, DIGEST = /^[a-f0-9]{64}$/;
 const token = value => typeof value === "string" && TOKEN.test(value);
@@ -15,13 +14,15 @@ const denied = () => json({ error: "visit_unavailable" }, 403);
 // No default invitations. Install a release and a short test window together.
 // The invite list is private configuration, never an asset or a request field.
 export const landPilot = env => {
-  if (env.SITE_ORIGIN !== STAGING || env.LAND_TRAVEL !== "1") return null;
+  if (env.LAND_TRAVEL !== "1") return null;
+  const profile = breakwaterRelease(env.ENVIRONMENT);
+  if (!profile || env.SITE_ORIGIN !== profile.parent) return null;
   const pilot = env.BREAKWATER_PILOT;
-  if (!pilot || typeof pilot.digest !== "string" || !DIGEST.test(pilot.digest) ||
+  if (!pilot || pilot.digest !== profile.release ||
       !Number.isSafeInteger(pilot.until) || pilot.until <= Date.now() / 1000 ||
-      !Array.isArray(pilot.players) || !pilot.players.length || pilot.players.length > 2 ||
-      !pilot.players.every(id => Number.isSafeInteger(id) && id > 0)) return null;
-  return pilot;
+      !Array.isArray(pilot.players) || pilot.players.length !== 1 ||
+      !Number.isSafeInteger(pilot.players[0]) || pilot.players[0] <= 0) return null;
+  return { ...pilot, profile };
 };
 
 // Resolve from the owner's publication and the same moderation decision used
@@ -55,15 +56,16 @@ const current = `EXISTS (SELECT 1 FROM sessions s JOIN players p ON s.player_id 
 
 export const handleLandTravel = async (request, env, url) => {
   const pilot = landPilot(env);
-  const route = /^\/api\/land-travel\/(request|exchange|room-request|room\/breakwater)$/.exec(url.pathname);
+  const route = /^\/api\/land-travel\/(request|exchange|check|room-request|room\/breakwater)$/.exec(url.pathname);
   const page = url.pathname === PATH;
-  if (!pilot || (!route && !page) || url.origin !== STAGING) return json({ error: "not_found" }, 404);
+  if (!pilot || (!route && !page) || url.origin !== pilot.profile.parent) return json({ error: "not_found" }, 404);
   if (page) return chamber(request, env, url, pilot);
+  const { parent, origin } = pilot.profile, check = route[1] === "check";
   const socket = route[1] === "room/breakwater", room = socket || route[1] === "room-request";
   const method = socket ? "GET" : "POST";
   if (request.method !== method) return json({ error: "method_not_allowed" }, 405, { allow: method });
-  if (!fromSite(request, STAGING) || url.search) return denied();
-  if (socket ? request.headers.get("origin") !== STAGING || request.headers.get("upgrade") !== "websocket" :
+  if (!fromSite(request, parent) || url.search) return denied();
+  if (socket ? request.headers.get("origin") !== parent || request.headers.get("upgrade") !== "websocket" :
       request.headers.get("content-type") !== "application/json") return denied();
 
   const unavailable = () => json({ error: "unavailable" }, 503);
@@ -72,8 +74,9 @@ export const handleLandTravel = async (request, env, url) => {
     if (!await allowed(env.LAND_TRAVEL_LIMITER, "ip:" + clientIp(request))) return json({ error: "rate_limited" }, 429);
     const found = await getSessionFromRequest(request, env, true);
     if (!found) return json({ error: "sign_in_required" }, 401);
-    const { player, session, character } = found, { handle } = character;
-    if (!pilot.players.includes(player.id)) return denied();
+    const { player, session, character } = found;
+    if (!pilot.players.includes(player.id) || !character) return denied();
+    const { handle } = character;
     if (!await allowed(env.LAND_TRAVEL_LIMITER, "player:" + player.id)) return json({ error: "rate_limited" }, 429);
     const issue = route[1] === "request" || route[1] === "room-request";
     const file = "land-" + ID + "-" + pilot.digest + ".html";
@@ -85,14 +88,22 @@ export const handleLandTravel = async (request, env, url) => {
       data = { code: parts[1].slice(5), verifier: parts[2].slice(6) };
     } else {
       try { data = JSON.parse(await readBody(request, 2048)); } catch { return denied(); }
-      if (!data || data.id !== ID || data.path !== PATH || data.origin !== LAND ||
-          data.file !== file || Object.keys(data).length !== 6) return denied();
+      if (!data || data.id !== ID || data.path !== PATH || data.origin !== origin ||
+          data.file !== file || Object.keys(data).length !== (check ? 5 : 6)) return denied();
+    }
+    // Solo visits have no room socket to signal withdrawal. Recheck the same
+    // public body and service window without issuing a grant or listing peers.
+    if (check) {
+      const look = await landAppearance(env, player, handle);
+      if (!look || look.digest !== data.revision) return denied();
+      const ready = await env.LAND_BREAKWATER_ROOM.getByName(ID).ready(pilot.digest, pilot.until);
+      return ready ? json({ active: true }) : unavailable();
     }
     if (issue ? !token(data.challenge) || !Object.hasOwn(data, "revision") :
         !token(data.code) || !token(data.verifier)) return denied();
     const look = await landAppearance(env, player, handle);
     if (!look || issue && data.revision !== look.digest) return denied();
-    const destination = JSON.stringify([LAND, file, PATH, room ? "room-v1" : "visit-v1", pilot.until]);
+    const destination = JSON.stringify([origin, file, PATH, room ? "room-v1" : "visit-v1", pilot.until]);
     const revision = JSON.stringify([handle, look.revision]);
     const code = issue ? randomToken() : data.code;
     const args = [session.token_hash, ID, await sha256Hex(code), destination, revision,
@@ -122,9 +133,11 @@ export const handleLandTravel = async (request, env, url) => {
       });
     }
     // The frame pass is independent of the grant and is never sent to game code.
-    const pass = await env.LAND_BREAKWATER_ROOM.getByName(ID).frame(pilot.digest, pilot.until);
-    if (!token(pass)) return unavailable();
-    return json({ mode: "account", id: ID, subject: randomToken(), handle, revision: look.digest, pass });
+    const frame = await env.LAND_BREAKWATER_ROOM.getByName(ID).frame(pilot.digest, pilot.until);
+    const pass = pilot.profile.scenery ? frame?.pass : frame;
+    if (!token(pass) || (pilot.profile.scenery && !token(frame.scenery))) return unavailable();
+    return json({ mode: "account", id: ID, subject: randomToken(), handle, revision: look.digest, pass,
+      ...(pilot.profile.scenery ? { scenery: frame.scenery } : {}) });
   } catch { return unavailable(); }
 };
 
@@ -142,15 +155,17 @@ async function chamber(request, env, url, pilot) {
     if (!pilot.players.includes(found.player.id) || !found.character) return denied();
     const look = await landAppearance(env, found.player, found.character.handle);
     if (!look || look.digest !== null && !DIGEST.test(look.digest)) return denied();
-    const asset = await env.ASSETS.fetch(new Request(STAGING + "/bifrost"));
+    const { parent, origin, sceneryBytes } = pilot.profile;
+    const asset = await env.ASSETS.fetch(new Request(parent + "/bifrost"));
     if (asset.status !== 200) return unavailable();
     const html = await asset.text(), policy = "worker-src 'self';";
     const marker = '<meta name="referrer" content="no-referrer">';
     if (!html.includes(policy) || !html.includes(marker) || html.includes("frame-src ")) return unavailable();
     const start = '<script src="/land-visit.js" data-appearance="' + (look.digest || "default") +
+      '" data-origin="' + origin + '" data-scenery="' + (sceneryBytes || 0) +
       '" data-release="' + pilot.digest + '" data-until="' + pilot.until +
       '"></script><link rel="stylesheet" href="/land-visit.css">';
-    return new Response(html.replace(policy, policy + " frame-src " + LAND + ";").replace(marker, marker + start),
+    return new Response(html.replace(policy, policy + " frame-src " + origin + ";").replace(marker, marker + start),
       { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
         "referrer-policy": "no-referrer", "x-frame-options": "DENY", "x-content-type-options": "nosniff",
         "permissions-policy": "microphone=(self), camera=(), geolocation=()", "x-robots-tag": "noindex" } });

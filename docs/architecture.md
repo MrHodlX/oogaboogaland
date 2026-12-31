@@ -111,7 +111,7 @@ For a retained WebGL hub, private static meshes with at least 64 faces can keep 
 
 On a direct return, the director starts restoring buffers in slices as the outgoing view fades. Arcade, clean room and factory exits have no fade. Once the scripted walk out starts, each frame can spend a 6 ms slice on the same iterator the handoff will finish. A deferred or redirected return finishes outstanding work during landing. The renderer replays the original vertices and indices, falling back to the normal builder when needed. Only completed work leaves the pending list. Devices that release the whole hub skip the palette cache.
 
-The optional [Breakwater staging visit](breakwater-pilot.md) starts only after the chamber is playable.
+The optional [Breakwater visit](breakwater-pilot.md) starts only after the chamber is playable.
 The island still owns the chamber. While the frame is active, the director pauses its steps and draws,
 and `sound.holdOutput` silences island output without changing the saved level. Return or failure releases
 the hold, drops the frame and restores the pilot. Only validated view preferences can come back.
