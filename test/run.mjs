@@ -42741,7 +42741,20 @@ scene("hub", { label: "mirror clanker", query: "solo=1&character=portlandhodl&st
   record("mirror clanker: the safe chamber expands, entry continues straight inward, runs cross from side to side at varied depths behind the glass, and the room has no work equipment", state.room.w > 6 && state.room.to > 6.5 && Math.abs(state.entry.goal + 3.5) < 0.01 && state.maxZ <= -1.85 + 1e-6 && state.minX < -0.8 && state.maxX > 0.8 && state.maxZ - state.minZ > 1 && state.distance > 8 && state.equipment === 0, JSON.stringify(state));
 } }] });
 scene("hub", { perf: true, query: "bananas=1000", opts: { w: 1920, h: 1080, perf: true, motion: true }, steps: [{ name: "wall movement performance", why: "regression: frame rate fell moving behind cave walls during a donation", run: wallPerformance }] });
-scene("lab", { steps: [donation("lab"), labWalking, labKeys, trip("lab")] });
+const labMapMarker = { name: "lab map marker", why: "regression: with the corner minimap off, as on a phone, closing Map threw away the marker just put on it", run: async (b) => {
+  const r = await b.evaluate(`(async () => {
+    const M = __ooga.minimap, D = M.debug, was = M.on, wait = () => new Promise((done) => setTimeout(done, 300)), canvas = document.querySelector("#minimap-full canvas"), out = {};
+    M.set(false); M.open(); await wait();
+    for (let i = 0; i < 40 && D.selected !== "ground"; i++) { D.tap(canvas.clientWidth * (0.3 + 0.1 * (i % 5)), canvas.clientHeight * (0.3 + 0.06 * (i >> 2))); await new Promise(requestAnimationFrame); }
+    out.selected = D.selected; document.getElementById("minimap-card-a").click(); out.put = D.pin;
+    document.getElementById("minimap-full-close").click(); await wait(); out.closed = !D.full && !D.sheets; out.kept = D.pin;
+    M.open(); await wait(); out.back = D.pin; M.close(); M.set(true); M.set(false); out.off = D.pin; M.set(was);
+    return out;
+  })()`);
+  record("lab map marker: with the corner minimap off a marker outlives closing Map, its pictures are still let go, and switching the minimap off clears it",
+    !!r.put && r.closed && JSON.stringify(r.kept) === JSON.stringify(r.put) && JSON.stringify(r.back) === JSON.stringify(r.put) && r.off === null, JSON.stringify(r));
+} };
+scene("lab", { steps: [donation("lab"), labWalking, labKeys, labMapMarker, trip("lab")] });
 // The character studio (scene-studio.js): one Ooga on a bare pad, and every place it rests, through the game's own
 // seats, bed and hammock. The fixture is a slim Ooga with a legged pet and a blade to sling.
 const STUDIO_OOGA = "midy-machete";
@@ -51717,12 +51730,18 @@ const hubJoinAlerts = { name: "join alerts", why: "rule: a player who comes onli
     const closed = W.read();
     document.getElementById("game-menu-close").click();
     bell.click(); const opened = W.read();
+    // Regression: Clear all stayed off with only these rows, and one more arriving dropped the keyboard out of the list.
+    const panel = document.getElementById("notifications"), row = panel.querySelector("button.notification-link");
+    row.focus(); const held = document.activeElement === row; W.join(30, "Zed");
+    const kept = { held, inside: panel.contains(document.activeElement), rows: panel.querySelectorAll("#notifications-island li").length, clear: !document.getElementById("notifications-clear").disabled };
     bell.click(); const read = W.read();
     document.getElementById("rail-menu").click(); document.querySelector("[data-panel-name=players]").click();
     const reopened = W.read();
-    return { closed, opened, read, reopened };
+    return { closed, opened, kept, read, reopened };
   })()`);
-  const { closed, opened, read, reopened } = notifications;
+  const { closed, opened, kept, read, reopened } = notifications;
+  record("join alerts: a notice arriving while the bell is open keeps the keyboard in its list, and Clear all works with only island notices there",
+    kept.held && kept.inside && kept.rows === 4 && kept.clear, JSON.stringify(kept));
   record("join alerts: Menu shows the unread player count, and opening the bell lists every unread event, newest first, and reads them all: the counts and badges clear and nothing is left unread",
     closed.tabBadge === "2" && closed.total === "4" && !closed.breakdown
       && opened.breakdown && opened.rows.map(row => row.text).join("|") === "2 new messages in The Commons|Cy signed in|<b>Bea</b> signed in" && opened.total === ""
