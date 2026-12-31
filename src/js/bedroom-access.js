@@ -1,4 +1,4 @@
-// The island's private section below the profile preview. Never store a
+// The island's room controls and public profile map shortcut. Never store a
 // roster on the public profile, in a character file or across sign-ins.
 (() => {
   "use strict";
@@ -109,16 +109,18 @@
     window.addEventListener("bedroom-privacy", render);
     return { node, render, dispose: () => window.removeEventListener("bedroom-privacy", render) };
   };
-  const panel = make("section", "bedroom-panel profile-collection slab");
-  panel.hidden = true;
+  const ownerPanel = make("section", "bedroom-panel profile-collection slab");
+  const guest = make("div", "bedroom-guest");
+  ownerPanel.hidden = guest.hidden = true;
   let active = 0, generation = 0, timer = 0, controls = null, stopSaved = null;
   const clear = () => {
     ++generation; active = 0; showPending = null;
     stopSaved?.(); stopSaved = null;
     controls?.dispose(); controls = null;
     clearTimeout(timer);
-    panel.hidden = true;
-    panel.replaceChildren();
+    ownerPanel.hidden = guest.hidden = true;
+    ownerPanel.replaceChildren();
+    guest.replaceChildren();
   };
   net.subscribe(() => {
     if (active && active !== net.state.me?.id) clear();
@@ -127,6 +129,7 @@
   const show = async (name, self, player, expanded) => {
     clear();
     if (!net.state.me || !net.state.bedroomAccess) return;
+    const panel = self ? ownerPanel : guest;
     const account = active = net.state.me.id, epoch = generation;
     const current = () => generation === epoch && net.state.me?.id === account;
     const lookup = self ? {} : { login: BL.characters.ownerOf(name) };
@@ -159,7 +162,7 @@
     const knocks = button("Allow knocks", () => change(null));
     knocks.className = "ui-switch";
     const setKnocks = enabled => knocks.setAttribute("aria-pressed", String(enabled));
-    const list = make("div", "bedroom-list");
+    const list = make("div", self ? "bedroom-list" : "bedroom-grant");
     const details = make("details", "bedroom-guests"), summary = make("summary", "");
     const head = make("h3", "profile-section-head", "My Room");
     const place = make("strong", "");
@@ -293,7 +296,7 @@
         const data = await request(account, "profile", term ? { search: term } : opening && self ? { checkDoors: true } : lookup);
         if (!current() || ask !== serial) return;
         if (data.refreshPending) warn(account, data.room, false);
-        if (!self && (!data.target || player && data.target.id !== player)) return clear();
+        if (!self && (!data.room || !data.target || player && data.target.id !== player)) return clear();
         if (room !== data.room) {
           retry.hidden = true;
           controls?.dispose(); controls = null;
@@ -307,9 +310,9 @@
           panel.hidden = false;
           return data;
         }
-        place.textContent = label(data.room);
         list.replaceChildren();
         if (self) {
+          place.textContent = label(data.room);
           if (!term) {
             showSettings(data);
             summary.textContent = "Guests (" + data.guests.length + ")";
@@ -326,7 +329,9 @@
             term ? "No matching Oogas." : "Search for an Ooga to add your first guest."));
         } else {
           const row = data.target;
-          list.append(button(row.granted ? "Remove Room Access" : "Give Room Access", () => change(row)));
+          const access = button(row.granted ? "Revoke access to my room" : "Give access to my room", () => change(row));
+          access.className = "menu-button";
+          list.append(access);
         }
         if (panel.hidden || self && !controls) {
           if (self) {
@@ -338,7 +343,7 @@
             const switches = make("details", "bedroom-access");
             switches.append(make("summary", "", "Room access"), controls.node, knocks);
             panel.replaceChildren(head, go, designs, switches, details, status, warning, retry);
-          } else panel.replaceChildren(head, list, status, warning, retry);
+          } else panel.replaceChildren(list, progress, status, warning, retry);
           panel.hidden = false;
           showPending();
         }
@@ -385,6 +390,27 @@
   let hub, map;
   const bind = (current, minimap) => { hub = current; map = minimap; };
   const locate = key => map.openBedroom(hub()?.bedroom(key));
+  // Public ownership is independent of the viewer's private roster and works signed out.
+  const home = {
+    node: make("div", "profile-home"),
+    async show(login, current) {
+      if (!login || !net.state.characterRepos) return;
+      let key;
+      try { key = await BL.mainRoom.roomOf(login.toLowerCase(), current); }
+      catch { return; }
+      if (!current() || !key || !legacy.has(key) && !/^(HQ|B1)-\d+$/.test(key)) return;
+      const name = make("strong", "", "Their room · " + label(key));
+      if (!hub()?.bedroom(key)) return home.node.replaceChildren(name);
+      const action = button("", () => {
+        if (!current()) return;
+        BL.profileIsland.dialog.close();
+        if (!locate(key)) BL.hud.toast("Couldn't show this room on the map.");
+      });
+      action.className = "menu-button";
+      action.append(name, make("span", "", "Show on map"));
+      home.node.replaceChildren(action);
+    }
+  };
   let listener = null;
   const receive = msg => {
     if (!net.state.me || typeof msg.key !== "string" || msg.key.length > 40) return;
@@ -395,5 +421,5 @@
       typeof msg.login === "string" && /^[a-z0-9-]{1,39}$/i.test(msg.login)) listener?.(msg);
   };
   const listen = fn => { listener = fn; return () => { listener = null; }; };
-  BL.bedroomAccess = { panel, show, clear, request, label, guidance, bind, locate, receive, listen, privacy };
+  BL.bedroomAccess = { panel: ownerPanel, guest, home, show, clear, request, label, guidance, bind, locate, receive, listen, privacy };
 })();

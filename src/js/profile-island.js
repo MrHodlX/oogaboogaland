@@ -80,12 +80,13 @@
     const row = audience && audience.status === "live" && audience.list.find((p) => p.id === participant);
     controls.update(call, row, row && call.identity()?.participant);
   };
-  const petBox = document.createElement("section"), moderationPanel = document.createElement("div");
+  const petBox = document.createElement("section"), appearance = document.createElement("div"), moderationPanel = document.createElement("div");
   petBox.className = "profile-section profile-pet";
   petBox.hidden = true;
+  appearance.className = "profile-collection slab";
   moderationPanel.className = "profile-moderation slab";
   const dialog = BL.characterProfile.create({
-    pet: petBox, bedroom: BL.bedroomAccess?.panel, moderation: moderationPanel,
+    pet: petBox, bedroom: BL.bedroomAccess?.panel, home: BL.bedroomAccess?.home, appearance, moderation: moderationPanel,
     closed: () => { clearModeration(); BL.bedroomAccess?.clear(); },
     badge: controls.badge, volume: controls.volume, accountMarks: true,
     load,
@@ -156,17 +157,17 @@
     (localTarget() || !!(net.state.siteRoster?.rows?.get(voiceFor)?.audio & 1));
   const buildVoice = () => {
     const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text) n.textContent = text; return n; };
-    const box = el("section", "profile-section profile-voice"), head = el("h3", "profile-section-head", "Voice");
-    const mute = el("button", "profile-voice-mute"), label = el("label", "profile-voice-label", "Volume");
+    const box = el("section", "profile-section profile-voice");
+    const mute = el("button", "profile-voice-mute"), label = el("label", "profile-voice-label", "Voice for you");
     const slider = el("input", "profile-voice-range"), value = el("output", "profile-voice-value"), away = el("p", "profile-voice-away", "Not on the island right now.");
-    const duel = el("button", "duel-button profile-duel", "Challenge to a duel");
+    const duel = el("button", "menu-button profile-duel", "Challenge to a duel");
     const link = el("button", "profile-voice-mute profile-link");
     mute.type = duel.type = link.type = "button";
     slider.type = "range"; slider.id = "profile-voice-range"; label.htmlFor = slider.id; value.htmlFor = slider.id;
     slider.min = "0"; slider.max = String(V.VOLUME_MAX * 100); slider.step = "5";
     const row = el("div", "profile-voice-row");
     row.append(mute, label, slider, value);
-    box.append(head, row, link, away, duel);
+    box.append(row, link, away, duel);
     mute.addEventListener("click", () => { if (target()) V.muteLocal(voiceFor, !V.mutedLocally(voiceFor)); });
     slider.addEventListener("input", () => { if (target()) V.setVolume(voiceFor, Number(slider.value) / 100); });
     link.addEventListener("click", () => { if (canLink()) net.toggleVoiceLink(voiceFor); });
@@ -180,7 +181,7 @@
     const level = here ? V.volumeOf(voiceFor) : 1, words = `${Math.round(level * 100)}%`, who = rec ? rec.display : "this player";
     voice.mute.disabled = voice.slider.disabled = !here;
     voice.mute.setAttribute("aria-pressed", String(muted));
-    voice.mute.textContent = muted ? "Muted" : "Mute";
+    voice.mute.textContent = muted ? "Unmute" : "Mute";
     voice.mute.setAttribute("aria-label", muted ? `Unmute ${who}` : `Mute ${who}`);
     if (document.activeElement !== voice.slider) voice.slider.value = String(Math.round(level * 100));
     voice.slider.setAttribute("aria-label", `Volume for ${who}`); voice.slider.setAttribute("aria-valuetext", words);
@@ -485,14 +486,14 @@
   // This visitor alone sees these choices. Keep restore available on
   // their own profile after a player goes offline or changes their login.
   const looks = document.createElement("section");
-  looks.className = "profile-section profile-care";
   const lookControls = (handle, self) => {
     looks.replaceChildren();
+    looks.className = self ? "profile-section profile-care" : "profile-section";
     const visibility = BL.characters.visibility;
     if (!visibility || !BL.characterLive) return null;
     const button = (text, run) => {
       const b = document.createElement("button");
-      b.className = "profile-voice-mute"; b.type = "button"; b.textContent = text;
+      b.className = self ? "profile-voice-mute" : "menu-button"; b.type = "button"; b.textContent = text;
       b.addEventListener("click", run);
       looks.append(b);
     };
@@ -502,17 +503,22 @@
         lookControls(handle, true);
       });
     } else {
+      const heading = document.createElement("h3");
+      heading.className = "profile-section-head"; heading.textContent = "On this device";
+      looks.append(heading);
       const hide = !visibility.hidden(handle);
       button((hide ? "Hide" : "Restore") + " custom look & actions", () => {
         if (BL.characterLive.setHidden(handle, hide)) {
           if (!BL.characters.get(handle)) dialog.refresh(handle);
           lookControls(handle, false);
+          looks.querySelector("button").focus({ preventScroll: true });
         } else looks.append("Restore another look first. This device can hide 256 players.");
       });
     }
     return looks.childElementCount ? looks : null;
   };
   const personal = document.createElement("div");
+  personal.className = "profile-interactions";
   BL.profileOpen = (handle, options) => {
     participant = options?.participantId || "";
     if (options?.commons && BL.chatCall.room) {
@@ -530,10 +536,14 @@
     moderationControls(name, self, options?.player);
     voiceFor = player;
     const viewed = watching = watchProfile(options?.player, handle);
-    personal.replaceChildren(...[player && voice.box, controls].filter(Boolean));
-    const aside = player || controls ? personal : null;
+    // Keep local appearance preferences separate from live voice and duel actions.
+    appearance.hidden = self || !controls;
+    appearance.replaceChildren(...(appearance.hidden ? [] : [controls]));
+    const guest = !self && BL.bedroomAccess?.guest;
+    personal.replaceChildren(...[player && voice.box, self && controls, guest].filter(Boolean));
+    const aside = player || (self && controls) || guest ? personal : null;
     BL.bedroomAccess?.show(name, self, player, options?.guests);
-    const opened = dialog.open(own ? own.profile ? own.profile.handle : handle : handle, { ...options, ...own, aside });
+    const opened = dialog.open(own ? own.profile ? own.profile.handle : handle : handle, { ...options, ...own, aside, showHome: !self });
     paintPet();
     paintVoice();
     if (!viewed) return opened;

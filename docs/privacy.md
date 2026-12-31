@@ -70,7 +70,10 @@ Reserving shows the login and deadline above the original sign for up to one
 hour, ending early if a claim succeeds or the holder gives up the reservation.
 The public list contains eligible room keys, the public login and either
 the deadline and whether a backup exists, or the
-accepted decor and greeting. OBL stores the first validated backup's player
+accepted decor and greeting. The island uses this list to show another player's
+room number on their profile and highlight its door on the map. This shows
+ownership only. It reveals neither current location nor guest access.
+OBL stores the first validated backup's player
 and repository IDs and layout privately. The backup becomes the owner or
 the door reopens immediately on release, or on the first room read or claim
 after expiry. Settling a hold deletes its temporary records. Removing the
@@ -129,7 +132,7 @@ removal or deletion of either account. Grants follow the owner across moves and
 are deleted when the owner loses the assignment. Each new grant adds a private
 bell receipt for the guest with the account IDs, creation time and seen status.
 It shares the bell's retention and dismissal rules. Removal silently deletes
-that receipt too. A map request checks the live assignment again. Neither public profiles nor repository files
+that receipt too. Opening the map from a receipt checks the live assignment again. Neither public profiles nor repository files
 contain this list. Granting access has no effect on voice links.
 
 **Knocking.** D1 keeps the owner's knock preference and a Do Not Disturb
