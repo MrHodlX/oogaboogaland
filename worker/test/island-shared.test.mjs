@@ -563,12 +563,20 @@ test("regression: every home and venue shows the hosted chats, and only those re
   island.links.set(1, new Set([2]));
   island.links.set(2, new Set([1]));
   await b.room().refreshLinks();
-  const publish = linked => say("Fireside", 1, 4, ["gh:1", "x:7"], [], "gh:1",
-    { host: "gh:1", key: "show", linked, paused: [], startedAt: Date.now() });
+  const publish = (linked, removed = []) => say("Fireside", 1, 4, ["gh:1", "x:7"], [], "gh:1",
+    { host: "gh:1", key: "show", linked, paused: [], removed, startedAt: Date.now() });
   publish(true);
   await w.settle();
   assert.equal(b.heard("links").at(-1).invites[0].id, chat);
   assert.ok(!v.heard("links").some(m => m.invites));
+  publish(true, ["gh:2"]);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites, undefined, "no invitation after removal");
+  assert.ok(!JSON.stringify(b.heard("links")).includes("removed"));
+  assert.deepEqual(island.linkViewOf(2).linked, [1]);
+  publish(true);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites[0].id, chat, "allowing them back restores invitations");
   publish(false);
   await w.settle();
   assert.equal(b.heard("links").at(-1).invites, undefined);

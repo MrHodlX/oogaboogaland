@@ -3326,10 +3326,10 @@ export class Room extends DurableObject {
   linkViewOf(id, audible = false) { return linkView(audible ? this.audibleLinks || this.links : this.links, id); }
   // Private Audience RPC. Only mutual partners are eligible for a host's stream controls.
   streamPartners(host) {
-    const partners = new Map();
+    const partners = new Map(), routes = this.roster?.voices?.();
     for (const id of linkView(this.links, host).linked) {
       const p = this.players.get(id);
-      partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "" });
+      partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "", quiet: !!(p ? p.linksPaused : routes?.get(id)?.paused) });
     }
     for (const m of this.community?.values() || []) {
       const partner = partners.get(m.id);
@@ -3590,6 +3590,8 @@ export class Room extends DurableObject {
   siteVoiceChanged() {
     const bridge = this.siteBridge();
     if (!bridge) return;
+    // A personal pause on another home also changes private stream invitations.
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     // A private route can change while both outside players stay put.
     for (const p of this.players.values()) if (!p.held && this.links.has(p.id)) {
       if (this.bedrooms) this.bedrooms.publish(p);
@@ -3757,6 +3759,7 @@ export class Room extends DurableObject {
     this.keepChatVoices();
     if (this.players.get(p.id) !== p) return;
     if (!audienceRoom.elsewhere(this, p.id)) this.send(p.ws, { t: "voice-elsewhere", on: false });
+    this.siteBridge()?.observe(p);
     this.broadcast({ t: "call", id: p.id, on: this.inCall(p) });
   }
 
@@ -3806,6 +3809,7 @@ export class Room extends DurableObject {
     }
     // A page that is itself in the chat has paused its own voice already: it needs no Switch here.
     if (!p.call) this.send(p.ws, { t: "voice-elsewhere", on });
+    this.siteBridge()?.observe(p);
     this.broadcast({ t: "call", id: p.id, on: this.inCall(p) });
     return { ok: true };
   }

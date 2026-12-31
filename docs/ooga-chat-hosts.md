@@ -172,9 +172,14 @@ can exceed the live directory’s admission limits.
 Hosts can choose **Pause all links** during setup. Once on air, **Links** on either host page shows
 mutual partners. **Pause** and **Resume** affect one link. **Pause all** and **Resume all** also set
 the default for new links and clear individual host choices. Personal pauses and moderation still apply.
-**Refresh** looks up the current list. A pause withdraws invitations, keeps current participants in the
+**Refresh** looks up the current list, including partners who paused their own links. Removed players
+receive no invitations until a moderator allows them back. A pause withdraws invitations, keeps current participants in the
 chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera
 pause keeps the same broadcast. Stopping the stream or changing host ends the temporary choices.
+A new host starts with invitations enabled. Chat removals stay in effect across a handover.
+
+A tab loaded before live switching became available can keep playing voice when the host starts
+streaming. If **Watch gameplay** is missing, reload that tab to get the updated controls.
 
 **Back to chats keeps the chat.** It shows the list over the chat, which goes on playing, its voice and the visitor's
 place in it untouched: the chat leads the list in Ooga Chat's purple, "You're in this chat · hosting / co-hosting / speaking /

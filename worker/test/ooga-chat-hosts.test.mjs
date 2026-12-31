@@ -1535,6 +1535,18 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   assert.equal(packet().live, undefined, "an older page cannot auto-join from an invitation");
   assert.equal(room.linkViewOf(2).invites, undefined, "the separate app doesn't receive the island's invitation");
   assert.ok(!JSON.stringify(chatMembersRoom.welcome(room)).includes(stream.key));
+  // A route update from a remote host must refresh the invitation even with the same link graph.
+  const routes = new Map([[1, { paused: true }]]);
+  room.roster = { voices: () => routes };
+  room.siteBridge = () => ({ changed() {} });
+  room.siteVoiceChanged();
+  assert.equal(packet().invites, undefined);
+  assert.equal(room.streamPartners(2)[0].quiet, true);
+  routes.get(1).paused = false;
+  room.siteVoiceChanged();
+  assert.equal(packet().invites[0].key, stream.key);
+  delete room.siteBridge;
+  delete room.roster;
   // The same player can choose between two linked streams. Ending one keeps the other's identity.
   room.links.get(2).add(4);
   room.links.get(4).add(2);
@@ -1700,15 +1712,18 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().stream.linked, true);
   assert.equal(you(app).streamKey, key);
   const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
+  let lastStream;
   w.env.ROOM = { getByName: () => ({
-    streamPartners: async n => n === 1 ? [{ id: "gh:2", display: "Bea" }, { id: "gh:4", display: "Dot" }] : [],
-    chatMembers: async () => ({ ok: true }), chatVoice: async () => ({ ok: true }) }) };
+    streamPartners: async n => n === 1 ? [{ id: "gh:2", display: "Bea" }, { id: "gh:4", display: "Dot", quiet: true }] : [],
+    chatMembers: async (...args) => { lastStream = args[7]; return { ok: true }; }, chatVoice: async () => ({ ok: true }) }) };
   const manage = (fields = {}, p = app) => ask(p, { type: "streamLinks", key, ...fields });
   assert.equal(you(other).streamKey, undefined);
   assert.equal((await manage({}, other)).error.code, "not_host");
   assert.equal((await manage({ key: "previous", id: "all", on: false })).error.code, "malformed");
   assert.equal((await manage({ id: "gh:3", on: false })).error.code, "not_allowed");
-  assert.deepEqual((await manage()).streamLinks.partners.map(p => p.on), [true, true]);
+  const partners = (await manage()).streamLinks.partners;
+  assert.deepEqual(partners.map(p => p.on), [true, true]);
+  assert.equal(partners[1].paused, true, "a partner's own pause is visible separately from the host setting");
   // A link never grants a lease or reserves a seat, even to an older client that tries to claim one.
   const listeners = () => {
     for (const id of ["gh:2", "gh:4"]) {
@@ -1745,10 +1760,29 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.model.conns.get(island.connId).lease, lease);
   assert.equal(a.summaryOf().stream, undefined);
   assert.equal(you(app).streamKey, undefined);
+  assert.ok((await ask(app, { type: "remove", id: "gh:2" })).ok);
   assert.ok((await call(island, "start", { linkSpeakers: false })).ok);
   assert.ok((await call(island, "publish")).ok);
   assert.ok((await call(island, "ready")).ok);
   assert.equal(a.summaryOf().stream.linked, false);
   assert.equal((await manage({ id: "all", on: true })).error.code, "malformed");
-  assert.ok((await call(app, "stop")).ok);
+  assert.deepEqual(a.summaryOf().stream.removed, ["gh:2"], "removal before going live blocks invitations");
+  assert.ok((await ask(app, { type: "allow", id: "gh:2" })).ok);
+  await w.settle();
+  assert.deepEqual(lastStream.removed, []);
+  assert.ok((await ask(app, { type: "remove", id: "gh:4" })).ok);
+  await w.settle();
+  assert.deepEqual(lastStream.removed, ["gh:4"], "moderation reaches the island immediately");
+  assert.equal((await manage({ key: lastStream.key })).streamLinks.partners[1].removed, true);
+  const successor = await connect(w, chat.id, 2, { principal: "ob_2" });
+  assert.ok((await ask(app, { type: "cohost", id: "gh:2", on: true })).ok);
+  assert.ok((await ask(successor, { type: "cohostAnswer", accept: true })).ok);
+  assert.ok((await ask(app, { type: "handover", id: "gh:2" })).ok);
+  assert.equal(a.summaryOf().stream, undefined);
+  assert.ok((await call(successor, "publish")).ok);
+  assert.ok((await call(successor, "ready")).ok);
+  assert.equal(a.summaryOf().stream.host, "gh:2");
+  assert.equal(a.summaryOf().stream.linked, true, "a successor never inherits Pause all");
+  assert.deepEqual(a.summaryOf().stream.removed, ["gh:4"], "chat moderation survives a handover");
+  assert.ok((await call(successor, "stop")).ok);
 });

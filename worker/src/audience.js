@@ -945,8 +945,8 @@ export class Audience extends DurableObject {
       this.changeLinks(s);
     }
     return { ok: true, reply: { streamLinks: { key, linked: s.linked, revision: s.revision || 0,
-      partners: partners.map(({ id, display }) => ({ id, display: display || this.model.people.get(id)?.info.display || "GitHub #" + id.slice(3),
-        on: chatMembersRoom.allows(s, id), paused: s.paused.includes(id) })) } } };
+      partners: partners.map(({ id, display, quiet }) => ({ id, display: display || this.model.people.get(id)?.info.display || "GitHub #" + id.slice(3),
+        on: chatMembersRoom.allows(s, id), paused: s.paused.includes(id) || !!quiet, removed: this.roles.isRemoved(id) })) } } };
   }
 
   changeLinks(s) {
@@ -958,7 +958,7 @@ export class Audience extends DurableObject {
   }
 
   endStreamLinks() {
-    delete this.chat.linkHost;
+    delete this.chat.pauseLinksFor;
     if (!this.chat.stream) return;
     const host = this.chat.stream.host;
     delete this.chat.stream;
@@ -1053,10 +1053,12 @@ export class Audience extends DurableObject {
   tellYouId(id, reason = "") { const p = this.model.people.get(id); if (p) for (const connId of p.conns.keys()) this.tellYou(connId, reason); }
 
   async rolesChanged() {
-    if (this.chat.stream && this.chat.stream.host !== this.roles.host) {
+    // Setup choices belong only to the host who made them, even before the camera is ready.
+    if ((this.chat.pauseLinksFor && this.chat.pauseLinksFor !== this.roles.host) ||
+        (this.chat.stream && this.chat.stream.host !== this.roles.host)) {
       this.endStreamLinks();
       this.background(this.ctx.storage.put("chat", this.chat));
-      this.reportMembers();
+      this.reportMembers(true);
     }
     this.gameplay.sweep(Date.now());
     await this.ctx.storage.put("roles", this.roles.save());
@@ -1119,9 +1121,11 @@ export class Audience extends DurableObject {
       people.push({ id: r.id, login: r.login, display: r.display, speaking: !!(r.rank || r.role === "speaker") });
     }
     people.sort((a, b) => b.speaking - a.speaking);
-    const publisher = this.chat.zone === "live" && this.gameplay.info().phase === "live" ? this.roles.host : null;
+    // During handover the previous camera can still be draining. A new host needs their own ready publication.
+    const publisher = this.chat.stream?.host === this.roles.host && this.gameplay.info().phase === "live" ? this.roles.host : null;
     // Use the room's original public start time, even after a camera pause or a switch from Voice Only.
-    const stream = this.chat.stream && { ...this.chat.stream, startedAt: this.chat.startedAt };
+    const stream = this.chat.stream && { ...this.chat.stream, startedAt: this.chat.startedAt,
+      removed: chatMembersRoom.exclusions(this.roles.removedIds()) };
     return { ...(publisher ? { publisher } : {}), ...(stream ? { stream } : {}), title: this.chat.title, speakers, listeners, ids, people: people.slice(0, PEOPLE_MAX) };
   }
 
@@ -1368,7 +1372,10 @@ export class Audience extends DurableObject {
         break;
       default: res = { ok: false, code: "malformed" };
     }
-    if (res.ok && res.changed !== false) await this.rolesChanged();
+    if (res.ok && res.changed !== false) {
+      if (this.chat.stream && (msg.type === "remove" || msg.type === "allow")) this.changeLinks(this.chat.stream);
+      await this.rolesChanged();
+    }
     return res;
   }
 
@@ -1422,7 +1429,7 @@ export class Audience extends DurableObject {
       if (!result.ok) return result.code;
       if (!current()) return "host_required";
       this.chat.zone = "live";
-      this.chat.linkHost = linkSpeakers ? c.id : null;
+      this.chat.pauseLinksFor = linkSpeakers ? null : c.id;
       await this.ctx.storage.put("chat", this.chat);
       this.sendChatInfo();
       return "";
@@ -1464,7 +1471,7 @@ export class Audience extends DurableObject {
       || !meta.hostInfo || typeof meta.hostInfo.login !== "string") return { ok: false };
     const now = Date.now();
     this.chat = { id: meta.id, title: meta.title, zone: meta.zone, startedAt: now,
-      linkHost: meta.zone === "live" && meta.linkSpeakers !== false ? meta.host : null,
+      pauseLinksFor: meta.zone === "live" && meta.linkSpeakers === false ? meta.host : null,
       hostInfo: { login: meta.hostInfo.login.slice(0, 39), display: String(meta.hostInfo.display || meta.hostInfo.login).slice(0, 50), character: meta.hostInfo.character || null } };
     this.roles = createRoles({ host: meta.host, now });
     if (meta.open === true) this.roles.setOpen(meta.host, true, now);

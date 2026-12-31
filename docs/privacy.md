@@ -667,9 +667,12 @@ voice and remembers dismissal in memory for this broadcast. An invitation never 
 entry or starts microphone capture. **Join** opens
 a listener connection. The chat and the island's internal membership
 record keep the link choice, host, stream key, host overrides and temporary per-account pauses for this
-broadcast. The host can view their mutual partners' IDs, available display names and stream link status
+broadcast. While streaming, the chat includes removed GitHub account IDs in the internal membership
+report so the island and its occupied homes and venues can withhold invitations. The island replaces
+this list on each update and drops it with the stream. The list stays out of public counts and link
+packets. The host can view their mutual partners' IDs, available display names and stream link status
 in a private reply. A host resume leaves players' own pauses in effect.
-Stopping the stream, changing hosts or ending the chat clears them. Existing voice link asks are unchanged.
+Stopping the stream, changing hosts or ending the chat clears the stream choices. Existing voice link asks are unchanged.
 The host's tab passes the link choice with the title for new rooms or through the same origin-checked
 tab exchange for an existing room. The camera tab starts silent.
 

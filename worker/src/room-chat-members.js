@@ -76,14 +76,26 @@ const peopleOf = (room) => {
 // Only the two ends of a mutual link can use it. Keep the island's saved asks untouched.
 // The host's effective set filters paused partners in both directions, even for an app listener.
 const streamIds = list => Array.isArray(list) ? list.slice(0, globalThis.BL.chatPolicy.LINK_MAX).filter(id => typeof id === "string" && IDENTITY.test(id)) : [];
+// Only GitHub accounts have island links. If the private list outgrows a report, withhold
+// invitations for this stream until it fits again. Never truncate a moderation decision.
+const exclusions = ids => {
+  const out = [];
+  for (const id of ids) if (typeof id === "string" && id.startsWith("gh:") && IDENTITY.test(id)) {
+    if (out.length === IDS_MAX) return null;
+    out.push(id);
+  }
+  return out;
+};
 const streamOf = (s) => {
   if (!s || typeof s.host !== "string" || !/^gh:[1-9][0-9]{0,15}$/.test(s.host) ||
       typeof s.key !== "string" || !/^[\w-]{1,64}$/.test(s.key) || !Array.isArray(s.paused)) return null;
   const startedAt = Number.isSafeInteger(s.startedAt) && s.startedAt > 0 ? s.startedAt : 0;
-  return { host: s.host, key: s.key, startedAt, linked: s.linked === true, paused: streamIds(s.paused), exceptions: streamIds(s.exceptions) };
+  return { host: s.host, key: s.key, startedAt, linked: s.linked === true, paused: streamIds(s.paused), exceptions: streamIds(s.exceptions),
+    removed: s.removed === undefined ? [] : Array.isArray(s.removed) ? exclusions(s.removed) : null };
 };
 
 export const chatMembersRoom = {
+  exclusions,
   // The host's exceptions reverse the stream default. A player's own pause always wins.
   allows(s, id) { return s.linked !== !!s.exceptions?.includes(id) && !s.paused.includes(id); },
   syncLinks(room) {
@@ -94,15 +106,18 @@ export const chatMembersRoom = {
     const streams = [];
     for (const [id, e] of room.chatRosters) if (e.stream) streams.push({ id, title: e.title, stream: e.stream });
     streams.sort((a, b) => b.stream.startedAt - a.stream.startedAt);
+    const routes = room.roster?.voices?.();
+    const quiet = n => room.players.get(n)?.linksPaused ?? routes?.get(n)?.paused;
     for (const { id, title, stream: s } of streams) {
       const invite = { id, title, host: s.host, key: s.key };
       const host = Number(s.host.slice(3)), allowed = new Set();
       masks.set(host, allowed);
-      const quiet = n => room.players.get(n)?.linksPaused || room.roster?.voices?.().get(n)?.paused;
+      const silent = quiet(host) || s.removed === null;
       for (const other of room.links.get(host) || []) {
         if (!room.links.get(other)?.has(host) || !chatMembersRoom.allows(s, "gh:" + other)) continue;
         allowed.add(other);
-        if (quiet(host) || quiet(other)) continue;
+        // A chat removal blocks joining, independently of the saved island voice link.
+        if (silent || quiet(other) || s.removed?.includes("gh:" + other)) continue;
         if (!invites.has(other)) invites.set(other, []);
         invites.get(other).push(invite);
       }

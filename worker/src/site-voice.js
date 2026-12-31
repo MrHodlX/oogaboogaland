@@ -297,7 +297,7 @@ export function siteVoice(room) {
 
   function summary(p) {
     if (!publicPlayer(p) || !seated(p)) return null;
-    return { audio: 1 | (inVoice(p) ? 2 : 0) | (p.muted ? 4 : 0) | (p.call ? 8 : 0),
+    return { audio: 1 | (inVoice(p) ? 2 : 0) | (p.muted ? 4 : 0) | (room.inCall(p) ? 8 : 0),
       listener: !!p.voice.sub && !p.call, gen: sourceGen(p), at: at(p), paused: !!p.linksPaused };
   }
   function observe(p) {

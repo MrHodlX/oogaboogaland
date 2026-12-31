@@ -71,6 +71,7 @@ export async function refreshStage(room, p, seat = p.seat, notify = false, take 
     room.broadcast({ t: "vstate", id: p.id, voice: false, muted: false }, p.ws);
     room.updateVoice();
   }
+  if (notify && !p.held) room.siteBridge()?.observe(p);
   if (verified && notify && !p.held) {
     if (!p.call) room.send(p.ws, { t: "voice-elsewhere", on: p.stageActive });
     room.broadcast({ t: "call", id: p.id, on: room.inCall(p) });

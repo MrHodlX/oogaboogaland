@@ -139,7 +139,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
           phase = "live";
           // A camera pause or reconnect is still the same broadcast.
           if (!aud.chat.stream) {
-            aud.chat.stream = { host: c.id, key: crypto.randomUUID(), linked: aud.chat.linkHost === c.id, paused: [] };
+            aud.chat.stream = { host: c.id, key: crypto.randomUUID(), linked: aud.chat.pauseLinksFor !== c.id, paused: [] };
             aud.background(storage.put("chat", aud.chat));
             aud.tellYouId(c.id);
           }

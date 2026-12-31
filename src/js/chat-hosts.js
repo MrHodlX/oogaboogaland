@@ -1047,7 +1047,7 @@
       }
     };
     // The private list lives only for this opening. The island camera and the chat tab can both
-    // manage it, so a newer host revision (including a player's own pause) refreshes an open list.
+    // manage it, so a new host or moderation decision refreshes an open list. Refresh also reads personal pauses.
     gameplay.links.addEventListener("click", () => {
       if (popKind === "links") return closePop();
       const key = room?.you?.streamKey, connection = room?.connection;
@@ -1071,9 +1071,9 @@
         let active = 0, paused = 0;
         for (const p of data.partners) {
           const name = clean(p.display, 50);
-          const note = make("span", "help", p.paused ? "Paused for this stream" : p.on ? "Invites on" : "Paused by you");
+          const note = make("span", "help", p.removed ? "Removed from chat" : p.paused ? "Voice link paused" : p.on ? "Invites on" : "Paused by you");
           const row = make("div", "hc-link-row", make("div", "", make("strong", "", name), note));
-          if (!p.paused) {
+          if (!p.paused && !p.removed) {
             if (p.on) active++; else paused++;
             const action = button("foot-button", p.on ? "Pause" : "Resume");
             action.setAttribute("aria-label", action.textContent + " link with " + name);

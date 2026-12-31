@@ -442,7 +442,7 @@
       },
       hostName(invite) {
         if (sampleLink) return invite.name;
-        const host = invite.host, id = Number(host.slice(3)), p = net.state.siteRoster?.rows.get(id) || net.remotes.get(id) ||
+        const host = invite.host, id = Number(host.slice(3)), p = net.state.siteRoster?.rows?.get(id) || net.remotes.get(id) ||
           net.state.linkApp.find(p => p.id === id) || net.state.chatPeople.find(p => p.id === host);
         return p?.display || p?.login || "";
       },

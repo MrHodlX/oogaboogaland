@@ -314,7 +314,7 @@ export const createRoles = ({ host, now = 0, saved = null } = {}) => {
     get cohosts() { return [...state.cohosts.keys()]; }, get offers() { return [...state.offers.keys()]; },
     answerCohost, dropOffer,
     rankOf, manages, onStage: (id, now) => staged(id, now), rankSince: (id) => state.cohosts.get(id) || 0, allowBack, removedList, outranks, mayLease, requestOf, inviteUntil: (id, now) => invited(id, now) ? state.invites.get(id) : 0,
-    isRemoved: (id) => state.removed.has(id), isCleared: (id) => state.cleared.has(id), askedAt: (id) => state.queue.get(id) || 0, held,
+    removedIds: () => state.removed.keys(), isRemoved: (id) => state.removed.has(id), isCleared: (id) => state.cleared.has(id), askedAt: (id) => state.queue.get(id) || 0, held,
     ask, cancel, invite, answer, decline, granted, leaseEnded, demote, mute, setCohost, handover, remove, end, presence, tick, nextAt, queue, save,
   };
 };
