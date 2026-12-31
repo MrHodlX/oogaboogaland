@@ -33105,6 +33105,62 @@ const ghostResultsPhone = { name: "ghost results phone", why: "regression: the g
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
   record("ghost results phone: on a short screen the hunt's results stand on its foot, no taller than what they say", r.height > 40 && Math.abs(r.foot - 12) < 1 && r.spare < 40, JSON.stringify(r));
 } };
+// A real hunt in the arcade's arena, taken through its states: the lobby, a new enemy's card, the boss's fight, a round
+// cleared, down with a second hunter to watch, and won.
+const ghostHuntPhone = { name: "ghost hunt phone", why: "regression: on a phone the hunt's radar covered the Games button, the move stick, the boss's health and half of every banner, and JUMP or SHOOT lay over its cards' words and buttons", run: async (b) => {
+  const bad = [], seen = [], hunt = "BL.scenes.arcade.debug.halloween", buttons = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
+  // `before` is run at each size, for a state that would pass while they are measured.
+  const look = async (when, needs, before = null) => {
+    for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21]]) {
+      await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
+      await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+      if (before) await before();
+      await b.sleep(200);
+      const r = await b.evaluate(`(() => {
+        const at = {}, add = (name, e, words) => { if (!e || !e.getClientRects().length || !e.checkVisibility({ visibilityProperty: true })) return;
+          let r = e.getBoundingClientRect(); if (words) { const g = document.createRange(); g.selectNodeContents(e); r = g.getBoundingClientRect(); }
+          if (r.width > 1) at[name] = [r.left, r.top, r.right, r.bottom].map(Math.round); };
+        for (const e of document.querySelectorAll(".race-results")) for (const a of e.getAnimations()) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+        for (const id of ["ghost-minimap", "ghost-scores", "ghost-wave", "ghost-boss", "ghost-halving", "ghost-spectate", "ghost-player", "ghost-lobby", "ghost-intro", "ghost-results", "act", "attack-hud", "joy-move", "rail", "arcade-guide", "weapon-hud"]) add(id, document.getElementById(id));
+        for (const id of ["ghost-banner-title", "ghost-banner-sub"]) add(id, document.getElementById(id), true);
+        const card = ["ghost-lobby", "ghost-intro", "ghost-results"].map((id) => document.getElementById(id)).find((e) => !e.hidden);
+        return { at, scrolls: card ? card.scrollHeight - card.clientHeight : 0 };
+      })()`);
+      const at = r.at, names = Object.keys(at), over = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3], wrong = needs.filter((k) => !at[k]).map((k) => `no ${k}`);
+      // A card stands over the controls it dims: the stick and, in the lobby, what is under it; never over the header.
+      const under = (a, c) => /lobby|intro|results/.test(a) && c === "joy-move";
+      names.forEach((a, i) => {
+        if (at[a][0] < 0 || at[a][1] < 0 || at[a][2] > w || at[a][3] > h) wrong.push(`${a} off screen`);
+        for (const c of names.slice(i + 1)) if (over(at[a], at[c]) && !under(a, c) && !under(c, a)) wrong.push(`${a} on ${c}`);
+      });
+      if (when !== "lobby" && r.scrolls > 1) wrong.push(`the card cut ${r.scrolls}`);
+      if (wrong.length) bad.push(`${when} ${w}x${h} ${wrong.join(", ")}`);
+      seen.push(`${when} ${w}x${h} ${names.map((k) => `${k} ${at[k]}`).join(" ")}`);
+    }
+  };
+  await b.evaluate(`(() => { const B = __ooga, H = BL.arcadeModels.HAUNT, A = H.arena; B.pilot.navigate({ position: { x: A.x - 7, y: H.y, z: A.z + 3 }, yaw: -Math.PI / 2, pitch: 0.15, dist: 5 }); B.advance(0.6, 1 / 60); })()`);
+  await buttons(false);
+  await b.evaluate(`${hunt}.start()`);
+  let played = await untilPage(b, '!document.getElementById("ghost-lobby").hidden', 45000);
+  if (played) await look("lobby", ["ghost-lobby", "arcade-guide"]);
+  await b.evaluate('document.getElementById("ghost-lobby-ready").click()');
+  played = played && await untilPage(b, "BL.scenes.arcade.debug.arena.armed", 30000);
+  const banner = ["ghost-banner-title", "ghost-banner-sub"], playing = ["ghost-minimap", "ghost-scores", "attack-hud", "joy-move", "arcade-guide", "ghost-player"];
+  const to = (state, round) => () => b.evaluate(`${hunt}.skip("${state}"${round ? `, ${round}` : ""})`);
+  if (played) {
+    await look("new enemy", ["ghost-intro", ...banner], to("COUNTDOWN", 3));
+    await look("cleared", [...playing, ...banner], to("BREAK"));
+    await look("boss here", [...playing, "ghost-wave", "ghost-boss", ...banner], to("BOSS"));
+    played = await untilPage(b, '!document.getElementById("ghost-halving").hidden && document.getElementById("ghost-banner").hidden', 15000);
+    await look("boss", [...playing, "ghost-wave", "ghost-boss", "ghost-halving"]);
+    // Down, with another hunter still up to watch.
+    await b.evaluate(`(() => { const [me, other] = ${hunt}.sim.players; Object.assign(other, { ...me, id: 9, x: me.x + 3 }); me.seg = 0; me.frozenUntil = 1e15; me.downAt = 1; })()`);
+    played = await untilPage(b, '!document.getElementById("ghost-spectate").hidden', 5000) && played;
+    await look("down", ["ghost-spectate", "ghost-minimap", "ghost-scores", "rail"]);
+    await look("won", ["ghost-results", "ghost-banner-title"], to("VICTORY"));
+  }
+  record("ghost hunt phone: at every phone size the radar, the scores, the boss's bar, the banners and the cards stand on screen, clear of one another and of every control", played && !bad.length, bad.join("; ") || (played ? seen.join(" | ") : "the hunt was not played"));
+} };
 const phone = (id, { card = null, play = null, required, sheet = false }) => ({ name: `${id} phone`, why: "rule: every scene is readable and playable on a phone, nothing clipped and every control under a thumb", run: async (b) => {
   const seen = {};
   if (id === "wallets") {
@@ -53509,6 +53565,7 @@ const keepWarPhone = { name: "keep phone shipwars", why: "regression: in a ShipW
 } };
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id), touchOffer, ...(id === "keep" ? [keepMessages, keepHelmPhone] : [])] });
 scene("keep", { label: "keep shipwars on a phone", query: "pos=0", opts: PHONE_SIZE, steps: [keepWarPhone] });
+scene("arcade", { label: "ghost hunt on a phone", query: "pos=0&character=portlandhodl", opts: PHONE_SIZE, steps: [ghostHuntPhone] });
 scene("raid", { label: "raid touch reload offer", opts: PHONE_SIZE, steps: [touchOffer] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
 scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] }), raidThumbs] });
