@@ -48,10 +48,16 @@ export const privateHost = (Host, land) => class extends Host {
       this.forgetGeneration++;
       clearTimeout(this.timer);
       this.timer = 0;
+      // Even evict() can save a DSB account and abort the object. Commit
+      // the stop separately before the first possible checkpoint failure.
+      await this.ctx.storage.put("admission", this.gate);
+      await this.ctx.storage.sync();
       for (const p of this.sockets.values()) this.evict(p, "shutdown");
       if (this.game && !await this.save(Date.now())) throw Error("Game checkpoint failed");
-    } else this.schedule();
-    await this.ctx.storage.put("admission", this.gate);
+    } else {
+      await this.ctx.storage.put("admission", this.gate);
+      this.schedule();
+    }
   }
 
   // Private RPC only. A delayed command cannot restart a stopped game or

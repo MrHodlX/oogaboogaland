@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { gameObject, lands } from "../src/native/gateway.js";
-import { privateKind } from "../src/native/host.js";
+import { privateHost, privateKind } from "../src/native/host.js";
 import { forgetGameAccounts } from "../src/game-summaries.js";
 import { keep } from "../src/games/keep.js";
 import { rescue } from "../src/games/dsb-rescue.js";
@@ -75,4 +75,38 @@ test("rule: private games cannot expand their seat limits or obtain generic data
   DB.raw.exec("UPDATE players SET rescue_deleting = 1 WHERE id = 19");
   assert.equal(await admission.admit(19, "fixture"), false);
   DB.raw.close();
+});
+
+test("regression: a failed checkpoint cannot reopen a stopped game after restart", async () => {
+  for (const [land, spec] of Object.entries(lands)) {
+    let durable = { active: pin, revision: 1 }, pending, ready;
+    const ctx = {
+      id: { name: spec.name }, blockConcurrencyWhile: fn => ready = fn(),
+      // SQLite put can resolve before the write survives an object abort.
+      storage: {
+        get: () => durable,
+        put: (key, value) => { assert.equal(key, "admission"); pending = value; },
+        sync: () => { durable = pending; }
+      }
+    };
+    class Host {
+      constructor() { this.ctx = ctx; this.game = {}; this.sockets = new Map([[1, {}]]); this.forgetGeneration = 0; }
+      schedule() {}
+      evict() { if (land === "dsb") throw Error("Account save aborted"); }
+      save() { return false; }
+    }
+    const Game = privateHost(Host, land), start = async () => {
+      const instance = new Game(ctx, { NATIVE_RELEASE: pin });
+      await ready;
+      return instance;
+    };
+    const game = await start(), ref = { land, release: pin };
+    await assert.rejects(game.operate({ ...ref, action: "stop", revision: 1 }),
+      land === "dsb" ? /Account save aborted/ : /checkpoint failed/);
+    pending = null;
+    const restored = await start(), state = await restored.operate({ ...ref, action: "status" });
+    assert.equal(state.open, false);
+    assert.equal(state.revision, 2);
+    assert.equal(restored.fetch(request).status, 503);
+  }
 });

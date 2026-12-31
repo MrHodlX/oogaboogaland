@@ -13,6 +13,7 @@ Use a reviewed OBL checkout with the Worker's locked development tools installed
 this checkout, including local edits. It never loads an owner repository or executes a staged archive.
 
 ```sh
+mkdir -p untracked
 npm run build:worker-data
 node scripts/native-land-host.mjs valhodl untracked/local-valhodl
 node scripts/native-land-host.mjs dsb untracked/local-dsb
@@ -30,11 +31,13 @@ The fixture supplies synthetic identities. Only the optional Core entry exposes 
 methods. There is no public control endpoint. With no pin a game stays in Core. With a pin it fails
 closed on a missing service or wrong bundle. The private object starts closed. Read `operate` with
 `{ land, release, action: "status" }` over the private object binding. Supply its current revision
-with `start` or `stop`. Stop invalidates pending admission, kicks players and checkpoints the game.
+with `start` or `stop`. Stop invalidates pending admission and persists the closed state before kicking
+players and checkpointing the game. A failed checkpoint leaves admission closed after restart.
 Test the other game before reopening. A new bundle requires a fresh start decision.
 
-To rehearse rollback, stop the game, restore its previous verified module and matching Core pin,
-read status and start the game again. Keep the current storage and verify its compatibility first.
+To rehearse rollback, stop the game and restore the whole previous verified build directory, including
+`bundle/service.js`, `wrangler.json` and the matching Core binding and pin in `core.json`. Keep the current
+storage, verify its compatibility, read status and start the game again.
 Never recover a failed service by dropping the pin or restoring a stale save. A real cutover still needs
 a reviewed transfer of single-writer ownership, staging checks, operator access controls, monitoring and
 separate approval. No deployment profile is changed by this rehearsal.
