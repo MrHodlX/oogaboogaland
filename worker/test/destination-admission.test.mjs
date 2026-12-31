@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as protocol from "../src/protocol.js";
 import * as studio from "../src/studio-policy.js";
+import { homeSeats } from "../src/partition-policy.js";
 import { venueRoster } from "../src/venue-roster.js";
 
 const { MAX_PLAYERS, CLOSE_KICK } = protocol;
@@ -25,6 +26,7 @@ const host = async (overrides = {}) => {
   };
   const env = { ENVIRONMENT: "staging", DESTINATION_ADMISSION: "1", ...overrides, ROOM: { getByName: name => rooms.get(name) } };
   const context = {
+    homeSeats,
     venueRoster: (room, name) => venueRoster(room, name, context.setTimeout, context.clearTimeout),
     ...protocol, ...studio, CAST_ROWS: [], sfuClient: () => null, URL, Request, Headers, crypto, Map, Set, Date, console,
     // The shared #1485 build also constructs the aquarium's edge lease adapter.

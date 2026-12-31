@@ -652,7 +652,8 @@ In the offline experiment with `HOME_SEATS=64`, a socket home holds 64 players a
 homes instead of 32. A home is billed for every second one of its players moves, and most of what homes send grows with
 their number. An owner still holds 32, so home n claims owners n, n + 16 and n + 32, all three its own. That
 needs `MOVEMENT_OWNER_LIMIT` at 48 or more. A new home opens once every open one has 56. The movement
-and motion Workers must agree on the home size. The directory controls new admissions and the home
+and motion Workers must agree on the home size. Set it on the island Worker too, where it only sets the seats
+`/inspect` and `/topology` show for a home. The directory controls new admissions and the home
 retains room for returning players after a limit change. On
 one Mac, offline, sending 64 players their share of a crowd of 1,000 took a home about 7% of a core. Measure it on staging
 before relying on it.

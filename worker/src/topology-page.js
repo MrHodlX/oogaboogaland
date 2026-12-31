@@ -1,5 +1,5 @@
 // The page at /topology (inspect.js serves it, as it does /inspect, to the accounts INSPECTOR_IDS names): how the
-// Durable Objects hold the players between them. A map of the island servers, venues and game servers with who is on
+// Durable Objects hold the players between them. A map of the home servers, venues and game servers with who is on
 // each, and moves drawn as they happen; whether everyone in a place is being sent everyone else there; one player's
 // journey; and what looks wrong. It reads the Inspector's own feed and asks for nothing more, so all it knows is what
 // each object last said of itself. The rows' `place` is the Room's word for who is seen together (`sightOf`,
@@ -53,10 +53,10 @@ select { font: inherit; padding: 7px 14px; border-radius: 999px; border: 0; box-
     <div class="head"><a href="/inspect">Object Inspector</a>${THEME}</div></header>
   <section class="tiles" id="tiles"></section>
   <h2>Servers and players</h2>
-  <p class="sample">Every signed-in player is seated by one island server. Venues are one server each, and the lines to them show who seated their players. The movement link joins the island servers, so players on different ones see each other. Choose a player to follow them.</p>
+  <p class="sample">Every signed-in player is seated by one home server. Venues are one server each, and the lines to them show who seated their players. The movement link joins the home servers, so players on different ones see each other. Choose a player to follow them.</p>
   <section class="map" id="map"><svg id="wires" aria-hidden="true"></svg><div id="nodes" class="map"></div><svg id="movers" aria-hidden="true"></svg></section>
   <h2>Who is missing someone</h2>
-  <p class="sample">For each place, whether every player on the movement link is being sent every other linked player there from the other island servers. A change is judged once each server has reported again after it.</p>
+  <p class="sample">For each place, whether every player on the movement link is being sent every other linked player there from the other home servers. A change is judged once each server has reported again after it.</p>
   <section class="list" id="places"></section>
   <h2>One player's journey</h2>
   <div class="controls"><label>Player <select id="player"></select></label></div>
@@ -71,7 +71,9 @@ ${SCRIPT}
 var SETTLE_MS = 5000, SLOW_MS = 3000, HOUR = 3600000, MOVE_MS = 1400;
 var chosen = 0, crowds = new Map(), listed = [];
 var placeOf = function (s) { return s.place || s.zone; };
-var isHome = function (name) { return /^island(:\d+)?$/.test(name); };
+var isHome = function (name) { return /^island:\d+$/.test(name); };
+// One each for every home: neither a home nor a place.
+var isShared = function (name) { return name === "island" || name === "island-props"; };
 var item = function (title, text, end) { return '<div class="item"><b>' + esc(title) + '</b><span class="meta">' + text + "</span>" + end + "</div>"; };
 
 // Every account once, on the Room it reached last: two Rooms can both list a player as they cross.
@@ -130,17 +132,17 @@ function wiresOf(g) {
   return { list: out, linked: linked };
 }
 function renderMap(g, t) {
-  var on = new Map(), venues = "", homes = "", games = "", total = 0;
+  var on = new Map(), venues = "", homes = "", shared = "", games = "", total = 0;
   g.people.forEach(function (p) { if (!on.has(p.room.key)) on.set(p.room.key, []); on.get(p.room.key).push(p); });
   g.rooms.forEach(function (row) {
     var html = node(row, t, on.get(row.key) || []);
-    if (isHome(row.name)) homes += html; else venues += html;
+    if (isHome(row.name)) homes += html; else if (isShared(row.name)) shared += html; else venues += html;
   });
   g.games.forEach(function (row) { games += gameNode(row, t); });
   var w = wiresOf(g);
   w.linked.forEach(function (n) { total += n; });
-  var link = w.linked.size ? '<section class="tier"><div class="link" data-node="link">Movement link · ' + many(total, "player") + " on " + many(w.linked.size, "island server") + "</div></section>" : "";
-  if (put("nodes", tier("Venues", venues) + tier("Island servers", homes) + link + tier("Game servers", games)
+  var link = w.linked.size ? '<section class="tier"><div class="link" data-node="link">Movement link · ' + many(total, "player") + " on " + many(w.linked.size, "home server") + "</div></section>" : "";
+  if (put("nodes", tier("Venues", venues) + tier("Home servers", homes) + link + tier("Shared servers", shared) + tier("Game servers", games)
     || '<div class="empty">No server has reported yet.</div>')) S.wires = null;
   var sign = JSON.stringify(w.list);
   if (S.wires !== sign) { S.wires = sign; S.pairs = w.list; drawWires(); }
@@ -209,7 +211,7 @@ function renderPlaces(checks, partial) {
   put("places", checks.map(function (c) {
     var text = many(c.list.length, "player") + " on " + Array.from(c.servers).map(function (s) { return serverName(s[0]) + " (" + s[1] + ")"; }).join(", ");
     text = esc(text);
-    c.short.forEach(function (x) { text += "<br>" + esc(x.p.s.login + " on " + serverName(x.p.room.name) + " is sent " + x.p.s.across + " of " + x.due + " from other island servers"); });
+    c.short.forEach(function (x) { text += "<br>" + esc(x.p.s.login + " on " + serverName(x.p.room.name) + " is sent " + x.p.s.across + " of " + x.due + " from other home servers"); });
     if (c.apart.length) text += "<br>" + esc("Not on the link: " + c.apart.map(function (p) { return p.s.login + " (" + serverName(p.room.name) + ")"; }).join(", "));
     var end = c.short.length ? pill("bad", c.short.length + " missing someone") : c.waiting ? pill("mute", "Checking") : c.apart.length ? pill("warn", "Not all linked")
       : pill("ok", c.servers.size > 1 ? "All linked" : "One server");

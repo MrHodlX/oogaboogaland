@@ -16,7 +16,7 @@ import { islandMotion } from "../src/island-motion.js";
 import { movementAuthority } from "../src/movement-authority.js";
 import { placeNotes } from "../src/place-note.js";
 import { fenced, linkedZone, offsetOf } from "../src/linked-zones.js";
-import { MOST } from "../src/partition-policy.js";
+import { MOST, homeSeats } from "../src/partition-policy.js";
 import { routeUpgrade, socketHome, splitIsland, venueName } from "../src/socket-home.js";
 const { DatabaseSync } = await import("node:sqlite");
 const { MovementControl, MovementDirectory, MovementOwner } = await import("../src/movement-directory.js");
@@ -86,7 +86,7 @@ function world(t, vars = {}) {
   const homes = new Map(), rooms = [];
   const socket = () => ({ sent: [], store: null, send(text) { this.sent.push(JSON.parse(text)); }, close(...why) { this.closed = why; },
     serializeAttachment(v) { this.store = JSON.parse(JSON.stringify(v)); }, deserializeAttachment() { return this.store; } });
-  const context = { ...protocol, ...studio, sfuClient, sha256Hex, CAST_ROWS: [], splitIsland, venueName, socketHome, islandMotion, movementAuthority, placeNotes, fenced, MOST,
+  const context = { ...protocol, ...studio, sfuClient, sha256Hex, CAST_ROWS: [], splitIsland, venueName, socketHome, islandMotion, movementAuthority, placeNotes, fenced, MOST, homeSeats,
     receiveOutside, shareOutside, actionBatch, interactionMessage, recoverInteractions,
     multiplayerRuntime: () => true, DurableObject: class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } },
     WebSocketPair: class { constructor() { this[0] = socket(); this[1] = socket(); } },

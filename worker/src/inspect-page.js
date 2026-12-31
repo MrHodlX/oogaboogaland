@@ -201,7 +201,7 @@ function roomCard(row) {
   if (st.draining !== undefined)
     body += fields([["placement", st.draining ? "draining · no new arrivals" : "accepting eligible arrivals"]]);
   var p = st.pressure;
-  if (p) body += fields([["socket home pressure", dur(now() - p.at) + " ago · " + (now() - p.at > 5000 ? "stale" : "budget ratios")],
+  if (p) body += fields([["home server pressure", dur(now() - p.at) + " ago · " + (now() - p.at > 5000 ? "stale" : "budget ratios")],
     ["measured CPU", p.partial ? "unavailable" : num(p.cpu, 2) + "×"],
     ["socket bytes", num(p.incoming, 2) + "× in · " + num(p.outgoing, 2) + "× out"],
     ["flush pressure", num(p.tickLate, 2) + "× late · " + num(p.backlog, 2) + "× queued · " + num(p.snapshotAge, 2) + "× age"]]);
@@ -486,7 +486,7 @@ function renderOwners(data) {
     if (physical.homes) {
       homes.push(["allocated", physical.total + " seats · " + (physical.draining ? "draining" : "partitioned")]);
       physical.homes.forEach(function (o) {
-        homes.push(["island:" + o.home, o.seats + " / 32"]);
+        homes.push([serverName("island:" + o.home), o.seats + " / 32"]);
       });
     }
   }
@@ -513,7 +513,7 @@ function renderOwners(data) {
   }
   $("owners").innerHTML = '<article class="card"><h3>Site roster</h3>' + fields(membership)
     + '</article><article class="card"><h3>Outside pilot</h3>' + fields(seats) + '</article>'
-    + (homes.length ? '<article class="card"><h3>Socket homes</h3>' + fields(homes) + '</article>' : "")
+    + (homes.length ? '<article class="card"><h3>Home servers</h3>' + fields(homes) + '</article>' : "")
     + (b ? '<article class="card"><h3>Density balancing</h3>' + fields(balance) + '</article>' : "");
   S.readAt = data.at;
   readAge();

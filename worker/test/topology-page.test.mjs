@@ -35,12 +35,12 @@ test("contract: a player the link does not deliver is named, once every server h
   const crowd = (at, across) => [room("island:1", [player(1, 1, { across: 2 }), player(2, 1, { across })], at),
     room("island:2", [player(3, 2, { across: 2 }), player(4, 2, { across: 2 })], at)];
   const p = page(crowd(START, 1));
-  assert.match(p.text("places"), /Valhodl 4 players on Island server 1 \(2\), Island server 2 \(2\) Checking/);
+  assert.match(p.text("places"), /Valhodl 4 players on Home server 1 \(2\), Home server 2 \(2\) Checking/);
   // Time alone proves nothing: this Room has not spoken since.
   p.update(START + 20000);
   assert.match(p.text("places"), /Checking/);
   p.update(START + 21000, crowd(START + 21000, 1));
-  assert.match(p.text("places"), /ooga2 on Island server 1 is sent 1 of 2 from other island servers 1 missing someone/);
+  assert.match(p.text("places"), /ooga2 on Home server 1 is sent 1 of 2 from other home servers 1 missing someone/);
   assert.match(p.text("tiles"), /4 players 2 servers with players 1 missing someone/);
   p.update(START + 22000, crowd(START + 22000, 2));
   assert.match(p.text("places"), /All linked/);
@@ -93,7 +93,7 @@ test("rule: the check leaves out whoever is held, elsewhere, off the link, witho
     room("island:2", [player(3, 2, { held: true }), player(4, 2, { body: null }), player(5, 2, { zone: "lab", place: "lab" }), player(6, 2, { zone: "none", place: "none" })], t)];
   const p = page(rows(START));
   p.update(at, rows(at));
-  assert.match(p.text("places"), /Valhodl 1 player on Island server 1 \(1\) One server EntropyLab 1 player on Island server 2 \(1\) One server/);
+  assert.match(p.text("places"), /Valhodl 1 player on Home server 1 \(1\) One server EntropyLab 1 player on Home server 2 \(1\) One server/);
   assert.doesNotMatch(p.text("places"), /Between|missing/);
   // In one place on a server the link does not reach: said, and not counted as missing.
   p.update(at, [room("island-hq", [player(7, 1, { zone: "hq", place: "outside", linked: false })], at), room("island:2", [player(5, 2, { zone: "outside", place: "outside" })], at)]);
@@ -102,17 +102,17 @@ test("rule: the check leaves out whoever is held, elsewhere, off the link, witho
 });
 
 test("contract: the map puts an account once, on the server it reached last, under the place it stands in", () => {
-  const p = page([room("island:1", [player(1, 1), player(2, 1, { held: true })]), room("island:10", []), room("island:2", []),
+  const p = page([room("island:1", [player(1, 1), player(2, 1, { held: true })]), room("island:10", []), room("island:2", []), room("island", []), room("island-props", []),
     room("arcade", [player(1, 1, { zone: "arcade.hall", place: "arcade.hall", linked: false, since: START - 10 })]),
     report("GameHost", "keep:keep:v1", { status: "running", sockets: 3, maxSockets: 128, running: true }, START)]);
   const map = p.text("nodes");
-  assert.match(map, /^Venues Ooga Arcade 1 of 32 seats arcade\.hall · 1 ooga1 Island servers Island server 1 2 of 32 seats Valhodl · 1 ooga2 \(held\) Island server 2 Island server 10 Game servers keep:keep:v1 3 connections of 128 · running$/);
+  assert.match(map, /^Venues Ooga Arcade 1 of 32 seats arcade\.hall · 1 ooga1 Home servers Home server 1 2 of 32 seats Valhodl · 1 ooga2 \(held\) Home server 2 Home server 10 Shared servers Shared island services Loose objects server Game servers keep:keep:v1 3 connections of 128 · running$/);
   assert.equal(map.match(/ooga1 /g).length, 1);
   // Back home, before the arcade has said they left.
   p.update(START + 1, [room("island:1", [player(1, 1, { since: START }), player(2, 1, { held: true })], START + 1)]);
-  assert.match(p.text("nodes"), /Island server 1 2 of 32 seats Valhodl · 2 ooga1 ooga2 \(held\)/);
+  assert.match(p.text("nodes"), /Home server 1 2 of 32 seats Valhodl · 2 ooga1 ooga2 \(held\)/);
   p.update(START + 1, [], [], ["Room:arcade", "Room:island:10"]);
-  assert.match(p.text("nodes"), /^Island servers Island server 1 .*ooga1/);
+  assert.match(p.text("nodes"), /^Home servers Home server 1 .*ooga1/);
   assert.doesNotMatch(p.text("nodes"), /server 10/);
 });
 
@@ -126,7 +126,7 @@ test("contract: a journey is one player's lines in order, told by account throug
   assert.match(p.elements.player.innerHTML, /<option value="2">ooga2 \(gone\)<\/option><option value="1">renamed<\/option>/);
   p.choose(1);
   const told = p.text("journey");
-  assert.match(told, /join Island server 1 .*zone Island server 1 · outside → bifrost · 3s later .*move Ooga Arcade · island:1 → arcade · arrived · 40 ms · home island:1 · 3s later now here Ooga Arcade · arcade\.hall · seated by Island server 1$/);
+  assert.match(told, /join Home server 1 .*zone Home server 1 · outside → bifrost · 3s later .*move Ooga Arcade · island:1 → arcade · arrived · 40 ms · home island:1 · 3s later now here Ooga Arcade · arcade\.hall · seated by Home server 1$/);
   assert.doesNotMatch(told, /ooga2|tab/);
 });
 
@@ -139,8 +139,8 @@ test("contract: failed and slow moves, held seats, silent servers and missing de
     line(1, "move", 1, START - 1000, { ...ok, result: "failed", why: "TypeError" }), line(2, "move", 2, START - 1000, { ...ok, ms: 4500 }),
     line(3, "move", 3, START - 1000, ok), line(4, "move", 3, START - 3700000, { ...ok, result: "refused" })]);
   const said = p.text("health");
-  for (const part of [/Move failed ooga1 · Island server 1 → Ooga Arcade · TypeError · 40 ms/, /Slow move ooga2 .* 4500 ms/, /Held seat ooga1 on Island server 1 · last heard 4s ago/,
-    /No word Island server 2 · last reported 5m00s ago/, /No detail Island server 3 named 1 of its 2 players/, /Site roster Ooga Arcade/, /Arrivals Ooga Arcade · 1 error, 2 conflicts/, /Draining Ooga Arcade/])
+  for (const part of [/Move failed ooga1 · Home server 1 → Ooga Arcade · TypeError · 40 ms/, /Slow move ooga2 .* 4500 ms/, /Held seat ooga1 on Home server 1 · last heard 4s ago/,
+    /No word Home server 2 · last reported 5m00s ago/, /No detail Home server 3 named 1 of its 2 players/, /Site roster Ooga Arcade/, /Arrivals Ooga Arcade · 1 error, 2 conflicts/, /Draining Ooga Arcade/])
     assert.match(said, part);
   assert.doesNotMatch(said, /ooga3/);
   assert.match(p.text("tiles"), /— players .*— missing someone 3 moves, last hour 1 failed moves/);

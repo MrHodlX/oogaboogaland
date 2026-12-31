@@ -781,7 +781,7 @@ test("the page and its feed are a 404 to everyone the allowlist does not name", 
   assert.equal(forwarded.headers.get("x-viewer-id"), "7", "the viewer is who the session says");
 });
 
-test("contract: an upgrade no island server could seat is one line from the Worker itself", async () => {
+test("contract: an upgrade no home server could seat is one line from the Worker itself", async () => {
   const SITE = "https://site.test", FAR = 4102444800;
   const player = { id: 7, login: "ooga-dev", banned_at: null, created_at: 1, token_hash: "h", expires_at: FAR, last_used_at: FAR };
   const DB = { prepare: () => ({ bind: () => ({ first: async () => player, run: async () => ({}) }) }), batch: async () => [] };
