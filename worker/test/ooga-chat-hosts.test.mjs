@@ -1,6 +1,7 @@
 // Hosted chats (docs/ooga-chat-hosts.md) through their objects on a fake host: starting one in the directory, a chat's
 // socket (protocol 2), a request answered, an invite taken up, a host's mute, removal, co-hosts' limits, the host's hold
 // and succession, the end, one voice an account across chats, and the bridge reaching only a live chat.
+// The Voice Only pilot exercises both signed routes with an in-memory meter and a simulated sender.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1, readJsonc } from "./cloudflare-host.mjs";
@@ -61,9 +62,9 @@ const islandDb = () => memoryD1(new URL("../migrations/", import.meta.url));
 const fixtures = islandDb();
 for (const id of [1, 2, 3, 4, ...Array.from({ length: CHATS_MAX }, (_, i) => 100 + i)])
   fixtures.raw.prepare("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (?, 1, 'fixture')").run(id);
-const world = async (DB = fixtures) => {
+const world = async (DB = fixtures, pilot) => {
   const objects = new Map();
-  const env = { OOGA_CHAT_FEATURES: "bridge,chats", ENVIRONMENT: "staging" };
+  const env = { OOGA_CHAT_FEATURES: "bridge,chats", ENVIRONMENT: "staging", ...pilot };
   const dirCtx = fakeCtx();
   const directory = new ChatDirectory(dirCtx, { ...env, DB });
   await dirCtx.ready;
@@ -281,12 +282,12 @@ test("rule: invalid App grants and incomplete or public-only reads cannot replac
   assert.equal(await hostAccess(DB, 101, now), 1);
 });
 
-test("contract: both signed-in start routes use the private roster and respect explicit decisions without calling GitHub", async (t) => {
+const signedRoutes = async (t, pilot) => {
   const island = await import("../src/chats.js"), edge = await import("../chat/src/chats.js");
   const { handleEnvelope, OPS } = await import("../src/chat-bridge.js");
   const db = await import("../src/db.js"), auth = await import("../chat/src/session.js");
   const config = (suffix) => readJsonc(new URL("../../wrangler." + suffix + "production.jsonc", import.meta.url));
-  const production = config(""), DB = islandDb(), w = await world(DB);
+  const production = config(""), DB = islandDb(), w = await world(DB, pilot);
   const staging = readJsonc(new URL("../../wrangler.staging.jsonc", import.meta.url));
   for (const worker of [staging, production]) assert.ok(worker.compatibility_flags.includes("fetch_redirect_error"));
   assert.ok(production.d1_databases.some((d) => d.binding === "DB" && d.migrations_dir === "worker/migrations"));
@@ -294,20 +295,25 @@ test("contract: both signed-in start routes use the private roster and respect e
   const oc = { ...config("ooga-chat.").vars, DB: memoryD1(new URL("../chat/migrations/", import.meta.url)),
     GITHUB_CLIENT_SECRET: "fixture", OBL: { call: (envelope) => handleEnvelope(w.env, envelope, OPS) } };
   t.after(() => { DB.raw.close(); oc.DB.raw.close(); });
-  const post = (url, cookie, zone) => new Request(url, { method: "POST", headers: { origin: new URL(url).origin, cookie },
-    body: JSON.stringify({ title: "Team", zone, open: true, id: "gh:95375789", login: "w-s-bitcoin",
+  const post = (url, cookie, zone, voiceReset) => new Request(url, { method: "POST", headers: { origin: new URL(url).origin, cookie },
+    body: JSON.stringify({ title: "Team", zone, voiceReset, open: !pilot, id: "gh:95375789", login: "w-s-bitcoin",
       plus: true, team: true, enabled: ["chat.host", "stream.host"] }) });
-  const startIsland = async (id, login) => {
+  const startIsland = async (id, login, zone = "live", reset) => {
     await db.upsertPlayerFromGitHub(DB, { id, login });
     const token = await db.createSession(DB, id, "test");
-    const req = post(w.env.SITE_ORIGIN + "/api/chats", "__Host-obl_session=" + token, "live");
+    const req = post(w.env.SITE_ORIGIN + "/api/chats", "__Host-obl_session=" + token, zone, reset);
     return island.handleChats(req, w.env, new URL(req.url));
   };
-  const startChatApp = async (id, login, provider = "github") => {
+  const startChatApp = async (id, login, provider = "github", reset) => {
     const p = await auth.upsertPrincipal(oc.DB, { provider, providerUserId: String(id), login, display: login, avatarUrl: null });
     const token = await auth.createSession(oc.DB, p.id, "test");
-    return edge.handleChats(post(oc.SITE_ORIGIN + "/api/chat/chats", "__Host-ooga_chat_session=" + token, "none"), oc, {});
+    return edge.handleChats(post(oc.SITE_ORIGIN + "/api/chat/chats", "__Host-ooga_chat_session=" + token, "none", reset), oc, {});
   };
+  return { DB, db, w, startIsland, startChatApp };
+};
+
+test("contract: both signed-in start routes use the private roster and respect explicit decisions without calling GitHub", async (t) => {
+  const { DB, db, w, startIsland, startChatApp } = await signedRoutes(t);
   const seed = readFileSync(new URL("../migrations/0038_chat_hosts.sql", import.meta.url), "utf8");
   DB.raw.exec(seed);
   assert.equal(DB.raw.prepare("SELECT COUNT(*) AS n FROM chat_host_access").get().n, 10);
@@ -362,6 +368,345 @@ test("contract: both signed-in start routes use the private roster and respect e
   DB.raw.exec("DROP TABLE chat_host_access");
   assert.equal((await startIsland(95375789, "w-s-bitcoin")).status, 503);
   assert.equal((await startChatApp(95375789, "w-s-bitcoin")).status, 503);
+});
+
+// Only this local sender issues metered SFU sessions and reports final delivery.
+const pilotRoutes = async t => {
+  now += START_GAP_MS;
+  const { upsertPlayerFromGitHub } = await import("../src/db.js");
+  const { bindTerm, recordTermEvent, readCoverage, readHostingUsage } = await import("../src/ooga-plus.js");
+  const sender = {
+    active: null, sessions: 0, ms: 0, bytes: 0,
+    async limits() { return { slots: 1, viewers: 6, ms: 120000, bytes: 10000000, windowBytes: 1000000 }; },
+    async activate(window) {
+      assert.equal(this.active, null);
+      assert.deepEqual(Object.keys(window).sort(), ["bytes", "lease", "session", "stopAt", "viewers"]);
+      this.active = window;
+      return true;
+    },
+    async newSession(session, lease) {
+      assert.equal(this.active.session, session);
+      assert.equal(this.active.lease, lease);
+      return { sessionId: "synthetic-" + ++this.sessions };
+    },
+    async finish(session, lease) {
+      assert.equal(this.active.session, session);
+      assert.equal(this.active.lease, lease);
+      this.active = null;
+      const { ms, bytes } = this;
+      this.ms = this.bytes = 0;
+      return { ms, bytes };
+    },
+  };
+  const routes = await signedRoutes(t, { OOGA_PLUS_CHAT: "1", VOICE_HOSTING: sender });
+  const { DB, startIsland, startChatApp } = routes;
+  await upsertPlayerFromGitHub(DB, { id: 1, login: "amy" });
+  const term = await bindTerm(DB, { playerId: 1, origin: "pilot", source: "gift", offer: "monthly-v1" });
+  await recordTermEvent(DB, term, "grant", now);
+  const start = (island, reset) => island ? startIsland(1, "amy", "none", reset) : startChatApp(1, "amy", "github", reset);
+  const quote = async island => {
+    const r = await start(island);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("cache-control"), /no-store/);
+    const result = await r.json();
+    assert.deepEqual(Object.keys(result), ["allowance"]);
+    assert.deepEqual(Object.keys(result.allowance).sort(), ["bytes", "low", "ms", "resetAt"]);
+    return result.allowance;
+  };
+  return { ...routes, sender, start, quote, usage: async id => readHostingUsage(DB, id, now, (await readCoverage(DB, id, now)).since),
+    expire: () => recordTermEvent(DB, term, "reverse", now) };
+};
+
+test("contract: both signed routes quote and start Voice Only with independent coverage, never Go Live", async t => {
+  const { w, DB, quote, start, sender, usage, startIsland, startChatApp } = await pilotRoutes(t);
+  assert.equal((await startChatApp(1, "amy", "x")).status, 403);
+  assert.equal((await startIsland(1, "amy")).status, 503, "a subscription cannot replace a missing Go Live roster");
+  now += 60000; // Give each surface its own four directory attempts, including the upgrade.
+  for (const island of [false, true]) {
+    const { resetAt } = await quote(island);
+    assert.equal(w.directory.list().length, 0);
+    assert.equal(sender.active, null);
+    assert.equal((await start(island, resetAt - 1)).status, 200);
+    const response = await start(island, resetAt);
+    assert.equal(response.status, 201);
+    const { chat } = await response.json();
+    assert.deepEqual(Object.keys(chat).sort(), ["id", "title", "zone"]);
+    assert.equal(chat.zone, "none");
+    const room = await connect(w, chat.id, 1);
+    const first = sender.active;
+    assert.ok(first && first.session !== chat.id);
+    assert.equal((await start(!island, resetAt)).status, 409);
+    assert.equal((await w.directory.reserveLive(chat.id, "gh:1")).code, "unavailable");
+    assert.doesNotMatch(JSON.stringify([w.directory.list(), room.ws.sent, await room.a.preview()]), /allowance|stopAt|voiceReset|used_bytes|starter|reserved/);
+    await ask(room, { type: "end" });
+    assert.equal(room.ws.closed.code, CLOSE.ended);
+    assert.equal((await usage(1))[0].stopAt, null);
+    assert.equal(sender.active, null);
+    now += START_GAP_MS;
+  }
+  const { resetAt } = await quote(true);
+  DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (1, 0, 'deny')");
+  assert.equal((await start(false, resetAt)).status, 403, "a quote grants nothing");
+  assert.equal(w.directory.list().length, 0);
+});
+
+test("rule: free listeners, co-host consent, reconnect and handover retain the original voice budget until expiry", async t => {
+  const { w, DB, sender, usage, start, quote, expire, startChatApp } = await pilotRoutes(t);
+  await refresh(DB, [42, 101]);
+  w.env.REALTIME_APP_ID = "fixture";
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const { tracks = [] } = init.body ? JSON.parse(init.body) : {};
+    return Response.json({ tracks: tracks.map(track => ({ ...track, mid: "0" })),
+      sessionDescription: { type: "answer", sdp: "v=0" } });
+  });
+  const { resetAt } = await quote(false);
+  const { chat } = await (await start(false, resetAt)).json();
+  const host = await connect(w, chat.id, 1), guest = await connect(w, chat.id, 3);
+  const a = w.objects.get(chatName(chat.id)).a;
+  const media = async (p, op, extra = {}) => {
+    const c = a.model.conns.get(p.connId);
+    const r = await a.media.request(op, c, { generation: c.lease?.generation, ...extra });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const speakTo = async (speaker, listener) => {
+    assert.equal((await ask(speaker, { type: "setRole", role: "speaker" })).ok, true);
+    await media(speaker, "publish/open");
+    await media(speaker, "publish/offer", { mid: "0", sdp: "v=0" });
+    await media(speaker, "publish/ready");
+    await media(listener, "receive/open");
+    const { tracks } = await media(listener, "receive/sync");
+    assert.deepEqual(tracks.map(t => t.participant), [a.model.conns.get(speaker.connId).id]);
+  };
+  await speakTo(host, guest);
+  assert.equal(you(guest).speak, "none");
+  assert.equal((await ask(guest, { type: "ask" })).ok, true);
+  assert.equal((await ask(host, { type: "answer", id: "gh:3", approve: true })).ok, true);
+  await speakTo(guest, host);
+  assert.equal(sender.sessions, 4);
+  assert.equal((await ask(host, { type: "cohost", id: "gh:3", on: true })).ok, true);
+  assert.equal(you(guest).rank, "");
+  assert.equal((await ask(guest, { type: "cohostAnswer", accept: true })).ok, true);
+  const visitor = await connect(w, chat.id, 4);
+  assert.equal((await ask(host, { type: "remove", id: "gh:4" })).ok, true);
+  assert.equal(visitor.ws.closed.code, CLOSE.removed);
+  const first = sender.active;
+  await a.webSocketClose(host.ws);
+  const back = await connect(w, chat.id, 1);
+  assert.equal(you(back).rank, "host");
+  assert.equal((await ask(back, { type: "handover", id: "gh:3" })).ok, true);
+  await w.settle();
+  assert.equal(a.roles.host, "gh:3");
+  assert.equal((await w.directory.reserveLive(chat.id, "gh:3")).code, "capability_required");
+  assert.equal((await start(true, resetAt)).status, 409);
+  assert.equal((await startChatApp(3, "cyd")).status, 409);
+  sender.ms = 9000;
+  sender.bytes = 72000;
+  now += 25000;
+  await a.alarm();
+  assert.equal(sender.active.session, first.session);
+  assert.notEqual(sender.active.lease, first.lease);
+  assert.equal((await usage(1))[0].ms, 111000);
+  assert.deepEqual(await usage(3), []);
+  await expire();
+  now += 25000;
+  await a.alarm();
+  assert.equal(sender.active, null);
+  await w.settle();
+  assert.equal(guest.ws.closed.code, CLOSE.ended);
+  assert.equal(w.directory.has(chat.id), false);
+  assert.equal((await usage(1))[0].stopAt, null);
+  now += START_GAP_MS;
+  assert.equal((await startChatApp(3, "cyd")).status, 403);
+});
+
+test("rule: a quiet pilot ends at the idle limit without consuming the starter's allowance", async t => {
+  const { w, sender, quote, start, usage } = await pilotRoutes(t);
+  const before = await quote(true);
+  const { chat } = await (await start(true, before.resetAt)).json();
+  const { a, ctx } = w.objects.get(chatName(chat.id));
+  const at = now;
+  await connect(w, chat.id, 1);
+  while (now < at + 60000) {
+    assert.equal(w.directory.has(chat.id), true);
+    assert.ok(ctx.alarm > now && ctx.alarm <= at + 60000);
+    now = ctx.alarm;
+    await ctx.storage.setAlarm(null);
+    await a.alarm();
+  }
+  await w.settle();
+  assert.equal(w.directory.has(chat.id), false);
+  assert.equal(sender.active, null);
+  const [left] = await usage(1);
+  assert.equal(left.ms, before.ms);
+  assert.equal(left.bytes, before.bytes);
+});
+
+test("regression: a direct stream cannot become unmetered Voice Only after exhausting the allowance", async t => {
+  const { w, DB, startIsland, start, quote, sender } = await pilotRoutes(t);
+  await refresh(DB, [42, 1]);
+  const limits = await sender.limits();
+  sender.limits = async () => ({ ...limits, bytes: 100 });
+  const { chat } = await (await start(true, (await quote(true)).resetAt)).json();
+  const { a } = w.objects.get(chatName(chat.id));
+  const host = await connect(w, chat.id, 1, { principal: "ob_1" });
+  const c = a.model.conns.get(host.connId), first = sender.active;
+  assert.equal(await a.beginGameplay(c), "");
+  assert.equal(a.youFor(host.connId).stopEndsChat, undefined);
+  assert.ok((await a.gameplay.request(c, { action: "stop" })).ok);
+  assert.equal(a.chat.zone, "none");
+  assert.equal(sender.active, first);
+  sender.ms = 1000;
+  sender.bytes = 100;
+  now += 25000;
+  await a.alarm();
+  now += START_GAP_MS;
+  assert.equal((await (await start(true)).json()).error.code, "voice_exhausted");
+  const direct = await (await startIsland(1, "amy")).json();
+  assert.equal(direct.chat.zone, "live");
+  const island = await connect(w, direct.chat.id, 1, { principal: "ob_1" });
+  const room = w.objects.get(chatName(direct.chat.id)).a;
+  assert.equal(room.youFor(island.connId).stopEndsChat, true);
+  assert.ok((await room.gameplay.request(room.model.conns.get(island.connId), { action: "stop" })).ok);
+  await w.settle();
+  assert.equal(room.roles.ended, true);
+  assert.equal(w.directory.has(direct.chat.id), false);
+});
+
+test("regression: retry the directory within the lease and remember an unanswered removal across wake", async t => {
+  const { w, start, quote, sender } = await pilotRoutes(t);
+  const { chat } = await (await start(false, (await quote(false)).resetAt)).json();
+  const { a, ctx } = w.objects.get(chatName(chat.id));
+  const directory = w.env.CHATS, first = sender.active;
+  const down = { getByName() { throw Error("offline"); } };
+  const tick = async (room, at) => {
+    now = at;
+    await ctx.storage.setAlarm(null);
+    await room.alarm();
+  };
+  w.env.CHATS = down;
+  await tick(a, first.stopAt - 5000);
+  assert.equal(sender.active, first);
+  assert.ok(ctx.alarm > now && ctx.alarm < first.stopAt);
+  w.env.CHATS = directory;
+  sender.ms = 1200;
+  sender.bytes = 100;
+  await tick(a, ctx.alarm);
+  assert.notEqual(sender.active.lease, first.lease);
+  w.env.CHATS = down;
+  await tick(a, sender.active.stopAt);
+  await w.settle();
+  assert.equal(sender.active, null);
+  assert.equal(await ctx.storage.get("chat"), undefined);
+  assert.equal(await ctx.storage.get("directoryGone"), chat.id);
+  assert.equal(w.directory.has(chat.id), true);
+  const awake = new Audience(ctx, w.env);
+  await ctx.ready;
+  assert.ok(ctx.alarm > now);
+  w.env.CHATS = directory;
+  await tick(awake, ctx.alarm);
+  assert.equal(await ctx.storage.get("directoryGone"), undefined);
+  assert.equal(w.directory.has(chat.id), false);
+  now += START_GAP_MS;
+  await quote(false);
+});
+
+test("contract: lost delivery acknowledgement retries the sealed totals once inside final grace", async t => {
+  const { w, start, quote, sender, DB, usage } = await pilotRoutes(t);
+  const before = await quote(false);
+  const { chat } = await (await start(false, before.resetAt)).json();
+  const { a } = w.objects.get(chatName(chat.id));
+  const prepare = DB.prepare.bind(DB);
+  let writes = 0;
+  t.mock.method(DB, "prepare", sql => {
+    const stmt = prepare(sql);
+    if (!sql.includes("SET used_ms = used_ms +")) return stmt;
+    return { bind: (...values) => ({ run: async () => {
+      const result = await stmt.bind(...values).run();
+      if (++writes === 1) {
+        now += 6000;
+        throw Error("lost reply");
+      }
+      return result;
+    } }) };
+  });
+  sender.ms = 8000;
+  sender.bytes = 900;
+  now += 25000;
+  await a.alarm();
+  assert.equal(writes, 2);
+  assert.equal(w.directory.has(chat.id), false);
+  const [left] = await usage(1);
+  assert.equal(left.ms, before.ms - 8000);
+  assert.equal(left.bytes, before.bytes - 900);
+});
+
+test("rule: a metered chat wakes with the same payer and a suspension overrides a manual grant", async t => {
+  const { w, sender, usage, start, quote, DB } = await pilotRoutes(t);
+  const { resetAt } = await quote(true);
+  const { chat } = await (await start(true, resetAt)).json();
+  const original = sender.active;
+  sender.ms = 10000;
+  sender.bytes = 1000000;
+  now += 25000;
+  const { ctx } = w.objects.get(chatName(chat.id));
+  const awake = new Audience(ctx, w.env);
+  await ctx.ready;
+  await awake.alarm();
+  assert.equal(sender.active.session, original.session);
+  assert.notEqual(sender.active.lease, original.lease);
+  assert.equal((await usage(1))[0].bytes, 9000000);
+  // A manual grant does not override a suspension or let a socket outlast this window.
+  DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (1, 1, 'manual')");
+  DB.raw.exec("UPDATE players SET banned_at = 1 WHERE id = 1");
+  now += 25000;
+  await awake.alarm();
+  assert.equal(w.directory.has(chat.id), false);
+  assert.equal(sender.active, null);
+  now += START_GAP_MS;
+  assert.equal((await start(false, resetAt)).status, 403);
+});
+
+test("contract: an exhausted Voice Only allowance blocks a new start without disclosing usage to a guest", async t => {
+  const { w, sender, start, quote, usage, startChatApp } = await pilotRoutes(t);
+  const limits = await sender.limits();
+  sender.limits = async () => ({ ...limits, bytes: 100 });
+  const { resetAt } = await quote(false);
+  const { chat } = await (await start(false, resetAt)).json();
+  const guest = await connect(w, chat.id, 3);
+  sender.ms = 2000;
+  sender.bytes = 100;
+  now += 25000;
+  await guest.a.alarm();
+  assert.equal(w.directory.has(chat.id), false);
+  assert.equal((await usage(1))[0].bytes, 0);
+  assert.doesNotMatch(JSON.stringify(guest.ws.sent), /allowance|[Ee]xhausted|resetAt|stopAt/);
+  now += START_GAP_MS;
+  const result = await startChatApp(1, "amy");
+  assert.equal(result.status, 403);
+  assert.equal((await result.json()).error.code, "voice_exhausted");
+});
+
+test("rule: failed sender admission and missing delivery reports cannot leave an unmetered voice chat", async t => {
+  const { w, sender, quote, start, usage } = await pilotRoutes(t);
+  const activate = sender.activate;
+  sender.activate = async () => false;
+  const { resetAt } = await quote(true);
+  assert.equal((await start(true, resetAt)).status, 503);
+  assert.equal(w.directory.list().length, 0);
+  assert.equal((await usage(1))[0].stopAt, null);
+  sender.activate = activate;
+  now += START_GAP_MS;
+  const { chat } = await (await start(true, resetAt)).json();
+  const host = await connect(w, chat.id, 1);
+  sender.finish = async () => { throw Error("unreachable"); };
+  now += 25000;
+  await host.a.alarm();
+  assert.equal(w.directory.has(chat.id), false);
+  assert.equal(host.ws.closed.code, CLOSE.ended);
+  assert.equal((await usage(1))[0].stopAt, sender.active.stopAt);
+  now = sender.active.stopAt;
+  assert.equal((await usage(1))[0].stopAt, null);
 });
 
 test("rule: incomplete, unauthorized and late refreshes cannot replace a verified roster or extend its lifetime", async (t) => {

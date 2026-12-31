@@ -6,7 +6,7 @@ The island Worker periodically reads all active OogaBoogaX members from GitHub, 
 and people who have never played. Its private D1 database holds only the latest complete list of numeric
 GitHub IDs and the time of that check, replacing it at the next successful sync. After an hour without a
 successful sync the saved list stops granting access. The apps never receive the list. The Worker uses it
-only to check the signed-in account when starting Voice Only or Go Live. D1 separately keeps manual
+only for chat hosting decisions, including the disabled Voice Only pilot’s renewals. D1 separately keeps manual
 decisions and the historical public team seed indefinitely for audit (ID, decision, reference and time).
 To limit database reads, the directory keeps at most 60 recent lookup attempts (numeric account ID and time), including refusals. It drops entries aged a minute or more at the next attempted lookup.
 On upgrade, the island discards retired travel reservations. Each old chat discards its saved appearances and travel state and asks its obsolete isolated Room to clear its own storage. A failed cleanup retains the chat code for retry.
@@ -59,6 +59,16 @@ Expired rows grant no capacity and expired periods disappear from the private vi
 Only the owner can read remaining allowances and deadlines. No recipient identities,
 listening history, room content or media are stored by the meter. Agree a retention
 period for inactive accounts before live metering.
+
+The disabled [Voice Only pilot](ooga-chat-hosts.md#voice-only-pilot) returns a
+private quote to the authenticated starter in either app. The page sends back
+only the reset time alongside the chat settings. The directory keeps the original
+starter and the chat stores the responsible account and current window until the
+chat ends. A change of host leaves the payer in place. Only the simulated sender
+receives the opaque budget references and limits. Public listings, previews,
+rosters and socket messages omit the quote, payer and reservation. If the directory
+is unavailable when a chat ends, its listing can remain until the retry succeeds.
+The chat keeps only its id for this retry and deletes it on acknowledgement.
 
 A signed-in player's achievements are kept in D1 by account id: each one earned and when (`player_achievements`), and how far they are toward one, such as which lesson pages of the EntropyLab hall they have opened, whether they have started a sweep of it, and when each was last added to (`achievement_steps`). What they earned and the date show to anyone who opens their Ooga's profile, signed in or not; their progress is answered to them alone. Nothing is kept for a signed-out visitor, nothing is kept in the browser, and both go with the account.
 
