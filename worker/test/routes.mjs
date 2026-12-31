@@ -38,7 +38,7 @@ import { announceRename } from "../src/renames.js";
 import { syncChatHosts } from "../src/chat-host-roster.js";
 import { syncRevisionModerators } from "../src/revision-moderators.js";
 import { teamMember } from "../src/poker-hosting.js";
-import { readCoverage } from "../src/ooga-plus.js";
+import * as oogaPlus from "../src/ooga-plus.js";
 import { floorRoom } from "../src/high-rollers.js";
 
 const load = (name, dependencies, exports) => {
@@ -72,7 +72,7 @@ anthropic = class { constructor() { throw new Error("Unexpected Claude call"); }
   const summaries = load("game-summaries", { ...http, GAME_KINDS, gameName, floorRoom, stubOf: gameObject }, ["handleGameSummaries", "createGameSummaries", "forgetGameAccounts", "keptSeat", "SUMMARY_MAX_AGE"]);
   const reviewNotices = load("review-notices", http, ["handleGithubWebhook", "handleReviews", "createWebhookHandler", "createReviewsHandler", "pruneReviewNotices", "storeNotice", "noticeFrom", "mergedFrom", "signedBy", "RETAIN", "CAP", "MERGED_BASE", "retainNoticeStatements", "bedroomNotice", "pushNoticeToRoom"]);
   const bedrooms = load("bedroom-access", { bedroomHost, bedroomsEnabled, ...socketRoutes, ...mainRoom, ...bedroomLayouts, ...http, ...reviewNotices }, ["handleBedroom", "bedroomAccess", "bedroomOf", "knockRoom"]);
-  const api = load("api", { bedroomsEnabled, refreshBedroomAccess: mainRoom.refreshBedroomAccess, ...bedrooms, ...cookies, ...db, ...http, ...equipmentModel, ...repos, ...joining, canBan: moderation.canBan, teamMember, readCoverage, announceRename, turnConfigured, GAME_KINDS, revokeChats, ...summaries }, ["handleApi"]);
+  const api = load("api", { bedroomsEnabled, refreshBedroomAccess: mainRoom.refreshBedroomAccess, ...bedrooms, ...cookies, ...db, ...http, ...equipmentModel, ...repos, ...joining, canBan: moderation.canBan, teamMember, ...oogaPlus, announceRename, turnConfigured, GAME_KINDS, revokeChats, ...summaries }, ["handleApi"]);
   const equipment = load("equipment", { ...http, ...crypto, ...equipmentModel, equipmentHatArchive, equipmentHats, equipmentWardrobe }, ["handleEquipment", "handleEquipmentCatalog", "handleEquipmentHat", "handleWardrobeCatalog", "createEquipmentHandler"]);
   const donations = load("donations", http, ["handleDonations"]);
   const tess = load("tess", { ...http, Anthropic: anthropic, FACTS: facts, RULES }, ["handleTess", "pruneTess", "ask", "RESERVE"]);

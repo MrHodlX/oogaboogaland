@@ -12,13 +12,18 @@
     const $ = id => document.getElementById(id);
     const dialog = $("ooga-plus"), details = $("ooga-plus-details"), retry = $("ooga-plus-retry");
     const status = $("ooga-plus-status"), dates = $("ooga-plus-date"), owner = $("ooga-plus-owner");
+    const panel = $("ooga-plus-profile"), visible = $("ooga-plus-visible"), save = $("ooga-plus-save"), preview = $("ooga-plus-preview");
     const listeners = new AbortController(), { signal } = listeners;
     const account = () => BL.net?.state.oogaPlus && BL.net.state.me;
-    let player = null, pending = null, deadline = 0;
+    let player = null, pending = null, deadline = 0, preference = null;
     const clear = () => {
       clearTimeout(deadline);
       pending?.abort();
       pending = null;
+      preference = null;
+      panel.hidden = save.disabled = true;
+      visible.checked = false;
+      preview.textContent = "";
       owner.textContent = status.textContent = dates.textContent = "";
       details.hidden = retry.hidden = true;
     };
@@ -32,30 +37,39 @@
       status.textContent = text;
       retry.hidden = false;
     };
-    const load = async () => {
+    const load = async (choice = null, saved = false) => {
       if (!player || player !== account() || !dialog.open) return close();
       clear();
       if (document.hidden) return;
       if (!navigator.onLine) return unavailable("You’re offline. Reconnect to check your membership.");
       owner.textContent = "@" + player.login + " · Only you can see this";
-      status.textContent = "Checking membership…";
+      status.textContent = choice ? "Saving preference…" : "Checking membership…";
       const request = pending = new AbortController(), started = performance.now();
       const current = () => pending === request && dialog.open && account() === player;
       deadline = setTimeout(() => {
         if (current()) unavailable("The membership check timed out.");
       }, 8000);
       try {
+        const headers = { "x-obl-player": String(player.id) };
+        if (choice) headers["content-type"] = "application/json";
         const res = await fetch("/api/me/ooga-plus", { credentials: "same-origin", mode: "same-origin", redirect: "error",
-          cache: "no-store", headers: { "x-obl-player": String(player.id) }, signal: request.signal });
+          method: choice ? "PUT" : "GET", body: choice ? JSON.stringify(choice) : undefined,
+          cache: "no-store", headers, signal: request.signal });
         if (!current()) return;
         if (res.status === 401 || res.status === 409) {
           clear();
           status.textContent = "Your session changed. Reload the island to check your account.";
           return;
         }
-        if (!res.ok) return unavailable("Membership details are unavailable.");
+        if (res.status === 412) return unavailable("Your choice changed elsewhere. Refresh before saving again.");
+        if (!res.ok) return unavailable(choice ? "Couldn’t confirm your choice. Refresh to check it." : "Membership details are unavailable.");
         const data = await res.json();
         if (!current()) return;
+        if (choice) {
+          if (data?.revision !== choice.revision + 1 || data.visible !== choice.visible) return unavailable("Refresh to check your choice.");
+          channel?.postMessage("refresh");
+          return load(null, true);
+        }
         if (!valid(data, player.id)) return unavailable("Couldn’t verify your membership.");
         clearTimeout(deadline);
         pending = null;
@@ -67,7 +81,19 @@
         status.textContent = data.active ? "Ooga+ active" : data.paidThrough === null ? "No active membership" : "Membership ended";
         if (data.active) dates.textContent = "Member since " + date(data.since) + "\nRenew by " + date(data.paidThrough) + "\nNo automatic charges.";
         else if (data.paidThrough !== null) dates.textContent = "Ended " + date(data.paidThrough);
+        const v = data.visibility;
+        if (typeof v?.visible === "boolean" && Number.isSafeInteger(v.revision) && v.revision >= 0 && (data.active || v.visible)) {
+          preference = v;
+          visible.checked = v.visible;
+          preview.textContent = data.active ? (v.visible ? "On your profile · " : "Preview · ") +
+            BL.characterProfile.memberLabel(new Date(data.since).toISOString().slice(0, 7)) : "Your date is hidden while your membership is inactive.";
+          panel.hidden = false;
+        }
         details.hidden = false;
+        if (saved) {
+          status.textContent += " · Preference saved";
+          if (!panel.hidden) visible.focus();
+        }
       } catch {
         if (current()) unavailable("Couldn’t load your membership. Check your connection.");
       }
@@ -105,6 +131,12 @@
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
     }, { signal });
     retry.addEventListener("click", () => { dialog.querySelector(".modal-close").focus(); load(); }, { signal });
+    visible.addEventListener("change", () => { save.disabled = !preference || visible.checked === preference.visible; }, { signal });
+    save.addEventListener("click", () => {
+      if (!preference || save.disabled) return;
+      dialog.querySelector(".modal-close").focus();
+      load({ visible: visible.checked, revision: preference.revision });
+    }, { signal });
     document.addEventListener("visibilitychange", () => { if (dialog.open) load(); }, { signal });
     window.addEventListener("offline", () => { if (dialog.open) unavailable("You’re offline. Reconnect to check your membership."); }, { signal });
     window.addEventListener("pagehide", close, { signal });
@@ -121,6 +153,7 @@
         url.searchParams.delete("oogaPlus");
         history.replaceState(history.state, "", url);
         if (account()) open();
+        else BL.hud.toast("My Ooga+ is unavailable. Try again from the island menu later.");
       }, { once: true, signal });
     }
     return { open, accountChanged, close, dispose() { listeners.abort(); channel?.close(); close(); } };

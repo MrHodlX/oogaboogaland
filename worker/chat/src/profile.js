@@ -24,7 +24,10 @@ export const handleProfile = async (request, env, url) => {
     let reader = null;
     try { reader = await readSession(request, env); } catch { reader = null; }
     const reply = await bridgeCall(env, "profile", { handle }, reader && reader.principal && reader.principal.provider === "github" ? assertion(reader.principal) : undefined);
-    if (reply.ok && reply.result && reply.result.profile) return json({ profile: reply.result.profile });
+    if (reply.ok && reply.result?.profile) {
+      const { profile, profileDates } = reply.result;
+      return json(profileDates === true ? { profile, profileDates } : { profile });
+    }
     if (!reply.ok && reply.error.code === "not_found") return refusal("not_found", 404);
     return refusal("unavailable", 503, { retryable: true, retryAfter: 5 });
   }

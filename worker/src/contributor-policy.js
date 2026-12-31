@@ -78,7 +78,8 @@ const readStats = async (response) => {
   return JSON.parse(new TextDecoder().decode(bytes));
 };
 
-// One bounded cache per Worker isolate; refresh only on a signed-in request.
+// One bounded cache per Worker isolate. Signed-in operations and opted-in
+// membership dates share the same owner check. The feed receives no identity.
 // Failed refreshes retain verified rows only until their snapshot is 24 hours old.
 // Unknown logins still fail closed; bundled owners never need this lookup.
 // A refresh is one request's work that others wait on: cancelled with that request it never settles, so past

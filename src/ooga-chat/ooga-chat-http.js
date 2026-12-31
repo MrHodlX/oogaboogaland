@@ -294,9 +294,10 @@
     // A Character Profile (src/js/character-profile.js, worker/chat/src/profile.js): any Ooga's, read by its handle or
     // its owner's login, and the visitor's own saved, answered as the dialog reads them.
     const profile = async (handle) => {
-      const response = await ask(`/api/chat/profile/${encodeURIComponent(handle)}`, { headers: { accept: "application/json" } });
-      const data = await json(response);
-      return response.ok && data && data.profile ? data.profile : null;
+      const { response, data } = await ask(`/api/chat/profile/${encodeURIComponent(handle)}`,
+        { headers: { accept: "application/json" } }, TIMEOUT_MS, json);
+      if (!response.ok || !data?.profile) return null;
+      return data.profileDates === true ? { ...data.profile, profileDates: true } : data.profile;
     };
     const saveProfile = async (body) => {
       try {

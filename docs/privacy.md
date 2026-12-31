@@ -33,12 +33,21 @@ No payment details or public profile fields are stored here. Live retention term
 before accepting real payments or gifts.
 
 The optional [My Ooga+ panel](ooga-plus.md#my-ooga) reads only the current island
-account’s ID, check time, coverage status and dates in a private, uncached response.
+account’s ID, check time, coverage status, dates and optional sharing preference in a private, uncached response.
 It saves nothing in browser storage. Where supported, same-origin tabs send only
-a refresh signal on account discovery or sign-out so another window can clear old
-details. Profiles and rosters receive no membership data.
-Ooga Chat learns only whether the island offers the link. It passes no account or
-session information in that link.
+a refresh signal on account discovery, a visibility change or sign-out so another
+window can clear old details. The Chat link carries no account or session information.
+
+Sharing is off by default. If enabled by the owner, anyone who opens their public
+profile on the island or in Ooga Chat, even signed out, can see the UTC month and
+year of the current paid or redeemed gift period. No renewal deadline, billing
+history or Team role is public. Rosters receive no membership fields. An open
+profile clears or rechecks the line within a minute. Hiding it or losing coverage
+removes it from new reads. Losing the character required to manage the choice
+also hides the date until eligibility returns. A lapse keeps the choice for the next covered period.
+D1 stores the account ID, choice and revision in `ooga_plus_visibility` until
+account deletion. Keeping the revision after opt-out prevents an older window
+from making it public again.
 
 A signed-in player's achievements are kept in D1 by account id: each one earned and when (`player_achievements`), and how far they are toward one, such as which lesson pages of the EntropyLab hall they have opened, whether they have started a sweep of it, and when each was last added to (`achievement_steps`). What they earned and the date show to anyone who opens their Ooga's profile, signed in or not; their progress is answered to them alone. Nothing is kept for a signed-out visitor, nothing is kept in the browser, and both go with the account.
 

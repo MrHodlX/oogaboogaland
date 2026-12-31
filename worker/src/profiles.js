@@ -2,7 +2,7 @@
 // written by the owner alone. The rules for every field are src/js/profile-policy.js, shared with the pages.
 //   GET /api/profile/<handle>   the profile of the Ooga with that handle: its display name (the island's own, `players`),
 //                               bio, sayings, links and tipping details, and the outfit its owner wears now (for the
-//                               preview), and what the account has earned (`collection`, achievements.js). No account id.
+//                               preview), public awards and the optional Ooga+ start month. No account id.
 //                               An Ooga whose owner has no account here answers its name alone.
 //   PUT /api/profile            the signed-in owner's own Ooga: `{ revision, display?, bio?, sayings?, npub?, links?,
 //                               lnurl?, onchain?, silent? }`. `revision` is the one read (0 for none yet), so a save from
@@ -17,6 +17,8 @@
 
 import "../../src/js/profile-policy.js";
 import { collectionOf, EARNED } from "./achievements.js";
+import { profileDatesEnabled, publicMemberSince, readVisibility } from "./ooga-plus.js";
+import { accountDecision } from "./open-joining.js";
 import { BridgeRefusal } from "./chat-bridge-protocol.js";
 import { decideCapability, githubAccount } from "./chat-capability.js";
 import CAST_ROWS from "./characters.gen.json" with { type: "json" };
@@ -75,8 +77,21 @@ export const readProfile = async (env, handle) => {
   const profile = { handle: owner ? owner.handle : row.login, display: row.display || (owner && owner.display) || row.login, revision: row.profile_revision || 0 };
   if (row.body) { const body = parse(row.body); for (const key of KEYS) if (body[key] !== undefined) profile[key] = body[key]; }
   if (row.x_username) profile.x = row.x_username;
+  if (profileDatesEnabled(env)) {
+    try {
+      // Only check character eligibility for opt-ins. The owner must still be able
+      // to reach the control. Recheck consent and ownership after any feed wait.
+      if ((await readVisibility(env.DB, row.id)).visible && (await accountDecision(env, row)).character) {
+        const month = await publicMemberSince(env.DB, row.id, row.login);
+        if (month) profile.memberSince = month;
+      }
+    } catch { /* Unverified dates stay private. The rest of the profile still works. */ }
+  }
   return { ...profile, equipment: outfit(row), collection: collectionOf(row.achievements) };
 };
+
+// Advertise refresh support uniformly, even on profiles without a date.
+const publicReply = (env, profile) => profileDatesEnabled(env) ? { profile, profileDates: true } : { profile };
 
 /** Saves the owner's profile. `character` is the handle their account owns now (the caller decided it). */
 export const saveProfile = async (env, { id, login, character }, value) => {
@@ -131,7 +146,7 @@ export const handleProfiles = async (request, env, url) => {
     let profile;
     try { profile = await readProfile(env, decodeURIComponent(url.pathname.slice("/api/profile/".length))); }
     catch { return json({ error: "unavailable" }, 503, { "retry-after": "5" }); }
-    return profile ? json({ profile }) : json({ error: "not found" }, 404);
+    return profile ? json(publicReply(env, profile)) : json({ error: "not found" }, 404);
   }
   if (url.pathname !== "/api/profile") return json({ error: "not found" }, 404);
   if (request.method !== "PUT") return json({ error: "method not allowed" }, 405, { allow: "PUT" });
@@ -158,7 +173,7 @@ export const profileOps = ({ contributorForEnv }) => ({
     const handle = envelope.payload && envelope.payload.handle;
     if (env.DB) await refreshLogin(env, envelope.principal);
     const profile = await readProfile(env, handle);
-    if (profile) return { profile };
+    if (profile) return publicReply(env, profile);
     // A contributor who has used only Ooga Chat has no account here yet: their own Ooga still answers, empty, so they can
     // make its profile (a save makes the account, `ensureChatPlayer`).
     const principal = envelope.principal;
@@ -166,7 +181,7 @@ export const profileOps = ({ contributorForEnv }) => ({
       && principal.login.toLowerCase() === handle.toLowerCase()) {
       const decision = await decideCapability(env, principal, contributorForEnv(env));
       if (decision.state === "eligible" && decision.character && decision.character.toLowerCase() === handle.toLowerCase())
-        return { profile: { handle: decision.character, display: principal.login, revision: 0, equipment: null } };
+        return publicReply(env, { handle: decision.character, display: principal.login, revision: 0, equipment: null });
     }
     throw new BridgeRefusal("not_found");
   } },

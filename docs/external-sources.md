@@ -108,6 +108,10 @@ author to that repository. The browser talks only to the island for this.
 
 For [personal pets](character-repos.md#personal-pets) the Worker reads the public collection at the verified commit. On a Studio pet save it sends the collection, any simultaneous character edit and the expected branch head to the GitHub GraphQL API in one GitHub App commit.
 
+For an opted-in [Ooga+ profile](ooga-plus.md#what-visitors-see), even a signed-out
+read may refresh the island Worker's shared Oogatron contributor snapshot to check
+the owner's character. The request carries no player, viewer or membership details.
+
 ## Not in use
 
 - The in-game DSB Spaces archive stays off. #261 approves restoring it after the integration and security review, as a published playlist and audio files played by our own code, with no third-party scripts on our origin. It gets its row here when it returns.

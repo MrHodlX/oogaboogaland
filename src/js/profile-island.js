@@ -45,7 +45,8 @@
     try {
       const res = await fetch(`/api/profile/${encodeURIComponent(handle)}`, { credentials: "same-origin", cache: "no-store", signal });
       const data = res.ok ? await res.json() : null;
-      return data && data.profile ? data.profile : update ? null : local(handle);
+      if (data?.profile) return data.profileDates === true ? { ...data.profile, profileDates: true } : data.profile;
+      return update ? null : local(handle);
     } catch { return update ? null : local(handle); }
   };
   // The selected player's shortcut uses only an exact public profile match. Never infer a tip from
