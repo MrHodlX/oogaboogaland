@@ -247,8 +247,19 @@ game on the destination before sealing and finish after losing the backup. The l
 one player's ship or adoption and adds another. Returning to Core must carry those changes through
 a new save and restart.
 
-Keep the result with the Core commit, selected plan ID and revision. If the check fails or the
-selection changes, review the failure and repeat with fresh fixtures. Neither selection nor the
-rollback slot changes. The ownership checks are local test code. This rehearsal covers Worker
-restarts under one operator. It cannot resume a terminated command, drain live connections or
-authorize a migration.
+The same command [rehearses operator recovery](https://github.com/OogaBoogaX/oogaboogaland/issues/2171#issuecomment-8262909878).
+The parent retains the verified builds and a checksum for each move's private recovery record.
+Each operator runs in a fresh process. It compares that record with the requested game, direction,
+Core commit, builds, selected plan, revision and checkpoint. The Worker stores say which step
+committed. A missing reply alone never authorizes a second copy or an earlier save.
+
+The test interrupts the operator after preparation, sealing, retirement and opening, before the
+caller receives confirmation. It also stops cancellation after discarding the prepared copy.
+Before sealing, cancellation can reopen the original even with a damaged backup. After sealing,
+only completion is safe. Repeating completion must leave newer writes intact. An old command
+must fail after reversal.
+
+Keep the result with the Core commit, selected plan ID and revision. If the check fails, the
+selection changes or the parent command itself stops, start a fresh rehearsal. The parent runs
+one operator at a time and discards the temporary files on exit. Neither the release selection
+nor its rollback slot changes. This offline check cannot drain traffic or migrate a live game.
