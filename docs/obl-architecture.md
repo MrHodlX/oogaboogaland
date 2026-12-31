@@ -3,8 +3,6 @@
 How Ooga Booga Land's servers fit together, in plain words first. It covers the signed-in site at
 [oogabooga.land](https://oogabooga.land). For how the game's own code is organised, see [Architecture](architecture.md).
 
-This page is growing. [Still to explain](#still-to-explain) lists what is missing.
-
 ## In short
 
 When you sign in, a **home server** takes care of you for the whole visit. Most of the world runs through it. Some
@@ -216,9 +214,81 @@ wakes the empty ones for a moment. That is why `/topology` can list all 32 with 
 that page has reported within the last day and may be asleep now. For 30 empty homes this comes to roughly $1.20 a
 month at most, assuming players online around the clock, two checks a minute and a tenth of a second for each wake.
 
-## Still to explain
+## Reading `/inspect` and `/topology`
 
-- What `/inspect` and `/topology` show and how to read them.
+These are the team's two live views of the servers. Only accounts a maintainer has listed can open them. Everyone else
+gets "Not found". The pages show the same reports in two ways:
+
+| Page | Use it to answer |
+|---|---|
+| `/topology` | Where is everyone, and can they see each other? |
+| `/inspect` | Is each server healthy, and what happened on it? |
+
+Three things to know before reading either:
+
+- **Being listed does not mean running.** A server stays listed for a day after its last report, even if it is asleep.
+- **The servers describe themselves.** The pages show what each server last reported, not Cloudflare's own figures.
+  Billing and measured CPU are on the Cloudflare dashboard.
+- **The log is short.** It holds the last 500 lines, for 24 hours at most, so a busy hour can push out older ones.
+
+### `/topology`: where everyone is
+
+**The map** has a row for each kind of server: venues, home servers, shared servers and game servers.
+
+- A large box has players in it, grouped by where they are. A small box with only a name has none.
+- "3 of 32 seats" on a home counts the players connected to it, plus any held after a drop. Someone in a venue is
+  shown in the venue's box, and a line joins that box to the home holding their seat.
+- Lines from the homes to **Movement link** show whose movement is being shared. Thicker lines mean more players.
+- Game servers show how many are connected, not who.
+
+**Who is missing someone** checks each place for players who are not being sent each other:
+
+| Label | Meaning |
+|---|---|
+| **One server** | Everyone there is on the same server, so nothing has to be passed between homes. |
+| **All linked** | They are on different servers, and each home is being sent everyone it should be. |
+| **Checking** | Someone just came or went. Wait a few seconds for new reports. |
+| **Not all linked** | Someone there is not on the movement link. This is normal for HQ and the outside of the Timechain Sphere, which this page counts as part of The Island. |
+| **Missing someone** | A home is being sent fewer players than it should be. If it stays, it is a real problem. |
+
+The check covers what the servers send. It cannot tell whether a player's screen drew it.
+
+**One player's journey** lists one player's arrivals, moves and drops in order. Choose a name on the map to follow them.
+
+**Needs a look** lists moves between servers that failed or took three seconds or more in the last hour, seats being
+held after a drop, and servers reporting a problem.
+
+### `/inspect`: how each server is doing
+
+- **Needs a look** comes first, with the worst at the top. If it says "Nothing needs a look", no server is reporting a
+  problem.
+- **Active now** lists servers that reported in the last five minutes and have a connection or are at work. **Quiet**
+  servers are behind a button below it. Quiet is normal.
+- **Choose a server** to see its players, load, numbers and log. The page's address then points to that server, so you
+  can send the link to another listed account.
+- **The log** at the bottom covers every server. Filter it by player, zone or kind, or show only drops and failures.
+
+| Label | Meaning |
+|---|---|
+| **silent** | It said it was busy, then sent nothing for five minutes. |
+| **nearly full**, **full** | At least 85% of its seats or connections are taken, or all of them. |
+| **busy** | Its estimated CPU is 60% or more. This is worked out from message counts, not measured. |
+| **voice** | Calls to the voice service have been failing. |
+| **local only** | Its Online Oogas list shows only its own players. |
+| **refused** | In the last hour, a request to enter, join a game or use voice was turned away before it reached a server. |
+| **draining** | It is taking no new arrivals. |
+| **look** | Some arrivals had errors, or some of its reports were lost. |
+| **waiting** | It has not yet named all of its players, so its list is incomplete. |
+
+### Where to start
+
+| What someone reports | Look at |
+|---|---|
+| "I can't see my friend" | **Who is missing someone** on `/topology`, for the place they are both in |
+| "I got disconnected" | Their journey on `/topology`. **held** then **resumed** is a short drop that nobody else saw. |
+| "Everyone dropped at once" | The log on `/inspect`. "restarted for a new version" means a deploy. |
+| "I can't get in" | **refused** and **full** under **Needs a look** on `/inspect` |
+| "Voice is broken" | **voice** lines in the log on `/inspect` |
 
 ## For builders
 
@@ -232,6 +302,7 @@ These hold the full rules. When they and this page disagree, check the code and 
 | Sign-in, the room protocol, voice and reconnecting | [Auth and presence](auth-and-presence.md) |
 | Voice between servers | [Voice coordinator](voice-coordinator.md) |
 | Game servers | [Game host](game-host.md) |
+| The Inspector pages, their reports and what they keep | [The Durable Object inspector](auth-and-presence.md#the-durable-object-inspector) |
 | Cost forecasts | [Island costs](island-costs.md) |
 | What is kept about players | [Privacy](privacy.md) |
 
