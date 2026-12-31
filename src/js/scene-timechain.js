@@ -48,6 +48,14 @@
     micKey: true,
     root: null, camera: null, input: null, debug: null, agent: null, agentView: null, agentControls: null, agentHandoff: null,
     get visit() { return visit; },
+    get gameplayReady() {
+      if (visit?.mode !== "shared") return false;
+      const room = ROOMS.get(visit.room), net = BL.net.state;
+      // A locked room confirms admission individually to each occupant.
+      return !room.lockable || (net.roomLocks && !net.privateDoorClosed &&
+        (net.lockedRooms[room.id] === 0 || net.roomPinRoom === room.id));
+    },
+    maskGameplay: hide => impl.maskGameplay(hide),
     get renderOpts() { return impl.renderOpts; },
     get inMotion() { return !!impl && impl.inMotion; },
     // Null to go ahead (or a promise of it while the code loads), or where to arrive instead.

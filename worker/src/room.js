@@ -2388,7 +2388,10 @@ export class Room extends DurableObject {
       if (msg.bc && p.body && (ooga || msg.bc.length === 7) && broadcastWire.scope(p.zone) && !p.suite && !p.suiteEntry && this.chatRosters) {
         for (const [id, chat] of this.chatRosters) if (chat.publisher === "gh:" + p.id) {
           const a = msg.bc;
-          if (a[5] === 4 || Math.hypot(a[0]/100-p.x,a[1]/100-p.y,a[2]/100-p.z) <= 55.02) {
+          // A hovering drone can stay anywhere in its public exterior while the
+          // host walks away. Keep the old reach check for legacy mounts.
+          const drone = a[5] === 0 && (p.zone === "outside" || p.zone === "dsb-outside");
+          if (a[5] === 4 || drone || Math.hypot(a[0]/100-p.x,a[1]/100-p.y,a[2]/100-p.z) <= 55.02) {
             p.camera = a; p.cameraAt = p.seenAt; p.cameraZone = p.zone; p.cameraChat = id;
           }
           break;
@@ -3365,11 +3368,14 @@ export class Room extends DurableObject {
     for (const id of linkView(this.links, host).linked) {
       const p = this.players.get(id);
       const quiet = p ? !!p.linksPaused : this.roster?.linkPaused?.(id) ?? routes?.get(id)?.paused ?? pauses?.get(id) ?? null;
-      partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "", quiet });
+      partners.set(id, { id: "gh:" + id, login: p?.login || "", display: p?.display || p?.login || "", quiet });
     }
     for (const m of this.community?.values() || []) {
       const partner = partners.get(m.id);
-      if (partner && !partner.display) partner.display = m.display || m.login;
+      if (partner && !partner.login) {
+        partner.login = m.login;
+        partner.display ||= m.display || m.login;
+      }
     }
     return [...partners.values()];
   }

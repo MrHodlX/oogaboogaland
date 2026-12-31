@@ -713,7 +713,7 @@
     // room (`net.lockRoom`); UNLOCK opens it for anyone inside, and it opens by itself once nobody is inside. Locked, the
     // keypad shows its PIN to whoever is using it (`net.state.roomPin`, which the room tells only those inside).
     const lockPad = built.lockPad, LOCK_ANSWER = 4, LOCK_NOTE = 1.4, LOCKED_RED = "#ff4a3d";
-    let pinShown = "", pinWords = "";
+    let pinShown = "", pinWords = "", showingPin = false;
     const pinLine = () => {
       const pin = BL.net.state.roomPinRoom === room.id ? BL.net.state.roomPin : "";
       if (pin !== pinShown) { pinShown = pin; pinWords = pin ? `PIN ${pin}` : ""; }
@@ -799,6 +799,7 @@
       }
       built.lockSign.visible = locked && doors.open < 0.05;
       const words = lock.noteLeft > 0 ? lock.note : locked ? lock.on && pinLine() || "LOCKED" : lock.on ? lock.digits ? DOTS[lock.digits.length] : "SET 4-DIGIT PIN" : !shared ? "SOLO" : "UNLOCKED";
+      showingPin = !!pinWords && words === pinWords;
       lockPad.say(words, locked ? LOCKED_RED : undefined);
       lockPad.actAs(locked ? "UNLOCK" : "LOCK", locked || lock.digits.length === 4);
       lockPad.tick(dt);
@@ -926,6 +927,7 @@
     const sound = ambience(room, ctx.signal);
     // Another player crossing this room's own doorway opens its doors here too (net.js `subscribeDoor`).
     let unsubscribeDoor = shared ? BL.net.subscribeDoor((event) => {
+      if (event.op === "locks" && isLocked() && BL.net.state.roomPinRoom !== room.id) BL.gameplayCapture.crossing();
       if (event.op === "denied" && event.reason === "locked") {
         hud.toast(`${room.name} is locked from inside`);
         handOff();
@@ -1521,7 +1523,9 @@
       const count = (node) => 1 + node.children.reduce((sum, c) => sum + count(c), 0);
       return { visibleNodes: visible, allNodes: count(root), tweens: tweenCount(), targets: input.targetCount, ...fx.stats(), ...(remotes ? remotes.stats() : {}), requests: reader.pending, timers: reader.timers };
     };
-    return { update, overlay, onKey, onDonation, stay, leave, liveGeometry, stats, jetpack: jetpackNow, renderOpts: RENDER_OPTS, get inMotion() { return true; } };
+    // Closing the keypad can precede the next update of its readout.
+    const maskGameplay = hide => { if (lock.on || showingPin) hide(lockPad.pad); };
+    return { update, overlay, onKey, onDonation, stay, leave, liveGeometry, stats, maskGameplay, jetpack: jetpackNow, renderOpts: RENDER_OPTS, get inMotion() { return true; } };
   };
 
   // A room readied at the island's doorway once Enter commits to it, so that arriving costs no build, paint or upload:

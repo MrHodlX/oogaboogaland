@@ -16,6 +16,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import v8 from "node:v8";
 import { createHash, webcrypto } from "node:crypto";
 import { externalizeAudio } from "../scripts/distribution-audio.mjs";
+import { writeHiddenClock } from "../scripts/distribution-clock.mjs";
 import { bakeKeepGeometry, writeKeepGeometry } from "../scripts/distribution-keep.mjs";
 import { PICTURE_MODULES, externalizeModules, externalizePage, externalizePictures } from "../scripts/distribution-modules.mjs";
 import { minifyCss, minifyJs, pack } from "../scripts/distribution-minify.mjs";
@@ -26179,7 +26180,7 @@ const buildHostedPage = (out, keepGeometry) => {
   // A hosted-only group (the lounge's recordings) is not in the page at all: its bundle comes from the source, as
   // scripts/site.mjs builds it.
   const block = (src) => { const start = html.indexOf(`// ---- ${src} ----\n`); return start < 0 ? `// ---- ${src} ----\n${readFileSync(join(root, "src", src), "utf8").trim()}` : html.slice(start, html.indexOf("\n\n// ---- ", start + 1)); };
-  return externalizePage(externalizeModules(html, out, deferred, block, null, (src, text) => /^js\/ghost-(track-|boss-audio)/.test(src) ? readFileSync(join(root, "src", src), "utf8") : text, [], null, keepGeometry), out, block, ["js/jumbotron-data.js"]);
+  return externalizePage(externalizeModules(html, out, deferred, block, null, (src, text) => /^js\/ghost-(track-|boss-audio)/.test(src) ? readFileSync(join(root, "src", src), "utf8") : text, [], null, keepGeometry, writeHiddenClock(root, out)), out, block, ["js/jumbotron-data.js"]);
 };
 // Share only the read-only build. Each test owns its origin, failures and request history.
 const hostedSite = async ({ page, out }) => {
@@ -39392,24 +39393,108 @@ const droneScenery = { name: "drone scenery", why: "regression: crossing ordinar
         const site = B.dsb.noderunner.building, inside = {x:site.x,y:site.floor+1,z:site.z};
         building = space.clear({x:site.x,y:site.floor+7,z:site.z},inside);
       } else underground = !space.clear(p,{x,y:-2,z});
+      p.y = ground+54;
+      const far = move("KeyE",12) && p.y > ground+55;
       p.y = ground-.25;
       document.querySelector(".bc-editor .foot-primary").click();
       const beforeLock = renders;
       const locked = selected(fly,home) && !camera.controlling && camera.detached && step() && p.y === ground-.25 &&
         (B.dsb ? !covered : covered && renders === beforeLock);
-      p.y = ground+60;
-      const range = !step();
+      const feet = player.root.position, height = feet.y;
+      let parked;
+      try {
+        feet.y += 70;
+        parked = step() && camera.detached && p.y === ground-.25;
+      } finally { feet.y = height; }
+      p.y = 401;
+      const bounded = !step();
       p.y = ground-.25;
       home.click();
       let returned = true;
       for (let i=0;i<80 && camera.detached;i++) if (!step()) { returned = false; break; }
-      return {initial,flying,near,down,up,tree,building,underground,edge,locked,range,returned:returned && !camera.detached && selected(home,fly)};
+      return {initial,flying,near,down,up,tree,building,underground,edge,locked,far,parked,bounded,returned:returned && !camera.detached && selected(home,fly)};
     } finally { menu.show(false); camera.stop(); }
   })()`);
-  record("broadcast drone flies below and back through ground without losing a frame and still respects scene and range limits",
-    result.initial && result.flying && result.near && result.down && result.up && result.tree && result.building && result.underground && result.edge && result.locked && result.range && result.returned, JSON.stringify(result));
+  record("broadcast drone crosses scenery, flies and parks beyond 55 m and respects public scene and pose bounds",
+    result.initial && result.flying && result.near && result.down && result.up && result.tree && result.building && result.underground && result.edge && result.locked && result.far && result.parked && result.bounded && result.returned, JSON.stringify(result));
+} };
+// Use local WebRTC peers so a stalled encoder cannot pass just because the editor says LIVE.
+const droneTravel = { name: "drone tab and travel", why: "regression: switching tabs froze the drone and leaving its zone ended the stream", run: async b => {
+  let tab;
+  const sample = () => b.evaluate("__droneViewer.sample()");
+  const wait = async (ready, ms = 8000) => {
+    const until = Date.now() + ms;
+    let state;
+    do {
+      await b.sleep(120);
+      state = await sample();
+      if (ready(state)) return state;
+    } while (Date.now() < until && state.live);
+    throw Error("Stream did not advance: " + JSON.stringify(state));
+  };
+  try {
+    await b.focus(false);
+    if (!await untilPage(b, "BL.gameplayCapture.safe && BL.broadcastCamera.available")) throw Error("No outdoor camera");
+    await b.evaluate(`(async () => {
+      const camera = BL.broadcastCamera, capture = BL.gameplayCapture;
+      const make = (tag,cls,...children) => { const el = document.createElement(tag); el.append(...children); return el; };
+      const menu = camera.menu(make,(cls,label) => make("button",cls,label));
+      menu.show(true);
+      menu.box.querySelectorAll("button")[1].click();
+      document.querySelector(".bc-editor .foot-primary").click();
+      const stream = capture.open(() => {}), track = stream.stream.getVideoTracks()[0];
+      const out = new RTCPeerConnection(), receiver = new RTCPeerConnection(), video = document.createElement("video");
+      const sender = out.addTrack(track,stream.stream);
+      window.__droneViewer = {
+        close() { menu.show(false); stream.close(); out.close(); receiver.close(); video.srcObject = null; },
+        async sample() {
+          const stats = await receiver.getStats();
+          let frames = 0;
+          stats.forEach(r => { if (r.type === "inbound-rtp" && r.kind === "video") frames = r.framesDecoded; });
+          return { frames, hidden: document.hidden, scene: __ooga.scene, held: capture.held, drone: capture.liveDrone,
+            live: camera.active && sender.track === track && track.readyState === "live" && (capture.held || track.enabled) };
+        }
+      };
+      video.muted = true;
+      receiver.ontrack = e => { video.srcObject = e.streams[0]; video.play(); };
+      const exchange = async (from,to) => {
+        await from.setLocalDescription();
+        if (from.iceGatheringState !== "complete") await new Promise(resolve => {
+          from.onicegatheringstatechange = () => { if (from.iceGatheringState === "complete") resolve(); };
+        });
+        await to.setRemoteDescription(from.localDescription);
+      };
+      await exchange(out,receiver);
+      await exchange(receiver,out);
+      camera.publish();
+    })()`);
+    const start = await wait(s => s.live && s.drone && s.frames > 1);
+    tab = (await b.send("Target.createTarget", { url: "about:blank" })).result.targetId;
+    await b.send("Target.activateTarget", { targetId: tab });
+    const hidden = await wait(s => s.hidden && s.live && s.drone);
+    // Let any frames queued in the foreground drain before measuring the hidden tab.
+    await b.sleep(1500);
+    const away = await sample();
+    await b.sleep(3000);
+    const later = await sample();
+    await b.send("Page.bringToFront");
+    const back = await wait(s => !s.hidden && s.drone && s.live && s.frames > later.frames);
+    const held = await b.evaluate('(__ooga.go("lab"), BL.gameplayCapture.held)');
+    const lab = await wait(s => s.scene === "lab" && !s.held && !s.drone && s.live, 30000);
+    const resumed = await wait(s => s.frames > lab.frames + 1 && s.live && !s.held && !s.drone);
+    record("a hidden drone delivers video and the same track switches to My View on arrival",
+      away.hidden && away.live && away.drone && later.hidden && later.live && later.drone && later.frames > away.frames && held,
+      JSON.stringify({start,hidden,away,later,back,held,lab,resumed}));
+  } finally {
+    if (tab) await b.send("Target.closeTarget", { targetId: tab });
+    await b.evaluate("window.__droneViewer?.close(); delete window.__droneViewer");
+    await b.focus(true);
+  }
 } };
 for (const id of ["hub","dsb"]) scene(id, { label: "broadcast drone", query: "solo=1&character=portlandhodl&pos=0", steps: [droneScenery] });
+// Only the hosted build includes the worker that ticks independently of background page timers.
+scene("hub", { label: "hosted broadcast drone", opts: { hosted: true },
+  query: "net=0&chats=fixture&solo=1&character=portlandhodl&pos=0&fps=60", steps: [droneTravel] });
 
 const heldViewHead = { name: "held view head", why: "regression: a view moved after the pilot judged the head (the moon portrait booth, a held pilot under a tour or a doorway's walk) drew the first-person Ooga with its head hidden", run: async (b) => {
   const read = `__ooga.pilot.player.parts.head.cameraHidden`;
@@ -50445,6 +50530,12 @@ scene("poker", { label: "canvas2d", query: "canvas2d=1", steps: [{ name: "poker 
   })()`);
   record("rule: on Canvas 2D a fold runs its toss through the scene's prop calls", lite.ok, JSON.stringify(lite));
 } }] });
+// Read the card rows actually painted into the outgoing picture, without starting a live peer.
+const gameplayCards = `const rows = [], picture = document.createElement("canvas").getContext("2d");
+  picture.translate = () => rows.push("");
+  picture.fillText = text => { rows[rows.length - 1] += text; };
+  BL.scenes.poker.paintGameplay(picture, 960, 540);
+  const names = cards => cards.filter(Number.isInteger).map(c => BL.pokerRules.cardName(c).replace(/^T/, "10")).join("");`;
 // Seated in 3D (#959 parts 9 and 14): a first sit opens the Ooga's own first-person view in the chair, not the 2D panel;
 // a held Space peeks (the fists go to the cards, their near halves bend up, the faces show on this page only and the pose carries the
 // flag), the arrows look round without acting, C acts on the visitor's turn, the first person plays the hand to its end
@@ -50517,6 +50608,8 @@ const pokerSeatedStep = { name: "poker seated 3D", why: "playthrough: a visitor 
   const peek = await b.evaluate(`(() => { ${kit}
     B.advance(0.6, 1 / 30);
     const j = own(), cave = D.pilot.player, faces = back[j].children.map(c => c.geometry !== backGeo);
+    ${gameplayCards}
+    if (rows.at(-1) !== names(t.snapshot(HERO).seats[j].cards)) throw Error("Go Live missed the host's poker hand");
     return { k: Q.peek, faces, lifted: P.seated.lifted[j], flag: (cave.visualData[3] & 64) !== 0, reach: !!cave.parts.armR.quaternion && !!cave.parts.armL.quaternion, bent: back[j].children.every((c, i) => c.geometry === BL.pokerCards.bent(t.snapshot(HERO).seats[j].cards[i], BL.pokerCards.BENDS, true)), others: othersBacks() };
   })()`);
   await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space" });
@@ -50972,6 +51065,10 @@ scene("poker", { label: "blackjack controller", query: "character=portlandhodl",
         table.open(0); push();
         const split=btn("split").getAttribute("aria-label"); move("split");
         const soft=panel.querySelector(".bj-own-hand[data-turn] .bj-total")?.getAttribute("aria-label"), first=state();
+        ${gameplayCards}
+        const visible=game.snapshot();
+        if (rows.length!==3 || rows[0]!==names(visible.dealer) || !visible.seats[3].hands.every((h,k)=>rows[k+1]===names(h.cards)))
+          throw Error("Go Live cards disagree with the visible dealer and split hands");
         move("stand"); const second=state(), double=btn("double").getAttribute("aria-label");
         move("double"); game.step(game.state.due); push(); advance();
         const items=[...panel.querySelectorAll(".bj-recap li")].map(n=>n.textContent);

@@ -162,8 +162,12 @@
             if (s.kind === "video" && s.type === (host ? "outbound-rtp" : "inbound-rtp"))
               frames = (host ? s.framesEncoded : s.framesDecoded) ?? -1;
           });
-          bad = low || frames >= 0 && frames === last || !host && reason() ? bad + 1 : 0;
-          last = frames;
+          // A slate or background tab can send very few frames. Allow a
+          // bitrate reduction, but keep the peer until it actually disconnects.
+          const away = host && (p.capture.held || BL.gameplayCapture.liveDrone && (document.hidden || !document.hasFocus()));
+          const stalled = !away && frames >= 0 && frames === last;
+          bad = low && (!away || !p.low) || stalled || !host && reason() ? bad + 1 : 0;
+          last = away ? -1 : frames;
           if (bad < 2) return;
           if (host && !p.low) {
             p.low = true;
@@ -184,7 +188,7 @@
     };
     const connect = async () => {
       if (peer || !room || !connection) return;
-      if (host && !BL.gameplayCapture?.safe) { paused = true; waiting = "Gameplay paused · return to a public area."; paint(); return; }
+      if (host && !BL.gameplayCapture?.safe) { paused = true; waiting = "Gameplay paused · resume once the game is connected."; paint(); return; }
       if (!host && (reason() || room.chat?.gameplay?.full)) {
         halted = reason() || "All 25 places are taken. Voice and chat are still available.";
         return paint();
@@ -327,7 +331,9 @@
     navigator.connection?.addEventListener("change", network, { signal });
     window.addEventListener("online", network, { signal });
     window.addEventListener("offline", network, { signal });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) privacy(); }, { signal });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && host && !BL.gameplayCapture.liveDrone) privacy();
+    }, { signal });
     window.addEventListener("pagehide", () => { privacy(); cancel(); }, { signal });
     // The directory reply and the room's mode notification can arrive in either order.
     // A switch is valid only on the connection where the host confirmed their view.

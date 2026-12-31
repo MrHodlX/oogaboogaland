@@ -178,7 +178,7 @@
   const sampleData=new Array(15), view={position:{},target:{}};
   const sample=()=>{
     const controller=BL.broadcastCamera;
-    if(!controller.active || !scene || document.hidden) return null;
+    if(!controller.active || !scene || document.hidden && !controller.hovering) return null;
     const scope=BL.outdoorScope.state.scope;
     if(scene.id==="hub" ? scope!=="main" : scene.id==="dsb" ? scope!=="dsb" : !scene.gameplayPublic) return null;
     const camera=controller.lens || BL.broadcastFlight.read(view,scene.camera), p=camera.position;

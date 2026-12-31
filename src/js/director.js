@@ -343,7 +343,7 @@
     if (transition) return false;
     // Leaving a scene leaves the public outdoor scope at once, before the fade, and stays out of it until the transition
     // settles, whatever the old scene's last frames report (outdoor-scope.js `hold`); the next scene reports after.
-    window.BL.gameplayCapture.pause();
+    window.BL.gameplayCapture.crossing();
     window.BL.outdoorScope.hold(true);
     controlsHelp.close();
     const deepReturn = active?.id === "deep" && id === "hub" && place === "timechain";
@@ -552,6 +552,7 @@
     // The previous visit has gone and leave cannot tear down a half-built one. Keep its controls held and offer
     // a way out, with honest wording: an entry error says nothing about whether the deployment changed.
     active = null;
+    window.BL.gameplayCapture.pause();
     window.BL.net.leaveCabinet();
     if (t) t.entering = t.building = t.lost = true;
     showCrossing();
@@ -975,8 +976,8 @@
   // Longer than this with nothing stepped, and the scene is told its time was skipped (`skipped`).
   const SKIPPED_MS = 2000;
   const skipTime = (now) => { if (now - lastTime > SKIPPED_MS && active && !transition && active.skipped) active.skipped(); };
-  // A hidden page draws nothing, but a scene in a live game (`runsHidden`) is stepped on, HIDDEN_STEP_MS apart, by a
-  // worker's clock (hidden-clock-worker.js), or the page's own timer where there is none, which browsers slow down.
+  // A hidden live drone still needs the scene, public checks and renderer. Other live games
+  // (`runsHidden`) only step simulation. Both share the worker clock or a slower page timer.
   const HIDDEN_STEP_MS = 50;
   let hiddenWorker = null, hiddenTimer = 0;
   const stopHidden = () => {
@@ -986,23 +987,35 @@
     hiddenWorker = null;
   };
   const stepHidden = () => {
-    if (!document.hidden || !active || transition || helpHeld && !active.runsBehindPanels || !active.runsHidden) return;
+    if (!document.hidden || !active) return;
+    const drone = BL.gameplayCapture.liveDrone;
+    if (!drone && !("runsHidden" in active)) return stopHidden();
+    if (transition || !drone && (helpHeld && !active.runsBehindPanels || !active.runsHidden)) return;
     const now = performance.now();
+    if (drone && !frameDue(now, Math.max(HIDDEN_STEP_MS, frameInterval()))) return;
     skipTime(now);
     let left = Math.min(SKIPPED_MS, now - lastTime) / 1e3;
     lastTime = now;
     try {
-      for (; left > 1e-4; left -= 0.1) {
-        const dt = Math.min(0.1, left);
-        time.scene += dt;
-        active.update(dt, time.scene, now);
+      if (drone) {
+        BL.chatCall.hiddenTick();
+        step(Math.min(.05, left), now);
+      } else {
+        for (; left > 1e-4; left -= 0.1) {
+          const dt = Math.min(0.1, left);
+          time.scene += dt;
+          active.update(dt, time.scene, now);
+        }
       }
       frameErrors = 0;
-    } catch (error) { if (++frameErrors === 1) reportError(error); }
+    } catch (error) {
+      if (drone) BL.gameplayCapture.pause();
+      if (++frameErrors === 1) reportError(error);
+    }
   };
   const startHidden = () => {
     stopHidden();
-    if (!active || !("runsHidden" in active)) return;
+    if (!active || !BL.gameplayCapture.liveDrone && !("runsHidden" in active)) return;
     const url = window.BL.hiddenClock && window.BL.hiddenClock.url;
     const own = () => { stopHidden(); hiddenTimer = setInterval(stepHidden, HIDDEN_STEP_MS); };
     if (!url || typeof Worker !== "function") { own(); return; }

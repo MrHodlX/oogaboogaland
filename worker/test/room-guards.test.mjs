@@ -632,7 +632,10 @@ test("only a live publisher's bounded camera rides poses and stale controls expi
   assert.equal(last(),undefined);
   assert.equal(pose([...sample.slice(0,-1),121]), undefined);
   assert.equal(pose([...sample.slice(0,12),101,0,0]), undefined);
-  assert.equal(pose([0,5511,0,0,0,0,0]), undefined);
+  const parked = [0,9000,0,0,0,0,0];
+  assert.deepEqual(Array.from(pose(parked)), parked, "a parked drone can be more than 55 m from its host");
+  assert.equal(pose([0,9000,0,0,0,1,170]), undefined, "legacy mounts keep their reach");
+  assert.equal(pose([0,40001,0,0,0,0,0]), undefined, "the absolute pose bounds still apply");
   assert.deepEqual(Array.from(pose(sample)), sample);
   h.advance(810);
   assert.equal(r.stateOf([p],"main").cameras, undefined);

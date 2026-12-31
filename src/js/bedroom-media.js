@@ -393,7 +393,13 @@
     showMedia(null, personal, true);
     write("watch");
     const sharing = () => owner && audience.audio && tab && stream?.active && Date.now() - responseAt <= 12000;
-    return { site, receive, step, dispose, sharing, pause, get paused() { return !!recoverUntil; },
+    // Admission to a bedroom screen share does not extend to chat viewers.
+    const maskGameplay = hide => {
+      if (!tab) return;
+      hide(screen);
+      if (projector) hide(projector.image);
+    };
+    return { site, receive, step, dispose, sharing, maskGameplay, pause, get paused() { return !!recoverUntil; },
       recheck() { lastWatch = 0; watch(); }, packet: (data, magic) => {
       if (level === 2 || magic === 0x31414c42) tab?.packet(data, magic);
     } };
@@ -415,6 +421,7 @@
     if (visit?.paused) visit.recheck();
   };
   BL.bedroomMedia = { step, leave, connect, get sharing() { return !!visit?.sharing(); },
+    maskGameplay: hide => visit?.maskGameplay(hide),
     get recovering() { return !!visit?.paused; },
     pause() { send = null; visit?.pause(); },
     seatConfirmed(ok) { if (visit?.paused) { if (ok) visit.recheck(); else leave(); } },

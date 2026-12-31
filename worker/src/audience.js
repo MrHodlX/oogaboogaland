@@ -952,6 +952,30 @@ export class Audience extends DurableObject {
 
   mayOf(c) { return this.roles ? this.roles.mayLease(c.id, Date.now()) : !!c.eligible; }
 
+  // The Room supplies only mutual partners. Fill gaps in the live names with one private read,
+  // keyed by account ID so a rename never changes which link the host controls.
+  async #streamPartnerNames(partners) {
+    const missing = new Map();
+    for (const p of partners) {
+      const here = this.model.people.get(p.id)?.info;
+      p.login ||= here?.login;
+      p.display ||= here?.display;
+      if (!p.login) missing.set(Number(p.id.slice(3)), p);
+    }
+    if (!missing.size || !this.env.DB) return;
+    let rows;
+    try {
+      rows = await rosterReply(this.env.DB.prepare(`SELECT id, login, display FROM players
+        WHERE id IN (SELECT value FROM json_each(?1)) AND banned_at IS NULL`)
+        .bind(JSON.stringify([...missing.keys()])).all(), 1000);
+    } catch { return; } // Names are optional. Keep the controls usable on a slow or unavailable D1.
+    for (const { id, login, display } of rows.results) {
+      const p = missing.get(id);
+      p.login = login;
+      p.display ||= display;
+    }
+  }
+
   // Only the host can inspect the private mutual list. Recheck after the island lookup, including the
   // broadcast key, so a delayed button press never changes a subsequent stream in the same chat.
   async streamLinks(c, msg) {
@@ -986,6 +1010,7 @@ export class Audience extends DurableObject {
         const prior = partners.get(p.id);
         if (!prior) partners.set(p.id, p);
         else {
+          if (!prior.login) prior.login = p.login;
           if (!prior.display) prior.display = p.display;
           if (p.quiet || prior.quiet == null) prior.quiet = p.quiet;
         }
@@ -1006,8 +1031,11 @@ export class Audience extends DurableObject {
       s = { ...s, exceptions };
       this.changeLinks(s);
     }
+    await this.#streamPartnerNames(partners.values());
+    if (!own() || this.chat.stream.key !== key) return { ok: false, code: "not_host" };
+    s = this.chat.stream;
     return { ok: true, reply: { streamLinks: { key, partial, linked: s.linked, overrides: !!s.exceptions?.length, revision: s.revision || 0,
-      partners: Array.from(partners.values(), ({ id, display, quiet }) => ({ id, display: display || this.model.people.get(id)?.info.display || "GitHub #" + id.slice(3),
+      partners: Array.from(partners.values(), ({ id, login, display, quiet }) => ({ id, login, display: display || login || "GitHub #" + id.slice(3),
         on: chatMembersRoom.allows(s, id), paused: s.paused.includes(id) || !!quiet, unknown: quiet === null, removed: this.roles.isRemoved(id) })) } } };
   }
 

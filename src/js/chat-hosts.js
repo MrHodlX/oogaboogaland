@@ -251,10 +251,10 @@
         if (value !== "live") BL.broadcastCamera.reset();
       }
       // The island confirms the new chat's settings before starting a stream.
-      setup.hidden = value !== "live" || !existing && !openIsland;
-      setup.textContent = !existing ? "Choose your camera and start streaming in Ooga Booga Land." : openIsland
-        ? "Open Ooga Booga Land in a new tab and choose Go live there. Your microphone and room stay here."
-        : "Share your gameplay and game sounds with this room. Everyone stays in voice chat.";
+      setup.hidden = value !== "live";
+      setup.textContent = !openIsland ? "Viewers can see your gameplay in private rooms and your cards at the table. Voice chat stays separate."
+        : existing ? "Open Ooga Booga Land in a new tab and choose Go live there. Your microphone and room stay here."
+        : "Choose your camera and start streaming in Ooga Booga Land.";
       go.textContent = value !== "live" ? "Start chat" : !openIsland ? "Start stream"
         : existing ? "Open island" : "Open Ooga Booga Land";
       for (const card of zones) {
@@ -653,13 +653,13 @@
     space.parts.list.before(voiceBar);
     goLive.addEventListener("click", () => starter.open("", "live", room.title, room), { signal });
     const starter = startDialog({ openIsland, submit: async (body, existing) => {
+      if (!openIsland && body.zone === "live" && !BL.gameplayCapture.safe) return "Wait for the game to connect before going live.";
       if (existing) {
         if (room !== existing || rank !== "host" || room.zone !== "none") return "This room has changed.";
         if (openIsland && !chats.fixture) {
           transfer.studio(body.linkSpeakers);
           return "";
         }
-        if (!openIsland && !BL.gameplayCapture.safe) return "Return to a public area to go live.";
         const key = room.connection, placed = !!BL.broadcastCamera?.detached;
         try { await chats.media(room.id).call("gameplay", { connection: key, action: "start", linkSpeakers: body.linkSpeakers }); }
         catch (error) {
@@ -1105,7 +1105,9 @@
         list.replaceChildren();
         let active = 0, paused = 0;
         for (const p of data.partners) {
-          const name = clean(p.display, 50);
+          const display = clean(p.display, 50), login = clean(p.login, 39);
+          const name = !login ? display : display && display.toLowerCase() !== login.toLowerCase()
+            ? `${display} (@${login})` : "@" + login;
           const note = make("span", "help", p.removed ? "Removed from chat" : p.paused ? "Voice link paused" :
             !p.on ? "Paused by you" : p.unknown ? "Link status unknown" : "Invites on");
           const row = make("div", "hc-link-row", make("div", "", make("strong", "", name), note));

@@ -415,5 +415,34 @@
     for (const n of document.querySelectorAll("image[data-art]")) { const c = +n.dataset.art; n.setAttribute("href", art(c === 52 ? null : c, n.hasAttribute("data-ranks"))); }
     for (const cache of [bends, tightBends]) cache.forEach((geo, k) => again(geo, Math.floor(k / (BENDS + 1))));
   };
-  BL.pokerCards = { setSuits, geometry, bent, shuffleBacks, bendAngle, BENDS, svg, warm, label, STEP, LEVELS, STACK };
+  const SUITS = ["♣","♦","♥","♠"], RANKS = ["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
+  // The stream has no DOM. Print only the seat's visible cards, with the
+  // board or dealer above and each of the host's hands below. -1 is empty.
+  const paintRow = (ctx, width, height, cards, slot = -1, slots = 1) => {
+    if (!cards.length) return;
+    const span = width / slots, step = Math.min(height * .1, span * .9 / cards.length);
+    const center = slot < 0 ? width / 2 : span * (slot + .5);
+    ctx.save();
+    ctx.translate(center - step * cards.length / 2, slot < 0 ? height * .035 : height * .965 - step * 1.26);
+    ctx.scale(step / 100, step / 100);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 56px sans-serif";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      if (c === -1) continue;
+      const x = i * 100 + 50;
+      ctx.beginPath(); ctx.roundRect(x - 45, 0, 90, 126, 9);
+      ctx.fillStyle = c === null ? BLUE : PAPER;
+      ctx.strokeStyle = c === null ? GOLD : INK;
+      ctx.fill(); ctx.stroke();
+      if (c === null) continue;
+      ctx.fillStyle = inks[Math.floor(c / 13)];
+      ctx.fillText(RANKS[c % 13], x, 36);
+      ctx.fillText(SUITS[Math.floor(c / 13)], x, 94);
+    }
+    ctx.restore();
+  };
+  BL.pokerCards = { setSuits, geometry, bent, shuffleBacks, bendAngle, BENDS, svg, warm, label, STEP, LEVELS, STACK, SUITS, RANKS, paintRow };
 })();

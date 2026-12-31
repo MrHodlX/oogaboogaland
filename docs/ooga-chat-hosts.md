@@ -202,7 +202,9 @@ sample hosts, up to the voice link limit, or omit `&voice=joined` for the idle c
 can exceed the live directory’s admission limits.
 
 Hosts can choose **Pause all links** during setup. Once on air, **Links** on either host page shows
-mutual partners. **Pause** and **Resume** affect one link. **Pause all** and **Resume all** also set
+each mutual partner's GitHub username and their display name if it differs. Offline players use
+their latest island account details. The account number remains available if the lookup fails.
+**Pause** and **Resume** affect one link. **Pause all** and **Resume all** also set
 the default for new links and clear individual host choices. Both take effect without waiting for
 the list. If some Rooms cannot reply, the panel marks the list as incomplete and the host can
 still manage partners who appear. Personal pauses and moderation still apply.
@@ -545,7 +547,19 @@ follow the player again. While the stream connects, drone flight waits for confi
 
 In the public Mainland and DSB exteriors, **Fly the drone** moves the camera away from the player. Fly with WASD and Q/E, drag or use arrows to aim and use +/− for zoom. On a controller use the sticks, bumpers for height and triggers for zoom. **Done**, Escape, A or B leaves the drone hovering exactly where it is. Reopening the drone controls resumes from there. There is no mount to choose. The dashed crop guides are for composition only. **Preview fit** shows the entire frame in the chosen screen shape. All watchers receive the same frame.
 
-Before the broadcast the flight is private, and a tap toward a shot also moves the drone. On air it moves the published lens itself. While **Start stream** is pending the dialog keeps the shot and blocks dismissal. If it becomes unsafe before the room connects, gameplay stays paused until an explicit resume. **My View** in the camera controls returns to the player and releases them while the shot catches up. Flight slows outward at 45 m and stops at 55 m from the player's feet, measured in three dimensions. The drone passes through ordinary walls, trees and ground during preview, live flight and return, and can be left inside scenery. When the lens touches Mainland rock, the preview and feed show the stone texture until the lens clears it. Flight and Soundscape continue. At a protected boundary the drone holds its last public position. Mainland reserves the underground levels for HQ. If the current shot falls out of range or loses its public status, picture and game sound pause. Resume explicitly from a safe place. Soundscape always stays with the player.
+Before the broadcast the flight is private, and a tap toward a shot also moves the drone. On air it moves the published lens itself. While **Start stream** is pending the dialog keeps the shot and blocks dismissal. If it becomes unsafe before the room connects, gameplay stays paused until an explicit resume. **My View** in the camera controls returns to the player and releases them while the shot catches up.
+
+Start **My View** in any gameplay zone. It follows you into caves, HQ, DSB buildings, the Sphere, the Deep, Valhodl and the arcade games. Retro cabinets show their game screen. The character editor is separate from gameplay.
+
+The drone can fly throughout its public exterior. The distance readout tells you how far it is from you. Once you park it, you can move anywhere in that zone without moving the shot. Entering another zone switches to **My View**. Viewers stay connected while a destination loads.
+
+**Your stream follows you into private rooms.** Viewers can see your gameplay in personal bedrooms, the locked Conference Room and private poker suites once you have access. They see your own cards as they land at poker and blackjack, including split hands. Use **Stop stream** before entering or sitting down if you want privacy.
+
+Room PINs, bedroom screen shares, chat and menus stay off camera. While a room checks access, the game picture and sound wait. Longer waits show **Gameplay hidden**. The first admitted frame restores **My View** and your previous game sound setting. Voice chat continues separately.
+
+A live drone keeps broadcasting if you switch tabs or windows. The browser can still slow or suspend a hidden tab. **My View** pauses when hidden. Use **Stop stream** to end the broadcast before leaving the tab.
+
+The drone passes through ordinary walls, trees and ground during preview, live flight and return, and can be left inside scenery. When the lens touches Mainland rock, the preview and feed show the stone texture until the lens clears it. Flight and Soundscape continue. At a protected boundary the drone holds its last public position. Mainland reserves the underground levels for HQ. Soundscape always stays with the player.
 
 During live publication other players see a blinking tally on the camera. In first person a hovering drone stands behind the host while the feed stays at the host’s eyes. While the host flies it, the planted Ooga turns to watch the drone while holding the twin-stick remote. Directly overhead the head tilts up and the body keeps its last heading. Other players in the same public scene see the pose and tally even if they join mid-flight without opening the stream. Leaving it or returning clears the remote and gaze immediately. The private candidate and its controls are never reported in the avatar pose.
 

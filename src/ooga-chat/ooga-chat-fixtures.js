@@ -629,8 +629,9 @@
           if (action === "start" || action === "stop") {
             r.zone = action === "start" ? "live" : "none";
             r.stream = action === "start" ? { key: "fixture-" + now(), revision: 0, linked,
-              partners: [{ id: "gh:9001", display: "Sample Oak", on: linked }, { id: "gh:9002", display: "Sample Reed", on: linked },
-                { id: "gh:9003", display: "Sample Moss", paused: true, on: false }] } : null;
+              partners: [{ id: "gh:9001", login: "sample-oak", display: "Sample Oak", on: linked },
+                { id: "gh:9003", login: "sample-reed", display: "sample-reed", on: linked },
+                { id: "gh:9024", login: "sample-moss", display: "Sample Moss", paused: true, on: false }] } : null;
             message({ type: "chat", chat: chatInfo(r), you: you() });
           }
           return true;
