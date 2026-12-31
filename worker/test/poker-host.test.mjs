@@ -3005,8 +3005,8 @@ check("contract: a paid suite host can open a private game without becoming Team
     window, URLSearchParams, setInterval, clearInterval, location: { search: "" },
     fetch: async () => ({ ok: true, json: async () => ({ venues: {} }) }),
   });
-  const notices = [], retry = [];
-  const live = window.BL.pokerLive.create(again => { if (again) retry.push(live.setup.awaiting); }, text => notices.push(text), null, undefined,
+  const notices = [], retry = [], refused = [];
+  const live = window.BL.pokerLive.create(again => { if (again) retry.push(live.setup.awaiting); }, (text, chair) => { notices.push(text); refused.push(chair); }, null, undefined,
     () => false, () => 0, () => messages.at(-1));
   t.after(() => live.dispose());
   const flush = async () => {
@@ -3020,25 +3020,33 @@ check("contract: a paid suite host can open a private game without becoming Team
   assert.equal(live.mayHost, true);
   live.openRoom(true);
   await flush();
+  const roomBinding = h.host.env.ROOM;
+  const unavailable = { getByName() { throw Error("offline"); } };
+  h.host.env.ROOM = unavailable;
+  live.action("seat", { seat: 1, plan: "look" });
+  await flush();
+  assert.deepEqual(refused, [true], "a refused first chair clears the pending claim");
+  assert.match(notices[0], /Try again/);
+  h.host.env.ROOM = roomBinding;
   live.action("seat", { seat: 1, plan: "look" });
   await flush();
   assert.ok(live.host && live.setup.awaiting);
   await sit(guest, 0);
   // A temporary outage leaves the choice open and the notice private.
-  const roomBinding = h.host.env.ROOM;
-  h.host.env.ROOM = { getByName() { throw Error("offline"); } };
+  h.host.env.ROOM = unavailable;
   live.action("setup", { ...live.setup, private: true });
   await flush();
   assert.ok(live.setup.awaiting && !live.setup.private);
-  assert.match(notices[0], /Try again/);
+  assert.match(notices[1], /Try again/);
   assert.deepEqual(retry, [true], "the scene reopens the initial draft");
+  assert.deepEqual(refused, [true, false], "a setup retry keeps the chair");
   // The guest saw only the denial for their own earlier attempt at the first chair.
   assert.deepEqual(guest.sent.filter(m => m.suiteStart).map(m => m.suiteStart), ["denied"]);
   h.host.env.ROOM = roomBinding;
   live.action("setup", { ...live.setup, private: true });
   await flush();
   assert.equal(live.setup.private, true);
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 2);
   await h.settle();
   assert.ok(last(guest).setup.private && !last(guest).setup.awaiting);
   assert.equal((await r.cross(0, 5, "enter")).ok, false);
@@ -3137,6 +3145,23 @@ check("regression: an unavailable suite hint allows another chair check and a lo
   h.clock.now = hold.stopAt + 1;
   await start(ws);
   assert.ok(last(ws).setup.private && !last(ws).setup.awaiting);
+});
+
+check("regression: a returning eligible suite guest can choose the first rules if the host stood during reconnect", async t => {
+  const { db, h, name, enter, sit, start } = await suitePilot(t);
+  const host = await enter(1), guest = await enter(2);
+  await sit(host, 0);
+  await sit(guest, 1);
+  h.host.webSocketClose(guest);
+  await h.send(host, { t: "stand" });
+  await h.settle();
+  const back = (await h.player(2, name)).ws;
+  assert.equal(last(back).you.seat, 1);
+  assert.ok(last(back).you.host && last(back).setup.awaiting);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM ooga_plus_hosting").get().n, 0);
+  await start(back);
+  assert.ok(last(back).setup.private && !last(back).setup.awaiting);
+  assert.equal(db.raw.prepare("SELECT player_id FROM ooga_plus_hosting").get().player_id, 2);
 });
 
 check("regression: two simultaneous first suite chairs seat a host and a guest", async t => {

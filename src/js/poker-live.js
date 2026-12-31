@@ -83,8 +83,8 @@
       link = BL.gameNet.open("poker", venueName, { keep: playing, state: msg => {
         const s = msg.s;
         if (!s || s.v !== 1 || s.table !== at) return;
-        if (i === suite && msg.suiteStart === "denied") notice("You can join a game here, but you can’t start one.");
-        if (i === suite && msg.suiteStart === "retry") notice("Couldn’t open this table. Try again in a moment.");
+        if (i === suite && msg.suiteStart === "denied") notice("You can join a game here, but you can’t start one.", s.you?.seat < 0);
+        if (i === suite && msg.suiteStart === "retry") notice("Couldn’t open this table. Try again in a moment.", s.you?.seat < 0);
         if (pending >= 0 && (s.game.version !== pending || s.you && s.you.ack === pending)) pending = -1;
         // The server keeps the turn's clocks itself (`s.clock`, ms on its clock): they stand in for the rules' own practice
         // clock, which it never ticks, as the panel and seated view draw one, in seconds on the server's clock (`now`), with

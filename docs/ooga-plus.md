@@ -130,7 +130,10 @@ before accepting the first rules. A player hosting another suite cannot open a s
 one. If a hint is unavailable, press **Space** to check again. A temporary failure
 during setup reopens the first rules with the chosen game and start time intact.
 A reservation waiting for its deadline can take up to 30 seconds to clear. Losing eligibility before
-confirmation gives up the chair. Other players can still join by the usual rules.
+confirmation gives up the chair. A refused chair returns the visitor to the aisle
+with the reason. An eligible guest returning to a held seat after the host gave up
+the initial setup can choose the first rules. The same admission check applies.
+Other players can still join by the usual rules.
 
 Only the initial rules reserve a `suite.host` slot. The number of concurrent admissions
 is capped at the number of suites. Release the reservation after the decision. A lost

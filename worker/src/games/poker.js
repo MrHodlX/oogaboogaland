@@ -398,6 +398,16 @@ const create = (now, env, name = "") => {
     q.movedAt = now;
     return true;
   };
+  // A new host chooses the first rules, including on return to a held
+  // chair if the previous host left while this page was disconnected.
+  const firstSetup = (q, now) => {
+    setup.host = q.id;
+    setup.bots = rules.snapshot(null).seats.filter((x) => x && x.bot).length;
+    setup.applied = setup.bots;
+    setup.awaiting = now;
+    setup.scores = [];
+    nextHandAt = q.outAt = 0;
+  };
   const sitDown = (q, wanted, now) => {
     const seats = rules.snapshot(null).seats;
     if (wanted >= limit || setup.started || !setup.host && !opens(q)) { q.pending = NONE; return false; }
@@ -423,7 +433,7 @@ const create = (now, env, name = "") => {
     // to the chair: a sit between hands, or a seat asked for during one and given at the next start.
     // (at a kept table, its rules stand: they host it as it is, with nothing to choose)
     if (!setup.host && setup.kept) setup.host = q.id;
-    else if (!setup.host) { setup.host = q.id; setup.bots = rules.snapshot(null).seats.filter((x) => x && x.bot).length; setup.applied = setup.bots; setup.awaiting = now; setup.scores = []; nextHandAt = 0; }
+    else if (!setup.host) firstSetup(q, now);
     if (look || !draw(q, 0)) job("read", q);
     return true;
   };
@@ -841,6 +851,7 @@ const create = (now, env, name = "") => {
       q.login = p.login; q.mayHost = !!p.mayHost;
       // (their total, for the page to show as they walk the floor)
       if (seatOf(q) < 0) { job("read", q); return false; }
+      if (suite && !setup.host && !setup.kept && !q.forgotten && opens(q)) firstSetup(q, at);
       // Back in the chair held since their page went: dealt in from the next hand.
       if (q.dropped) {
         q.dropped = false;

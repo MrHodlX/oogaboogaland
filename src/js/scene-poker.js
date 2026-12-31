@@ -4043,7 +4043,16 @@
       hosting = host;
       suiteNews(live);
       refresh(true);
-    }, message => { if (panel && session?.live === live) panel.notice(message); }, world.poker.tables, i => {
+    }, (message, refused) => {
+      if (!panel || session?.live !== live) return;
+      if (refused && claimSent && claim >= 0 && (claim / 9 | 0) === suiteIndex && seatTable < 0) {
+        // The table already answered. Leave the chair without sending another stand.
+        claimSent = false;
+        placeInAisle();
+        setView(false);
+        hud.toast(message);
+      } else panel.notice(message);
+    }, world.poker.tables, i => {
       // Table i changed hands between this page's NPC game and the server's table: what was shown is let go and the
       // other is taken as it stands (a first look), so the NPCs' hand stops the moment someone sits there.
       if (!panel || session?.live !== live) return;
