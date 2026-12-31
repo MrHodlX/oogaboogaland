@@ -286,7 +286,10 @@ The [Worker transfer rehearsal](native-land-rehearsal.md#move-saves-between-loca
 uses a temporary Core build, two disposable local stores and synthetic backups. The local sockets
 use fixture identities and a simulated DSB session check. Each store also records whether it is
 waiting for players to finish or ready to freeze. Temporary recovery records contain release
-and run identifiers, direction and checksums of the synthetic state.
+and run identifiers, direction and checksums of the synthetic state. The fixture refuses DSB
+account deletion from the start of a drain until cancellation or handoff. Waiting for players
+has no deadline. A refusal leaves the record in place and requires a retry against the current
+owner. The rehearsal exercises only the game record, with no real sign-in or account deletion.
 The parent removes these files on exit. Discard leftover private `obl-transfer-` and `obl-native-`
 directories after a forced stop.
 The result identifies the land, reviewed Core commit, plan, selection revision and outcome.

@@ -101,6 +101,8 @@ Its optional save check runs the previous and selected Workers against disposabl
 check moves synthetic saves between Core and the selected Worker using the same receipt protocol
 as the SQLite rehearsal. Before each move, `worker/test/native-land-drain.mjs` exercises the source
 with local player connections and checks that it can stop admitting players and finish saving.
+During the handoff and after it, `worker/test/native-land-route.mjs` connects the Core gateway
+to both local stores and checks which one accepts players and DSB account cleanup.
 The operator starts `worker/test/native-land-recovery.mjs` in fresh processes to check interrupted
 commands against the stored phases. The drain and ownership checks live only in the fixtures.
 Under `worker/src/native/`, `gateway.js` selects one game owner for admission and deletion,
