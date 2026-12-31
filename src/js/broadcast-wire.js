@@ -3,7 +3,8 @@
 (() => {
   "use strict";
   const BL = globalThis.BL ||= {};
-  const limits = [40000,40000,40000,315,158,4,210,100,100,100,100,100,100,315,120];
+  const position = 40000;
+  const limits = [position,position,position,315,158,4,210,100,100,100,100,100,100,315,120];
   const valid = a => {
     if (!Array.isArray(a) || a.length !== 7 && a.length !== limits.length) return false;
     for (let i=0;i<a.length;i++) if (!Number.isInteger(a[i]) || Math.abs(a[i]) > limits[i]) return false;
@@ -11,5 +12,5 @@
   };
   const mainland = new Set(["outside","between","sphere","rainforest","bifrost","repos"]);
   const scope = zone => mainland.has(zone) ? "main" : zone==="dsb-outside" ? "dsb" : zone==="emberden" ? "emberden" : null;
-  BL.broadcastWire = { valid, scope };
+  BL.broadcastWire = { valid, scope, MAX_POSITION: position / 100 };
 })();

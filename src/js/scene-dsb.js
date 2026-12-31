@@ -1099,7 +1099,7 @@
     };
   };
   scene.broadcast = {
-    ready: () => !!crew?.player && !interiors.active && !interiors.transitioning && !held && !leaving && !!collision,
+    ready: () => BL.outdoorScope.state.scope === "dsb" && !!crew?.player && !interiors.active && !interiors.transitioning && !held && !leaving && !!collision,
     ground: (x,z) => land.heightAt(x,z),
     // Interiors are separate from the exterior and gated by ready(). Only the scene edge limits flight here.
     clear: (a,b) => Math.hypot(b.x,b.z) < 124

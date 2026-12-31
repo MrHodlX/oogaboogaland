@@ -58,7 +58,15 @@
     // audience.js `SILENT_MS`) and once more as the page is shown again, backed off on a drop, and never opened again
     // once removed (4403) or ended (4404).
     audience: (boot, { message, status: told }, chat) => {
-      let socket = null, tries = 0, timer = 0, ping = 0, requests = 0, closed = false;
+      let socket = null, tries = 0, timer = 0, ping = 0, nextPing = 0, requests = 0, closed = false;
+      // A hidden drone's render clock can outlive a throttled page timer. Both
+      // use the same deadline so a working interval never doubles the pings.
+      const pingDue = () => {
+        const now = performance.now();
+        if (socket?.readyState !== 1 || document.hidden && now < nextPing) return;
+        nextPing = now + PING_MS;
+        socket.send("ping");
+      };
       const send = (data) => !!socket && socket.readyState === 1 && (socket.send(JSON.stringify(data)), true);
       const later = (ms) => { clearTimeout(timer); timer = setTimeout(() => { timer = 0; open(); }, ms); };
       const open = () => {
@@ -69,7 +77,8 @@
           if (own !== socket) return;
           send({ type: "join", protocol: 2 });
           clearInterval(ping);
-          ping = setInterval(() => { if (own.readyState === 1) own.send("ping"); }, PING_MS);
+          nextPing = performance.now() + PING_MS;
+          ping = setInterval(pingDue, PING_MS);
         });
         own.addEventListener("message", (event) => {
           if (own !== socket || typeof event.data !== "string" || event.data === "pong" || event.data.length > FRAME_MAX) return;
@@ -95,6 +104,7 @@
       const shown = () => { if (!document.hidden && socket && socket.readyState === 1) socket.send("ping"); };
       document.addEventListener("visibilitychange", shown);
       return {
+        pingDue,
         zone() { if (!socket && !timer) open(); },
         resync: (zone) => send({ type: "resync", zone }),
         request: (type, fields) => send({ type, requestId: ++requests, ...fields }) ? requests : 0,
@@ -312,6 +322,7 @@
   BL.chatCall = {
     open, leave, request, list, start, preview, playerChat, identity, available, fixture, playable, get ready() { return ready; },
     gameplay: (id) => transport().media(boot(), id),
+    hiddenTick() { feed?.pingDue?.(); },
     hear(fn) { heard.add(fn); return () => heard.delete(fn); },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     get media() { return controller(); },

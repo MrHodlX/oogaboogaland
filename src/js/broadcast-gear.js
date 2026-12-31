@@ -178,7 +178,7 @@
   const sampleData=new Array(15), view={position:{},target:{}};
   const sample=()=>{
     const controller=BL.broadcastCamera;
-    if(!controller.active || !scene || document.hidden) return null;
+    if(!controller.active || !scene || document.hidden && !controller.hovering) return null;
     const scope=BL.outdoorScope.state.scope;
     if(scene.id==="hub" ? scope!=="main" : scene.id==="dsb" ? scope!=="dsb" : !scene.gameplayPublic) return null;
     const camera=controller.lens || BL.broadcastFlight.read(view,scene.camera), p=camera.position;
@@ -278,13 +278,14 @@
       if(!a || age>800 || age< -200 || rec.zone!==rec.cameraZone || !cave.root.visible) {
         root.visible=false; arms.release(); actions.fill(0); return;
       }
-      const k=root.visible ? 1-Math.exp(-16*dt) : 1;
-      root.visible=true;
       const p=root.position;
-      // First person has a distinct visual destination. Approach it even
-      // after the on-air lens has settled at the eyes.
+      // A long return can end with a cut to My View. Snap position and
+      // rotation together if the observer would spend over a second chasing.
       const dx=a[0]/100-p.x, dy=a[1]/100-p.y, dz=a[2]/100-p.z;
-      const travel=root.visible && k<1 ? Math.min(k,18*dt/(Math.hypot(dx,dy,dz)||1)) : 1;
+      const gap=Math.hypot(dx,dy,dz), speed=18;
+      const k=root.visible && gap<=speed ? 1-Math.exp(-16*dt) : 1;
+      root.visible=true;
+      const travel=k<1 ? Math.min(k,speed*dt/(gap||1)) : 1;
       p.x+=dx*travel; p.y+=dy*travel; p.z+=dz*travel;
       const turn=-a[3]/100-root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;

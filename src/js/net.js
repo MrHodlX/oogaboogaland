@@ -27,7 +27,7 @@
 // A tab nobody has touched for IDLE_PAUSE_MS, shown or hidden, leaves the room (`paused`) and rejoins at its next input
 // or when it is looked at again (`idle`, heard by `subscribeIdle`, which game-net.js follows): every minute the room
 // and the games it wakes stay awake is billed, so a tab left open must not hold them all day. Hosting a live
-// screen capture with an audience in the local bedroom pilot defers the ordinary idle exit. In voice it is asked
+// screen capture with an audience in the local bedroom pilot or broadcasting a live drone defers idle exit. In voice it is asked
 // first (still-there.js), once nobody has touched it or spoken for VOICE_ASK_MS, and leaves VOICE_ANSWER_MS later
 // unless somebody does either: a visitor quietly listening looks the same as one who has gone.
 // The room's clock: `serverNow()` estimates it from the timestamps on `welcome` and `state`, keeping the
@@ -1485,7 +1485,7 @@
     }
     // Out of the room for good: nothing held to come back to. A move to another place keeps no key either.
     if (room !== "connecting" || travelling) resumeKey = "";
-    // Only a planned public crossing can keep the panel on screen. Set this
+    // Only a planned crossing can keep the panel on screen. Set this
     // before clearing peers notifies the panel. A failed dial ends the hold.
     state.changingZone = why === "travel" && room === "connecting" &&
       (state.room === "live" || state.changingZone);
@@ -1913,7 +1913,8 @@
     if (pad && pad.activeAt > inputAt || voice && voice.spokeAt > inputAt) touched();
     const quiet = Date.now() - inputAt;
     if (!idle && new URLSearchParams(location.search).get("scene") !== "studio") {
-      if (!voice || !voice.enabled && !voice.joining) {
+      if (BL.gameplayCapture?.liveDrone) unask();
+      else if (!voice || !voice.enabled && !voice.joining) {
         unask();
         if (quiet >= IDLE_PAUSE_MS && !BL.bedroomMedia?.sharing) leaveIdle();
       } else if (quiet >= VOICE_ASK_MS) ask(VOICE_ASK_MS + VOICE_ANSWER_MS - quiet);

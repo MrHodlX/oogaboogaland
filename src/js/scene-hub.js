@@ -14564,8 +14564,12 @@
       if (world.factoryKeep) for (const geometry of world.factoryKeep) set.add(geometry);
     },
     root: null, camera: null, input: null, debug: null,
+    maskGameplay(hide) {
+      BL.bedroomMedia.maskGameplay(hide);
+      if (timechainIsland.gate.askingPin) hide(timechainIsland.site.keypad);
+    },
     broadcast: {
-      ready: () => !!pilot?.player && pilot.player === mainlandBody && !playerCaveIndex && !cameraCaveIndex && !cloudPlaying() && !clankerPlay.active &&
+      ready: () => BL.outdoorScope.state.scope === "main" && !!pilot?.player && pilot.player === mainlandBody && !playerCaveIndex && !cameraCaveIndex && !cloudPlaying() && !clankerPlay.active &&
         !RENDER_OPTS.cutawayFade && !RENDER_OPTS.birdsEyeCutaway && !deepCrossing && !factoryWalk.phase &&
         !architectCave?.crossing && !architectCave?.active && !timechainIsland.gate.busy,
       ground: (x,z) => island.onLand(x,z) ? island.surfaceAt(x,z) : NaN,

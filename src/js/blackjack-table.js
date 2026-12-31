@@ -226,7 +226,7 @@
       models[i].sync(hosted || views[i],!hosted || !summaries[i] || calm());summaries[i]=hosted;directoryAt(i);
     };
     const current = () => link ? live?.game : views[table];
-    const SUITS = ["♣","♦","♥","♠"], RANKS = ["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
+    const { SUITS, RANKS } = BL.pokerCards;
     // One card's place, drawn as the poker seat draws them: none yet (undefined), face down (null) or its face.
     const fill = (slot, c) => {
       const key = c === undefined ? "" : String(c);
@@ -283,6 +283,14 @@
     for (const kind of ["wheel", "touchstart", "keydown"]) rowList.addEventListener(kind, letGo, { passive: true });
     // A seated player's row keeps one hand's five empty places between hands, so it stands as tall then as in one.
     const NO_CARDS = [];
+    // Keep the same rows the seat painted, including a face-down dealer card
+    // and settled split hands. Never read ahead from the next deal.
+    const streamHands = new Array(R.HANDS).fill(NO_CARDS);
+    let streamHouse = NO_CARDS, streamCount = 0;
+    const paintGameplay = (ctx, width, height) => {
+      BL.pokerCards.paintRow(ctx, width, height, streamHouse);
+      for (let k = 0; k < streamCount; k++) BL.pokerCards.paintRow(ctx, width, height, streamHands[k], k, streamCount);
+    };
     const paintHands = (s, dealer) => s.seats.forEach((p, j) => {
       const { box, lines } = playerRows[j].hands;
       if (box.hidden === !!p) box.hidden = !p;
@@ -304,6 +312,7 @@
         // A hand settled early (a bust, a blackjack, a surrender) has its cards taken off the felt, but they stay on its row,
         // each as it lands, until the round is over.
         if (!cards.length && h.settled) cards = dealer.kept(id, s.round) ?? h.cards;
+        if (own) { streamHands[k] = cards; streamCount = k + 1; }
         const slots = Math.max(5, cards.length);
         cardRow(o.five, cards, 5);
         if (o.slots !== slots) { o.slots = slots; o.five.style.setProperty("--slots", String(slots)); }
@@ -535,11 +544,13 @@
       pick.hidden = !ready || !s || mine >= 0;
       text(panel.querySelector('[data-bj="leave"]'), p ? "Stand up" : "Walk away");
       paintChair(); showOptions();
+      streamCount = 0; streamHouse = NO_CARDS;
       if (!ready || !s) { text(status, "Connecting"); text(note, link?.refused ? "Connection closed: " + link.refused : "Reaching the live table…"); return; }
       text(panel.querySelector("[data-bj-count]"), s.seats.filter(Boolean).length + " seated" + (listening ? " · " + listening + " listening" : ""));
       s.seats.forEach((_, j) => { seatButtons[j].disabled = !R.canTake(s,j,!link); });
       paintRows(s, dealer); paintHands(s, dealer); callOut(s, dealer); marks.paint(); follow(s, dealer);
-      showBoard(boards.house, dealer.shown(0), "Dealer", false, s.phase === "result");
+      streamHouse = dealer.shown(0);
+      showBoard(boards.house, streamHouse, "Dealer", false, s.phase === "result");
       const hands = p ? Math.max(1, p.hands.length) : 0, split = hands > 1;
       text(status, set?.awaiting ? "Setting up" : s.phase === "bets" ? !p ? "Taking bets" : p.wager ? "Bet placed" : "Place your bet" : dealer.busy ? "Dealing" :
         s.phase === "dealer" ? "Dealer plays" : s.phase === "insurance" ? p?.insure === null ? R.score(p.hands[0].cards) === 21 ? "Even money?" : "Insurance?" : "Insurance open" : s.phase === "result" ? "Round over" : s.turn === mine ? "Your turn" : (s.seats[s.turn]?.name || "Ooga") + " plays");
@@ -1040,7 +1051,7 @@
       if (railAt >= 0 && railView) models[railAt].sync(railView, true);
     };
     return { floor(high) { if(roofDirectory!==high){roofDirectory=high; lastPoll=0; directory.floor(high);} }, open, close, observe, step, skipped, pose, remotePose, figures, startBelow() { galleryStart = true; }, view, approach, inPlay, key,
-      back: i => allowed(true, i) && open(i, -1, null, true),
+      paintGameplay, back: i => allowed(true, i) && open(i, -1, null, true),
       /** Until when (ms on the server's clock) the chair `j` at table `i` is held for a player whose page went, 0 for none. */
       heldUntil: (i, j) => (i === table && link ? live?.game : i === railAt && railView || summaries[i])?.seats[j]?.held || 0,
       get rest() { return link ? live?.rest ?? -1 : practiceRest; }, get afar() { return live?.afar || 0; }, get given() { return live?.given ?? -1; }, get active() { return table >= 0; }, get table() { return table; }, get seat() { return mine; }, people, get nearby() { return nearby; },

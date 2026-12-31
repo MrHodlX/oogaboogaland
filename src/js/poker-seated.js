@@ -1005,6 +1005,11 @@
     // keeps it once it has (the dealer gathering them in, or a fold, takes them off the felt, not out of the hand).
     // `landedHand` is the hand they were counted for.
     let handKey = "", landedBits = 0, landedHand = -1;
+    const streamHand = [-1, -1];
+    const paintGameplay = (ctx, width, height) => {
+      BL.pokerCards.paintRow(ctx, width, height, boardAt);
+      BL.pokerCards.paintRow(ctx, width, height, streamHand, 0);
+    };
     const showHand = s => {
       const p = own >= 0 ? s.seats[own] : null, cards = p && p.inHand && p.cards.length === 2 && p.cards.every(Number.isInteger) ? p.cards : null;
       if (s.hand !== landedHand) { landedHand = s.hand; landedBits = 0; }
@@ -1021,6 +1026,7 @@
       const key = !p ? "" : (cards ? cards[0] + "," + cards[1] : "backs") + ":" + shown;
       if (key === handKey) return;
       handKey = key;
+      streamHand.fill(-1);
       hand.replaceChildren();
       if (!key) return;
       // Left to right as they lie in front of the visitor: the first card on their left, the second on their right
@@ -1029,6 +1035,7 @@
         const n = document.createElement("span"); n.className = "poker-seated-card";
         if (!(shown & (1 << i))) { n.dataset.empty = ""; n.setAttribute("aria-label", "No card yet"); n.setAttribute("role", "img"); hand.appendChild(n); continue; }
         const c = cards ? cards[i] : null;
+        streamHand[i] = c;
         n.setAttribute("role", "img"); n.setAttribute("aria-label", BL.pokerCards.label(c)); n.appendChild(BL.pokerCards.svg(c)); hand.appendChild(n);
       }
     };
@@ -1443,7 +1450,7 @@
       if (ownPanel) ownPanel.removeAttribute("data-rail");
       widthHost.removeAttribute("data-wide"); widthHost.style.removeProperty("--poker-rail-k");
     };
-    return { show, watch, clock: showClock, setMode, update, frame, setBoard, setListening, setLanded, setFaced, setDraw, between, announce, dealing, draw, paintTimer, key, setPeek, setShuffle, closeEmotes, pop, dispose,
+    return { show, watch, clock: showClock, setMode, update, frame, setBoard, setListening, setLanded, setFaced, setDraw, between, announce, dealing, draw, paintGameplay, paintTimer, key, setPeek, setShuffle, closeEmotes, pop, dispose,
       // The player list's size, set with `k` (1 to 1.5).
       size: k => { if (k) widen(k); return railK; },
       get shown() { return shown; }, get view() { return view; }, get peeking() { return peekOn; }, get shiftHeld() { return shiftHeld; } };
