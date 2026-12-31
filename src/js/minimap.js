@@ -1647,6 +1647,8 @@
       const touch = window.matchMedia?.("(pointer: coarse)").matches;
       if (!fullOpen) BL.hud?.toast?.(touch ? (on ? "Corner minimap on · tap it for the full map" : "Corner minimap off") : on ? "Corner minimap on · I opens the map, Shift+I hides it" : "Corner minimap off · Shift+I shows it, I opens the map");
       if (!on && !fullOpen) { releaseScene(); show(false); }
+      // Inside the full map only the marker and the tracked player go; closing it lets go of the rest.
+      else if (!on) { pin.on = false; tracked = ""; if (selected.kind === "pin") select("", "", 0, 0); else showCard(); }
     };
 
     const onWheel = e => { e.preventDefault(); setZoom(zoomIndex + (e.deltaY > 0 ? 1 : -1)); };

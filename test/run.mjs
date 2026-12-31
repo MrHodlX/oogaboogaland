@@ -42748,11 +42748,11 @@ const labMapMarker = { name: "lab map marker", why: "regression: with the corner
     for (let i = 0; i < 40 && D.selected !== "ground"; i++) { D.tap(canvas.clientWidth * (0.3 + 0.1 * (i % 5)), canvas.clientHeight * (0.3 + 0.06 * (i >> 2))); await new Promise(requestAnimationFrame); }
     out.selected = D.selected; document.getElementById("minimap-card-a").click(); out.put = D.pin;
     document.getElementById("minimap-full-close").click(); await wait(); out.closed = !D.full && !D.sheets; out.kept = D.pin;
-    M.open(); await wait(); out.back = D.pin; M.close(); M.set(true); M.set(false); out.off = D.pin; M.set(was);
+    M.open(); await wait(); out.back = D.pin; M.set(true); M.set(false); out.off = D.pin; M.close(); out.shut = D.pin; M.set(was);
     return out;
   })()`);
-  record("lab map marker: with the corner minimap off a marker outlives closing Map, its pictures are still let go, and switching the minimap off clears it",
-    !!r.put && r.closed && JSON.stringify(r.kept) === JSON.stringify(r.put) && JSON.stringify(r.back) === JSON.stringify(r.put) && r.off === null, JSON.stringify(r));
+  record("lab map marker: with the corner minimap off a marker outlives closing Map, its pictures are still let go, and switching the minimap off, even inside Map, clears it",
+    !!r.put && r.closed && JSON.stringify(r.kept) === JSON.stringify(r.put) && JSON.stringify(r.back) === JSON.stringify(r.put) && r.off === null && r.shut === null, JSON.stringify(r));
 } };
 scene("lab", { steps: [donation("lab"), labWalking, labKeys, labMapMarker, trip("lab")] });
 // The character studio (scene-studio.js): one Ooga on a bare pad, and every place it rests, through the game's own
