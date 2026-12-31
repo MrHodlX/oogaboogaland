@@ -794,5 +794,5 @@ test("contract: an upgrade no home server could seat is one line from the Worker
   const [r] = INSPECTOR.reports;
   assert.equal(r.name, "edge");
   assert.deepEqual(cleanReport(r).events.map(({ kind, id, login, fields }) => ({ kind, id, login, fields })),
-    [{ kind: "move", id: 7, login: "ooga-dev", fields: { from: "unknown", to: "island", result: "full" } }]);
+    [{ kind: "move", id: 7, login: "ooga-dev", fields: { from: "unknown", to: "admission", result: "full" } }]);
 });

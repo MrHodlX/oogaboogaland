@@ -71,9 +71,9 @@ ${SCRIPT}
 var SETTLE_MS = 5000, SLOW_MS = 3000, HOUR = 3600000, MOVE_MS = 1400;
 var chosen = 0, crowds = new Map(), listed = [];
 var placeOf = function (s) { return s.place || s.zone; };
-var isHome = function (name) { return /^island:\d+$/.test(name); };
 // One each for every home: neither a home nor a place.
-var isShared = function (name) { return name === "island" || name === "island-props"; };
+var isShared = function (name) { return name === "island-props" || name === "island" && islandShared(); };
+var isHome = function (name) { return /^island(:\d+)?$/.test(name) && !isShared(name); };
 var item = function (title, text, end) { return '<div class="item"><b>' + esc(title) + '</b><span class="meta">' + text + "</span>" + end + "</div>"; };
 
 // Every account once, on the Room it reached last: two Rooms can both list a player as they cross.

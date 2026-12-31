@@ -130,6 +130,19 @@ test("contract: a journey is one player's lines in order, told by account throug
   assert.doesNotMatch(told, /ooga2|tab/);
 });
 
+test("regression: the original Room is a home server while players are on it, and shared services once they have gone", () => {
+  const alone = page([room("island", [player(1, 1, { home: null, linked: false })])], [
+    line(1, "move", 2, START - 1000, { from: "unknown", to: "admission", result: "full" }, "Worker:edge")]);
+  assert.match(alone.text("nodes"), /^Home servers Home server 1 of 32 seats Valhodl · 1 ooga1$/);
+  assert.match(alone.text("health"), /ooga2 · unknown → Site admission/);
+  // Draining: the numbered homes are up and one player is still on the original.
+  const p = page([room("island", [player(1, 1, { home: null, linked: false })]), room("island:1", [player(2, 1)])]);
+  assert.match(p.text("nodes"), /^Home servers Home server 1 of 32 seats .*Home server 1 1 of 32 seats/);
+  assert.doesNotMatch(p.text("nodes"), /Shared/);
+  p.update(START + 1, [room("island", [], START + 1)]);
+  assert.match(p.text("nodes"), /Shared servers Shared island services$/);
+});
+
 test("contract: failed and slow moves, held seats, silent servers and missing detail are listed, and a sound site is not", () => {
   const ok = { from: "island:1", to: "arcade", home: "island:1", result: "arrived", ms: 40 };
   const sound = page([room("island:1", [player(1, 1)])], [line(1, "move", 1, START - 1000, ok)]);
