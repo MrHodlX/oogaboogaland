@@ -1468,6 +1468,7 @@
     };
     const announce = (kicker, text) => {
       const b = document.getElementById("keep-quest-banner"), over = document.getElementById("keep-quest-banner-kicker");
+      besideBadges(b);
       b.dataset.land = "false"; over.textContent = kicker; over.hidden = false;
       document.getElementById("keep-quest-banner-name").textContent = text;
       b.removeAttribute("data-show"); b.hidden = false; void b.offsetWidth; b.dataset.show = "1";

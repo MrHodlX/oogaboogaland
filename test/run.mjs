@@ -32914,6 +32914,27 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
       return out;
     })()`));
   }
+  // Level-up uses the same banner as quests. Seed each orientation with the other orientation's layout, then award
+  // actual local XP (no backend). The level card must remeasure rather than inheriting the old data-beside flag.
+  const levelBanner = [];
+  for (const [fromW, fromH, toW, toH, beside] of [[667, 375, 390, 844, true], [390, 844, 667, 375, false]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width: fromW, height: fromH, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(300);
+    await b.evaluate('BL.keepArea.banner("Quest updated", "Outpost Island held")');
+    await b.send("Emulation.setDeviceMetricsOverride", { width: toW, height: toH, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(300);
+    const result = await b.evaluate(`(() => {
+      const p = BL.keepProgressStore.progress, P = BL.keepProgress, prior = JSON.parse(JSON.stringify(p.state)), b = document.getElementById("keep-quest-banner");
+      try {
+        const fresh = P.fresh(); fresh.xp = P.TOTAL[2] - 1; p.replace(fresh);
+        const gained = p.kill(1);
+        return { levelled: gained.to > gained.from, kicker: document.getElementById("keep-quest-banner-kicker").textContent,
+          beside: b.hasAttribute("data-beside"), left: b.style.getPropertyValue("--left"), right: b.style.getPropertyValue("--right") };
+      } finally { p.replace(prior); b.hidden = true; }
+    })()`);
+    levelBanner.push({ width: toW, height: toH, expected: beside, ...result });
+  }
+  record("keep level banner: a real level-up remeasures the badges after rotation", levelBanner.every(r => r.levelled && r.kicker.startsWith("Level ") && r.beside === r.expected && (r.expected || r.left === "0px" && r.right === "0px")), JSON.stringify(levelBanner));
   await rail(true);
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
   await b.sleep(300);
