@@ -117,7 +117,7 @@
     { year: 2019.3, title: "S17", name: "Antminer S17 Pro", model: "s17", jth: 39.5,
       text: "7 nm chips pass 50 TH/s in one box.",
       stats: [["Hashrate", "53 TH/s"], ["Power", "2,094 W"], ["J/TH", "39.5"]],
-      about: "The S17 moved Bitmain to 7 nm chips and nearly quadrupled the S9's hashrate in a box hardly bigger, at under half its joules a terahash.",
+      about: "The S17 took Bitmain's 7 nm chips further and nearly quadrupled the S9's hashrate in a box hardly bigger, at under half its joules a terahash.",
       specs: [["Hashrate", "53 TH/s"], ["Power", "2,094 W"], ["Efficiency", "39.5 J/TH"], ["Chips", "BM1397 (7 nm)"], ["Size", "~298 × 178 × 296 mm"], ["Weight", "~9.5 kg"], ["Released", "2019"]],
       note: "Size and weight as commonly listed; model 1.6 times life size.", sources: [SRC.hw] },
     { year: 2020.4, title: "S19", name: "Antminer S19 Pro", model: "s19", jth: 29.5,
