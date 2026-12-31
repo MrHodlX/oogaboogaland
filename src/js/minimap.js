@@ -1478,7 +1478,12 @@
       places = lands = []; placeInfo.clear(); landInfo.clear(); captions.clear(); placesList.replaceChildren(); playersList.replaceChildren();
       playersList.style.removeProperty("--after");
       visitorRow = null; playerRows.length = rowIndex = 0;
-      if (!on) { releaseScene(); show(false); }
+      if (!on) {
+        // Only the pictures go: the marker and the tracked player last while the scene does.
+        const marked = pin.on, followed = tracked, scene = lastScene;
+        releaseScene(); show(false);
+        pin.on = marked; tracked = followed; lastScene = scene;
+      }
       if (chosen) document.getElementById("scene")?.focus({ preventScroll: true });
       BL.destinationMap.mergedClosed?.(chosen);
     };
