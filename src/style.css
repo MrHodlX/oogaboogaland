@@ -12999,15 +12999,15 @@ body.game-mode .notification-pops, body[data-active-scene="studio"] .notificatio
 .deep-lift { display: none; }
 body[data-active-scene="deep"] .message-line { padding: 0 9px; border-radius: 8px; background: #0c1f29d9; color: #ece9e2; }
 @media (pointer: coarse) {
-  /* The way and the note stand at the top left, beside the header's buttons and clear of the diver; the ride and the
-     swim buttons stay at the foot. */
+  /* The way and the note stand at the top left, clear of the diver, under the header's buttons (hud.js measures them, more
+     of them on a hosted page); the ride and the swim buttons stay at the foot. */
   .deep-guide {
     --deep-foot: calc(max(48px, var(--stick-inset) - var(--home-chrome)) + var(--safe-bottom));
-    top: calc(8px + var(--safe-top));
+    top: calc(var(--banner-controls-bottom, calc(58px + var(--safe-top))) + 6px);
     width: calc(100vw - 24px - var(--safe-left) - var(--safe-right));
     padding-bottom: calc(var(--stick-size) + 14px);
   }
-  .deep-way, .deep-note { align-self: flex-start; width: auto; max-width: min(330px, 100% - 108px); }
+  .deep-way, .deep-note { align-self: flex-start; width: auto; max-width: min(330px, 100%); }
   .deep-ride { margin-top: auto; }
   .deep-lift {
     position: absolute;
@@ -13035,16 +13035,18 @@ body[data-active-scene="deep"] .message-line { padding: 0 9px; border-radius: 8p
 /* A short phone held upright has no room for the ride between the diver and the sticks: it heads the corner instead, where
    the tips that come and go under it never move it. */
 @media (pointer: coarse) and (orientation: portrait) and (max-height: 640px) {
-  .deep-ride { order: -1; align-self: flex-start; margin-top: 0; max-width: calc(100% - 108px); }
+  .deep-ride { order: -1; align-self: flex-start; margin-top: 0; }
 }
 /* Too narrow for two swim buttons between the sticks, side by side. */
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 359px) {
   .deep-lift { flex-direction: column; gap: 6px; bottom: calc((var(--stick-size) - 82px) / 2); }
   .deep-lift button { height: 50px; }
 }
-/* A phone on its side: the swim buttons and the ride make one row between the sticks, above the two newest status lines. */
+/* A phone on its side: the swim buttons and the ride make one row between the sticks, above the two newest status lines, and
+   the tips stand beside the header's buttons. */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  .deep-guide { bottom: calc(58px + var(--safe-bottom)); padding-bottom: 0; }
+  .deep-guide { top: calc(8px + var(--safe-top)); bottom: calc(58px + var(--safe-bottom)); padding-bottom: 0; }
+  .deep-way, .deep-note { max-width: min(330px, 100% - var(--rail-room, 200px) + 4px + var(--safe-right)); }
   .deep-lift { bottom: 0; right: calc(50% + 38px); }
   .deep-ride { position: absolute; bottom: 6px; left: calc(50% - 28px); max-width: calc(50vw - var(--stick-size) + 4px - var(--safe-right)); }
 }

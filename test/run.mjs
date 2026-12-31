@@ -43101,9 +43101,10 @@ const deepLessonControls = { name: "deep lesson controls", why: "regression: rel
 } };
 scene("deep", { query: "character=portlandhodl&pos=0", steps: [deepLessonControls, trip("deep")] });
 // The diver's box is an Ooga's height about the swimmer's middle (scene-deep.js hangs the body 0.55 down), through the camera. A money is rung so the note stands with the way. The foot
-// is where the two newest status lines stand.
+// is where the two newest status lines stand. The rail is a signed-in player's on a hosted page: mic, Sign out, bell and Menu.
 const deepClearDiver = { name: "deep clear diver", why: "regression: on a phone the Deep's tips lay over the diver, and sideways the rise and sink buttons over the status lines", run: async (b) => {
   const bad = [], seen = [];
+  await b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = false`);
   for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 600], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21]]) {
     await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
     await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
@@ -43115,18 +43116,19 @@ const deepClearDiver = { name: "deep clear diver", why: "regression: on a phone 
       for (const up of [-0.55, 0.45]) { __ooga.renderer.project(p.x, p.y + up, p.z, at); x.push(at.x); y.push(at.y); }
       const tall = Math.abs(y[1] - y[0]), mid = (x[0] + x[1]) / 2, feed = document.getElementById("message-feed").getBoundingClientRect();
       return { diver: [mid - tall * 0.25, Math.min(...y), mid + tall * 0.25, Math.max(...y)].map(Math.round), lines: [feed.left, feed.bottom - 40, feed.right, feed.bottom].map(Math.round),
-        way: box("deep-way"), note: box("deep-note"), ride: box("deep-lift-action"), rise: box("deep-rise"), sink: box("deep-sink"), move: box("joy-move"), look: box("joy-look"), menu: box("rail-menu") };
+        way: box("deep-way"), note: box("deep-note"), ride: box("deep-lift-action"), rise: box("deep-rise"), sink: box("deep-sink"), move: box("joy-move"), look: box("joy-look"), rail: box("rail") };
     })()`);
     const hit = (a, c) => !r[a] || !r[c] || r[a][0] < r[c][2] && r[c][0] < r[a][2] && r[a][1] < r[c][3] && r[c][1] < r[a][3];
-    const pairs = [...["way", "note", "ride", "rise", "sink"].flatMap((k) => [[k, "diver"], [k, "move"], [k, "look"], [k, "lines"], [k, "menu"]]), ["way", "note"], ["ride", "rise"], ["ride", "sink"], ["rise", "sink"]];
+    const pairs = [...["way", "note", "ride", "rise", "sink"].flatMap((k) => [[k, "diver"], [k, "move"], [k, "look"], [k, "lines"], [k, "rail"]]), ["way", "note"], ["ride", "rise"], ["ride", "sink"], ["rise", "sink"]];
     const over = pairs.filter(([a, c]) => hit(a, c)).map((k) => k.join("+"));
     const off = ["way", "note", "ride", "rise", "sink"].filter((k) => r[k] && (r[k][0] < side || r[k][1] < 0 || r[k][2] > w - side || r[k][3] > h - bar));
     if (over.length || off.length) bad.push(`${w}x${h} ${over.join(" ")}${off.length ? ` off screen ${off.join(" ")}` : ""}`);
     seen.push(`${w}x${h} ${Object.entries(r).map(([k, v]) => `${k} ${v}`).join(" ")}`);
   }
+  await b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = true`);
   await b.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
   await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  record("deep phone: the way, the note and the ride keep off the diver, the sticks and the status lines, upright and sideways", !bad.length, bad.join("; ") || seen.join(" | "));
+  record("deep phone: the way, the note and the ride keep off the diver, the header's buttons, the sticks and the status lines, upright and sideways", !bad.length, bad.join("; ") || seen.join(" | "));
 } };
 scene("deep", { label: "deep phone tips", query: "character=portlandhodl&pos=0", opts: PHONE_SIZE, steps: [deepClearDiver] });
 const deepBridgeWait = { name: "deep bridge wait", why: "regression: released hubs looked black while the bridge rebuilt; the ride must wait for real geometry", run: async (b) => {
