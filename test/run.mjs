@@ -9960,8 +9960,8 @@ const npcPaths = (backend) => [`NPC paths ${backend}`, async (b) => {
 // every game's stored best, the tickets a machine spends and the jackpot wheel's odds.
 const GAME_SOURCES = ["math", "grapple", "contributor-identities", "donations", "rocket-parts", "mine-rigs", "mine-sim", "block-wire", "block-sim", "block-live", "highscore-rules", "format-large", "game", "cloud-hopper-levels"];
 const gameRulesChecks = async (pokerClub) => {
-  const store = new Map();
-  const context = { window: {}, URLSearchParams, location: { search: "" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
+  const store = new Map(), closing = [];
+  const context = { window: { addEventListener: (type, fn) => { if (type === "pagehide") closing.push(fn); } }, URLSearchParams, location: { search: "" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
   for (const name of GAME_SOURCES) runGame(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
   const BL = context.window.BL, M = BL.mineSim, R = BL.mineRigs;
   {
@@ -12614,6 +12614,60 @@ const gameRulesChecks = async (pokerClub) => {
     wallet.addTickets(1);
     const spent = wallet.spendTickets(20) && wallet.state.arcade.tickets === 0 && make().state.arcade.tickets === 0;
     record("tickets: a spend refuses when the tickets fall short or the cost is no whole number above nothing, spending nothing, and one that goes through is saved", short && malformed && spent, JSON.stringify({ short, malformed, spent }));
+  }
+  {
+    // Regression: each open tab kept the save it booted with and wrote it back whole, so a tip heard by an idle tab
+    // wiped what had been won in another. Whatever a tab left behind saves, the other tab's winnings stay.
+    const make = () => BL.game.create(), now = Date.now();
+    const saves = {
+      recordDonation: [{ id: "tip", sats: 4000, handle: "Ooga", message: "", at: now }], rememberHandle: ["Ooga"], recordHandFed: [],
+      recordRace: ["peak", 30000, 100000, "gold"], recordCup: [1, 40], recordJump: [], recordDrop: [{ score: 900, rings: 5, ringTotal: 8, landing: "stand" }],
+      recordOrbit: [{ score: 1500, orbit: true, landing: "pad" }], recordBlock: [{ won: true, ms: 90000 }],
+      recordMine: [{ sats: 5e8, seconds: 1200, ending: "left", won: false, score: 500, continued: false }], recordRaid: [{ score: 700, stage: 2, looped: false }],
+      setRaidCheat: ["lives", true], setRaidStart: [2], settleRaid: [{ score: 700, stage: 2, looped: false, tickets: 3, cheats: [], start: 0 }],
+      recordCloudHopper: ["", 1, 90000, 4], playCloudHopper: [2], recordArcade: ["darts", 180, "darts-1"], addTickets: [5], spendTickets: [20],
+      redeem: ["crown", 50], setOrbitBuild: [[]], setIdentity: [{ handle: "Ooga", message: "" }], recordDen: ["visit"], recordDenWin: ["Ooga", 500, 1]
+    };
+    const lost = [], spent = { spendTickets: 20, redeem: 50 }, paid = { addTickets: 5, settleRaid: 3 };
+    for (const [name, args] of Object.entries(saves)) {
+      store.clear();
+      const idle = make(), arcade = idle.state.arcade, playing = make();
+      playing.addTickets(120); playing.recordRace("bay", 30000, 100000, "gold");
+      idle[name](...args);
+      const kept = make().state, tickets = 120 - (spent[name] || 0) + (paid[name] || 0);
+      if (kept.arcade.tickets !== tickets || kept.race.best.bay?.medal !== "gold" || idle.state.arcade !== arcade) lost.push(name);
+    }
+    store.clear();
+    const old = make(); old.addTickets(120);
+    const reset = make(); reset.resetAll(); old.recordHandFed();
+    const cleared = make().state.arcade.tickets === 0;
+    record("saves across tabs: whatever a tab left open saves, the tickets and medals won in another stay, and a reset stays reset",
+      !lost.length && cleared, JSON.stringify({ lost, cleared }));
+    // Regression: a reset reloads the page, and the scene it closed (a mining run, a raid with a score) saved once more on
+    // the way out, so the run or the whole save was back.
+    store.clear();
+    const left = make(), run = M.create({ seed: 42 }); left.addTickets(120); M.save(run, "tester");
+    left.resetAll(); left.addTickets(3); M.save(run, "tester");
+    const wroteBack = store.size === 2;
+    for (const fn of closing) fn();
+    record("saves: a reset holds when the scene it closes saves on its way out", wroteBack && !store.size, JSON.stringify({ wroteBack, kept: [...store.keys()] }));
+    // A room edit's beforeunload prompt can cancel a reload. The reset request must not clear progress or leave a delayed wipe.
+    store.clear(); closing.length = 0;
+    const editing = make(); editing.addTickets(120);
+    let reloads = 0, warned = false;
+    context.location.reload = () => { reloads++; };
+    BL.roomEditor = { hasUnsavedEdits: () => true };
+    const refused = !BL.game.requestReset(editing, { toast: () => { warned = true; } });
+    editing.addTickets(7);
+    for (const fn of closing) fn();
+    const protectedSave = make().state.arcade.tickets === 127 && closing.length === 0 && reloads === 0;
+    BL.roomEditor.hasUnsavedEdits = () => false;
+    const accepted = BL.game.requestReset(editing, { toast: () => {} }) && reloads === 1;
+    editing.addTickets(3);
+    for (const fn of closing) fn();
+    record("saves: a reset cannot arm a delayed wipe while a room edit can cancel navigation", refused && warned && protectedSave && accepted && !store.size, JSON.stringify({ refused, warned, protectedSave, accepted, kept: [...store.keys()] }));
+    delete BL.roomEditor; delete context.location.reload; closing.length = 0;
+    store.clear();
   }
   {
     store.set("oogaboogaland.v1", JSON.stringify({ arcade: { darts: 540, tickets: 17, prizes: [] } }));

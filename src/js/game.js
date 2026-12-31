@@ -93,10 +93,9 @@
   const raidEarned = (id, best) => id === "stages" ? !!best && best.stage >= RAID_STAGES_AT : id === "mirror" ? !!best && best.looped : RAID_CHEATS.includes(id);
   // A save from before the loot crates were removed carries an inventory and who wore what; neither is read, and the
   // next save leaves them out.
-  const load = () => {
+  const load = (raw) => {
     const state = defaults();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return state;
       const parsed = JSON.parse(raw);
       const den = parsed.emberDen;
@@ -208,15 +207,34 @@
     }
     return state;
   };
-  const save = (state) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Storage may be unavailable; keep going in memory.
-    }
-  };
   const create = () => {
-    const state = load();
+    // The save's text as this tab last read or wrote it.
+    let known = null;
+    try { known = localStorage.getItem(STORAGE_KEY); } catch { /* Storage may be unavailable; keep going in memory. */ }
+    const state = load(known);
+    const save = (state) => {
+      try {
+        const text = JSON.stringify(state);
+        localStorage.setItem(STORAGE_KEY, text);
+        known = text;
+      } catch {
+        // Storage may be unavailable; keep going in memory.
+      }
+    };
+    // Every tab of the island shares one save, so a change starts from what another tab has written since. The state and
+    // its sections stay the same objects, as scenes hold on to them.
+    const catchUp = () => {
+      let raw;
+      try { raw = localStorage.getItem(STORAGE_KEY); } catch { return; }
+      if (raw === known) return;
+      known = raw;
+      const fresh = load(raw);
+      for (const key in fresh) {
+        const section = state[key];
+        if (section && typeof section === "object" && !Array.isArray(section)) Object.assign(section, fresh[key]);
+        else state[key] = fresh[key];
+      }
+    };
     // A donation, wherever it lands: the totals, and the donations board's tally of bananas made, the last tip and
     // its day's sats and bananas. `counted` is the API's exact count in real mode; without it the game's own.
     // A day already rolled out of the tally (a late replay) counts in the totals only.
@@ -264,7 +282,7 @@
       state.handFed += 1;
       save(state);
     };
-    const resetAll = () => {
+    const forget = () => {
       try {
         localStorage.removeItem("oogaboogaland.mine"); // Ooga Mine's own save (mine-sim.js, whose code may not be here yet).
         localStorage.removeItem(STORAGE_KEY);
@@ -273,6 +291,11 @@
       } catch {
         // Storage unavailable, but the reload still resets.
       }
+    };
+    // The page that asked saves once more as it closes (a mining run, a raid's tickets), so the saves go again after that.
+    const resetAll = () => {
+      forget();
+      window.addEventListener("pagehide", forget);
     };
     // A track's best keeps its best medal too: the medal is earned by place as well as time, so it is
     // not something the times alone can say.
@@ -512,7 +535,19 @@
     };
     const coldStorageOpen = () => { const den = state.emberDen; return den.pass || den.bigWin || den.visits >= 21; };
     const api = { state, recordDen, coldStorageOpen, recordDenWin, recordDenPoker, expireDenWins, resetAll, recordDonation, rememberHandle, tipsWithin, recordHandFed, recordRace, recordCup, recordJump, recordDrop, recordOrbit, recordBlock, recordMine, recordRaid, raidUnlocked, setRaidCheat, setRaidStart, settleRaid, recordCloudHopper, playCloudHopper, cloudHopperBest, cloudHopperPlayer, recordArcade, arcadeBest, addTickets, spendTickets, redeem, setOrbitBuild, setIdentity, forecast, formatDuration };
+    // Whatever may save catches up first; these only read, some of them every frame.
+    const READS = ["coldStorageOpen", "tipsWithin", "raidUnlocked", "cloudHopperBest", "arcadeBest", "forecast", "formatDuration"];
+    for (const [name, call] of Object.entries(api)) {
+      if (typeof call === "function" && !READS.includes(name)) api[name] = (...args) => { catchUp(); return call(...args); };
+    }
     return api;
   };
-  BL.game = { create, RAID_CHEATS, RAID_LOOKS, RAID_STAGES, raidCheated, ARCADE_KINDS: Object.keys(ARCADE_MAX), SATS_PER_BANANA, bananasFor, formatLarge, formatThree, formatFeeRate };
+  // An unsaved room edit can cancel a reload. Do not clear progress or arm the exit cleanup in that case.
+  const requestReset = (game, hud) => {
+    if (BL.roomEditor?.hasUnsavedEdits?.()) { hud.toast("Save or discard the room edits before resetting"); return false; }
+    game.resetAll();
+    location.reload();
+    return true;
+  };
+  BL.game = { create, requestReset, RAID_CHEATS, RAID_LOOKS, RAID_STAGES, raidCheated, ARCADE_KINDS: Object.keys(ARCADE_MAX), SATS_PER_BANANA, bananasFor, formatLarge, formatThree, formatFeeRate };
 })();

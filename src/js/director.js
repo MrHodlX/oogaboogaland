@@ -1084,8 +1084,7 @@
     if (e.shiftKey && rightShift
       && !e.metaKey && !e.ctrlKey && (e.key === "R" || e.key === "r")) {
       e.preventDefault();
-      game.resetAll();
-      location.reload();
+      gameMod.requestReset(game, window.BL.hud);
       return;
     }
     // With voice off, M retains the environment shortcut outside focused UI.

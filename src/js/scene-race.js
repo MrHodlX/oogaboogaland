@@ -838,8 +838,7 @@
       else if (action === "item") useItem();
       else if (action === "mute") toggleMute();
       else if (action === "reset") {
-        game.resetAll();
-        location.reload();
+        BL.game.requestReset(game, hud);
       }
     });
     for (const cave of contributors.activeRoster) hud.setRosterRow(cave.name, contributors.stateFor(cave), contributors.ageLabel(cave));

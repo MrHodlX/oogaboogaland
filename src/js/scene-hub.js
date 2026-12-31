@@ -12533,8 +12533,7 @@
     if (!donations.real) onDonation({ id: `demo-${Date.now()}`, sats, handle: game.state.handle, message: game.state.message, at: Date.now() });
   };
   const resetDemo = () => {
-    game.resetAll();
-    location.reload();
+    BL.game.requestReset(game, hud);
   };
   const onKey = (e) => {
     if (deepCrossing) {
