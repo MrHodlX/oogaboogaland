@@ -202,8 +202,9 @@ holds only the selected artwork's content digest. The public room feed supplies 
 for fetching that artwork on demand. The Worker serves only the currently
 visible version, including an approved rollback. The previous version may
 remain for seven days under the same room moderation rules. The private
-library tracks which file supplied that one rollback. Removing a variation
-also removes its stored artwork and any rollback from that file. Repository
+library tracks the filename and content digest of that one rollback.
+Removing a variation removes its stored artwork and any artwork rollback
+unless it can be traced to the other file. Repository
 replacement removes both artwork links. A protected original keeps its
 private label while both custom designs are saved. Local
 hiding uses the existing publisher preference. No new preference is stored.

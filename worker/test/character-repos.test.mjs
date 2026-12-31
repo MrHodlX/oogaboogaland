@@ -2005,6 +2005,38 @@ test("contract: two pinned interiors update independently across old libraries, 
   assert.deepEqual((await library()).slots.map(s => s.art), [undefined, gh.art, gh.second]);
   assert.ok((await library()).retained);
   assert.deepEqual((await current()).layout, home);
+
+  // An older Worker can switch from the second file to Home without
+  // identifying its rollback, or leave the first file's marker behind.
+  for (const marker of [null, { file: first.interior, interior: cabin.layout.interior }]) {
+    set(first, second);
+    assert.equal((await sync()).error, null);
+    assert.ok(await select(2));
+    assert.ok(await select(0));
+    assert.equal(rollback(), gh.second);
+    DB.raw.prepare("UPDATE bedroom_layouts SET designs = json_patch(designs, ?)").run(JSON.stringify({ rollback: marker }));
+    set(first);
+    assert.equal((await sync()).error, null);
+    assert.equal(rollback(), undefined);
+    assert.equal((await library()).slots[1].art, gh.art);
+  }
+
+  // With Home deleted, withdrawing all artwork must restore an editable
+  // Home even if the higher of two removed slots was active.
+  for (const layouts of [[first], [first, second]]) {
+    set(...layouts);
+    assert.equal((await sync()).error, null);
+    assert.ok(await select(layouts.length));
+    assert.ok(await editLayout(DB, me.id, { room, action: "delete", index: 0, version: (await library()).version }, false, true));
+    set();
+    assert.equal((await sync()).error, null);
+    const restored = await library();
+    assert.deepEqual(restored.slots.map(s => s.name), ["Home"]);
+    assert.equal(restored.active, 0);
+    assert.ok(!restored.retained);
+    assert.deepEqual((await current()).layout, home);
+    assert.ok(await editLayout(DB, me.id, { room, action: "rename", index: 0, name: "My home", version: restored.version }, false, true));
+  }
 });
 
 test("regression: Studio preserves a pushed body when the same commit requires an unclaimed interior", async t => {

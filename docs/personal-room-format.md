@@ -154,6 +154,20 @@ one stays visible. Withdraw the last one, confirm the old artwork is unavailable
 test claim, and restore the staging switch to its previous setting. Record
 the staging revision and device results separately from local checks.
 
+Before rolling back to a Worker that understands only one artwork file,
+check how many private libraries contain a pair.
+
+```sql
+SELECT count(*) FROM bedroom_layouts
+WHERE (SELECT count(*) FROM json_each(designs, '$.slots')
+       WHERE json_extract(value, '$.art') IS NOT NULL) > 1;
+```
+
+If any do, keep the two-file reader and its repository cleanup in place.
+The older reader removes only one artwork slot on a repository change.
+Use the artwork switch to suspend serving if needed and fix forward.
+After restoring the reader, recheck the repository head.
+
 ## Approved follow-up design rules
 
 The [HQ 4 pilot feedback and maintainer direction](https://github.com/OogaBoogaX/oogaboogaland/pull/1822#issuecomment-8071261387)

@@ -36,7 +36,7 @@ const initial = layout => {
   return { source: slot.base, active: 0, slots: [{ name: "Home", repository: "", ...slot }] };
 };
 export const ART_FILES = ["room-data.json", "room-data-2.json"];
-// Existing libraries and rollbacks predate a second source.
+// Existing slots without a filename predate a second source.
 const artFile = slot => slot.file || ART_FILES[0];
 
 // Parse extensions only with editing enabled. Validate every derived
@@ -227,11 +227,10 @@ const writes = async (db, id, row, generation = null, edit = null) => {
   // One moderation snapshot per door. An inactive withdrawal must not
   // destroy the other file's rollback, even after its bytes have changed.
   if (layout !== row.layout) {
-    if (prior?.art && prior.base.interior === old) row.library.rollbackFile = artFile(prior);
-    else delete row.library.rollbackFile;
+    if (prior?.art && prior.base.interior === old) row.library.rollback = { file: artFile(prior), interior: old };
+    else delete row.library.rollback;
   }
-  const discard = row.withdrawn?.includes(row.library.rollbackFile || ART_FILES[0]);
-  if (discard) delete row.library.rollbackFile;
+  if (row.withdrawn?.includes(row.library.rollback?.file)) delete row.library.rollback;
   const withdrawing = generation && row.withdrawn && (layout === row.layout || !JSON.parse(layout).interior);
   const next = withdrawing ? null : await revisionOf({ kind: "room", subject: row.room_key, token: row.token, layout });
   const batch = [db.prepare(`INSERT INTO bedroom_layouts(player_id, version, designs)
@@ -250,15 +249,19 @@ const writes = async (db, id, row, generation = null, edit = null) => {
       AND EXISTS (SELECT 1 FROM bedroom_layouts WHERE player_id = ?1 AND version = ?2)`).bind(id, version, layout)];
   // The trigger kept the previous descriptor. Attach exactly its bytes
   // in the same winning batch, for the lifetime of that one rollback.
-  if (old && !discard && layout !== row.layout && prior?.art && prior.base.interior === old) {
+  if (layout !== row.layout && row.library.rollback) {
     batch.push(db.prepare(`UPDATE appearance_previous SET data = CAST(?1 AS BLOB)
       WHERE kind = 'room' AND player_id = ?2 AND subject = ?3 AND layout = ?4
         AND EXISTS (SELECT 1 FROM bedroom_layouts WHERE player_id = ?2 AND version = ?5)`)
       .bind(prior.art, id, row.room_key, row.layout, version));
   }
-  if (discard) batch.push(db.prepare(`DELETE FROM appearance_previous
+  // A previous Worker can replace the snapshot without recording its
+  // source. On withdrawal keep only a proven rollback of the other file.
+  if (row.withdrawn) batch.push(db.prepare(`DELETE FROM appearance_previous
     WHERE kind = 'room' AND player_id = ?1 AND json_extract(layout, '$.interior') IS NOT NULL
-      AND EXISTS (SELECT 1 FROM bedroom_layouts WHERE player_id = ?1 AND version = ?2)`).bind(id, version));
+      AND json_extract(layout, '$.interior') IS NOT ?3
+      AND EXISTS (SELECT 1 FROM bedroom_layouts WHERE player_id = ?1 AND version = ?2)`)
+    .bind(id, version, row.library.rollback?.interior || null));
   // A later read failure can replace the conflict message. Retry any
   // failed publication once the owner frees a name or a slot.
   if (edit?.action === "delete" || edit?.action === "rename" || edit?.action === "select" && originalBuild(id))
@@ -309,7 +312,8 @@ export const publication = async (db, id, repo, key, layout, generation, alterna
   };
   // Keep snapshots and renamed slots attached to their source. Never
   // evict a locally saved layout to make room for an imported alternative.
-  const home = slots.find(slot => slot.repository === "");
+  const active = slots[library.active];
+  let home = slots.find(slot => slot.repository === "");
   if (home && !library.retained) update(home, source);
   // Only an omitted reference withdraws a design. Failed reads still
   // carry their file and repository name, never replacement bytes.
@@ -320,9 +324,14 @@ export const publication = async (db, id, repo, key, layout, generation, alterna
     (row.withdrawn ||= []).push(artFile(slot));
     slots.splice(index, 1);
     (row.removed ||= []).push({ action: "delete", index, last: slots.length - 1 });
-    if (!slots.length) slots.push({ name: "Home", repository: "", base: source, placements: {} });
-    if (index < library.active) library.active--;
-    else if (index === library.active) {
+  }
+  if (row.removed) {
+    if (!slots.length) {
+      home = { name: "Home", repository: "", base: source, placements: {} };
+      slots.push(home);
+    }
+    library.active = slots.indexOf(active);
+    if (library.active < 0) {
       library.active = home ? slots.indexOf(home) : 0;
       if (!home || home.pending) library.retained = true;
     }

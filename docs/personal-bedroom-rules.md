@@ -91,11 +91,11 @@ reviewed and deployed before it can accept a new kind of room data.
 
 A published layout belongs to the verified owner, not to its door. Keep its
 name and source separate from the live room assignment. Publishing a new
-layout must not overwrite an existing private layout, change the active
-choice without confirmation or replace protected originals. The current
-library allows three designs. Private copies stay until the owner frees a
-slot. When Home and two custom designs fill the library, an inactive
-protected original returns under its saved name as soon as a slot opens.
+layout keeps private copies intact and leaves the active choice in place
+until the owner confirms a switch. The library allows three designs.
+When Home and two custom designs fill the library, the game sets aside
+an inactive protected original and restores it under its saved name as
+soon as a slot opens.
 
 If a design fails validation, cannot fit or cannot be loaded, preserve the
 last valid design and give the owner a clear repair path. Use the ordinary
