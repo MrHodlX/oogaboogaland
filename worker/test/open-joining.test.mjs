@@ -908,12 +908,15 @@ test("rule: a newcomer's own character is asked for again when the room returns,
 
 test("rule: a private hide and a missed quarantine survive deferred loads and reconnect independently", async () => {
   const handle = "newcomer", body = character(handle), digest = hash(body), ownerKey = "1".repeat(32);
-  const row = { handle, digest, ownerKey, revision: "a".repeat(64), pets: null, movements: null };
+  const loop = [[0,0,0,0], [2,3,1,4], [0,0,0,0], [-1,0,1,0]];
+  const movements = JSON.stringify({ format: 1, idleSeconds: 6, idle: loop, walk: loop, run: loop });
+  const row = { handle, digest, ownerKey, revision: "a".repeat(64), pets: null, movements };
+  let now = Date.now();
   let list = { characters: [row], revoked: [] };
   const page = async (storage = new Map(), remote = false, gates = null) => {
     const queries = [];
     let notice, connect, poll, reads = 0;
-    const context = createContext({ crypto, TextDecoder, TextEncoder, AbortController, AbortSignal,
+    const context = createContext({ crypto, TextDecoder, TextEncoder, AbortController, AbortSignal, Date: { now: () => now },
       localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
       setTimeout: (fn, ms, ...args) => queueMicrotask(() => fn(...args)), setInterval: fn => { poll = fn; },
       fetch: async url => {
@@ -930,7 +933,7 @@ test("rule: a private hide and a missed quarantine survive deferred loads and re
     context.BL = { models: { templateFor() {}, forgetBaked() {}, forgetCharacter() {} },
       net: { remotes: new Map(), ownCharacter: () => ({ handle: "wearer" }), subscribe: fn => { connect = fn; }, subscribeCharacters: fn => { notice = fn; } } };
     const load = name => runInContext(readFileSync(new URL(`../../src/js/${name}.js`, import.meta.url), "utf8"), context);
-    for (const name of ["math", "contributor-identities", "characters", "character-baked", "character-loads"]) load(name);
+    for (const name of ["math", "contributor-identities", "characters", "character-baked", "character-loads", "character-movements"]) load(name);
     const { characters, characterBaked } = context.BL;
     if (!remote) characters.add(JSON.parse(body).character);
     const deferred = () => characterBaked.publishDeferred(handle, "/art/body.json", digest);
@@ -962,14 +965,44 @@ test("rule: a private hide and a missed quarantine survive deferred loads and re
   list = { characters: [row], revoked: [] };
   const player = await page(new Map(), true), requests = player.queries.length;
   assert.equal(player.current().digest, digest);
+  // The last publication lookup can be old even when undo follows hide immediately.
+  const baked = player.current().baked, readsBefore = player.reads(), seen = [];
+  const stop = player.live.subscribe(name => seen.push([name, !!player.current().filtered]));
+  now += 120000;
   for (const hide of [true, false]) {
     player.live.setHidden(handle, hide);
+    assert.equal(player.current().baked, hide ? undefined : baked);
+    assert.equal(player.live.movements(baked)?.idleSeconds, hide ? undefined : 6);
+    assert.equal(player.live.observedRevision(handle), hide ? undefined : row.revision);
+    assert.equal(player.lane.stats().bodies, 1, "hidden downloads still count against the budget");
     await player.settle();
     player.live.meet(handle); // remote-players renews the body in place
     await player.settle();
     assert.equal(!!player.current().filtered, hide);
     assert.equal(player.queries.length, requests);
   }
+  stop();
+  assert.deepEqual(seen, [[handle, true], [handle, false]]);
+  assert.equal(player.reads(), readsBefore);
+  player.live.setHidden(handle, true);
+  list.characters = [{ ...row, revision: "d".repeat(64), movements: null }];
+  player.signal();
+  await player.settle();
+  player.live.setHidden(handle, false);
+  assert.equal(player.current().baked, baked, "a movement-only change can reuse the body");
+  assert.equal(player.live.movements(baked), undefined, "restore follows the latest approved actions");
+  assert.equal(player.live.observedRevision(handle), list.characters[0].revision);
+  list.characters = [row];
+  const hidden = await page(new Map(), true);
+  hidden.live.setHidden(handle, true);
+  list = { characters: [], revoked: [{ handle, revision: row.revision }] };
+  hidden.signal();
+  hidden.live.setHidden(handle, false);
+  assert.ok(hidden.current().filtered, "restore waits for a pending moderation decision");
+  await hidden.settle();
+  assert.ok(hidden.current().filtered);
+  assert.equal(hidden.lane.stats().bodies, 0);
+  list = { characters: [row], revoked: [] };
   // The response bytes for this replacement do not pass its digest check.
   // The older body remains until the server rules out earlier fallbacks.
   const replacement = { ...row, digest: hash("other"), revision: "c".repeat(64) };
@@ -998,6 +1031,15 @@ test("rule: a private hide and a missed quarantine survive deferred loads and re
   assert.equal(again.reads(), 0);
   assert.deepEqual(again.queries, b.queries, "startup never requests the visitor's hide list");
   const budget = b.lane.stats().limits, filler = {};
+  const limited = await page(new Map(), true);
+  limited.live.setHidden(handle, true);
+  limited.lane.measure(filler, { bytes: budget.bytes, faces: 1, verts: 1 });
+  assert.ok(limited.lane.admit("other", filler), "a hidden download yields even to an offscreen body");
+  assert.ok(!limited.lane.isParked(handle));
+  limited.lane.forget("other");
+  limited.live.setHidden(handle, false);
+  await limited.settle();
+  assert.equal(limited.current().digest, digest);
   b.lane.measure(filler, { bytes: budget.bytes, faces: 1, verts: 1 });
   guarded.lane.measure(filler, { bytes: budget.bytes, faces: 1, verts: 1 });
   assert.ok(guarded.lane.admit("wearer", filler));

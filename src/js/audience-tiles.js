@@ -372,7 +372,7 @@
     if (p.character) return typeof p.character === "string" ? p.character.toLowerCase() : "";
     if (!p.id?.startsWith("gh:") || typeof p.login !== "string") return "";
     const handle = p.login.toLowerCase();
-    if (BL.characterFits.get(handle)?.portrait) return handle;
+    if (BL.characterFits.get(handle)?.portrait || BL.characters?.visibility?.hidden(handle)) return handle;
     const own = BL.characters?.ownedBy?.(handle);
     return own && (own.filtered || BL.characterLive?.observedRevision(own.handle)) ? own.handle : "";
   };

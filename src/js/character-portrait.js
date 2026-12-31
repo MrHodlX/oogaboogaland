@@ -89,7 +89,14 @@
     ctx.drawImage(icons[key], 0, 0, size, size);
   };
   const renderFaceIcon = (canvas, cave, gorilla = null, px = ICON_PX, unlit = false, frame = null) => {
-    if (!gorilla) {
+    // A score or a seat may still hold the previous rig until the next
+    // simulation step. Never draw its custom head or crop over a local hide.
+    const current = !gorilla && BL.characters?.get(cave.traits.name);
+    if (current && !!current.filtered !== !!cave.traits.filtered) {
+      cave = BL.models.caveman((BL.contributors || BL.characters).traitsFor(current.handle));
+      frame = null;
+    }
+    if (!gorilla && !cave.traits.filtered) {
       const pose = cave.traits.shell?.portrait || (!cave.traits.baked && BL.characterFits.get(cave.traits.name?.toLowerCase())?.crown?.portrait);
       if (pose) return renderShellIcon(canvas, cave.template || cave, px, unlit, pose);
     }

@@ -23915,7 +23915,7 @@ const hubLiveRebuild = { name: "hub live rebuild", why: "rule: a character, ward
     if (sleeper) { await publish(sleeper.traits.name); B.advance(0.2, 1 / 60); }
     const bed = sleeper ? { name: sleeper.traits.name, rebuilt: sleeper.parts.gun !== bedOld[1], atBed: sleeper.parts.gun.parent === rest && sleeper.parts.club.parent === rest, oldGone: bedOld.every((n) => n.parent !== rest), count: rest.children.length === bedCount } : null;
     const p = other.root.position;
-    const rec = { id: 9903, login: other.traits.name, display: "X", body: other.traits.name, zone: "outside", x: p.x + 2, y: p.y - other.baseY, z: p.z, yaw: 0, jet: 0, weapon: 0 };
+    const rec = { id: 9903, login: other.traits.name, display: "X", body: other.traits.name, bodyKind: "ooga", zone: "outside", x: p.x + 2, y: p.y - other.baseY, z: p.z, yaw: 0, jet: 0, weapon: 0 };
     BL.net.remotes.set(rec.id, rec); B.advance(1, 1 / 60);
     const before = BL.remotePlayers.body(rec.id);
     await publish(other.traits.name); B.advance(0.5, 1 / 60);
@@ -23948,8 +23948,42 @@ const hubLiveRebuild = { name: "hub live rebuild", why: "rule: a character, ward
     const sameRemote = BL.remotePlayers.body(rec.id) === after;
     BL.net.remotes.delete(rec.id); B.advance(0.2, 1 / 60);
     await refreshed;
+    const gone = !after.root.parent && !after.pet.node.parent;
+    // Keep the same selection and read the chat portrait after each swap.
+    await new Promise(requestAnimationFrame);
+    BL.net.remotes.set(rec.id, rec); B.advance(0.2, 1 / 60);
+    const face = document.querySelector("#duel-target .duel-face"), draw = BL.hud.renderFaceIcon;
+    const card = [], chat = [], byline = document.createElement("span");
+    byline.dataset.handle = rec.login;
+    let reading = false;
+    BL.hud.renderFaceIcon = (canvas, body, ...args) => {
+      if (body?.traits.name === rec.body) {
+        const source = body.traits.filtered ? "stock" : body.traits.baked ? "published" : "other";
+        if (canvas === face) card.push(source);
+        else if (reading) chat.push(source);
+      }
+      return draw(canvas, body, ...args);
+    };
+    try {
+      BL.duel.active.select(rec.id);
+      const volume = document.getElementById("duel-volume");
+      for (const hide of [null, true, false]) {
+        if (hide !== null) {
+          BL.characterLive.setHidden(rec.login, hide);
+          B.advance(0.1, 1 / 60);
+        }
+        reading = true;
+        BL.chat.paintFace(byline);
+        reading = false;
+      }
+      remote.portraits = { card, chat, kept: !!volume && volume === document.getElementById("duel-volume") };
+    } finally {
+      BL.hud.renderFaceIcon = draw;
+      BL.duel.active.select(0);
+      BL.net.remotes.delete(rec.id); B.advance(0.2, 1 / 60);
+    }
     window.fetch = real; window.removeEventListener("error", heard);
-    return { freeMotion, frames, mismatches, driven, gear, remote, bed, edited, sameRemote, renewedEcho, gone: !after.root.parent && !after.pet.node.parent, errors };
+    return { freeMotion, frames, mismatches, driven, gear, remote, bed, edited, sameRemote, renewedEcho, gone, errors };
   })()`);
   const d = out.driven, r = out.remote, s = out.bed;
   record("hub live rebuild: personal loops pose the whole body during draw, preserve the stance foot and yield to gear and rest", out.freeMotion, JSON.stringify(out.frames));
@@ -23961,6 +23995,8 @@ const hubLiveRebuild = { name: "hub live rebuild", why: "rule: a character, ward
     d.selected && d.still && d.sameRoot && d.rebuilt && d.shown && d.hits && d.stood && r.rebuilt && r.shown && r.stood && out.gone && !out.errors.length, JSON.stringify(out));
   record("hub live rebuild: an Ooga asleep in a bed is rebuilt with its new club and gun standing at the bed in place of the old pair",
     !!s && s.rebuilt && s.atBed && s.oldGone && s.count, JSON.stringify(s));
+  record("hub live rebuild: hide and restore update the selected face and chat portrait without replacing the voice control",
+    r.portraits.kept && r.portraits.card.join() === "published,stock,published" && r.portraits.chat.join() === "published,stock,published", JSON.stringify(r));
   record("hub live rebuild: a changed pet keeps its new mesh, follower offset and authored angles and shows as a ghost only on a working NPC ghost",
     out.sameRemote && out.edited.length === 3 && out.edited[1].ghost &&
     out.edited.every((p) => p.samePet && p.newGeometry && p.petLook && p.head && p.styled && p.newSide && p.authoredAxes && p.shown) && !out.errors.length, JSON.stringify(out.edited));
@@ -50906,6 +50942,17 @@ scene("poker", { label: "blackjack controller", query: "character=portlandhodl",
         const push=seat=>{const g=game.snapshot();g.seats[4].login="cedar";receive({s:{game:g,seat,rest:0,afar:0}});};
         table.open(2); push(-1); out.watching=tick();
         BL.net.remotes.set(901,friend); push(3); out.seated=tick(); out.sheet=!sheet.hidden;
+        // No new hand or server snapshot between the two profile actions.
+        const portrait=panel.querySelector("[data-bj-rows]").children[4].querySelector("canvas"), draw=BL.hud.renderFaceIcon;
+        out.faces=[];
+        BL.hud.renderFaceIcon=(canvas,cave,...args)=>{
+          if (canvas===portrait) out.faces.push([cave.traits.name,!!cave.traits.filtered]);
+          return draw(canvas,cave,...args);
+        };
+        try {
+          BL.characterLive.setHidden(friend.login,true);
+          BL.characterLive.setHidden(friend.login,false);
+        } finally {BL.hud.renderFaceIcon=draw;}
         const mark=panel.querySelector('[data-rail-voice="4"]'); out.mark=!mark.hidden;
         mark.click(); out.muted=BL.voice.mutedLocally(901); if (out.muted) BL.voice.muteLocal(901,false);
         table.close(); out.left=tick();
@@ -50915,6 +50962,8 @@ scene("poker", { label: "blackjack controller", query: "character=portlandhodl",
     record("blackjack: the side panel stays up, and the table's voices are heard from beside it, watching and seated, each with its mark",
       seen.sheet && seen.beside[0]===null && seen.beside[1]===10 && String(seen.watching)===",10,true" && String(seen.seated)==="10,,true" &&
       seen.left[0]===null && String(seen.left)===",6,10,11,false" && seen.mark && seen.muted, JSON.stringify(seen));
+    record("blackjack: an idle seat shows its default Ooga on hide and restores its portrait without another hand",
+      JSON.stringify(seen.faces)===JSON.stringify([["cedar",true],["cedar",false]]), JSON.stringify(seen.faces));
   }
 }, {
   name: "blackjack side bets never block a bet", why: "regression: side bets chosen with a larger stack disabled Bet and both side-bet buttons once the stack fell", run: async b => {
@@ -52236,10 +52285,11 @@ const hubPlayerPreferences = { name: "player preferences", why: "regression: hea
         state.characterRepos = true;
         await BL.profileOpen("peer2", { player: 2 });
         const local = !/Report this player|Report room décor|Ban account/.test(dialog.node.textContent);
+        const hadFace = !!BL.cloudPanel.faceUrl("peer2");
         button("Hide custom look & actions").click();
-        const hidden = BL.characters.visibility.hidden("peer2");
+        const hidden = BL.characters.visibility.hidden("peer2") && BL.characters.traitsFor("peer2").filtered && !!BL.cloudPanel.faceUrl("peer2");
         button("Restore custom look & actions").click();
-        const restored = !BL.characters.visibility.hidden("peer2") && !calls.length;
+        const restored = !BL.characters.visibility.hidden("peer2") && !!BL.cloudPanel.faceUrl("peer2") === hadFace && !calls.length;
         state.canBan = true;
         await BL.profileOpen("peer2", { player: 2 });
         await click(".profile-look .profile-care .menu-button");

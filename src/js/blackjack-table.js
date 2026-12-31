@@ -423,7 +423,11 @@
     const offFaces = BL.characterLive.subscribe(handle => {
       const key = handle.toLowerCase();
       for (const name of faces.keys()) if (name.toLowerCase() === key) faces.delete(name);
-      for (const row of playerRows) if (row.key.toLowerCase() === key) row.key = "";
+      // An idle table can go a whole betting round without another paint.
+      for (const row of playerRows) if (row.key.toLowerCase() === key) {
+        if (table < 0) row.key = "";
+        else BL.hud.renderFaceIcon(row.face, face(row.key), null, 96);
+      }
     });
     const paintRows = (s, dealer) => {
       s.seats.forEach((seat, j) => {

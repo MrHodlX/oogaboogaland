@@ -129,8 +129,8 @@ Folded under it, for a player with no agent, where the Worker can save to reposi
   row does; the "N earlier" line and the pop-up cards show none. Pressing one closes the list and opens that panel
   (`sheet.selectTab`).
 - **Review rows** link to the review on GitHub, in a new tab with `noopener noreferrer`. Each shows:
-  - the reviewer's picture from this origin (`/api/avatar/<id>`), or their initial if it does not load. Watchtower
-    gets a drawn lookout tower instead.
+  - the reviewer's picture from this origin (`/api/avatar/<id>`), or their initial if it does not load.
+    Hiding their custom look shows their default Ooga here too. Watchtower gets a drawn lookout tower.
   - who reviewed and how long ago
   - the pull request's number and title
   - a chip, coloured by tone:
