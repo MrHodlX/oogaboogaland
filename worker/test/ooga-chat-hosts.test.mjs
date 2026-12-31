@@ -480,6 +480,7 @@ test("contract: Go Live confirms both limits, binds the publisher and free viewe
     video.bytes = 1000;
     now += 25000;
     await a.alarm();
+    await w.settle();
     assert.equal(a.roles.ended, false);
   }
   await w.settle();
@@ -546,15 +547,80 @@ test("regression: a watched upgrade keeps muted voice open before the first vide
   const first = video.active;
   now += 10000;
   await a.alarm();
+  await w.settle();
   assert.equal(video.active, first);
   assert.ok(sender.active.stopAt > first.stopAt);
   now += 15000;
   video.ms = 15000;
   video.bytes = 500;
   await a.alarm();
+  await w.settle();
   assert.equal(a.roles.ended, false);
   assert.notEqual(video.active, first);
   assert.equal((await usage(1))[0].ms, voice.ms);
+});
+
+test("regression: a late upgrade stopped before renewal still counts its final delivery for silent voice", async t => {
+  const { w, video, sender, quote, start, join, usage } = await liveRoutes(t);
+  const voice = await quote(false);
+  const { a, host, call, chat, ctx } = await join(await start(false, voice.resetAt));
+  now += 25000;
+  await a.alarm();
+  now += 15000;
+  const { allowance } = await (await call(host, "start")).json();
+  assert.ok((await call(host, "start", { streamReset: allowance.resetAt })).ok);
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  const guest = await connect(w, chat.id, 3);
+  for (const action of ["watch", "answer", "ready"]) assert.ok((await call(guest, action)).ok);
+  now += 9000;
+  video.ms = 8000;
+  video.bytes = 400;
+  assert.ok((await call(host, "stop")).ok);
+  await w.settle();
+  assert.equal((await ctx.storage.get("chat")).videoDelivered, true);
+  now += 1000;
+  await a.alarm();
+  assert.ok(sender.active.stopAt > now + 10000);
+  assert.equal((await usage(1))[0].ms, voice.ms);
+  assert.equal((await ctx.storage.get("chat")).videoDelivered, undefined);
+});
+
+test("regression: voice renews one second after a stalled video renewal and only the expired stream closes", async t => {
+  const { w, video, sender, quote, start, join } = await liveRoutes(t);
+  const { a, host, call, ctx } = await join(await start(true, (await quote(true)).resetAt));
+  now += 24000;
+  const { allowance } = await (await call(host, "start")).json();
+  assert.ok((await call(host, "start", { streamReset: allowance.resetAt })).ok);
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  const tick = async at => {
+    now = at;
+    await ctx.storage.setAlarm(null);
+    await a.alarm();
+  };
+  await tick(now + 1000);
+  await w.settle();
+  const waiting = Promise.withResolvers(), release = Promise.withResolvers();
+  const seal = video.finish.bind(video);
+  let calls = 0;
+  video.finish = async (...args) => { calls++; waiting.resolve(); await release.promise; return seal(...args); };
+  await tick(now + 24000);
+  await waiting.promise;
+  assert.equal(ctx.alarm, now + 1000);
+  await tick(ctx.alarm);
+  await a.renewing;
+  assert.ok(sender.active.stopAt > now + 7000);
+  await tick(video.active.stopAt);
+  assert.equal(a.gameplay.info().phase, "paused");
+  now += 3000;
+  release.resolve();
+  await w.settle();
+  assert.equal(calls, 1);
+  assert.equal(video.active, null);
+  assert.equal(a.roles.ended, false);
+  assert.equal(a.chat.zone, "none");
+  assert.ok(sender.active.stopAt > now);
 });
 
 test("rule: Go Live with missing enforcement never opens through the ordinary roster or leaves voice running", async t => {
@@ -591,10 +657,11 @@ test("rule: Go Live requires admission on start and resume but preserves a live 
   room.ready = false;
   assert.equal((await (await direct()).json()).error.code, "gameplay_required");
   const casino = { async broadcastReady(id) { return id === 1; } };
+  const sphere = { async broadcastReady() { return null; } };
   room.broadcastReady = async id => id === 3 ? true : null;
   for (const env of [w.env, w.directory.env]) {
-    Object.assign(env, { ENVIRONMENT: "staging", MOVEMENT_HOST: "off", DESTINATION_CASINO: "1",
-      ROOM: { getByName: name => name === "emberden-casino" ? casino : room } });
+    Object.assign(env, { ENVIRONMENT: "staging", MOVEMENT_HOST: "off", DESTINATION_CASINO: "1", DESTINATION_SPHERE: "1",
+      ROOM: { getByName: name => name === "emberden-casino" ? casino : name === "timechain-sphere" ? sphere : room } });
   }
   assert.equal((await (await startIsland(3, "cyd")).json()).error.code, "capability_required");
   const { a, host, call, chat } = await open();
@@ -609,13 +676,15 @@ test("rule: Go Live requires admission on start and resume but preserves a live 
   assert.equal((await call(guest, "watch")).status, 403);
   now += 25000;
   await a.alarm();
+  await w.settle();
   assert.equal(video.active, first, "a missing Room cannot grant a new reservation");
   assert.equal(a.gameplay.info().phase, "live");
-  casino.broadcastReady = async (id, live) => id === 1 && live;
+  sphere.broadcastReady = async (id, live) => id === 1 && live;
   video.ms = 5000;
   video.bytes = 100;
   now += 1000;
   await a.alarm();
+  await w.settle();
   assert.equal(video.active.session, first.session);
   assert.notEqual(video.active.lease, first.lease);
   assert.equal(a.gameplay.info().phase, "live");
@@ -683,6 +752,8 @@ test("rule: Go Live never hands an active camera to a second client, even at ren
   assert.ok((await call(host, "ready")).ok);
   const other = await connect(w, chat.id, 1);
   assert.equal((await a.gameplay.request(a.model.conns.get(other.connId), { action: "publish" })).status, 403);
+  video.ms = 5000;
+  video.bytes = 100;
   const waiting = Promise.withResolvers(), release = Promise.withResolvers();
   const seal = video.finish.bind(video);
   video.finish = async (...args) => { waiting.resolve(); await release.promise; return seal(...args); };
@@ -697,6 +768,7 @@ test("rule: Go Live never hands an active camera to a second client, even at ren
   await renewing;
   assert.ok((await closing).ok);
   await w.settle();
+  assert.equal(a.chat.videoDelivered, true, "stopping during renewal preserves the sealed delivery");
   assert.equal(video.active, null);
   assert.ok(sender.active);
   assert.equal(a.chat.zone, "none");

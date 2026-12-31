@@ -57,7 +57,7 @@ test("rule: metered gameplay follows the admitted host and only a live shot can 
   const p = h.room.players.get(1), allowed = (live = false) => h.room.broadcastReady(1, live);
   assert.equal(h.room.broadcastReady(2), null);
   assert.equal(allowed(), false, "the account has not taken a body yet");
-  for (const zone of ["factory.hall", "factory.hangar", "lab.cleanroom", "bifrost.chamber", "dsb-outside"]) {
+  for (const zone of ["factory.hall", "factory.hangar", "lab.cleanroom", "bifrost.chamber", "dsb-outside", "emberden-aquarium"]) {
     p.zone = zone;
     assert.equal(allowed(), false);
     assert.equal(allowed(true), null, "a live shot waits for the destination avatar");
@@ -108,6 +108,10 @@ test("rule: metered gameplay follows the admitted host and only a live shot can 
   p.suite = { index: 0, generation: 2 };
   h.room.suiteViews[0] = { generation: 2, members: [1], locked: false };
   assert.equal(allowed(), true);
+  const body = p.body;
+  p.body = null;
+  assert.equal(allowed(true), false, "a suite still requires its admitted body");
+  p.body = body;
   h.room.suiteViews[0].locked = true;
   assert.equal(allowed(), true);
   h.room.suiteViews[0].members = [];

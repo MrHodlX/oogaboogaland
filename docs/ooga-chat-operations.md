@@ -56,8 +56,10 @@ recipient caps and counters separate. Never fall back to an unmetered provider o
 failure. Limit gameplay to two streams and 25 viewers per stream or less. Verify
 actual delivery stops at the byte and time boundaries, including during sleep,
 an outage, a split-island transfer and a delayed reply. Without numbered homes,
-try the enabled venues too. Hold a video renewal past its deadline while voice
-renews. Confirm that only video stops. Cross the renewal deadline
+try the casino, Aquarium and Sphere in separate Rooms. Delay the video sender
+by eight seconds with voice due one second later. Confirm that only video stops.
+Stop a watched upgrade before its first renewal and check that its delivery
+keeps muted voice active. Cross the renewal deadline
 with a hidden live drone and then enter a private room. Check the switch to My View,
 the host's cards, PIN and screen masking and removal of the last frame on real devices
 before enabling live use.

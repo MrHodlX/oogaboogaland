@@ -157,6 +157,7 @@ export class Audience extends DurableObject {
     // A hosted chat's own word (null for the old public object): its id, title, zone and host, and its roles.
     this.chat = null;
     this.renewing = null;
+    this.checking = { voice: null, video: null };
     this.roles = null;
     this.listedSig = "";
     // Words for the island room it has not yet taken (`tellIsland`), account -> { on, chat }: kept past the chat's end, so
@@ -570,7 +571,12 @@ export class Audience extends DurableObject {
     next = Math.min(next, this.media.nextCleanup(), this.gameplay.next());
     if (this.roles) next = Math.min(next, this.roles.nextAt(), this.model.quietUntil(), this.throws.next(Date.now()));
     // Someone on the stage: look for a silent connection every SWEEP_MS (`sweepSilent`).
-    if (this.chat?.voice && !this.roles.ended) next = Math.min(next, this.chat.voice.renewAt, this.chat.video?.renewAt ?? Infinity);
+    if (this.chat?.voice && !this.roles.ended) {
+      for (const kind of ["voice", "video"]) {
+        const budget = this.chat[kind];
+        if (budget) next = Math.min(next, this.checking[kind] === budget ? budget.stopAt : budget.renewAt);
+      }
+    }
     if (this.chat && this.roles && !this.roles.ended && this.stageHeld()) next = Math.min(next, Date.now() + SWEEP_MS);
     if (this.members.failed && !this.roles.ended) next = Math.min(next, Date.now() + MEMBERS_RETRY_MS);
     if (this.islandWords.size || this.members.gone || this.retiring || this.directoryGone) next = Math.min(next, Date.now() + ISLAND_RETRY_MS);
@@ -579,28 +585,48 @@ export class Audience extends DurableObject {
     if (!current || current > next) await this.ctx.storage.setAlarm(next);
   }
 
+  async chatListed() {
+    try { return await this.env.CHATS.getByName(DIRECTORY_NAME).has(this.chat.id); }
+    catch { return null; }
+  }
+
+  // Each sender can take longer than the other has left. Guard the whole
+  // check, including the directory and Room calls, and wake at its hard stop
+  // if it never returns. Never replace a newer reservation on a late reply.
+  async checkLease(kind, budget, listing) {
+    this.checking[kind] = budget;
+    try {
+      const listed = await listing;
+      if (this.roles.ended || this.chat[kind] !== budget) return;
+      if (listed === false || Date.now() >= this.chat.voice.stopAt) await this.endVoice();
+      else if (Date.now() >= budget.stopAt) await this.endGameplay();
+      else if (!listed) {
+        budget.renewAt = Math.min(budget.stopAt, Date.now() + 1000);
+        await this.ctx.storage.put("chat", this.chat);
+      } else if (kind === "voice") await this.renewVoice();
+      else await this.renewVideo(budget);
+    } finally {
+      if (this.checking[kind] === budget) this.checking[kind] = null;
+      await this.scheduleAlarm();
+    }
+  }
+
   async alarm() {
     const now = Date.now();
     if (this.directoryGone) await this.unlist();
-    const voice = this.chat?.voice, video = this.chat?.video;
-    if (voice && !this.roles.ended && (voice.renewAt <= now || video?.renewAt <= now)) {
-      let listed;
-      try { listed = await this.env.CHATS.getByName(DIRECTORY_NAME).has(this.chat.id); }
-      catch { /* A transient outage may recover within this lease. Never extend it on trust. */ }
-      if (listed) {
-        // The two senders have independent deadlines. A slow Room lookup or
-        // video settlement must not consume voice's renewal window.
-        const due = Date.now();
-        await Promise.all([
-          voice.renewAt <= due && this.renewVoice(),
-          video && this.chat.video === video && video.renewAt <= due && this.renewVideo(video),
-        ]);
-      } else if (listed === false || Date.now() >= voice.stopAt) await this.endVoice();
-      else {
-        if (video && this.chat.video === video && Date.now() >= video.stopAt) await this.endGameplay();
-        for (const budget of [voice, this.chat.video]) if (budget && budget.renewAt <= now)
-          budget.renewAt = Math.min(budget.stopAt, Date.now() + 1000);
-        if (!this.roles.ended) await this.ctx.storage.put("chat", this.chat);
+    if (this.chat?.voice && !this.roles.ended) {
+      let listing;
+      for (const kind of ["voice", "video"]) {
+        const budget = this.chat[kind];
+        if (!budget || budget.renewAt > now || this.roles.ended) continue;
+        if (this.checking[kind] === budget) {
+          if (now >= budget.stopAt) this.background(kind === "voice" ? this.endVoice() : this.endGameplay());
+          continue;
+        }
+        listing ||= this.chatListed();
+        const check = this.checkLease(kind, budget, listing);
+        if (this.chat.video) this.background(check);
+        else await check;
       }
     }
     this.gameplay.sweep(now);
@@ -1605,6 +1631,11 @@ export class Audience extends DurableObject {
     if (!video) return;
     if (this.renewingVideo) await this.renewingVideo;
     if (!video.stopped) await finishMedia(this.env, video, false);
+    // Stop, handover and a racing renewal all settle through this path.
+    if (video.delivered && !this.roles.ended) {
+      this.chat.videoDelivered = true;
+      await this.ctx.storage.put("chat", this.chat);
+    }
   }
 
   async renewVideo(video) {
@@ -1622,11 +1653,14 @@ export class Audience extends DurableObject {
     this.renewingVideo = finishMedia(this.env, video, true).then(async next => {
       video.stopped = true;
       if (this.chat.video !== video || this.roles.ended) {
-        if (next) await finishMedia(this.env, next, false);
+        if (next) {
+          await finishMedia(this.env, next, false);
+          if (next.delivered) video.delivered = true;
+        }
         return;
       }
-      if (video.delivered) this.chat.videoDelivered = true;
       if (next) {
+        if (video.delivered) this.chat.videoDelivered = true;
         this.chat.video = next;
         await this.ctx.storage.put("chat", this.chat);
       }

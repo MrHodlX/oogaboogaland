@@ -3380,7 +3380,7 @@ export class Room extends DurableObject {
     if (p.body || p.cabinet || p.zone === BLOCK.ZONE || p.zone.startsWith("scene-")) return true;
     // The director announces the destination before its sliced build restores
     // the avatar. Wait within a live lease, without granting new viewers.
-    return live && !p.bedroom && !DOOR_ROOM.test(p.zone) && p.zone !== "emberden-aquarium" ? null : false;
+    return live && !p.bedroom && !DOOR_ROOM.test(p.zone) ? null : false;
   }
 
   // Private Audience RPC. Only mutual partners are eligible for a host's stream controls.
