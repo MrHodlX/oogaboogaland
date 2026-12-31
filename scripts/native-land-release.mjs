@@ -2,8 +2,8 @@
 // from the incoming archive. No package code, checkout hooks or deploys run here.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -27,9 +27,13 @@ function repository(dir) {
   return git;
 }
 
-function sources(git, commit, paths) {
+function reviewedCommit(git, commit) {
   check(/^[0-9a-f]{40}$/.test(commit) && git(["cat-file", "-t", commit]).toString().trim() === "commit",
     "Expected a full reviewed commit");
+}
+
+function sources(git, commit, paths, binary = false) {
+  reviewedCommit(git, commit);
   const tree = git(["ls-tree", "-r", commit, "--", ...paths]).toString().trimEnd().split("\n");
   const blobs = new Map();
   for (const row of tree) {
@@ -47,10 +51,48 @@ function sources(git, commit, paths) {
     offset = start + Number(size);
     check(id === blobs.get(path) && type === "blob" && Number(size) > 0 && data[offset] === 10,
       "Incomplete committed source");
-    files[path] = text.decode(data.subarray(start, offset));
+    const bytes = data.subarray(start, offset);
+    files[path] = binary ? bytes : text.decode(bytes);
     offset++;
   }
   return files;
+}
+
+// Build from committed OBL modules only. The archive contributes neither
+// paths nor code. Keep each batch below the Git reader's buffer limit.
+export function snapshotWorker(commit, directory) {
+  const git = repository(root);
+  reviewedCommit(git, commit);
+  // Contributor access imports the generated cast. Include the normal
+  // generator and its reviewed inputs, including the fallback portraits.
+  const inputs = ["worker/src", "src/js", "src/characters", "src/characters-baked", "src/character-fallbacks.json",
+    "src/ooga-chat/ooga-chat-faces.js", "src/ooga-chat/art", "package.json", "worker/package.json",
+    "scripts/characters.mjs", "scripts/character-bake.mjs", "scripts/character-fallbacks.mjs",
+    "scripts/character-default.mjs", "scripts/character-identity.mjs", "scripts/character-helpers.mjs",
+    "scripts/character-parts.js", "scripts/distribution-icons.mjs", "test/browser.mjs"];
+  const rows = git(["ls-tree", "-rl", commit, "--", ...inputs]).toString().trimEnd().split("\n");
+  const paths = [];
+  let bytes = 0;
+  function flush() {
+    const files = sources(git, commit, paths, true);
+    for (const path of paths) {
+      const file = join(directory, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, files[path], { flag: "wx" });
+    }
+    paths.length = bytes = 0;
+  }
+  for (const row of rows) {
+    const match = /^100644 blob [a-f0-9]{40} +(\d+)\t((?:[\w-]+\/)*[\w.-]+\.[\w-]+)$/.exec(row);
+    check(match, "Unexpected OBL module");
+    if (match[2].startsWith("src/ooga-chat/art/") && !match[2].endsWith(".png")) continue;
+    const size = Number(match[1]) + 80;
+    check(size <= limit, "Oversized OBL module");
+    if (bytes + size > limit) flush();
+    paths.push(match[2]);
+    bytes += size;
+  }
+  flush();
 }
 
 // The SDK's api 1 package uses OBL's file order. An exact comparison of
@@ -133,6 +175,19 @@ export function releaseDesk(land, dir, core = root) {
       });
     },
     status: () => transaction((db, state) => state),
+    review(id, commit, previous = false) {
+      const data = transaction((db, state) => {
+        check(id && id === (previous ? state.previous : state.active), "Stale release selection");
+        return stored(db, id).data;
+      });
+      reviewedCommit(git, commit);
+      const index = git(["cat-file", "blob", commit + ":src/index.html"]).toString();
+      check(pathsFor(land, index).join() === paths.join(), "Review changed OBL source list");
+      const raw = gunzipSync(data, { maxOutputLength: limit }), owner = JSON.parse(raw).commit;
+      check(/^[0-9a-f]{40}$/.test(owner) && raw.equals(encoded(land, owner, sources(git, commit, paths))),
+        "Selection differs from reviewed OBL source");
+      return { land, source: id, owner, core: commit };
+    },
     select: id => transaction((db, state) => {
       const next = stored(db, id);
       if (state.active === id) return state;

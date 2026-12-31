@@ -93,6 +93,8 @@ exports selected Valhodl or DSB Land history to a private repository. `scripts/n
 checks the committed sources and rehearses switching each land's code independently.
 `scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
 `scripts/native-land-host.mjs` prepares a local private game Worker from trusted OBL code.
+`scripts/native-land-plan.mjs` ties that build to a reviewed source selection and verifies the retained
+Worker and Core configuration before local reuse or rollback.
 Under `worker/src/native/`, `gateway.js` selects one game owner for admission and deletion,
 `host.js` controls that owner's admissions and `entry.js` adds the private services in `core.js` to Core.
 

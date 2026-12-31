@@ -1,13 +1,20 @@
 // Explicit local integration lane. Uses the Worker's Wrangler installation,
 // which the dependency-free CI lane omits. Only this loopback Core invents players.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { digest } from "../../scripts/land-package.mjs";
 import { prepare } from "../../scripts/native-land-host.mjs";
+import { planDesk } from "../../scripts/native-land-plan.mjs";
+import { releaseDesk } from "../../scripts/native-land-release.mjs";
+import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { lands } from "../src/native/gateway.js";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 
@@ -106,10 +113,64 @@ function message(ws, type) {
   });
 }
 
+// Give the same reviewed game two different source receipts. Only the
+// compiled seat ceiling changes, so the running Worker proves which won.
+const root = fileURLToPath(new URL("../../", import.meta.url));
+function selection(tmp, land, core) {
+  const desk = releaseDesk(land, tmp), plans = planDesk(land, tmp);
+  const { archive } = desk.pack(root, core);
+  const first = desk.select(desk.stage(root, core, archive).id);
+  const old = plans.prepare(first.active, core);
+  const repo = join(tmp, land);
+  mkdirSync(repo);
+  const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) => execFileSync("git", args, { cwd: repo, env, encoding: "utf8" }).trim();
+  git("init", "--quiet", "--template=", "--initial-branch=rock");
+  const files = JSON.parse(gunzipSync(readFileSync(archive))).files;
+  const page = execFileSync("git", ["show", core + ":src/index.html"], { cwd: root, encoding: "utf8" });
+  for (const path of pathsFor(land, page)) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), files[path]);
+  }
+  git("add", ".");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Local game");
+  const owner = git("rev-parse", "HEAD");
+  const staged = desk.stage(repo, owner, desk.pack(repo, owner).archive);
+  return { land, desk, plans, first, old, staged };
+}
+
+function rollback(tmp, game, current) {
+  const { land, desk, plans, first, old } = game;
+  assert.throws(() => plans.rollback(old.id, first.revision), /matching rollback/);
+  for (const file of ["bundle/service.js", "wrangler.json", "core.json", "receipt.json"]) {
+    const path = join(old.directory, file), bytes = readFileSync(path);
+    writeFileSync(path, Buffer.concat([bytes, Buffer.from(" ")]));
+    assert.throws(() => plans.rollback(old.id, current.revision), /Changed/);
+    writeFileSync(path, bytes);
+  }
+  const db = new DatabaseSync(join(tmp, land + ".sqlite"));
+  try {
+    db.exec("CREATE TRIGGER interrupt AFTER UPDATE ON selection BEGIN SELECT RAISE(ABORT, 'interrupted'); END");
+    assert.throws(() => plans.rollback(old.id, current.revision), /interrupted/);
+    assert.deepEqual(desk.status(), current);
+    db.exec("DROP TRIGGER interrupt");
+  } finally { db.close(); }
+  const { plan, state } = planDesk(land, tmp).rollback(old.id, current.revision);
+  assert.deepEqual(plan, old);
+  assert.equal(state.active, first.active);
+  assert.deepEqual(plans.verify(old.id), old);
+  return plan;
+}
+
 test("contract: independent game admissions, emergency stops, retained releases and recovery", async t => {
   const tmp = mkdtempSync(join(realpathSync(tmpdir()), "native-workers-"));
   t.after(() => rmSync(tmp, { force: true, recursive: true }));
-  const initial = Object.keys(lands).map(land => prepare(land, join(tmp, land)));
+  mkdirSync(join(tmp, "worker/src/native"), { recursive: true });
+  writeFileSync(join(tmp, "worker/src/native/gateway.js"), "// Incompatible service names\n");
+  assert.throws(() => prepare("dsb", join(tmp, "incompatible"), 2, tmp), /changed native gateway/);
+  const core = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const selections = Object.keys(lands).map(land => selection(tmp, land, core));
+  const initial = selections.map(({ plans, old }) => plans.verify(old.id));
   let lab = await start(tmp, initial);
   try {
     const { games } = lab;
@@ -145,11 +206,19 @@ test("contract: independent game admissions, emergency stops, retained releases 
 
   // Change one compiled seat limit at a time. Recreate the local runtime
   // against the same storage, including when returning to the old bytes.
-  for (const old of initial) {
-    const update = prepare(old.land, join(tmp, old.land + "-update"), 3);
+  for (const game of selections) {
+    const { plans, desk, staged, old } = game;
+    const peer = selections.find(item => item !== game), untouched = peer.desk.status();
+    const selected = desk.select(staged.id);
+    assert.throws(() => plans.verify(old.id), /Stale release/);
+    assert.throws(() => plans.prepare(peer.old.source, core), /Stale release/);
+    const update = plans.prepare(selected.active, core, 3);
     assert.notEqual(update.release, old.release);
-    for (const next of [update, old]) {
-      lab = await start(tmp, initial.map(build => build === old ? next : build));
+    for (const restore of [false, true]) {
+      const next = restore ? rollback(tmp, game, selected) : plans.verify(update.id);
+      assert.deepEqual(peer.desk.status(), untouched);
+      assert.deepEqual(peer.plans.verify(peer.old.id), peer.old);
+      lab = await start(tmp, initial.map(build => build.land === old.land ? next : build));
       try {
         const current = lab.games[old.land], other = lab.games[old.land === "dsb" ? "valhodl" : "dsb"];
         const state = await current.command();
@@ -157,6 +226,9 @@ test("contract: independent game admissions, emergency stops, retained releases 
         assert.equal((await other.command()).open, true);
         assert.equal((await current.command("start", state.revision)).open, true);
         assert.equal((await message(current.join(1), "welcome")).you, 1);
+        assert.equal((await message(current.join(2), "welcome")).you, 2);
+        if (restore) assert.equal((await message(current.join(3), "kick")).reason, "full");
+        else assert.equal((await message(current.join(3), "welcome")).you, 3);
       } finally { await lab.mf.dispose(); }
     }
   }
