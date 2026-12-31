@@ -275,6 +275,20 @@ test("regression: a failed companion download recovers with the latest gear and 
   const profile = { id: 1, digest: hash(text), appearance: { size: 100 } };
   let retry, attempts = 0;
   const source = readFileSync(new URL("../src/land/peer.js", import.meta.url), "utf8");
+  // Browsers without AbortSignal.any still need both the individual
+  // deadline and immediate cancellation when the visitor leaves.
+  const deadline = compileFunction(source + "\nreturn landRequestSignal;", ["AbortSignal", "setTimeout"])(
+    { timeout: AbortSignal.timeout }, fn => { retry = fn; });
+  const visit = new AbortController();
+  const check = deadline(visit.signal, 8000);
+  assert.equal(check.aborted, false);
+  retry();
+  assert.equal(check.aborted, true);
+  assert.equal(visit.signal.aborted, false);
+  const body = deadline(visit.signal, 15000);
+  visit.abort();
+  assert.equal(body.aborted, true);
+  retry = null;
   const receive = compileFunction(source + "\nreturn landPeerProfile;", ["fetch", "setTimeout", "clearTimeout"])(
     async () => ++attempts === 2 ? new Response(text) : new Response(null, { status: 503 }),
     fn => { retry = fn; }, () => { retry = null; });

@@ -162,7 +162,7 @@
         const check = async () => {
           if (!active()) return failed();
           try {
-            await post("check", { revision: body.digest }, AbortSignal.any([signal, AbortSignal.timeout(8000)]));
+            await post("check", { revision: body.digest }, landRequestSignal(signal, 8000));
             misses = 0;
           } catch (err) {
             if (signal.aborted) return;

@@ -1,3 +1,19 @@
+// Access checks and appearance reads share a visit, but each request has
+// its own deadline. Older browsers lack AbortSignal.any.
+function landRequestSignal(signal, ms) {
+  if (signal.aborted) return signal;
+  if (AbortSignal.any && AbortSignal.timeout) return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  const request = new AbortController();
+  const abort = () => request.abort();
+  const timer = setTimeout(abort, ms);
+  signal.addEventListener("abort", abort, { once: true });
+  request.signal.addEventListener("abort", () => {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }, { once: true });
+  return request.signal;
+}
+
 // The chamber fetches one remote body at a time per seat and revision.
 // Never fetch a URL supplied by the game.
 function landPeerProfile(BL, port, peer, msg, path) {
@@ -27,7 +43,7 @@ function landPeerProfile(BL, port, peer, msg, path) {
       const reader = BL.characterBaked, baked = BL.characters.get(peer.handle)?.baked;
       let text = baked && JSON.stringify(baked);
       if (!text || BL.lifehash.hash(text) !== digest) {
-        const response = await fetch(path + digest, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+        const response = await fetch(path + digest, { signal: landRequestSignal(signal, 15000),
           credentials: "same-origin", redirect: "error", headers: { accept: "application/json" } });
         if (!response.ok) throw Error("Body unavailable");
         text = await reader.readText(response, reader.LIMITS.bytes);

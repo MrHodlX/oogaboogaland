@@ -69,7 +69,9 @@ a changed revision cancels the pending download.
 
 After separate approval, install the closed service first. Verify rejection before opening one seat.
 Watch the admission, transfer and session checks, Worker errors and room disconnects. Keep request URL
-logging disabled. The stop configuration closes only the land, using the same room namespace.
+logging disabled. The land and stop configurations request immediate updates for active room
+objects. Expect open sockets to disconnect on update. The stop configuration closes only
+the land, using the same room namespace. A solo visitor returns after the failed service checks.
 Verify failed admission and return to the chamber, then remove the island invitation. Keep the
 reviewed pair of Worker versions and asset digests. For recovery, restore a known matching pair
 closed, verify both payloads, then prepare a fresh window. A changed release pin requires a matching

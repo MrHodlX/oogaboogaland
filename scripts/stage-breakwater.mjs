@@ -64,7 +64,8 @@ const land = {
   vars: { ENVIRONMENT: environment, OPEN: invited ? "1" : "0", RELEASE: release, UNTIL: String(until) },
   assets: { directory, binding: "PACKAGE", run_worker_first: true, html_handling: "none" },
   services: [{ binding: "LAND_SESSIONS", service: island.name, entrypoint: "LandSessions" }],
-  durable_objects: { bindings: [{ name: "ROOM", class_name }] },
+  // An occupied room must pick up a stop even if it never goes idle.
+  durable_objects: { bindings: [{ name: "ROOM", class_name }], code_update_strategy: { mode: "immediate" } },
   migrations: [{ tag: "v1", new_sqlite_classes: [class_name] }]
 };
 write(".breakwater-land.json", land);
