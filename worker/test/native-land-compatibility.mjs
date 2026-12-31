@@ -31,10 +31,25 @@ export async function withGame(tmp, land, build, run, side, visits) {
   try {
     const ns = await mf.getDurableObjectNamespace("GAMES");
     const game = ns.get(ns.idFromName(lands[land].name));
-    return await run(game);
+    return await run(game, ns);
   } finally {
     await mf.dispose();
   }
+}
+
+export function message(ws, type) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error("Missing " + type)), 5000);
+    ws.addEventListener("error", () => reject(Error("Socket error during " + type)), { once: true });
+    ws.addEventListener("message", function onMessage(event) {
+      if (typeof event.data !== "string") return;
+      const msg = JSON.parse(event.data);
+      if (msg.t !== type) return;
+      clearTimeout(timer);
+      ws.removeEventListener("message", onMessage);
+      resolve(msg);
+    });
+  });
 }
 
 export async function sample(tmp, land, build, step, side) {

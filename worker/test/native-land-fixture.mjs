@@ -93,8 +93,8 @@ async function checkpoint(store) {
   return state;
 }
 
-// Only the drain rehearsal supplies VISITS. Keep the actual GameHost
-// upgrade, account read and socket handlers, with synthetic session checks.
+// Only the drain and reconnect checks supply VISITS. Keep the actual
+// GameHost upgrade, account read and socket handlers with test sessions.
 export const transferProbe = Host => class extends probe(Host) {
   joining = 0;
   writing = 0;

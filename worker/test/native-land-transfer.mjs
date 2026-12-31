@@ -1,5 +1,6 @@
 // Exercise the same receipts and transitions as the SQLite rehearsal.
-// Each access boots a new Worker against only that side's local storage.
+// Each store access boots a fresh Worker. For routing checks, keep both
+// hosts available to the gateway, each with its own disposable storage.
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -9,6 +10,7 @@ import { rehearsal } from "../../scripts/native-land-rehearsal.mjs";
 import { lands } from "../src/native/gateway.js";
 import { populated, sample, withGame } from "./native-land-compatibility.mjs";
 import { drain } from "./native-land-drain.mjs";
+import { checkRoutes } from "./native-land-route.mjs";
 
 export function worker(tmp, land, build, side) {
   const dir = join(tmp, side);
@@ -100,6 +102,7 @@ export async function moveSaves(tmp, land, core, active, selection) {
     await closed();
     assert.equal(await restart("commit", "sealed"), "interrupted");
     await closed();
+    await checkRoutes(tmp, land, core, active, from, id);
     await assert.rejects(restart("cancel"), /after sealing/);
     unlinkSync(lab.archive(id));
     assert.equal(await restart("commit", "retired"), "interrupted");
@@ -108,7 +111,8 @@ export async function moveSaves(tmp, land, core, active, selection) {
     assert.equal(await restart("commit"), "complete");
     await stores[from].closed();
     assert.deepEqual((await stores[to].read()).rows, latest);
-    return { id, restart, final };
+    const reconnected = await checkRoutes(tmp, land, core, active, from, id, final);
+    return { id, restart, final: reconnected };
   }
 
   try {
