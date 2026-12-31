@@ -1,6 +1,6 @@
 # Ooga Booga Land
 
-A WebGL2 floating island whose cliff caves hold projects and an arcade of games. Voxel cavemen stand in for the contributors of [OogaBoogaX](https://github.com/OogaBoogaX); donated bananas feed them, the live Bitcoin mempool makes the weather, and the Oogatron shows the org's live stats facing the island. From the bridge, its other side shows Merge Rock's lit repositories and latest merges. Tap either screen for a close-up. Plain JavaScript, no dependencies, read-only network connections only. Payments are a simulator for now; visitor state stays in the visitor's browser.
+A WebGL2 floating island whose cliff caves hold projects and an arcade of games. Voxel cavemen stand in for the contributors of [OogaBoogaX](https://github.com/OogaBoogaX); donated bananas feed them, the live Bitcoin mempool makes the weather, and the Oogatron shows the org's live stats facing the island. From the bridge, its other side shows Merge Rock's lit repositories and latest merges. Tap either screen for a close-up. Plain JavaScript, no dependencies. Playing is free. [Feed the Oogas](#feed-the-oogas) explains what donations support and when real bitcoin is involved.
 
 ## Make your own Ooga
 
@@ -126,9 +126,19 @@ Signed in, a room is shared with everyone who picks the same number (you see and
 
 **The Ooga Deep.** Halfway across the Sphere bridge, step onto the diving platform and press **Space** or tap **DIVE**. Swim to the Hall of Broken Money, then choose **Ride Bubble to Bridge** or press **Escape** to return. No sign-in or preview flag is needed.
 
+## Feed the Oogas
+
+Donations support development across all of Team Ooga Booga’s open-source projects, including Ooga Booga Land and EntropyLab. Your sats can help cover shared costs such as hosting and AI credits. You can close the donation window and play for free.
+
+- You can support the team through the island’s donation window, the Lightning Factory kiosk or Feed the Oogas in Ooga Chat. Tips to individual players and DSB Land radio song requests are separate.
+- A standalone copy simulates donations. A site connected to the payment service can accept real bitcoin over Lightning or on-chain. Demo and test-network payments send no real bitcoin.
+- Before paying, check who will receive the sats. If you’re unsure, please wait. Your display name, payment amount and any message can appear publicly. [Check what gets shared](docs/privacy.md#feed-the-oogas).
+
+See [Banana Certified Accounting’s guide to project support](https://github.com/OogaBoogaX/bananacertifiedaccounting/blob/rock/funding/feed-the-oogas.md) for more about shared costs and reporting. The banana display alone can’t tell you what remains available to spend.
+
 ## Games
 
-Playing is free everywhere on the island; the only payments are ones you choose to make, a donation to feed the Oogas or a song request on DSB Land's radio. **Ooga Arcade** (3 o'clock) has a cabinet for each of Cloud Hopper, Ooga Drop, Ooga Orbit and Ooga Mine, carnival machines (Thro-ball, Hoop Shot, Coconut Toss, the Claw Machine, Air Hockey, Pool, Darts, Pinball and the Beast Ride) and eight retro cabinets on the mezzanine. Its games pay out tickets, which you spend at the prize counter or on the jackpot wheel.
+**Ooga Arcade** (3 o'clock) has a cabinet for each of Cloud Hopper, Ooga Drop, Ooga Orbit and Ooga Mine, carnival machines (Thro-ball, Hoop Shot, Coconut Toss, the Claw Machine, Air Hockey, Pool, Darts, Pinball and the Beast Ride) and eight retro cabinets on the mezzanine. Its games pay out tickets, which you spend at the prize counter or on the jackpot wheel.
 
 - **The Ember Den:** walk through its window in ₿IFRÖST, beside DSB Land's, straight into a room of eight poker tables, nine seats each, suited gorilla dealers and a crowd in evening dress, computer opponents at every table and a lounge playlist (credits in [CREDITS.md](CREDITS.md)). Local practice plus an experimental encrypted-deck multiplayer service (`npm run poker:serve`), private dealing and downloadable hand verification. Free play chips, no payments or rake. See [status](docs/banana-poker.md) and [protocol and service instructions](docs/poker-protocol.md).
 - **Cloud Hopper:** the front-left cabinet launches the Ooga onto a cloud above the arcade, then rides up to one of four courses. Race down to the banana pile; exiting returns to the arcade cabinet.
@@ -250,9 +260,9 @@ Sign in with GitHub to play with a default Ooga. To publish a new custom Ooga, u
 
 ## Privacy
 
-No analytics and no personal data. Read-only requests only, nothing about the visitor sent: mempool.space (falling back to Esplora), Coinbase and other public price feeds, the oogatron stats worker, Timechain Index and, in the Timechain Sphere's Block Party, EDM Sessions' radio stream. The donation handle and message stay in localStorage.
+No analytics. The island reads public feeds from mempool.space (falling back to Esplora), Coinbase and other price sources, the Oogatron stats worker, Timechain Index and EDM Sessions’ radio stream. Your browser can remember your donation name and message. With real donations enabled, [Feed the Oogas](docs/privacy.md#feed-the-oogas) also sends details to the payment service.
 
-On the Cloudflare site, signing in with GitHub is optional. A signed-in player's GitHub id, login, avatar URL, display name and session records are kept in the site's database until they sign out, the session expires or they delete the account (`DELETE /api/me`). The GitHub token is used once and never stored. Nothing is kept for visitors who don't sign in, except a question typed to Tess that the page can't answer by itself (her pop-up is off for now, so the page sends none): it is sent to Anthropic for Claude to answer, and kept for 90 days with her answer and nothing that says who asked.
+On the Cloudflare site, signing in with GitHub is optional. A signed-in player's GitHub id, login, avatar URL, display name and session records are kept in the site's database until they sign out, the session expires or they delete the account (`DELETE /api/me`). The GitHub token is used once and never stored. Donations can appear in the public feed even if you aren’t signed in. Tess’s pop-up is off for now. When enabled, a question Tess can’t answer locally is sent to Anthropic for Claude to answer and kept for 90 days with the answer and nothing that says who asked.
 
 DSB Land additionally contacts public Bitcoin feeds and radio/media services; payment is always an explicit action in the visitor's wallet. Zuzu uses local mock replies and deterministic fallback and sends no conversations to an AI provider. Its provider-neutral backend is prepared but not deployed.
 
