@@ -1561,6 +1561,8 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   assert.equal((await room.streamPartners(2))[0].quiet, true);
   roster(4, []);
   assert.equal(packet().invites[0].key, stream.key);
+  delete room.env.SITE_VOICE;
+  assert.equal((await room.streamPartners(2))[0].quiet, null, "roster presence alone does not prove a partner resumed");
   delete room.siteBridge;
   delete room.roster;
   delete room.ctx.id;

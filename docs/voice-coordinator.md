@@ -55,8 +55,9 @@ directory’s current pause flags for a host’s private Links panel. Only the i
 those flags to saved links. A roster outage withholds remote invitations until the roster
 returns. A private pause flag stays with the account during a crossing or a visit to a private
 room even though neither has a public audio route. When the site voice bridge is off, the island
-and aquarium check each other’s current stream host pauses directly. A waking copy resends
-link state, including withdrawals, after its first successful chat sync.
+and aquarium check each other’s current stream host pauses directly. The island resends current
+link state to its restored players after loading its chat records. An aquarium, home or other
+venue resends it after its first successful chat sync. A list with no invitations clears old cards.
 
 A link can change while neither player is in a Room that somebody else keeps running (#1996). So every
 admission to a numbered home or a venue, a resumed connection's included, compares the island's link

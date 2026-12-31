@@ -441,6 +441,11 @@ export class Room extends DurableObject {
       }
       // Woken with players: read again what `island` keeps, now that this Room's own records are back.
       if (this.shared?.home && this.players.size) this.shared.arrived();
+      // The island already restored its own chat snapshot. Replace any invitation
+      // still on a surviving page, including while a remote pause check is pending.
+      else if (this.shared) for (const p of this.players.values()) {
+        if (!p.held && this.links.has(p.id)) this.sendLinks(p);
+      }
     });
     // A woken room rebuilds its roster from the attachments its sockets carry. The runtime still lists a socket that is
     // closing, newest first, and a half-open one can stay closing for minutes: it must never take a player's record from

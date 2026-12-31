@@ -551,7 +551,7 @@ test("regression: Tess keeps one queue for every home (#1993)", async t => {
 test("regression: the aquarium follows stream invitations without numbered homes", async t => {
   const w = world(t), chat = "a".repeat(16);
   w.env.MOVEMENT_HOST = "off";
-  const island = await w.open("island");
+  let island = await w.open("island");
   assert.ok(!island.partitionedIsland && !island.shared?.owner);
   const host = await w.join(1, "island");
   const pause = async (player, on) => {
@@ -561,6 +561,7 @@ test("regression: the aquarium follows stream invitations without numbered homes
   };
   island.links.set(1, new Set([2]));
   island.links.set(2, new Set([1]));
+  await island.writeLinks();
   const publish = linked => island.chatMembers(chat, "Fireside", 1, 0, [], [], "gh:1",
     { host: "gh:1", key: "live", linked, paused: [], startedAt: Date.now() });
   publish(true);
@@ -583,8 +584,12 @@ test("regression: the aquarium follows stream invitations without numbered homes
   await pause(q, false);
   assert.equal(other(), reverse);
   assert.equal(invitation(), chat);
+  w.down.add("island");
   await pause(q, true);
-  assert.equal(other(), undefined);
+  assert.equal(other(), reverse, "the island socket slept through the host's pause");
+  w.down.delete("island");
+  island = await w.wake("island");
+  assert.equal(other(), undefined, "a restored island socket hears the missing withdrawal");
   island.chatMembers(reverse, "", 0, 0, []);
   await pause(q, false);
   assert.equal(invitation(), chat);

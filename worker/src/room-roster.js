@@ -125,7 +125,7 @@ export function roomRoster(room, clock = Date.now) {
     // The directory's own retries end. A Room that has still heard nothing asks again at each sweep.
     check() { if (!current && room.players.size) changed(); },
     voices: () => routes,
-    linkPaused: id => current?.has(id) ? paused.has(id) || routes.get(id)?.paused === true : undefined,
+    linkPaused: id => room.env.SITE_VOICE === "1" && current?.has(id) ? paused.has(id) || routes.get(id)?.paused === true : undefined,
     async linkPauses() {
       try { return await rosterReply(room.env.ROSTER.getByName(ROSTER_NAME).linkPauses()); }
       catch { return null; }
