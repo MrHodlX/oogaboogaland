@@ -10026,8 +10026,8 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
 /* Its This Ooga panel down the right side, under the banner and against the screen's right edge: what the file gives
    the Ooga and how much of the intake's limit it takes, in the game's wood. Its left edge is a grip that drags it
    wider or narrower (scene-studio.js sets its width), never over the studio's buttons on the left; its head stays
-   put while the rest scrolls under it. It folds to a tab on the right edge on every screen, so on a phone it never
-   slides down over the sticks. */
+   put while the rest scrolls under it. It folds to a tab on the right edge on every screen. Open on a phone it lies over
+   the sticks and the act button, along the foot upright and down the right sideways, so the Ooga being dressed shows. */
 .studio-features {
   position: absolute;
   top: calc(var(--banner-controls-bottom, calc(68px + var(--safe-top))) + 6px);
@@ -10134,6 +10134,80 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
     border-right: 0;
     border-radius: 8px 0 0 8px;
   }
+}
+@media (pointer: coarse) {
+  .studio-features-edge { min-width: 44px; }
+  .studio-features .panel-fold { width: 44px; height: 44px; }
+  .studio-features .panel-head { min-height: 44px; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .studio-features {
+    --studio-sheet: min(46dvh, 380px);
+    z-index: 13;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: auto !important;
+    min-width: 0;
+    max-width: none;
+    height: var(--studio-sheet);
+    max-height: none;
+    padding: 4px calc(12px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+    border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .studio-features[data-folded="true"] { transform: translateY(calc(100% + 24px)); }
+  .studio-features .studio-resize { display: none; }
+  .studio-features .studio-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .studio-features:not([data-folded="true"], [hidden]) ~ .joysticks,
+  .studio-features:not([data-folded="true"], [hidden]) ~ .bottom-hud #act { visibility: hidden; }
+  .studio-features:not([data-folded="true"], [hidden]) ~ .message-feed { bottom: calc(min(46dvh, 380px) + 8px); }
+  .studio-side:has(+ .studio-features:not([data-folded="true"])) {
+    max-height: calc(100dvh - var(--banner-controls-bottom, 68px) - min(46dvh, 380px) - 14px);
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .studio-features {
+    z-index: 13;
+    width: min(300px, calc(50vw - 44px)) !important;
+    min-width: 0;
+    max-height: none;
+    bottom: 0;
+    padding: 4px calc(10px + var(--safe-right)) calc(8px + var(--safe-bottom)) 12px;
+    border-radius: var(--radius) 0 0 0;
+  }
+  .studio-features .studio-resize { display: none; }
+  .studio-features:not([data-folded="true"], [hidden]) ~ :is(.joysticks, .bottom-hud) :is(#attack-hud, #act) { visibility: hidden; }
+  /* Messages, and the offer to reload on a wide phone (`.bottom-hud`), keep to the view the open panel leaves. */
+  .studio-features:not([data-folded="true"], [hidden]) ~ .bottom-hud {
+    left: calc(154px + var(--stick-size) + var(--safe-left));
+    right: calc(min(300px, 50vw - 44px) + 8px);
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+    transform: none;
+  }
+  .studio-features:not([data-folded="true"], [hidden]) ~ .message-feed {
+    left: calc(8px + var(--safe-left));
+    right: calc(min(300px, 50vw - 44px) + 8px);
+    width: auto;
+    transform: none;
+  }
+  /* The buttons stand beside the move stick, not in the strip over it. */
+  .studio-side {
+    left: calc(32px + var(--stick-size) + var(--safe-left));
+    width: 114px;
+    max-height: calc(100dvh - var(--banner-controls-bottom, 68px) - 12px - var(--safe-bottom));
+  }
+  .studio-side details > div { grid-template-columns: minmax(0, 1fr); }
+  .studio-side summary { min-height: 44px; color: var(--ui-gold-bright); }
+}
+/* On a narrow phone the offer to reload stands under the banner beside the studio's buttons, not over them. */
+@media (max-width: 720px) and (orientation: portrait) {
+  body[data-active-scene="studio"] #equipment-hud ~ .bottom-hud > #message-stack { left: calc(128px + var(--safe-left)); width: min(220px, calc(100vw - 180px - var(--safe-left) - var(--safe-right))); }
+}
+@media (max-width: 720px) and (max-height: 480px) and (orientation: landscape) {
+  body[data-active-scene="studio"] #equipment-hud ~ .bottom-hud > #message-stack { width: 112px; }
 }
 
 /* Keep a character control in every banner, including detached views and game scenes. */

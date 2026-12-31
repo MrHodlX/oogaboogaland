@@ -1338,7 +1338,7 @@
   // going back to the narrowest past the widest), kept for the tab. Leave room for the studio’s buttons,
   // as the stylesheet's max-width leaves it.
   const WIDTH_STORE = "ooga-studio-panel-width", WIDTH = { min: 200, step: 70 };
-  const compactTools = matchMedia("(max-width: 720px)");
+  const compactTools = matchMedia("(max-width: 720px)"), phoneTools = matchMedia("(max-width: 720px), (max-height: 480px)");
   let resizing = null;
   const widest = () => Math.max(WIDTH.min, window.innerWidth - (compactTools.matches ? 140 : 232));
   const setWidth = (width, keep) => {
@@ -1600,12 +1600,16 @@
     titled = false;
     // One Ooga and nobody to feed: the Bananas and Oogas panels stay away.
     hud.setPanelsHidden(true);
+    // On a phone the groups start closed, clear of the Ooga, and opening one closes the last (they share a name).
     const groups = document.querySelectorAll(".studio-side details");
     const arrangeTools = () => {
-      for (const group of groups) group.open = !compactTools.matches || group === groups[0] || group.contains(document.activeElement);
+      for (const group of groups) {
+        group.open = !phoneTools.matches || group.contains(document.activeElement);
+        group.name = phoneTools.matches ? "studio-tools" : "";
+      }
     };
     arrangeTools();
-    compactTools.addEventListener("change", arrangeTools, { signal: ctx.signal });
+    phoneTools.addEventListener("change", arrangeTools, { signal: ctx.signal });
     buttons = {};
     for (const b of document.querySelectorAll('.studio-side [data-action^="studio-"]')) { buttons[b.dataset.action.slice(7)] = b; b.lit = null; }
     combatShown = null;
