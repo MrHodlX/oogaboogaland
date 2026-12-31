@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { check, digest } from "./land-package.mjs";
-import { prepare } from "./native-land-host.mjs";
+import { bundleWorker, prepare } from "./native-land-host.mjs";
 import { releaseDesk, snapshotWorker } from "./native-land-release.mjs";
 
 const modulePath = "bundle/service.js";
@@ -22,6 +22,33 @@ function read(dir, path) {
 
 function contents(dir, expected) {
   check(lstatSync(dir).isDirectory() && isDeepStrictEqual(readdirSync(dir).sort(), expected), "Unexpected plan contents");
+}
+
+function snapshot(core, tmp) {
+  const checkout = join(tmp, "source");
+  snapshotWorker(core, checkout);
+  const cast = execFileSync(process.execPath, ["scripts/characters.mjs", "--json"],
+    { cwd: checkout, env: { PATH: process.env.PATH, HOME: tmp, CI: "1" }, maxBuffer: 32 * 1024 * 1024 });
+  writeFileSync(join(checkout, "worker/src/characters.gen.json"), cast, { flag: "wx" });
+  return checkout;
+}
+
+// Use Core's own GameHost and full game registry, without its public
+// endpoints or service bindings. Only the operator supplies this commit.
+function coreWorker(core, tmp, date) {
+  snapshot(core, tmp);
+  writeFileSync(join(tmp, "service.js"), `
+import { GameHost } from "./source/worker/src/game-host.js";
+export class NativeGame extends GameHost { open() { return false; } }
+export default { fetch() { return new Response(null, { status: 404 }); } };`);
+  writeFileSync(join(tmp, "build.json"), JSON.stringify({
+    name: "obl-local-core", main: "service.js", compatibility_date: date, workers_dev: false, preview_urls: false,
+    durable_objects: { bindings: [{ name: "GAMES", class_name: "NativeGame" }] },
+    migrations: [{ tag: "v1", new_sqlite_classes: ["NativeGame"] }]
+  }));
+  bundleWorker(tmp);
+  const bytes = read(tmp, modulePath);
+  return { date, release: digest(bytes), modules: { "service.js": bytes.toString("utf8") } };
 }
 
 export function planDesk(land, directory) {
@@ -56,11 +83,7 @@ export function planDesk(land, directory) {
       const review = desk.review(source, core);
       const tmp = mkdtempSync(join(realpathSync(tmpdir()), "obl-plan-"));
       try {
-        const checkout = join(tmp, "source");
-        snapshotWorker(core, checkout);
-        const cast = execFileSync(process.execPath, ["scripts/characters.mjs", "--json"],
-          { cwd: checkout, env: { PATH: process.env.PATH, HOME: tmp, CI: "1" }, maxBuffer: 32 * 1024 * 1024 });
-        writeFileSync(join(checkout, "worker/src/characters.gen.json"), cast, { flag: "wx" });
+        const checkout = snapshot(core, tmp);
         const build = prepare(land, join(tmp, "build"), seats, checkout);
         const service = read(build.directory, modulePath);
         const worker = read(build.directory, "wrangler.json"), binding = read(build.directory, "core.json");
@@ -101,6 +124,22 @@ export function planDesk(land, directory) {
       check(desk.status().revision === revision, "Changed release selection");
       return { land, revision, previous, active, compatible: true };
     },
+    async transfer(active, core) {
+      const revision = desk.status().revision;
+      const build = verify(active, false, true);
+      const { moveSaves } = await import("../worker/test/native-land-transfer.mjs");
+      const tmp = mkdtempSync(join(realpathSync(tmpdir()), "obl-transfer-"));
+      try {
+        const original = coreWorker(core, tmp, build.date);
+        check(desk.status().revision === revision, "Changed release selection");
+        await moveSaves(tmp, land, original, build);
+        verify(active, false);
+        check(desk.status().revision === revision, "Changed release selection");
+        return { land, revision, active, core, returned: true };
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    },
     rollback(id, revision) {
       const plan = verify(id, true);
       const state = desk.rollback(revision);
@@ -111,8 +150,8 @@ export function planDesk(land, directory) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, land, dir, ...args] = process.argv.slice(2);
-  const counts = { prepare: 2, verify: 1, compatibility: 2, rollback: 2 };
+  const counts = { prepare: 2, verify: 1, compatibility: 2, transfer: 2, rollback: 2 };
   check(dir && Object.hasOwn(counts, action) && args.length === counts[action],
-    "Use <prepare|verify|compatibility|rollback> <valhodl|dsb> <private directory> [arguments]");
+    "Use <prepare|verify|compatibility|transfer|rollback> <valhodl|dsb> <private directory> [arguments]");
   console.log(JSON.stringify(await planDesk(land, dir)[action](...args), null, 2));
 }

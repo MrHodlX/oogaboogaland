@@ -254,6 +254,10 @@ The [save compatibility check](native-land-rehearsal.md#check-save-compatibility
 players and game records in a separate temporary store. It removes that store on exit. Discard any
 leftover `obl-compatibility-` directory after a forced stop. The result contains only the land,
 plan identifiers, selection revision and outcome.
+The [Worker transfer rehearsal](native-land-rehearsal.md#move-saves-between-local-workers) also
+uses a temporary Core build, two disposable local stores and synthetic backups. It removes them
+on exit. Discard leftover private `obl-transfer-` and `obl-native-` directories after a forced stop.
+The result identifies the land, reviewed Core commit, plan, selection revision and outcome.
 
 The [private game rehearsal](native-land-rehearsal.md#prepare-private-game-workers) uses local test accounts
 and disposable game storage. Core forwards the existing game identity and connection mode, with the

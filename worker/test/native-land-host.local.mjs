@@ -17,6 +17,7 @@ import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { lands } from "../src/native/gateway.js";
 import { roundTrip } from "./native-land-compatibility.mjs";
+import { moveSaves } from "./native-land-transfer.mjs";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 
 const fixture = `
@@ -166,6 +167,8 @@ async function checkCompatibility(tmp, game, update, current) {
     return true;
   }`);
   await assert.rejects(roundTrip(land, version(old), drop), /Update changed the previous save/);
+  const separate = mkdtempSync(join(tmp, "incompatible-save-"));
+  await assert.rejects(moveSaves(separate, land, version(old), drop), /Destination changed the save/);
   const lose = version(update, `async save(...args) {
     const ok = await super.save(...args);
     await this.ctx.storage.delete("game");
@@ -261,6 +264,12 @@ test("contract: independent game admissions, emergency stops, retained releases 
     const update = plans.prepare(selected.active, core, 3);
     assert.notEqual(update.release, old.release);
     await checkCompatibility(tmp, game, update, selected);
+    await assert.rejects(plans.transfer(old.id, core), /Stale release/);
+    await assert.rejects(plans.transfer(update.id, "HEAD"), /full reviewed commit/);
+    const args = ["scripts/native-land-plan.mjs", "transfer", game.land, tmp, update.id, core];
+    const result = JSON.parse(execFileSync(process.execPath, args, { cwd: root, encoding: "utf8" }));
+    assert.deepEqual(result, { land: game.land, revision: selected.revision, active: update.id, core, returned: true });
+    assert.deepEqual(desk.status(), selected);
     for (const restore of [false, true]) {
       const next = restore ? rollback(tmp, game, selected) : plans.verify(update.id);
       assert.deepEqual(peer.desk.status(), untouched);

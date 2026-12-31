@@ -44,12 +44,17 @@ export const probe = Host => class extends Host {
     // Keep admission closed. Each fresh process must have restored the
     // last checkpoint through GameHost before we issue any new commands.
     try {
-      const now = Date.now(), name = this.ctx.id.name;
+      const name = this.ctx.id.name;
       if (this.open()) throw Error("Expected closed admission");
       if (step === "seed") {
         if (this.stored || !this.bind(name)) throw Error("Expected empty fixture");
-        for (const [slot, player] of players.entries()) addPlayer(this.kind, this.game, player, slot, now);
       } else if (!this.stored || !this.game) throw Error("Missing saved game");
+      // bind creates Rescue's world at the host clock. A join timestamp
+      // sampled before it can predate the world by a millisecond.
+      const now = Date.now();
+      if (step === "seed") {
+        for (const [slot, player] of players.entries()) addPlayer(this.kind, this.game, player, slot, now);
+      }
       const before = step === "seed" ? null : await observe(this, now);
       if (step === "update") {
         const player = players[0];
@@ -60,14 +65,80 @@ export const probe = Host => class extends Host {
           this.game.message(player, this.kind.parse({ t: "ship", k: "small", off: 1 }), now);
           this.game.leave(player, now);
         }
-        addPlayer(this.kind, this.game, newcomer, players.length, now);
+        addPlayer(this.kind, this.game, newcomer, players.length, Date.now());
       }
       if (step === "read") return JSON.stringify({ before });
-      if (!await this.save(now)) throw Error("Checkpoint failed");
+      if (!await this.save(Date.now())) throw Error("Checkpoint failed");
       await this.ctx.storage.sync();
-      return JSON.stringify({ before, after: await observe(this, now) });
+      return JSON.stringify({ before, after: await observe(this, Date.now()) });
     } catch (error) {
       // Keep the game error intact across the local RPC proxy.
+      return JSON.stringify({ error: error.message });
+    }
+  }
+};
+
+// Keep the receipt metadata beside the actual GameHost keys. Reconstruct
+// the snapshot from those keys on every boot, never a second saved copy.
+async function checkpoint(store) {
+  const state = await store.get("transfer") || { phase: "empty" };
+  const game = await store.get("game"), records = await store.list({ prefix: "account:" });
+  if (state.phase === "empty" || state.phase === "retired") {
+    if (game || records.size) throw Error("Unexpected inactive save");
+  } else {
+    if (!game) throw Error("Missing game checkpoint");
+    const accounts = Array.from(records, ([key, row]) => [Number(key.slice("account:".length)), row]);
+    (state.snapshot || state).rows = { game, accounts };
+  }
+  return state;
+}
+
+// One offline operator, no sockets or background ticks. Check ownership
+// at the actual save and account deletion paths, even after a restart.
+export const transferProbe = Host => class extends probe(Host) {
+  schedule() {}
+  sweep() {}
+  fetch() { return new Response(null, { status: 503 }); }
+
+  async sample(step) {
+    const store = this.ctx.storage;
+    if (step === "seed" && this.env.FIXTURE_SIDE === "core" && !await store.get("transfer"))
+      await store.put("transfer", { phase: "open" });
+    return super.sample(step);
+  }
+
+  async save(...args) {
+    if ((await this.ctx.storage.get("transfer"))?.phase !== "open") return false;
+    return super.save(...args);
+  }
+
+  async forgetAccount(...args) {
+    if ((await this.ctx.storage.get("transfer"))?.phase !== "open") return false;
+    return super.forgetAccount(...args);
+  }
+
+  async checkpoint(expected, replacement) {
+    try {
+      const store = this.ctx.storage;
+      if (expected === undefined) return JSON.stringify(await checkpoint(store));
+      await store.transaction(async tx => {
+        const current = await checkpoint(tx);
+        if (JSON.stringify(current) !== expected) throw Error("Changed store");
+        const next = JSON.parse(replacement), source = next.snapshot || next;
+        // Only preparation imports rows. Freezing, sealing and reopening
+        // must preserve exactly what the game wrote or read back.
+        if (next.phase === "prepared") {
+          await tx.put("game", source.rows.game);
+          for (const [id, record] of source.rows.accounts) await tx.put("account:" + id, record);
+        } else if (next.phase === "empty" || next.phase === "retired") {
+          await tx.delete("game");
+          for (const [id] of current.snapshot.rows.accounts) await tx.delete("account:" + id);
+        }
+        delete source.rows;
+        await tx.put("transfer", next);
+      });
+      return JSON.stringify({ ok: true });
+    } catch (error) {
       return JSON.stringify({ error: error.message });
     }
   }

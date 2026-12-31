@@ -225,3 +225,30 @@ storage. The test interrupts the move at durable boundaries and checks which sid
 The fixture removes its temporary directory on teardown. There is no connection to a Worker binding or
 existing database. Live traffic draining, concurrent writers, protected off-site backups, account deletion
 during a move, staging parity and any change in ownership or hosting all need separate review.
+
+## Move saves between local Workers
+
+Use this [offline rehearsal](https://github.com/OogaBoogaX/oogaboogaland/issues/2168#issuecomment-8262330069) to check
+a move to a separate store. The compatibility check above changes code on a single store.
+Keep the selected plan ID from preparation and choose the full trusted OBL commit representing
+the Core game that would hand off and take back these saves. The command runs that commit's
+character generator and builds its GameHost and game registry locally. Never take this commit
+from an incoming package. Use the locked Worker tools and repeat for each land.
+
+```sh
+node "$plan" transfer "$land" "$desk" "$plan_id" "$approved_core"
+```
+
+The operator uses the same backup and transfer steps above, with a separate disposable local
+Worker store on each side. Each access restarts the Worker. The fixture keeps player admission
+closed, stops background ticks and checks that saves and DSB account deletions fail on a closed
+store. A damaged backup before sealing exercises cancellation. A fresh move must restore the
+game on the destination before sealing and finish after losing the backup. The land then removes
+one player's ship or adoption and adds another. Returning to Core must carry those changes through
+a new save and restart.
+
+Keep the result with the Core commit, selected plan ID and revision. If the check fails or the
+selection changes, review the failure and repeat with fresh fixtures. Neither selection nor the
+rollback slot changes. The ownership checks are local test code. This rehearsal covers Worker
+restarts under one operator. It cannot resume a terminated command, drain live connections or
+authorize a migration.

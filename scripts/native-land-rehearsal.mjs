@@ -1,5 +1,5 @@
 // Offline, single-operator rehearsal. Only the fixture can create a world.
-// Two fresh SQLite stores, no binding, player endpoint or existing database path.
+// Two fresh SQLite stores or local Worker fixtures. No player endpoint or live database.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +31,7 @@ function store(file, initial) {
   };
 }
 
-export function rehearsal(land, initial, decode) {
+export function rehearsal(land, initial, decode, workers) {
   check(Object.hasOwn(names, land), "Unknown native land");
   const name = names[land], run = randomUUID();
   function verify(rows) {
@@ -45,7 +45,7 @@ export function rehearsal(land, initial, decode) {
   }
   verify(initial);
   const dir = mkdtempSync(join(tmpdir(), "obl-native-"));
-  const stores = {
+  const stores = workers || {
     core: store(join(dir, "core.sqlite"), { phase: "open", rows: initial }),
     land: store(join(dir, "land.sqlite"), { phase: "empty" })
   };
@@ -68,14 +68,14 @@ export function rehearsal(land, initial, decode) {
     check(state.phase === "open", "Store closed");
     return state;
   }
-  function backup(from) {
-    const other = stores[target(from)].read();
-    let source = stores[from].read();
+  async function backup(from) {
+    const other = await stores[target(from)].read();
+    let source = await stores[from].read();
     check(other.phase === "empty" || other.phase === "retired", "Destination occupied");
     if (source.phase === "open") {
       const snapshot = { version: 1, run, name, from, move: randomUUID(), rows: verify(source.rows) };
-      stores[from].write({ phase: "frozen", snapshot });
-      source = stores[from].read();
+      await stores[from].write({ phase: "frozen", snapshot }, source);
+      source = await stores[from].read();
     }
     check(source.phase === "frozen", "Source unavailable");
     const raw = JSON.stringify(source.snapshot), id = hash(raw);
@@ -84,37 +84,37 @@ export function rehearsal(land, initial, decode) {
     recover(from, id);
     return id;
   }
-  function prepare(from, id) {
-    const to = target(from), source = stores[from].read(), destination = stores[to].read();
+  async function prepare(from, id) {
+    const to = target(from), source = await stores[from].read(), destination = await stores[to].read();
     check(source.phase === "frozen", "Expected frozen source");
     inspect(source.snapshot, from, id);
     const rows = recover(from, id);
     if (destination.phase === "prepared") return inspect(destination.snapshot, from, id);
     check(destination.phase === "empty" || destination.phase === "retired", "Destination occupied");
-    stores[to].write({ phase: "prepared", snapshot: { ...source.snapshot, rows } });
-    return inspect(stores[to].read().snapshot, from, id);
+    await stores[to].write({ phase: "prepared", snapshot: { ...source.snapshot, rows } }, destination);
+    return inspect((await stores[to].read()).snapshot, from, id);
   }
-  function cancel(from, id) {
-    const to = target(from), source = stores[from].read(), destination = stores[to].read();
+  async function cancel(from, id) {
+    const to = target(from), source = await stores[from].read(), destination = await stores[to].read();
     check(source.phase === "frozen" && ["empty", "retired", "prepared"].includes(destination.phase),
       "Cannot cancel after sealing");
     const rows = inspect(source.snapshot, from, id);
     if (destination.phase === "prepared") {
       inspect(destination.snapshot, from, id);
-      stores[to].write({ phase: "empty" });
+      await stores[to].write({ phase: "empty" }, destination);
     }
-    stores[from].write({ phase: "open", rows });
+    await stores[from].write({ phase: "open", rows }, source);
   }
   // One durable step per call. After sealing, resume with the same receipt
   // even without the archive. Never open the target until the source retires.
-  function advance(from, id) {
-    const to = target(from), source = stores[from].read(), destination = stores[to].read();
+  async function advance(from, id) {
+    const to = target(from), source = await stores[from].read(), destination = await stores[to].read();
     if (source.phase === "retired") {
       check(source.id === id, "Wrong retired receipt");
       if (destination.phase === "open" && destination.id === id) return "complete";
       check(destination.phase === "sealed", "Expected sealed target");
       const rows = inspect(destination.snapshot, from, id);
-      stores[to].write({ phase: "open", rows, id });
+      await stores[to].write({ phase: "open", rows, id }, destination);
       return "complete";
     }
     check(source.phase === "frozen", "Expected frozen source");
@@ -123,20 +123,25 @@ export function rehearsal(land, initial, decode) {
     inspect(destination.snapshot, from, id);
     if (destination.phase === "prepared") {
       recover(from, id);
-      stores[to].write({ ...destination, phase: "sealed" });
+      await stores[to].write({ ...destination, phase: "sealed" }, destination);
       return "sealed";
     }
-    stores[from].write({ phase: "retired", id });
+    await stores[from].write({ phase: "retired", id }, source);
     return "retired";
   }
-  return {
-    read: host => writable(host).rows,
+  const moves = {
     backup, prepare, cancel, advance, recover, archive,
+    close: () => rmSync(dir, { recursive: true, force: true })
+  };
+  // Worker fixtures read and change the world through GameHost itself.
+  if (workers) return moves;
+  return {
+    ...moves,
+    read: host => writable(host).rows,
     update(host, change) {
       const state = writable(host);
       stores[host].write({ ...state, rows: verify(change(state.rows)) });
     },
-    phases: () => [stores.core.read().phase, stores.land.read().phase],
-    close: () => rmSync(dir, { recursive: true, force: true })
+    phases: () => [stores.core.read().phase, stores.land.read().phase]
   };
 }

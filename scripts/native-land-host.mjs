@@ -10,6 +10,11 @@ import { lands } from "../worker/src/native/gateway.js";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const wrangler = join(root, "worker/node_modules/wrangler/bin/wrangler.js");
 
+export function bundleWorker(dir) {
+  execFileSync(process.execPath, [wrangler, "deploy", "--dry-run", "--config", "build.json", "--outdir", "bundle"],
+    { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, CI: "1", WRANGLER_SEND_METRICS: "false" } });
+}
+
 export function prepare(land, directory, seats = 2, checkout = root) {
   check(Object.hasOwn(lands, land), "Choose valhodl or dsb");
   check(Number.isSafeInteger(seats) && seats > 0, "Invalid seat limit");
@@ -58,8 +63,7 @@ export function prepare(land, directory, seats = 2, checkout = root) {
     migrations: [{ tag: "v1", new_sqlite_classes: ["NativeGame"] }]
   };
   write("build.json", config);
-  execFileSync(process.execPath, [wrangler, "deploy", "--dry-run", "--config", "build.json", "--outdir", "bundle"],
-    { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, CI: "1", WRANGLER_SEND_METRICS: "false" } });
+  bundleWorker(dir);
   // Pin the exact bundle and use that file again on rollback. Never resolve
   // imports against a later checkout when starting a retained release.
   const bundle = join(dir, "bundle");
