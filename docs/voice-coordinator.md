@@ -50,7 +50,9 @@ partner IDs. This also works when the canonical island holds no player sockets.
 After a crossing, a numbered home can receive an unlink before its roster arrives.
 It asks the seat directory which Room should refresh the other player's links.
 Withdrawing all requests or losing the directory lookup triggers a refresh in
-occupied Rooms. The roster receives no partner IDs.
+occupied Rooms. The roster receives no partner IDs. An empty canonical island can read the
+directory’s current pause flags for a host’s private Links panel. Only the island matches
+those flags to saved links. An absent remote route withholds stream invitations until it returns.
 
 A link can change while neither player is in a Room that somebody else keeps running (#1996). So every
 admission to a numbered home or a venue, a resumed connection's included, compares the island's link

@@ -172,7 +172,9 @@ can exceed the live directory’s admission limits.
 Hosts can choose **Pause all links** during setup. Once on air, **Links** on either host page shows
 mutual partners. **Pause** and **Resume** affect one link. **Pause all** and **Resume all** also set
 the default for new links and clear individual host choices. Personal pauses and moderation still apply.
-**Refresh** looks up the current list, including partners who paused their own links. Removed players
+**Refresh** looks up the current list, including partners who paused their own links. If the island
+cannot verify a partner’s pause, the panel shows **Link status unknown**. While voice spans homes,
+a missing remote voice route withholds invitations until the player’s status returns. Removed players
 receive no invitations until a moderator allows them back. A pause withdraws invitations, keeps current participants in the
 chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera
 pause keeps the same broadcast. Stopping the stream or changing host ends the temporary choices.

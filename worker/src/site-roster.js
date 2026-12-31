@@ -32,6 +32,18 @@ export class SiteRoster extends DurableObject {
     return this.directory.privateRoute(q);
   }
 
+  // The island's host controls can read the same private pause flags even when
+  // no socket is there. The directory learns neither the host nor their partners.
+  async linkPauses() {
+    if (!this.directory || !multiplayerRuntime(this.env) || this.env.SITE_VOICE !== "1") return null;
+    if (!this.directory.lastBatch && !await this.schedule(true)) return null;
+    const pauses = new Map();
+    for (const [id, p] of this.directory.rows) {
+      if (p.route && !this.directory.repair.has(p.source)) pauses.set(id, p.route.paused);
+    }
+    return pauses;
+  }
+
   // The canonical island can have zero sockets. A link deletion must still reach
   // the populated Rooms. No partner IDs or link graph cross the directory.
   async invalidateVoice() {

@@ -519,7 +519,7 @@ test("contract: the directory coalesces invalidations, retries missing sources a
   await run(500);
   assert.equal(next.inspectorSummary().accounts, 2, "an unrelated signal repairs an exhausted source");
   assert.equal(next.inspectorSummary().status, "ready");
-  // One rebuild serves the first PM and an overlapping canonical-island revocation.
+  // One rebuild serves the first PM, an overlapping revocation and the host's Links panel.
   Object.assign(env, { ENVIRONMENT: "staging", SITE_VOICE: "1", SITE_PM: "1" });
   for (const r of [up, down]) {
     r.env.SITE_PM = "1";
@@ -527,11 +527,14 @@ test("contract: the directory coalesces invalidations, retries missing sources a
   }
   let refreshes = 0;
   down.siteLinkRefresh = () => { refreshes++; };
+  down.siteVoiceSummary = () => ({ gen: 3, audio: 1, paused: true });
   const cold = new context.SiteRoster(ctx, env);
   await boot;
   const route = cold.privateRoute({ source: "island", id: 1, to: 8, mailbox: "endpoint-1" });
   const invalidate = cold.invalidateVoice();
+  const pauses = cold.linkPauses();
   await run(0);
+  assert.deepEqual(structuredClone(await pauses), new Map([[8, true]]), "the island's Links panel gets only pause flags from the same cold read");
   assert.deepEqual(await route, { source: "emberden-aquarium", mailbox: "endpoint-8" });
   await invalidate;
   assert.equal(refreshes, 1);

@@ -456,7 +456,10 @@ provider publication session and track name in memory for an authorized pull. Th
 the publication again after allocation. Neither value goes to the roster or to a player. The bridge
 uses the existing island voice links. The private route also includes the places the player is heard in, both ends of a crossing included, and whether
 the player paused those links, so both Rooms can silence them. The directory
-keeps both in memory with the route and sends them to no page. The two Rooms tell each other the current places
+keeps both in memory with the route and sends them to no page. When the island holds no sockets,
+it can read the current pause flags from that same directory for the host’s Links panel. It sends
+no partner list to the directory and shows the host only their own mutual links.
+The two Rooms tell each other the current places
 when a microphone is asked for. The bridge
 does not persist a second graph or listening history.
 

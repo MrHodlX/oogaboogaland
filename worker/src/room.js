@@ -1933,6 +1933,9 @@ export class Room extends DurableObject {
 
   // Everything a page hears as its socket opens, a new record's or a resumed one's (`resumed`, its voice kept).
   welcome(p, resumed) {
+    // A fresh socket can carry a stricter pause than the last roster entry.
+    // This page gets its links in order below, after its welcome.
+    if (this.streamMasks?.size && this.links.has(p.id)) chatMembersRoom.syncLinks(this, p.id);
     p.awaitingWelcome = false;
     p.lighting = null;
     const server = p.ws, others = [];
@@ -3295,7 +3298,7 @@ export class Room extends DurableObject {
       } else if (!view) return;
     }
     view ??= linkView(this.links, p.id);
-    const game = { t: "links", ...view, ...(this.liveInvites?.has(p.id) ? { invites: this.liveInvites.get(p.id) } : {}), app: audienceRoom.partners(this, p.id), ...reply };
+    const game = { t: "links", ...view, ...(!p.linksPaused && this.liveInvites?.has(p.id) ? { invites: this.liveInvites.get(p.id) } : {}), app: audienceRoom.partners(this, p.id), ...reply };
     if (paused?.length) {
       game.mutual = view.linked;
       game.linked = view.linked.filter(id => !paused.includes(id));
@@ -3325,11 +3328,15 @@ export class Room extends DurableObject {
   // Controls show the saved relationship. Cross-room audio must also respect temporary pauses.
   linkViewOf(id, audible = false) { return linkView(audible ? this.audibleLinks || this.links : this.links, id); }
   // Private Audience RPC. Only mutual partners are eligible for a host's stream controls.
-  streamPartners(host) {
+  async streamPartners(host) {
+    // With numbered homes the island owns the links but has no players or route feed.
+    // Read the shared pause flags before checking which partners are still mutual.
+    const pauses = !this.players.size && this.env.SITE_VOICE === "1" ? await this.roster?.linkPauses() : null;
     const partners = new Map(), routes = this.roster?.voices?.();
     for (const id of linkView(this.links, host).linked) {
       const p = this.players.get(id);
-      partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "", quiet: !!(p ? p.linksPaused : routes?.get(id)?.paused) });
+      const quiet = p ? !!p.linksPaused : routes?.get(id)?.paused ?? pauses?.get(id) ?? null;
+      partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "", quiet });
     }
     for (const m of this.community?.values() || []) {
       const partner = partners.get(m.id);

@@ -1071,7 +1071,8 @@
         let active = 0, paused = 0;
         for (const p of data.partners) {
           const name = clean(p.display, 50);
-          const note = make("span", "help", p.removed ? "Removed from chat" : p.paused ? "Voice link paused" : p.on ? "Invites on" : "Paused by you");
+          const note = make("span", "help", p.removed ? "Removed from chat" : p.paused ? "Voice link paused" :
+            !p.on ? "Paused by you" : p.unknown ? "Link status unknown" : "Invites on");
           const row = make("div", "hc-link-row", make("div", "", make("strong", "", name), note));
           if (!p.paused && !p.removed) {
             if (p.on) active++; else paused++;

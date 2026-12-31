@@ -98,7 +98,7 @@ export const chatMembersRoom = {
   exclusions,
   // The host's exceptions reverse the stream default. A player's own pause always wins.
   allows(s, id) { return s.linked !== !!s.exceptions?.includes(id) && !s.paused.includes(id); },
-  syncLinks(room) {
+  syncLinks(room, welcoming = 0) {
     if (!room.links || !room.chatRosters || !on(room)) return;
     const before = room.liveInvites, invites = new Map(), masks = new Map();
     // Reports can arrive out of order. Sort once for all linked players, never by roster activity.
@@ -107,7 +107,9 @@ export const chatMembersRoom = {
     for (const [id, e] of room.chatRosters) if (e.stream) streams.push({ id, title: e.title, stream: e.stream });
     streams.sort((a, b) => b.stream.startedAt - a.stream.startedAt);
     const routes = room.roster?.voices?.();
-    const quiet = n => room.players.get(n)?.linksPaused ?? routes?.get(n)?.paused;
+    // When voice spans homes a missing route can mean a roster outage. Only a known
+    // unpaused route or a local record can restore that account's invitations.
+    const quiet = n => room.players.get(n)?.linksPaused ?? routes?.get(n)?.paused ?? (room.env.SITE_VOICE === "1");
     for (const { id, title, stream: s } of streams) {
       const invite = { id, title, host: s.host, key: s.key };
       const host = Number(s.host.slice(3)), allowed = new Set();
@@ -127,7 +129,7 @@ export const chatMembersRoom = {
     if (room.linksReady === false) return;
     for (const n of new Set([...(before?.keys() || []), ...invites.keys()])) {
       const was = before?.get(n) || [], next = invites.get(n) || [];
-      if (JSON.stringify(was) === JSON.stringify(next)) continue;
+      if (n === welcoming || JSON.stringify(was) === JSON.stringify(next)) continue;
       room.tellLinks(n);
     }
   },

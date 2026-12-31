@@ -946,7 +946,7 @@ export class Audience extends DurableObject {
     }
     return { ok: true, reply: { streamLinks: { key, linked: s.linked, revision: s.revision || 0,
       partners: partners.map(({ id, display, quiet }) => ({ id, display: display || this.model.people.get(id)?.info.display || "GitHub #" + id.slice(3),
-        on: chatMembersRoom.allows(s, id), paused: s.paused.includes(id) || !!quiet, removed: this.roles.isRemoved(id) })) } } };
+        on: chatMembersRoom.allows(s, id), paused: s.paused.includes(id) || !!quiet, unknown: quiet === null, removed: this.roles.isRemoved(id) })) } } };
   }
 
   changeLinks(s) {

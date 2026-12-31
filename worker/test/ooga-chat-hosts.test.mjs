@@ -1537,16 +1537,33 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   assert.ok(!JSON.stringify(chatMembersRoom.welcome(room)).includes(stream.key));
   // A route update from a remote host must refresh the invitation even with the same link graph.
   const routes = new Map([[1, { paused: true }]]);
+  room.env.SITE_VOICE = "1";
   room.roster = { voices: () => routes };
   room.siteBridge = () => ({ changed() {} });
   room.siteVoiceChanged();
   assert.equal(packet().invites, undefined);
-  assert.equal(room.streamPartners(2)[0].quiet, true);
-  routes.get(1).paused = false;
+  assert.equal((await room.streamPartners(2))[0].quiet, true);
+  routes.clear();
+  room.siteVoiceChanged();
+  assert.equal(packet().invites, undefined, "a missing route cannot cancel the host's pause");
+  assert.equal((await room.streamPartners(2))[0].quiet, null);
+  routes.set(1, { paused: false });
   room.siteVoiceChanged();
   assert.equal(packet().invites[0].key, stream.key);
   delete room.siteBridge;
   delete room.roster;
+  delete room.env.SITE_VOICE;
+  const central = make("chats");
+  central.links = room.links;
+  central.ctx.id = { name: "island" };
+  const flags = new Map([[2, true], [3, false], [4, false]]);
+  Object.assign(central.env, { ENVIRONMENT: "staging", SITE_VOICE: "1", MOVEMENT_HOST: "partitioned",
+    SITE_ROSTER_ENABLED: "1", ROSTER: { getByName: () => ({ linkPauses: async () => flags }) } });
+  central.roster = protocol.roomRoster(central);
+  assert.deepEqual(Array.from(await central.streamPartners(1), p => [p.id, p.quiet]), [["gh:2", true], ["gh:4", false]],
+    "the empty island matches private pause flags only to mutual partners");
+  flags.clear();
+  assert.equal((await central.streamPartners(1))[0].quiet, null, "missing status is unknown");
   // The same player can choose between two linked streams. Ending one keeps the other's identity.
   room.links.get(2).add(4);
   room.links.get(4).add(2);
@@ -1589,7 +1606,7 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   stream.linked = false;
   await broadcast();
   assert.equal(room.streamMasks.get(1).size, 0);
-  assert.deepEqual(Array.from(room.streamPartners(1), p => p.id), ["gh:2", "gh:4"]);
+  assert.deepEqual(Array.from(await room.streamPartners(1), p => p.id), ["gh:2", "gh:4"]);
   stream.exceptions = ["gh:2", "gh:4"];
   await broadcast();
   assert.equal(invited(2), false, "a personal pause overrides a host resume");

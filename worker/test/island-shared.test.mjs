@@ -80,10 +80,10 @@ function world(t) {
       await new Promise(r => setImmediate(r));
     }
   };
-  async function join(id, home, zone = "outside") {
+  async function join(id, home, zone = "outside", headers = new Headers()) {
     const room = rooms.get(home) || await open(home), at = room.accepted.length;
     // Past the seat directory and the crossing, which have checks of their own.
-    await room.openPlayer({ url: "https://island.invalid/room", headers: new Headers() }, { id, login: "ooga" + id, display: "Ooga " + id, contributor: true });
+    await room.openPlayer({ url: "https://island.invalid/room", headers }, { id, login: "ooga" + id, display: "Ooga " + id, contributor: true });
     const ws = room.accepted[at], p = room.players.get(id);
     Object.assign(p, { body: "fixture-" + id, zone, inHub: true });
     // The Room and record as they are now: a home that woke is a new object.
@@ -569,6 +569,16 @@ test("regression: every home and venue shows the hosted chats, and only those re
   await w.settle();
   assert.equal(b.heard("links").at(-1).invites[0].id, chat);
   assert.ok(!v.heard("links").some(m => m.invites));
+  // A new socket can bring a pause while a home still has an invitation from before it arrived.
+  island.links.get(1).add(7);
+  island.links.set(7, new Set([1]));
+  await b.room().refreshLinks();
+  assert.ok(b.room().liveInvites.has(7));
+  const paused = await w.join(7, "island:2", "outside", new Headers({ "sec-websocket-protocol": "ooga-links-v1-1" }));
+  assert.ok(paused.p.linksPaused);
+  assert.ok(!paused.heard("links").some(m => m.invites));
+  assert.ok(!paused.room().liveInvites.has(7), "admission refreshed the cached invitation before welcome");
+  await paused.go();
   publish(true, ["gh:2"]);
   await w.settle();
   assert.equal(b.heard("links").at(-1).invites, undefined, "no invitation after removal");
