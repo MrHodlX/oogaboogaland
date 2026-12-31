@@ -344,7 +344,7 @@
     blackSince ||= performance.now();
     if (!crossingStatus.hidden || performance.now() - blackSince < CROSSING_QUIET_MS) return;
     if (renderer.lost) {
-      crossingName.textContent = "Bringing the picture back";
+      crossingName.textContent = "Restoring the view";
       crossingName.hidden = crossingStatus.hidden = false;
       return;
     }

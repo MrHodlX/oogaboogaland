@@ -52911,7 +52911,7 @@ scene("hub", { label: "kept clothes", query: "pos=0&hubcache=keep&islandworld=0"
 const labGraphicsGone = { name: "lost graphics", why: "regression: a phone that dropped the graphics for good showed a white screen with no words for 15 s, then the plain Canvas 2D drawing for the rest of the visit", run: async (b) => {
   const booted = async () => { for (let i = 0; i < 300; i++) { if (await b.evaluate(`!!(window.__ooga && __ooga.scene === "lab" && !__ooga.transitioning && __ooga.renderedFrames > 5 && !document.getElementById("curtain"))`).catch(() => false)) return true; await b.sleep(100); } return false; };
   const lose = () => b.evaluate(`(async () => { window.__gone = [...document.querySelectorAll("canvas")].find((c) => c.id === "scene").getContext("webgl2").getExtension("WEBGL_lose_context"); __gone.loseContext(); await new Promise((done) => setTimeout(done, 1200));
-    const n = document.getElementById("crossing-status"), r = n.getBoundingClientRect(); return { shown: !n.hidden, words: n.innerText.replace(/\\s+/g, " ").trim(), dark: getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)", covers: r.width >= innerWidth && r.height >= innerHeight }; })()`);
+    const n = document.getElementById("crossing-status"), r = n.getBoundingClientRect(); return { shown: !n.hidden, words: n.innerText.replace(/\\s+/g, " ").trim(), blank: getComputedStyle(document.getElementById("scene")).visibility, menu: document.getElementById("rail-menu").checkVisibility({ visibilityProperty: true }), inside: r.left >= 0 && r.right <= innerWidth }; })()`);
   const ahead = () => b.evaluate(`(() => { const s = BL.scenes.lab; for (let i = 0; i < 905; i++) __ooga.renderer.render(s.root, s.camera, s.renderOpts); })()`).catch(() => {});
   await b.evaluate(`sessionStorage.removeItem("oogaboogaland.graphics-lost")`);
   const seen = { lost: await lose() };
@@ -52923,8 +52923,8 @@ const labGraphicsGone = { name: "lost graphics", why: "regression: a phone that 
     seen.twice = await b.evaluate(`({ plain: location.search.includes("canvas2d=1") })`);
     b.logs.splice(0, b.logs.length, ...b.logs.filter((l) => !l.includes("WebGL context lost and not restored"))); // Its own warning, asked for here.
   }
-  record("lost graphics: the wait is named on a dark screen and clears when they return; lost for good, a fresh page has them again, and only a second loss soon after settles for the plain drawing",
-    seen.lost.shown && /picture/i.test(seen.lost.words) && seen.lost.dark && seen.lost.covers && seen.back.hidden && seen.back.ready && seen.back.kind === "webgl2"
+  record("lost graphics: the wait is named with the menu still there and clears when they return; lost for good, a fresh page has them again, and only a second loss soon after settles for the plain drawing",
+    seen.lost.shown && /restoring/i.test(seen.lost.words) && seen.lost.blank === "hidden" && seen.lost.menu && seen.lost.inside && seen.back.hidden && seen.back.ready && seen.back.kind === "webgl2"
       && seen.again.booted && seen.again.fresh && seen.again.kind === "webgl2" && !seen.again.plain && seen.twice?.plain, JSON.stringify(seen));
 } };
 scene("lab", { label: "lab lost graphics", query: "pos=0", opts: PHONE_SIZE, steps: [labGraphicsGone] });
