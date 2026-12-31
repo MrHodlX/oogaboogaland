@@ -805,7 +805,7 @@ const create = (now, env, name = "") => {
       setup: { blinds: setup.blinds, act: setup.act, bots: setup.bots, stack: setup.stack, pace: setup.pace, hosted: !!setup.host || setup.kept, kept: setup.kept, ...(suite ? { private: setup.private, rebuys: setup.rebuys, last: last && { name: last.name, chips: last.chips }, tourney: tourneyFor(game), scores: scoresFor(q) } : null), awaiting: !!setup.awaiting, waiting: !!setup.due,
         hostSeat: setup.host && people.has(setup.host) ? seatOf(people.get(setup.host)) : -1 },
       // `out`: a wish to sit out (1) or come back (2) at the next deal; `releaseAt`: when a seat sitting out is let go.
-      you: q ? { hurried: hurried.has(q.id), host: q.id === setup.host, ...(suite ? { mayHost: opens(q), buys: seat >= 0 && !q.want && buys(q) } : null), seat, stack: seat >= 0 ? game.seats[seat].stack : 0, bank: q.bank,
+      you: q ? { hurried: hurried.has(q.id), host: q.id === setup.host, ...(suite ? { mayHost: opens(q), ...(p.retryHost ? { retryHost: true } : null), buys: seat >= 0 && !q.want && buys(q) } : null), seat, stack: seat >= 0 ? game.seats[seat].stack : 0, bank: q.bank,
         // The chips they may still bring to this seat (-1 not counted yet), how many of those are free, and one draw under way.
         chips: seat >= 0 && q.purse >= 0 ? q.purse + freeOf(q) : -1, free: seat >= 0 && q.purse >= 0 ? freeOf(q) : 0, buying: !!q.want,
         // All their chips but those on this seat, -1 not counted yet, and how many of those are at another table: as they last
@@ -854,7 +854,7 @@ const create = (now, env, name = "") => {
       if (p.watcher) return;
       const q = people.get(p.id);
       if (!q) return;
-      q.connected = false; q.awayAt = at;
+      q.connected = false; q.awayAt = at; q.mayHost = false;
       // Gone while drawing on the bank: the turn is played now.
       if (turn.id === q.seatId && at >= turn.actionAt) turn.dueAt = at;
       if (seatOf(q) >= 0) { dealNow(at); return true; }

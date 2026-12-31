@@ -127,7 +127,9 @@ In the Ember Den, enter an unlocked suite, press **Space** at an empty chair and
 choose the table rules. The aquarium and table send a private hint. The table checks
 presence and the authenticated account again before seating the first player and
 before accepting the first rules. A player hosting another suite cannot open a second
-one. A temporary failure leaves setup available for retry. Losing eligibility before
+one. If a hint is unavailable, press **Space** to check again. A temporary failure
+during setup reopens the first rules with the chosen game and start time intact.
+A reservation waiting for its deadline can take up to 30 seconds to clear. Losing eligibility before
 confirmation gives up the chair. Other players can still join by the usual rules.
 
 Only the initial rules reserve a `suite.host` slot. The number of concurrent admissions

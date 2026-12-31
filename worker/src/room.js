@@ -924,15 +924,16 @@ export class Room extends DurableObject {
       if(admitted && !table && (p.suiteOffer?.index!==index || p.suiteOffer.generation!==generation)){
         const offer=p.suiteOffer={index,generation,allowed:false};
         this.background(suiteHosting.offer(this.env,p.id).then(allowed=>{
-          if(!allowed || p.suiteOffer!==offer || this.players.get(p.id)!==p || p.zone!=="emberden-aquarium")return;
-          offer.allowed=true;
+          if(allowed===false || p.suiteOffer!==offer || this.players.get(p.id)!==p || p.zone!=="emberden-aquarium")return;
+          // A chair press can ask the table again after an unavailable hint.
+          offer.allowed=allowed;
           this.sendSuite(p,this.suiteViews[index]);
         }));
       }
       mayHost=admitted && p.suiteOffer?.index===index && p.suiteOffer.generation===generation && p.suiteOffer.allowed;
     }
     this.send(p.ws,{t:"suite",index,generation,revision,locked,opened,host:view.host===p.id,guest:!!view.guests?.includes(p.id),
-      admitted,table,mayHost});
+      admitted,table,mayHost:mayHost===true,...(mayHost===null?{retryHost:true}:{})});
   }
 
   showSuites(p) {

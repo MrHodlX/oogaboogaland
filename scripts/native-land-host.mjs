@@ -37,7 +37,7 @@ export function prepare(land, directory, seats = 2, checkout = root) {
   const path = "worker/src/";
   const link = file => JSON.stringify(relative(join(dir, path), join(checkout, file)).replaceAll("\\", "/"));
   write(path + "game-host.js", readFileSync(join(checkout, path, "game-host.js"), "utf8"));
-  for (const name of ["protocol", "hunt-matches", "poker-hosting"]) {
+  for (const name of ["protocol", "hunt-matches", "poker-hosting", "ooga-plus-suites"]) {
     write(path + name + ".js", "export * from " + link(path + name + ".js") + ";\n");
   }
   write("src/js/game-wire.js", "import " + link("src/js/game-wire.js") + ";\n");

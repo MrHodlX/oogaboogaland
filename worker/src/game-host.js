@@ -224,7 +224,8 @@ export class GameHost extends DurableObject {
     if (a.hunt) this.hunt = true;
     // Keep the private hint with this socket. A wake or a hand in progress must not depend on D1.
     const host = this.suiteIndex >= 0 && (this.env.OOGA_PLUS_POKER === "1" ? a.suiteOffer === true : mayHost(this.env, a.id));
-    return { ws, at: Date.now(), id: a.id, login: a.login, display: a.display, hunt: a.hunt, many: !!a.many, watcher: !!a.watcher, debug: this.debugIds.has(a.id), mayHost: host, buckets: Object.create(null) };
+    return { ws, at: Date.now(), id: a.id, login: a.login, display: a.display, hunt: a.hunt, many: !!a.many, watcher: !!a.watcher, debug: this.debugIds.has(a.id), mayHost: host,
+      retryHost: this.env.OOGA_PLUS_POKER === "1" && a.suiteOffer === null, buckets: Object.create(null) };
   }
 
   endHuntVisit(id, key) {
@@ -317,7 +318,7 @@ export class GameHost extends DurableObject {
     const a = who ? { id, login: who.login, display: who.display, name } : { id, login: "", display: "", name, watcher: true };
     if (hunt) a.hunt = hunt;
     if (request.headers.get("x-game-many") === "1") a.many = true;
-    if (offer !== null) a.suiteOffer = offer;
+    if (this.suite && this.env.OOGA_PLUS_POKER === "1") a.suiteOffer = offer;
     server.serializeAttachment(a);
     const p = this.record(server, a), now = Date.now();
     // What was said before they came is in the state they are about to get.
@@ -384,20 +385,25 @@ export class GameHost extends DurableObject {
     let slot;
     try {
       const current = () => this.sockets.get(p.id) === p && p.suiteCheck === msg &&
-        (choice ? this.game.suiteChoice(p.id) === choice : !this.game.suiteTable().host);
+        (!choice || this.game.suiteChoice(p.id) === choice);
       let present = false;
       try {
         const room = this.env.ROOM.getByName("emberden-aquarium");
         present = await room.suitePresent(p.id, this.suiteIndex, this.suite.locked ? this.suite.generation : null, true);
       } catch { /* A room that cannot confirm this visit cannot open a game. */ }
       if (!current()) return;
-      if (present) slot = choice ? await suiteHosting.reserve(this.env, p.id) : await suiteHosting.check(this.env, p.id);
+      if (present && (choice || !this.game.suiteTable().host))
+        slot = choice ? await suiteHosting.reserve(this.env, p.id) : await suiteHosting.check(this.env, p.id);
       if (!current()) return;
+      // Another first chair may have won during the account read. The same
+      // visitor can still join that game under the usual guest rules.
+      if (present && !choice && this.game.suiteTable().host) return this.applyMessage(p, msg, Date.now());
       const now = Date.now(), allowed = choice ? slot?.state === "reserved" && now < slot.stopAt : slot?.state === "allow";
       const denied = slot?.state === "deny";
       if (allowed || denied) {
         this.game.suiteOffer(p.id, allowed);
-        if (p.mayHost !== allowed) {
+        if (p.retryHost || p.mayHost !== allowed) {
+          p.retryHost = false;
           p.mayHost = allowed;
           p.ws.serializeAttachment({ ...p.ws.deserializeAttachment(), suiteOffer: allowed });
         }

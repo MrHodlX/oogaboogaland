@@ -3005,8 +3005,8 @@ check("contract: a paid suite host can open a private game without becoming Team
     window, URLSearchParams, setInterval, clearInterval, location: { search: "" },
     fetch: async () => ({ ok: true, json: async () => ({ venues: {} }) }),
   });
-  const notices = [];
-  const live = window.BL.pokerLive.create(() => {}, text => notices.push(text), null, undefined,
+  const notices = [], retry = [];
+  const live = window.BL.pokerLive.create(again => { if (again) retry.push(live.setup.awaiting); }, text => notices.push(text), null, undefined,
     () => false, () => 0, () => messages.at(-1));
   t.after(() => live.dispose());
   const flush = async () => {
@@ -3031,6 +3031,7 @@ check("contract: a paid suite host can open a private game without becoming Team
   await flush();
   assert.ok(live.setup.awaiting && !live.setup.private);
   assert.match(notices[0], /Try again/);
+  assert.deepEqual(retry, [true], "the scene reopens the initial draft");
   // The guest saw only the denial for their own earlier attempt at the first chair.
   assert.deepEqual(guest.sent.filter(m => m.suiteStart).map(m => m.suiteStart), ["denied"]);
   h.host.env.ROOM = roomBinding;
@@ -3105,6 +3106,52 @@ check("rule: a stale seat offer, a lapsed setup and a suspended Team member cann
   assert.equal(last(team).setup.hosted, false);
   assert.equal(r.room.suiteViews[0].locked, false);
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM ooga_plus_hosting").get().n, 0);
+});
+
+check("regression: an unavailable suite hint allows another chair check and a lost close retains the setup", async t => {
+  const { db, h, r, enter, sit, start } = await suitePilot(t);
+  const prepare = db.prepare.bind(db);
+  const read = t.mock.method(db, "prepare", sql => {
+    if (sql.includes("ooga_plus_")) throw Error("temporary outage");
+    return prepare(sql);
+  });
+  const ws = await enter(2);
+  assert.equal(last(ws).you.retryHost, true);
+  assert.equal(last(ws).you.mayHost, false);
+  const room = r.room, visitor = { id: 2, ws: {}, zone: "emberden-aquarium" }, messages = [];
+  room.players.set(2, visitor);
+  room.send = (_, msg) => messages.push(msg);
+  room.sendSuite(visitor, room.suiteViews[0]);
+  await h.settle();
+  assert.equal(messages.at(-1).retryHost, true);
+  assert.equal(messages.at(-1).mayHost, false);
+  room.players.clear();
+  read.mock.restore();
+  await sit(ws, 0);
+  assert.ok(last(ws).you.host && !last(ws).you.retryHost);
+  const hold = await suiteHosting.reserve(h.host.env, 2);
+  assert.equal(hold.state, "reserved");
+  await start(ws);
+  assert.equal(ws.sent.at(-1).suiteStart, "retry");
+  assert.ok(last(ws).you.host && last(ws).setup.awaiting);
+  h.clock.now = hold.stopAt + 1;
+  await start(ws);
+  assert.ok(last(ws).setup.private && !last(ws).setup.awaiting);
+});
+
+check("regression: two simultaneous first suite chairs seat a host and a guest", async t => {
+  const { h, enter, sit } = await suitePilot(t);
+  const one = await enter(1), two = await enter(2);
+  const held = Promise.withResolvers(), original = h.host.env.ROOM;
+  h.host.env.ROOM = { getByName: () => ({ suitePresent: () => held.promise }) };
+  const second = sit(two, 1);
+  h.host.env.ROOM = original;
+  await sit(one, 0);
+  held.resolve(true);
+  await second;
+  assert.ok(last(one).you.host && last(one).setup.awaiting);
+  assert.equal(last(two).you.host, false);
+  assert.equal(last(two).you.seat, 1);
 });
 
 check("rule: Team uses the same admission slots and full suite as a subscriber, and failed checks leave no game", async t => {

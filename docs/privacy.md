@@ -51,7 +51,7 @@ account deletion. Keeping the revision after opt-out prevents an older window
 from making it public again.
 
 In the disabled [private poker pilot](ooga-plus.md#private-poker-suites), the aquarium
-keeps a hosting hint in memory for the current suite visit. The table keeps a boolean
+keeps a hosting hint in memory for the current suite visit. The table keeps the hint, including whether a check needs a retry,
 with that player's socket until it closes. Only the visitor receives their own hint
 and any declined start. No grant source or membership dates go to the table's guests.
 The initial setup uses the same admission record described below, with no media usage.

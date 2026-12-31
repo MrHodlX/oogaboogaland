@@ -260,6 +260,11 @@
       rulesLess.disabled = draft.bots <= rulesMin; rulesMore.disabled = draft.bots >= BL.pokerCarry.NPC_MAX;
       by("rules-note").textContent = !draft.bots ? "With no computer opponents, the dealer waits for another player to sit down." : rulesFirst ? mine() + (live?.setup?.waiting ? "Another player is waiting: start within a minute, or they set the table up." : "Computer opponents start with the starting stack.") : "Changes start with the next hand. Players already seated keep their chips.";
     };
+    // An unanswered first setup leaves the host's choices and start time intact.
+    const retryRules = () => {
+      showRules();
+      if (!rulesDialog.open) rulesDialog.showModal();
+    };
     const openRules = (setup, first, min = 0, room = null) => {
       rulesRoom = room; draft.private = !!setup.private;
       const game = room && setup.tourney;
@@ -283,8 +288,7 @@
       by("rules-cancel").textContent = first ? "Stand up" : "Cancel";
       by("rules-detail").textContent = first ? "You host this table. Choose its rules to start the game." : "You host this table. Changes to blinds and opponents start with the next hand.";
       if (room) by("rules-detail").textContent = (first ? "You host this table. Choose its rules to start the game. " : "You host this table. Changes start with the next hand. ") + "Live players only, and the player with the dealer button deals.";
-      showRules();
-      if (!rulesDialog.open) rulesDialog.showModal();
+      retryRules();
     };
     try { localStorage.removeItem(OLD_CHIP_KEY); const saved = Number(localStorage.getItem(CHIP_KEY)); if (Number.isInteger(saved) && saved >= 0 && saved < R.STYLES) chipStyle = saved; } catch {}
     const showChips = () => { for (const b of chipPicks) b.setAttribute("aria-pressed", String(Number(b.dataset.pokerChips) === chipStyle)); };
@@ -1212,7 +1216,7 @@
     // Seated in the Table view, the seated HUD (poker-seated.js) carries the table's buttons, timer, hand and betting,
     // so the panel keeps only its table: its own header buttons and dock stand aside.
     const setSeatedHud = on => { el.toggleAttribute("data-seated-hud", !!on); };
-    return { setSeatedHud, setDraw, openRules, refreshRules: showRules, tableSound,
+    return { setSeatedHud, setDraw, openRules, retryRules, refreshRules: showRules, tableSound,
       get tableSounds() { return sound.checked; },
       setTableLevel(level, pan = 0, own = level, ownPan = pan) { tableLevel = level; tablePan = pan; panelLevel = own; panelPan = ownPan; },
       tableWash(deal, level = tableLevel, pan = tablePan) {
