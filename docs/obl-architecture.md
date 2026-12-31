@@ -33,8 +33,7 @@ flowchart TD
 | **Movement link** | Carries players' movement between home servers. | the movement and motion Workers |
 | **Game server** | Runs one game or shared simulation. | `keep:keep:v1`, `poker:table-1:v1` and so on |
 
-The team's `/inspect` and `/topology` pages still say "Island server" for a home server and "Central island" for the
-shared island services.
+The team's `/inspect` and `/topology` pages use the same names.
 
 Each of these servers, apart from the movement link, is one Cloudflare Durable Object: a small program that starts when
 something calls it and sleeps when nothing does. The movement link is made of several.
