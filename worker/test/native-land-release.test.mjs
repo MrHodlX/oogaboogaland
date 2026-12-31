@@ -68,6 +68,8 @@ test("contract: native packages match reviewed Git bytes and each land can inter
     assert.deepEqual(firstReview.changes, []);
     assert.equal(release.status().active, null);
     const initial = release.select(firstReview.id);
+    assert.deepEqual(release.review(initial.active, core.first),
+      { land, source: initial.active, owner: first, core: core.first });
     assert.throws(() => stage(coordinated, c), /Core review/);
     const altered = join(dir, "altered.gz");
     for (const change of [
@@ -93,16 +95,35 @@ test("contract: native packages match reviewed Git bytes and each land can inter
     assert.deepEqual(desk(land).status(), initial);
     editStore(dir, land, db => db.exec("DROP TRIGGER interrupt"));
     const current = release.select(review.id);
+    assert.throws(() => release.review(initial.active, core.first), /Stale release/);
+    assert.throws(() => release.review(current.active, core.first), /differs from reviewed OBL/);
+    assert.equal(release.review(initial.active, core.first, true).owner, first);
     assert.equal(current.previous, initial.active);
     assert.equal(current.active, review.id);
     assert.deepEqual(release.select(stage(second, b).id), current);
     assert.throws(() => release.select(initial.active), /Stale/);
     assert.throws(() => release.rollback(initial.revision), /matching rollback/);
     assert.deepEqual(readFileSync(release.copy().archive), readFileSync(b));
-    ready[land] = { initial, current, backup: readFileSync(a) };
+    ready[land] = { initial, current, second, server, backup: readFileSync(a) };
     unlinkSync(a);
     unlinkSync(b);
   }
+
+  // Pin a separate Core review containing the exact update for each game.
+  // The desks keep their original baseline while the review branch advances.
+  const fixed = Object.fromEntries(lands.map(land => [land, desk(land)]));
+  for (const land of lands) {
+    core.write(scenes[land], 'throw Error("Offline rehearsal · never execute");\n');
+    core.write(ready[land].server, "// Updated game\n");
+  }
+  const approved = core.commit();
+  for (const land of lands) {
+    const { current, second } = ready[land];
+    assert.equal(fixed[land].review(current.active, approved).owner, second);
+    core.write(scenes[land], "/* " + scenes[land] + " */\n");
+    core.write(ready[land].server, "/* " + ready[land].server + " */\n");
+  }
+  core.commit();
 
   for (const land of lands) {
     const other = land === "dsb" ? "valhodl" : "dsb";
@@ -112,6 +133,7 @@ test("contract: native packages match reviewed Git bytes and each land can inter
     const replace = data => editStore(dir, land, db =>
       db.prepare("UPDATE packages SET data=? WHERE id=?").run(data, initial.active));
     replace(Buffer.from("damaged"));
+    assert.throws(() => release.review(initial.active, core.first, true), /changed release/);
     assert.throws(() => release.rollback(current.revision), /changed release/);
     assert.deepEqual(release.status(), current);
     replace(backup);

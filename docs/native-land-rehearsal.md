@@ -9,8 +9,9 @@ Never publish the local copies or attach them to a PR.
 
 [Private hosting approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2152#issuecomment-8258699372)
 covers local simulation only. The existing page, routes, Ooga Chat, movement and voice stay in Core.
-Use a reviewed OBL checkout with the Worker's locked development tools installed. The generator reads
-this checkout, including local edits. It never loads an owner repository or executes a staged archive.
+Use a reviewed OBL checkout with the Worker's locked development tools installed. Running the host
+script directly includes local edits. The local integration test below uses the [reviewed plan](#prepare-a-reviewed-worker-plan)
+with committed game sources. Neither loads an owner repository or executes a staged archive.
 
 ```sh
 mkdir -p untracked
@@ -120,7 +121,56 @@ node --test worker/test/native-land-release.test.mjs
 Rollback verifies the saved bytes before switching and consumes the rollback slot. Stage a fresh review
 after a switch invalidates a pending ID. If the committed OBL sources for that land change, start a
 fresh rehearsal. The test uses temporary Git fixtures and interrupts a selection inside its transaction.
-Discard the entire private directory after review. A code rollback never opens the save stores.
+Keep the private directory through the plan rehearsal below, then discard it. A code rollback never
+opens the save stores.
+
+## Prepare a reviewed Worker plan
+
+The [offline plan](https://github.com/OogaBoogaX/oogaboogaland/issues/2154#issuecomment-8259615442)
+connects one selected source package to the private Worker template. Keep the release desk's OBL
+checkout at its original baseline. Use trusted local tooling and the locked Worker development tools.
+Choose the full OBL commit separately from the land owner's commit. For the first matching export
+this can be the baseline itself. For an update, review the corresponding OBL changes on a separate
+local branch and supply that commit without switching the desk's checkout.
+
+After selecting the package, use its `active` ID from `status` as `reviewed_id`. The example uses the
+baseline. Repeat with the other land and its own IDs.
+
+```sh
+plan=scripts/native-land-plan.mjs
+approved_core=$(git rev-parse HEAD)
+node "$plan" prepare "$land" "$desk" "$reviewed_id" "$approved_core"
+```
+
+Preparation compares the whole selected source with the approved OBL files in page order, including
+styles and server code. Keep the Core gateway identical to the version the template uses. The tool
+runs the approved OBL commit's character generator and bundles its committed modules in a temporary
+directory. Only use an OBL commit trusted to run locally. The archive stays inert.
+Inspect the returned source and commit IDs,
+the compiled seat limit, private service, CPU limit, frozen module and Core pin. Retain the returned
+plan `id` independently as `plan_id` with the review decision. Only trust IDs from your own reviewed run.
+
+```sh
+node "$plan" verify "$land" "$desk" "$plan_id"
+```
+
+Verify before using the returned directory in the local simulator. Verification requires the selected
+package, its matching OBL commit and exactly the four retained files. A changed configuration or module
+invalidates the plan. Keep the old plan ID and directory when selecting the next release. If preparation
+stops, check `status` and repeat preparation for the selected package. Ignore incomplete `.pending-`
+directories. The tool only renames a complete plan into place. It never switches a running Worker.
+
+To recover, use the prior plan ID and the **current** selection revision from `status`. The plan tool
+checks the retained files against the previous package before consuming the desk's rollback slot.
+
+```sh
+node "$plan" rollback "$land" "$desk" "$previous_plan_id" "$current_revision"
+node "$plan" verify "$land" "$desk" "$previous_plan_id"
+```
+
+Check the other land with its own plan ID. Follow the stop and restart procedure above for a running
+simulation. The plan commands leave saves, routes and admission alone. They require no Cloudflare
+credentials and cannot provision a live service.
 
 ## Rehearse a save transfer
 

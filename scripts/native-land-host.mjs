@@ -10,9 +10,14 @@ import { lands } from "../worker/src/native/gateway.js";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const wrangler = join(root, "worker/node_modules/wrangler/bin/wrangler.js");
 
-export function prepare(land, directory, seats = 2) {
+export function prepare(land, directory, seats = 2, checkout = root) {
   check(Object.hasOwn(lands, land), "Choose valhodl or dsb");
   check(Number.isSafeInteger(seats) && seats > 0, "Invalid seat limit");
+  // The template imports its service names from Core. Do not silently pair
+  // them with a snapshot that expects different bindings or game versions.
+  const gateway = "worker/src/native/gateway.js";
+  if (checkout !== root) check(readFileSync(join(checkout, gateway)).equals(readFileSync(join(root, gateway))),
+    "Review changed native gateway with Core");
   mkdirSync(directory, { mode: 0o700 });
   // Wrangler resolves the working directory physically, including macOS /var.
   const spec = lands[land], dir = realpathSync(directory);
@@ -25,8 +30,8 @@ export function prepare(land, directory, seats = 2) {
   // Give the unmodified host a single-kind registry without copying any game
   // rules into the SDK. All other imports use the same modules as Core.
   const path = "worker/src/";
-  const link = file => JSON.stringify(relative(join(dir, path), join(root, file)).replaceAll("\\", "/"));
-  write(path + "game-host.js", readFileSync(join(root, path, "game-host.js"), "utf8"));
+  const link = file => JSON.stringify(relative(join(dir, path), join(checkout, file)).replaceAll("\\", "/"));
+  write(path + "game-host.js", readFileSync(join(checkout, path, "game-host.js"), "utf8"));
   for (const name of ["protocol", "hunt-matches", "poker-hosting"]) {
     write(path + name + ".js", "export * from " + link(path + name + ".js") + ";\n");
   }
