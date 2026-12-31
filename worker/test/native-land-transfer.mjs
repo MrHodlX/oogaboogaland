@@ -8,11 +8,18 @@ import { digest } from "../../scripts/land-package.mjs";
 import { rehearsal } from "../../scripts/native-land-rehearsal.mjs";
 import { lands } from "../src/native/gateway.js";
 import { populated, sample, withGame } from "./native-land-compatibility.mjs";
+import { drain } from "./native-land-drain.mjs";
 
 export function worker(tmp, land, build, side) {
   const dir = join(tmp, side);
   const boot = run => withGame(dir, land, build, run, side);
   return {
+    async idle() {
+      await boot(async game => {
+        assert.equal(await game.drain("begin"), "waiting");
+        assert.equal(await game.drain("finish"), "ready");
+      });
+    },
     sample: step => sample(dir, land, build, step, side),
     async read() {
       const state = JSON.parse(await boot(game => game.checkpoint()));
@@ -79,8 +86,12 @@ export async function moveSaves(tmp, land, core, active, selection) {
   };
 
   async function move(from, to, expected, stale) {
+    await assert.rejects(lab.backup(from), /Drain required/);
+    const final = await drain(join(tmp, from), land, from === "core" ? core : active, from, expected);
+    await stores[from].closed();
+    latest = (await stores[from].read()).rows;
     const id = await lab.backup(from);
-    const { restart } = record(from, id, expected);
+    const { restart } = record(from, id, final);
     await closed();
     assert.equal(await lab.backup(from), id);
     await assert.rejects(lab.prepare(from, stale), /Wrong checkpoint/);
@@ -97,11 +108,13 @@ export async function moveSaves(tmp, land, core, active, selection) {
     assert.equal(await restart("commit"), "complete");
     await stores[from].closed();
     assert.deepEqual((await stores[to].read()).rows, latest);
-    return { id, restart };
+    return { id, restart, final };
   }
 
   try {
     // Simulate an interruption with a damaged backup before committing.
+    await stores.core.idle();
+    latest = (await stores.core.read()).rows;
     const cancelled = await lab.backup("core");
     const { file, restart } = record("core", cancelled, initial);
     assert.equal(await restart("prepare"), "prepared");
@@ -130,17 +143,17 @@ export async function moveSaves(tmp, land, core, active, selection) {
 
     const outward = await move("core", "land", initial, cancelled);
     const update = await stores.land.sample("update");
-    assert.deepEqual(update.before, initial);
+    assert.deepEqual(update.before, outward.final);
     populated(land, update.after, true);
     if (land === "dsb") assert.deepEqual(update.after.owners[1], initial.owners[1]);
     latest = (await stores.land.read()).rows;
     assert.equal(await outward.restart("commit"), "complete");
-    await move("land", "core", update.after, outward.id);
+    const back = await move("land", "core", update.after, outward.id);
     await assert.rejects(outward.restart("commit"), /Expected frozen source/);
     const returned = await stores.core.sample("rollback");
-    assert.deepEqual(returned.before, update.after);
-    assert.deepEqual(returned.after, update.after);
-    assert.deepEqual((await stores.core.sample("read")).before, update.after);
+    assert.deepEqual(returned.before, back.final);
+    assert.deepEqual(returned.after, back.final);
+    assert.deepEqual((await stores.core.sample("read")).before, back.final);
     await stores.land.closed();
   } finally {
     lab.close();

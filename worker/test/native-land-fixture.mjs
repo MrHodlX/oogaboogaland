@@ -93,12 +93,93 @@ async function checkpoint(store) {
   return state;
 }
 
-// One offline operator, no sockets or background ticks. Check ownership
-// at the actual save and account deletion paths, even after a restart.
+// Only the drain rehearsal supplies VISITS. Keep the actual GameHost
+// upgrade, account read and socket handlers, with synthetic session checks.
 export const transferProbe = Host => class extends probe(Host) {
+  joining = 0;
+  writing = 0;
   schedule() {}
   sweep() {}
-  fetch() { return new Response(null, { status: 503 }); }
+
+  // The incompatible-restore test uses a private build on both sides.
+  // Only the real Core registry has no separate admission switch.
+  async admission(land, action) {
+    if (!this.operate) return this.env.FIXTURE_SIDE === "core";
+    const input = { land, release: this.env.NATIVE_RELEASE };
+    const { revision } = await this.operate({ ...input, action: "status" });
+    const result = await this.operate({ ...input, action, revision });
+    return result.open === (action === "start") && result.players === 0;
+  }
+
+  bind(name) {
+    if (!super.bind(name)) return false;
+    if (this.env.VISITS && this.kind.accounts) {
+      this.kind = { ...this.kind, admit: async (env, id, proof) => {
+        if (proof === "hold") return (await env.VISITS.fetch("https://fixture.test/")).ok;
+        return proof === "fixture";
+      } };
+    }
+    return true;
+  }
+
+  async fetch(request) {
+    this.joining++;
+    try {
+      const generation = this.forgetGeneration;
+      const state = await this.ctx.storage.get("transfer");
+      if (!this.env.VISITS || state?.phase !== "open" || state.drain || generation !== this.forgetGeneration)
+        return new Response("Unavailable", { status: 503 });
+      return await super.fetch(request);
+    } finally { this.joining--; }
+  }
+
+  busy() {
+    return !!(this.joining || this.writing || this.working || this.sockets.size || this.ctx.getWebSockets().length ||
+      this.kind?.id === "keep" && this.game.debug.sw.phase !== globalThis.BL.keepShipWars.PHASE.idle);
+  }
+
+  // Waiting survives a restart. A new instance cannot certify a vanished
+  // in-memory match. Cancel that wait and start a fresh drain instead.
+  async drain(action) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const store = this.ctx.storage, state = await store.get("transfer");
+      if (state?.phase !== "open") return "inactive";
+      if (action === "begin" && !state.drain) {
+        this.forgetGeneration++; // fence a DSB join awaiting its session or account
+        this.draining = true;
+        state.drain = "waiting";
+      } else if (action === "cancel" && state.drain === "waiting") {
+        this.draining = false;
+        delete state.drain;
+      } else if (action === "finish" && state.drain === "waiting") {
+        if (!this.draining) return "restart";
+        if (this.busy()) return "busy";
+        if (this.open()) return "admitting";
+        if (!await this.save(Date.now())) return "save failed";
+        await store.sync();
+        state.drain = "ready";
+      } else return "invalid";
+      await store.put("transfer", state);
+      return state.drain || "open";
+    });
+  }
+
+  // Check continued play through the game's own state, without a tick loop.
+  visits() {
+    return [...this.sockets.values()].map(p => [p.id, this.kind.accounts ?
+      this.game.stateFor(p, Date.now()).owner.sequence : this.game.debug.ships.get(p.id + ":small")?.x]);
+  }
+
+  shipWars(action) {
+    const sw = this.game.debug.sw, { PHASE, T } = globalThis.BL.keepShipWars;
+    if (action === "lobby") sw.join(42, -1, "Local");
+    if (action === "battle") {
+      sw.ready(42, true);
+      sw.step(0.1);
+      sw.step(T.countdown);
+    }
+    return sw.phase === PHASE[action];
+  }
 
   async sample(step) {
     const store = this.ctx.storage;
@@ -108,13 +189,21 @@ export const transferProbe = Host => class extends probe(Host) {
   }
 
   async save(...args) {
-    if ((await this.ctx.storage.get("transfer"))?.phase !== "open") return false;
-    return super.save(...args);
+    this.writing++;
+    try {
+      const state = await this.ctx.storage.get("transfer");
+      if (state?.phase !== "open" || state.drain === "ready") return false;
+      return await super.save(...args);
+    } finally { this.writing--; }
   }
 
   async forgetAccount(...args) {
-    if ((await this.ctx.storage.get("transfer"))?.phase !== "open") return false;
-    return super.forgetAccount(...args);
+    this.writing++;
+    try {
+      const state = await this.ctx.storage.get("transfer");
+      if (state?.phase !== "open" || state.drain) return false;
+      return await super.forgetAccount(...args);
+    } finally { this.writing--; }
   }
 
   async checkpoint(expected, replacement) {
@@ -125,6 +214,8 @@ export const transferProbe = Host => class extends probe(Host) {
         const current = await checkpoint(tx);
         if (JSON.stringify(current) !== expected) throw Error("Changed store");
         const next = JSON.parse(replacement), source = next.snapshot || next;
+        if (next.phase === "frozen" && (current.drain !== "ready" || this.open() || this.busy()))
+          throw Error("Drain required before freezing");
         // Only preparation imports rows. Freezing, sealing and reopening
         // must preserve exactly what the game wrote or read back.
         if (next.phase === "prepared") {
