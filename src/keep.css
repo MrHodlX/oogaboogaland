@@ -2070,6 +2070,18 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .message-li
 @media (max-width: 599px) {
   body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) :is(.message-line, .message-hint .hint, .keep-sw-scroll) { font-size: 13px; }
 }
+/* On a phone a scroll is slimmer, so three lines of one stand whole in the strip below the stick and the action
+   button; on a phone's side, where it stands between those two, it is no wider than the gap. */
+@media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) :is(.message-line, .message-hint .hint) { padding: 8px 18px 6px; }
+}
+@media (pointer: coarse) and (max-width: 720px) and (orientation: portrait) {
+  body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .message-feed { bottom: calc(4px + var(--safe-bottom)); }
+}
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .message-feed { width: min(540px, calc(100vw - 2 * (var(--stick-size) + 28px + max(var(--safe-left), var(--safe-right))))); }
+  body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) :is(.message-line, .message-hint .hint) { font-size: 13px; }
+}
 /* ShipWars' bar is a slimmer one, its words and buttons in a row. */
 body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .keep-shipwars .keep-sw-scroll { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 16px; padding: 7px 20px 6px; }
 

@@ -53289,7 +53289,36 @@ const touchOffer = { name: "touch reload offer", why: "regression: after every d
     failed.shown && failed.fits && failed.buttons.map((q) => q.words + q.own).join() === "Reloadtrue" && words.startsWith("Ooga Booga Land could not be opened"), JSON.stringify({ words, ...failed }));
   record("touch reload offer: a tap puts it away, and a place that then cannot open makes it again, each panel's own line standing once", out.away && out.again && out.lines === 1, JSON.stringify(out));
 } };
-for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id), touchOffer] });
+// The helm's own instructions, read from the scene, and the longest a visitor on foot is told, each alone as it comes.
+const keepMessages = { name: "keep phone messages", why: "regression: on a phone Valhodl's messages lay over the move stick and the action button, a ship's instructions over the very stick they explain", run: async (b) => {
+  const helm = /COARSE \? "(The stick sails[^"]+)"/.exec(readFileSync(join(root, "src/js/scene-keep.js"), "utf8"))[1], bad = [], seen = [];
+  const told = [helm, "Raiders are coming for this tower! Man the cannon: tap CANNON beside it.", "Every tower on Outpost Island has fallen. You failed: the siege restarts in 30 seconds."];
+  for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21]]) {
+    await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
+    await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(250);
+    for (let i = 0; i < told.length; i++) {
+      const r = await b.evaluate(`(async () => {
+        for (const li of document.querySelectorAll("#message-log > li")) li.style.display = "none";
+        BL.scenes.keep.debug.hud.hint(${JSON.stringify(told[i])}, 9000);
+        const box = (e) => { const r = e.getBoundingClientRect(); return e.getClientRects().length ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null; }, hint = document.querySelector("#message-log .hint"), li = hint.closest("li");
+        li.style.display = "";
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        for (const a of hint.getAnimations()) a.finish();
+        return { hint: box(hint), feed: box(document.getElementById("message-feed")), move: box(document.getElementById("joy-move")), act: box(document.getElementById("act")), badges: [...document.querySelectorAll("#keep-side > *")].map(box).filter(Boolean) };
+      })()`);
+      const over = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3];
+      const wrong = [["the stick", r.move], ["the action button", r.act], ...r.badges.map((q) => ["a badge", q])].filter(([, q]) => !q || over(r.hint, q)).map(([n]) => n);
+      if (r.hint[1] < r.feed[1] || r.hint[0] < side || r.hint[2] > w - side || r.hint[3] > h - bar) wrong.push("cut off");
+      if (wrong.length) bad.push(`${w}x${h} message ${i + 1}: ${[...new Set(wrong)].join(", ")}`);
+      seen.push(`${w}x${h} ${i + 1} ${r.hint} move ${r.move} act ${r.act} badges ${r.badges.length}`);
+    }
+  }
+  await b.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  record("keep phone messages: the longest messages stand whole on screen, clear of the stick, the action button and the badges, upright and sideways", !bad.length, bad.join("; ") || seen.join(" | "));
+} };
+for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id), touchOffer, ...(id === "keep" ? [keepMessages] : [])] });
 scene("raid", { label: "raid touch reload offer", opts: PHONE_SIZE, steps: [touchOffer] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
 scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] }), raidThumbs] });
