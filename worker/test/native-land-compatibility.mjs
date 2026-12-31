@@ -16,12 +16,13 @@ import { probe, transferProbe } from "./fixture.js";
 export class NativeGame extends ${moving ? "transferProbe" : "probe"}(Game) {}
 export default { fetch() { return new Response(null, { status: 404 }); } };`;
 
-export async function withGame(tmp, land, build, run, side) {
+export async function withGame(tmp, land, build, run, side, visits) {
   const modules = { "entry.js": entry(!!side), "fixture.js": fixture, ...build.modules };
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1", port: 0, cf: false, telemetry: { enabled: false },
     resourcePersistencePath: join(tmp, "storage"), compatibilityDate: build.date,
     outboundService: () => new Response("Offline", { status: 403 }),
+    serviceBindings: visits ? { VISITS: visits } : {},
     bindings: { NATIVE_RELEASE: build.release, FIXTURE_SIDE: side || "" },
     durableObjects: { GAMES: { className: "NativeGame", useSQLite: true } },
     modulesRoot: tmp, modules: Object.entries(modules).map(([name, contents]) =>
