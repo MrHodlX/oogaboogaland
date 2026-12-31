@@ -1,10 +1,10 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P04](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P05](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
-and benefit decisions. The private account view is off by default. Checkout, access,
-collections and profiles are unchanged.
+and benefit decisions. The account view and public date are off by default.
+Checkout, access and collections are unchanged.
 
 ## What a player can do
 
@@ -24,7 +24,8 @@ interior and at most one active pet. The extra slots hold choices for that same 
 | `suite.host` | Existing grants | Open a private poker game | Suite table |
 | `screen.host` | Existing study pilot | Share a screen as an eligible room owner | Room controls |
 
-The library counts are proposed selectable custom slots. Keep ordinary editing, replacement,
+The library counts are proposed selectable custom slots. Built-in Home stays available
+outside the room count at both tiers. Keep ordinary editing, replacement,
 export, shared equipment, built-in choices and No pet available to everyone. Use the same
 geometry, content, admission and gameplay rules at every tier. Guests can still join, watch,
 request the microphone, accept a co-host invitation and play under the existing rules.
@@ -124,8 +125,7 @@ With `OOGA_PLUS_ACCOUNT=1` on the island Worker, signed-in players can open
 **Menu → Ooga+** on the island or in Studio. The [panel](../src/js/ooga-plus.js)
 shows prepaid coverage and the renewal deadline in UTC. The planned slots and
 hosting options do not confer access. Usage and primary designs have no readers
-yet. Keep them labelled as upcoming, and leave the profile option disabled until
-the owner can give consent. There is no checkout or automatic charge.
+yet. Keep them labelled as upcoming. There is no checkout or automatic charge.
 
 The island advertises availability on `/api/me`. Only a current session matching
 the page’s account can read `GET /api/me/ooga-plus`. Version 1 returns the numeric
@@ -176,18 +176,29 @@ terms before connecting it. Keep all grant sources out of client responses.
 
 ## What visitors see
 
-Use the same Character Profile in OBL and Ooga Chat. Keep earned badges and their dates
-public and progress private as [today](auth-and-presence.md#achievements). A subscription
-cannot earn a badge. Offer a separate owner switch, off by default, with a public preview
-such as **Ooga+ member since March 2027**. A public profile can be read signed out.
+Earned badges and their dates remain public and progress stays private in both apps
+([achievements](auth-and-presence.md#achievements)). A subscription cannot earn a badge.
+In **My Ooga+**, preview the exact line, such as **Ooga+ member since March 2027**.
+Check **Show Ooga+ membership on my profile** and choose **Save preference** to share
+it with anyone, even signed-out visitors. Clear the checkbox and save to hide it.
+The choice starts off and stays with the account across renewals, lapses and renames.
+
+Rehearse additive migration 0060 after 0059 on staging. The island needs both
+`OOGA_PLUS_ACCOUNT=1` and `OOGA_PLUS_PROFILE=1` to offer sharing. Disable the
+profile switch to stop public dates without affecting the private view. Older
+Workers can ignore the table. Keep it through rollback. The [private preference](privacy.md)
+is independent of the editable profile and its revision.
 
 Compute the continuous start from verified paid or redeemed gift intervals, including
 the start and excluding the end. Adjacent or overlapping intervals keep the start.
 Use the actual settlement time even if a notification arrived late. A gap starts a new
 period. Recompute after reversals. Only disclose `memberSince` as a UTC year and month
 while covered and opted in. Omit it on expiry, opt-out, unverified state or Team access
-alone. Refresh open profiles within a short bounded interval. The editor, repository and
-client clock cannot supply the date.
+alone. Both profile reads advertise `profileDates: true` outside the profile when
+enabled, including for players without a date. The shared dialog clears the line
+before a fresh read each minute and on tab hide. A failed or late response cannot
+keep an old date visible. Older readers ignore the extra fields. The editor,
+repository and client clock cannot supply the date.
 
 | Data | Readers | On expiry or deletion |
 |---|---|---|

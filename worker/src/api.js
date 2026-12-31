@@ -16,7 +16,7 @@ import { handleMerchant } from "./merchants.js";
 import { revokeHome } from "./socket-home.js";
 import { cookieNames, isSecureOrigin, serializeCookie } from "./cookies.js";
 import { deletePlayer, getPlayer, publicPlayer, sanitizeDisplay, updateDisplay } from "./db.js";
-import { fromSite, getSessionForRemoval, getSessionFromRequest, json, text } from "./http.js";
+import { fromSite, getSessionForRemoval, getSessionFromRequest, json, readBody, text } from "./http.js";
 import { turnConfigured } from "./sfu.js";
 import { GAME_KINDS } from "./games.js";
 import { equipmentEnabled } from "./equipment-model.js";
@@ -27,24 +27,39 @@ import { announce, characterReposEnabled, dropFiles, forgetFiles, publishedDiges
 import { openJoining } from "./open-joining.js";
 import { canBan } from "./character-moderation.js";
 import { teamMember } from "./poker-hosting.js";
-import { readCoverage } from "./ooga-plus.js";
+import { profileDatesEnabled, readCoverage, readVisibility, saveVisibility } from "./ooga-plus.js";
 
 const BODY_MAX = 1024;
 
-// A menu read only. Compare the page's account with the fresh session before fetching
-// any dates. A tab can still show the previous player after a sign-in in another tab.
+// Compare the page's account with the fresh session before reading dates or changing consent.
+// A tab can still show the previous player after a sign-in in another tab.
 const plusAccount = async (request, env, url) => {
   if (env.OOGA_PLUS_ACCOUNT !== "1" || !env.DB) return json({ error: "not found" }, 404);
-  if (request.method !== "GET") return json({ error: "method not allowed" }, 405, { allow: "GET" });
+  const dates = profileDatesEnabled(env), write = dates && request.method === "PUT";
+  if (request.method !== "GET" && !write) return json({ error: "method not allowed" }, 405, { allow: dates ? "GET, PUT" : "GET" });
   if (url.search || !fromSite(request, env.SITE_ORIGIN)) return json({ error: "forbidden" }, 403);
+  let choice;
+  if (write) {
+    const body = await readBody(request, BODY_MAX);
+    if (body === null) return json({ error: "too large" }, 413);
+    try { choice = JSON.parse(body); } catch { return json({ error: "invalid choice" }, 400); }
+    if (typeof choice?.visible !== "boolean" || !Number.isSafeInteger(choice.revision) || choice.revision < 0 ||
+        Object.keys(choice).length !== 2) return json({ error: "invalid choice" }, 400);
+  }
   try {
     const found = await getSessionFromRequest(request, env, true);
     if (!found) return json({ error: "unauthenticated" }, 401);
     const id = found.player.id;
     if (request.headers.get("x-obl-player") !== String(id)) return json({ error: "account changed" }, 409);
     const checkedAt = Date.now();
+    if (write) {
+      if (choice.visible && !(await readCoverage(env.DB, id, checkedAt)).active) return json({ error: "inactive" }, 403);
+      if (!await saveVisibility(env.DB, id, choice.visible, choice.revision)) return json({ error: "choice changed" }, 412);
+      return json({ visible: choice.visible, revision: choice.revision + 1 });
+    }
     const { active, since, paidThrough } = await readCoverage(env.DB, id, checkedAt);
-    return json({ version: 1, id, checkedAt, active, since, paidThrough }, 200,
+    const visibility = dates ? await readVisibility(env.DB, id) : null;
+    return json({ version: 1, id, checkedAt, active, since, paidThrough, ...(visibility ? { visibility } : {}) }, 200,
       { "cache-control": "private, no-store", "cross-origin-resource-policy": "same-origin" });
   } catch { return json({ error: "unavailable" }, 503, { "retry-after": "5" }); }
 };

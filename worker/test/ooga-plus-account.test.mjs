@@ -21,7 +21,7 @@ test("contract: only the current island account can read its coverage, never thr
   const c = await createSession(DB, other, "changed account");
   const path = "/api/me/ooga-plus";
   const read = (token, expected = id, url = path, options = {}) => worker.fetch(new Request(SITE_ORIGIN + url, {
-    method: options.method, headers: { "sec-fetch-site": "same-origin", cookie: "__Host-obl_session=" + token,
+    method: options.method, body: options.body, headers: { "sec-fetch-site": "same-origin", cookie: "__Host-obl_session=" + token,
       "x-obl-player": String(expected), ...options.headers },
   }), env);
   const me = async () => (await read(a, id, "/api/me")).json();
@@ -64,10 +64,36 @@ test("contract: only the current island account can read its coverage, never thr
   }
   const free = await (await read(c, other)).json();
   assert.deepEqual(free, { version: 1, id: other, checkedAt: free.checkedAt, active: false, since: null, paidThrough: null });
+  const put = (token, expected, value, headers) => read(token, expected, path,
+    { method: "PUT", headers, body: JSON.stringify(value) });
+  const share = { visible: true, revision: 0 };
+  assert.equal((await put(a, id, share)).status, 405);
+  env.OOGA_PLUS_PROFILE = "1";
+  const visibility = async () => (await (await read(b)).json()).visibility;
+  assert.deepEqual(await visibility(), { visible: false, revision: 0 });
+  assert.equal((await put("", id, share)).status, 401);
+  assert.equal((await put(c, id, share)).status, 409);
+  assert.equal((await put(c, other, share)).status, 403);
+  assert.equal((await put(a, id, share, { origin: "https://chat.invalid" })).status, 403);
+  for (const invalid of [null, { ...share, visible: 1 }, { ...share, revision: -1 }, { ...share, memberSince: "2000-01" }])
+    assert.equal((await put(a, id, invalid)).status, 400);
+  assert.equal((await put(a, id, { ...share, id: "x".repeat(1200) })).status, 413);
+  const writes = await Promise.all([a, b].map(token => put(token, id, share)));
+  assert.deepEqual(writes.map(reply => reply.status).sort(), [200, 412]);
+  assert.deepEqual(await visibility(), { visible: true, revision: 1 });
+  assert.equal((await publicProfile()).profile.memberSince, new Date(since).toISOString().slice(0, 7));
+  assert.equal((await put(b, id, { visible: false, revision: 1 })).status, 200);
+  assert.equal((await put(a, id, share)).status, 412);
+  assert.deepEqual(await visibility(), { visible: false, revision: 2 });
+  assert.deepEqual((await publicProfile()).profile, before.profile);
+  assert.equal((await put(b, id, { visible: true, revision: 2 })).status, 200);
   await deleteSession(DB, a);
   assert.equal((await read(a)).status, 401);
+  assert.equal((await put(a, id, { visible: false, revision: 3 })).status, 401);
   await recordTermEvent(DB, term, "reverse", since + 1);
   assert.equal((await (await read(b)).json()).active, false);
+  assert.deepEqual((await publicProfile()).profile, before.profile);
+  assert.equal((await put(b, id, { visible: false, revision: 3 })).status, 200);
   DB.raw.prepare("UPDATE players SET banned_at = 1 WHERE id = ?").run(other);
   assert.equal((await read(c, other)).status, 401);
   DB.raw.exec("DROP TABLE ooga_plus_terms");

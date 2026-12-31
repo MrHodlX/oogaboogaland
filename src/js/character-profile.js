@@ -34,6 +34,10 @@
   // What a wallet scans for each tip: LUD-01/17's `lightning:`, BIP-21's `bitcoin:`, a Silent Payments address bare.
   const SCHEME = { lnurl: "lightning:", onchain: "bitcoin:", silent: "" };
 
+  // Both profile surfaces and the owner's preview use the same UTC calendar month.
+  const memberLabel = month => typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+    ? "Ooga+ member since " + new Date(month + "-01T00:00:00Z").toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" })
+    : "";
   const make = (tag, cls, ...kids) => {
     const el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -166,6 +170,8 @@
       collection.hidden = true;
       const look = make("div", "profile-look", stage, host.pet, host.bedroom, collection, host.appearance, host.moderation);
       const name = make("p", "profile-name"), handleLine = make("p", "profile-handle");
+      const month = make("p", "profile-handle");
+      month.hidden = true;
       const bio = make("p", "profile-bio");
       const githubName = make("span"), github = outLink("", githubName);
       github.className = "menu-button profile-github";
@@ -188,7 +194,7 @@
       const note = make("div", "profile-note slab");
       note.hidden = true;
       const identity = host.badge ? make("div", "profile-identity", name, host.badge) : name;
-      const intro = make("div", "profile-intro", make("div", "", identity, handleLine), github);
+      const intro = make("div", "profile-intro", make("div", "", identity, month, handleLine), github);
       const body = make("div", "profile-body", intro, host.home?.node, bio, host.volume, links.box, tips.box, sayings.box);
       const ownerName = make("p", "profile-name"), login = make("p", "profile-handle");
       const edit = button("menu-button profile-add", "Edit Profile");
@@ -235,7 +241,56 @@
       // Keys typed in the dialog are the dialog's, never a scene's.
       dialog.addEventListener("keydown", (event) => event.stopPropagation());
       dialog.addEventListener("keyup", (event) => event.stopPropagation());
-      ui = { title, back, main, look, side, canvas, stageNote, stage, collection, note, body, name, handleLine, github, githubName, bio, sayings, links, tips, aside, overview, ownerName, login, edit, status, form, stacked, layout };
+      ui = { title, back, main, look, side, canvas, stageNote, stage, collection, note, body, name, month, handleLine, github, githubName, bio, sayings, links, tips, aside, overview, ownerName, login, edit, status, form, stacked, layout };
+    };
+
+    // Expire the line locally before rechecking. A failed or slow read cannot extend
+    // it. Refresh this line alone, leaving the editor, badges and scroll position intact.
+    let stopDates = null;
+    const watchDates = (who, first, started) => {
+      if (first.profileDates !== true) return;
+      let timer, request;
+      const clear = () => {
+        clearTimeout(timer);
+        request?.abort();
+        request = null;
+        ui.month.hidden = true;
+        ui.month.textContent = "";
+      };
+      const show = (p, at) => {
+        const remaining = 60000 - (performance.now() - at);
+        if (document.hidden || !dialog.open || !navigator.onLine) return;
+        if (!p || remaining <= 0) {
+          timer = setTimeout(refresh, 60000);
+          return;
+        }
+        if (p.handle !== first.handle || p.profileDates !== true) return;
+        ui.month.textContent = memberLabel(p.memberSince);
+        ui.month.hidden = !ui.month.textContent;
+        timer = setTimeout(refresh, remaining);
+      };
+      const refresh = async () => {
+        clear();
+        if (document.hidden || !dialog.open || !navigator.onLine) return;
+        const read = request = new AbortController(), at = performance.now();
+        timer = setTimeout(() => { clear(); show(null, at); }, 8000);
+        let p;
+        try { p = await host.load(who, true, read.signal); } catch { /* Leave the date hidden. */ }
+        if (request !== read) return;
+        clear();
+        show(p, at);
+      };
+      document.addEventListener("visibilitychange", refresh);
+      window.addEventListener("offline", clear);
+      window.addEventListener("online", refresh);
+      stopDates = () => {
+        clear();
+        document.removeEventListener("visibilitychange", refresh);
+        window.removeEventListener("offline", clear);
+        window.removeEventListener("online", refresh);
+        stopDates = null;
+      };
+      show(first, started);
     };
 
     // The Ooga in the preview, once the 3D code is here; a page that cannot draw it shows a note instead.
@@ -449,7 +504,7 @@
       ui.back.hidden = !narrow || !editing;
       ui.main.toggleAttribute("data-editing", !ui.back.hidden);
       ui.title.textContent = ui.back.hidden ? "Your Ooga" : "Edit Profile";
-      if (!ui.overview.hidden) clearEditor();
+      if (!ui.overview.hidden) { ui.login.before(ui.month); clearEditor(); }
       else if (!fields) openEditor();
     };
     const returnToProfile = () => {
@@ -624,7 +679,7 @@
       };
       const github = githubRow(p);
       ui.form.replaceChildren(
-        make("fieldset", "profile-group", make("legend", "profile-section-head", "Public profile"), display.wrap, bio.wrap),
+        make("fieldset", "profile-group", make("legend", "profile-section-head", "Public profile"), display.wrap, ui.month, bio.wrap),
         section("sayings", "Sayings", sayingsHelp, sayings, make("div", "profile-add-row", addSaying, reset), sayingsError),
         section("links", "Accounts & links", github, x, npub.wrap, make("span", "profile-field-label", "Web links"), links, addLink),
         section("tips", "Bitcoin tips", make("p", "profile-help", "Anyone can copy these addresses or scan their QR codes. Mainnet only."), ...tips.map((f) => f.wrap)),
@@ -759,6 +814,7 @@
       dismiss();
       if (qrBox && qrBox.box.open) qrBox.box.close();
       asked++;
+      stopDates?.();
       clearEditor();
       ui.body.hidden = false;
       ui.aside.hidden = true; ui.aside.replaceChildren();
@@ -805,6 +861,8 @@
       if (typeof who !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(who)) return false;
       if (!dialog) build();
       dismiss();
+      stopDates?.();
+      ui.handleLine.before(ui.month);
       const ask = ++asked;
       handle = who; pageTitle = title; pageNote = !!note;
       profile = null;
@@ -836,6 +894,7 @@
       ui.layout();
       if (!dialog.open) dialog.showModal();
       ui.main.scrollTop = ui.look.scrollTop = ui.side.scrollTop = 0;
+      const started = performance.now();
       let p = given;
       if (!p) try { p = await host.load(who); } catch { p = null; }
       if (ask !== asked || !dialog.open) return false;
@@ -847,6 +906,7 @@
         return false;
       }
       if (fill(p)) ownerView();
+      if (!given) watchDates(who, p, started);
       if (title) ui.title.textContent = title;
       if (note) ui.status.textContent = "";
       showPreview();
@@ -854,5 +914,5 @@
     };
     return { open, openTips, closeTips, refresh, dirty, confirmAction, close: closeDialog, get node() { return dialog; }, get preview() { return preview; }, get handle() { return handle; }, get profile() { return profile; } };
   };
-  BL.characterProfile = { create, qrMark };
+  BL.characterProfile = { create, qrMark, memberLabel };
 })();

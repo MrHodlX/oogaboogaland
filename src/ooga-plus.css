@@ -27,4 +27,6 @@
 #ooga-plus thead { color: var(--ui-muted); font-size: 12px; }
 #ooga-plus tr > :last-child { color: var(--ui-on-text); font-weight: 700; }
 #ooga-plus tbody tr { border-top: 1px solid var(--ui-edge); }
-#ooga-plus label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+#ooga-plus #ooga-plus-profile[hidden] { display: none; }
+#ooga-plus label { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; cursor: pointer; }
+#ooga-plus-visible { flex: none; width: 18px; height: 18px; accent-color: var(--ui-on); }

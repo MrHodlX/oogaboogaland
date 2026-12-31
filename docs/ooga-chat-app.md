@@ -218,7 +218,9 @@ Changing the window width keeps both.
 The optional top-level `oogaPlus: true` advertises only a link. It requires the
 island’s enabled account view, a matching chat bridge, GitHub sign-in and a validated
 island origin. For a GitHub session the menu can open `/?oogaPlus=1` there in a new
-tab. The island checks its own account. No membership details travel through Chat.
+tab. The island checks its own account. The link and bootstrap carry no private membership data.
+The separate public profile read can show an opted-in [membership month](ooga-plus.md#what-visitors-see).
+It carries no private dates. The shared dialog refreshes the line while open.
 
 The page asks `GET /api/bootstrap` on its own origin, with credentials, no cache and an 8 s limit. The backend owns
 this address (#662, #663); the path is a proposal for the owner to confirm.
