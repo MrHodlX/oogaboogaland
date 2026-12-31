@@ -24,8 +24,8 @@
   const minutes = (sec) => {
     if (sec < 0) return `${(sec / 60).toFixed(1)} min`;
     if (sec < 3600) return `${(sec / 60).toFixed(1)} min`;
-    const h = Math.floor(sec / 3600), m = Math.round((sec - h * 3600) / 60);
-    return `${h} h ${m} min`;
+    const m = Math.round(sec / 60);
+    return `${Math.floor(m / 60)} h ${m % 60} min`;
   };
   const ago = (ms) => {
     const s = Math.max(0, Math.floor(ms / 1000)), seconds = String(s % 60).padStart(2, "0");

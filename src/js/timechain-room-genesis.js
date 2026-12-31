@@ -654,7 +654,7 @@
       gave: "The counter-example: a central issuer ends in a courtroom", missing: "Everything Bitcoin is",
       about: "Liberty Reserve opened in 2006 in Costa Rica, issuing LR dollars and euros moved between accounts with little or no identity checking. In May 2013 the United States shut it down and charged its founder with running a six-billion-dollar laundering operation; he was sentenced in 2016. It stands at the end of the ring as the last of the issuers, and a late proof of why Bitcoin has none: in February 2009 Satoshi wrote that it was \"only the centrally controlled nature of those systems that doomed them\".",
       specs: [["Founded", "2006, Costa Rica"], ["Units", "LR dollars, LR euros"], ["Ended", "seized May 2013; founder sentenced 2016"], ["Connection", "context: what Bitcoin is not"]],
-      note: "Every account hangs from one chrome hub. The hub is bound and crossed in red, its lights are out, and every coin under it has gone dark with it.", sources: [SRC.lr, { href: "https://krebsonsecurity.com/2013/05/u-s-government-seizes-libertyreserve-com/", label: "Krebs on Security · U.S. government seizes LibertyReserve.com (2013)" }, { href: "https://satoshi.nakamotoinstitute.org/posts/p2pfoundation/threads/1/", label: "Satoshi · P2P Foundation, 11 Feb 2009" }] },
+      note: "Every account hangs from one chrome hub. The hub is bound and crossed in red, its lights are out, and every coin under it has gone dark with it.", sources: [SRC.lr, { href: "https://krebsonsecurity.com/2013/05/u-s-government-seizes-libertyreserve-com/", label: "Krebs on Security · U.S. government seizes LibertyReserve.com (2013)" }, { href: "https://satoshi.nakamotoinstitute.org/posts/p2pfoundation/threads/1/", label: "Satoshi · P2P Foundation, 15 Feb 2009" }] },
     { key: "satoshi", year: 2008.6, when: "2008 TO 2011", title: "SATOSHI NAKAMOTO", name: "Satoshi Nakamoto", link: "author", plinth: "centre",
       line: "The name on the whitepaper and on the first Bitcoin software. Who stood behind it is not known.",
       gave: "The paper, the first software, the first block", missing: "A face: the name is all there is",
@@ -976,7 +976,7 @@
   // ---------- Satoshi's words on the plinths' sides ----------
   // One exact quotation per plinth, matched to its technology, cut into the plinth's two side faces (the front keeps
   // the plaque, the back the clipping), attributed with its date.
-  const WP = "the whitepaper, 31 Oct 2008", P2P = "P2P Foundation, 11 Feb 2009", LIST = (d) => `the cryptography list, ${d} Nov 2008`;
+  const WP = "the whitepaper, 31 Oct 2008", P2P = "P2P Foundation, 11 Feb 2009", REPLY = "P2P Foundation, 15 Feb 2009", LIST = (d) => `the cryptography list, ${d} Nov 2008`;
   const QUOTES = {
     tcpip: ["Nodes can leave and rejoin the network at will, accepting the longest proof-of-work chain as proof of what happened while they were gone.", WP],
     dh: ["Digital signatures provide part of the solution, but the main benefits are lost if a trusted third party is still required to prevent double-spending.", WP],
@@ -986,7 +986,7 @@
     chaum: ["What is needed is an electronic payment system based on cryptographic proof instead of trust, allowing any two willing parties to transact directly with each other without the need for a trusted third party.", WP],
     ecc: ["Each owner transfers the coin to the next by digitally signing a hash of the previous transaction and the public key of the next owner and adding these to the end of the coin.", WP],
     may88: ["Yes, but we can win a major battle in the arms race and gain a new territory of freedom for several years.", LIST(6)],
-    digicash: ["I hope it's obvious it was only the centrally controlled nature of those systems that doomed them. I think this is the first time we're trying a decentralized, non-trust-based system.", P2P],
+    digicash: ["I hope it's obvious it was only the centrally controlled nature of those systems that doomed them. I think this is the first time we're trying a decentralized, non-trust-based system.", REPLY],
     timestamp: ["The solution we propose begins with a timestamp server.", WP],
     pgp: ["The public can see that someone is sending an amount to someone else, but without information linking the transaction to anyone.", WP],
     cypherpunks: ["It's very attractive to the libertarian viewpoint if we can explain it properly. I'm better with code than with words though.", LIST(14)],
@@ -998,7 +998,7 @@
     titles: ["The only way to confirm the absence of a transaction is to be aware of all transactions.", WP],
     bmoney: ["The network itself requires minimal structure. Messages are broadcast on a best effort basis.", WP],
     keiser: ["While the system works well enough for most transactions, it still suffers from the inherent weaknesses of the trust based model.", WP],
-    dotcom: ["A lot of people automatically dismiss e-currency as a lost cause because of all the companies that failed since the 1990's.", P2P],
+    dotcom: ["A lot of people automatically dismiss e-currency as a lost cause because of all the companies that failed since the 1990's.", REPLY],
     p2p: ["Governments are good at cutting off the heads of a centrally controlled networks like Napster, but pure P2P networks like Gnutella and Tor seem to be holding their own.", LIST(6)],
     rpow: ["Once the CPU effort has been expended to make it satisfy the proof-of-work, the block cannot be changed without redoing the work.", WP],
     bitgold: ["Bitcoin is an implementation of Wei Dai's b-money proposal on Cypherpunks in 1998 and Nick Szabo's Bitgold proposal.", "bitcointalk, 20 Jul 2010"],

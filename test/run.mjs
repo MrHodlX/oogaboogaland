@@ -38515,6 +38515,8 @@ const timechainBlockChecks = async () => {
   const CH = context.window.BL.timechainCharts;
   record("timechain counters: elapsed ages keep seconds across minute and hour boundaries, floor partial seconds and clamp future header times",
     [-1000, 999, 59000, 60000, 61000, 3599000, 3600000, 3661000].map(CH.format.ago).join("|") === "0s ago|0s ago|59s ago|1:00 ago|1:01 ago|59:59 ago|1:00:00 ago|1:01:01 ago");
+  // Regression: a gap ending within half a minute of the hour read "1 h 60 min".
+  record("timechain counters: a span in hours never shows sixty minutes", [3599, 3600, 7169, 7170, 7199, 7200].map(CH.format.minutes).join("|") === "60.0 min|1 h 0 min|1 h 59 min|2 h 0 min|2 h 0 min|2 h 0 min");
   const interior = await readFile(new URL("../src/js/timechain-interior.js", import.meta.url), "utf8");
   const conference = await readFile(new URL("../src/js/timechain-room-conference.js", import.meta.url), "utf8");
   const keys = conference.slice(conference.indexOf("  const chartKey ="), conference.indexOf("  // The crown:"));
@@ -54067,6 +54069,11 @@ const tessAnswerChecks = (BL) => {
   const lines = cases.flatMap(([q]) => (H.answer(q) || { lines: [] }).lines).every((id) => typeof H.LINES[id] === "string");
   record("tess answers: the page sends a typed question to a trip, an answer, the tour or nothing, follows \"take me there\" to the last place, leaves other follow-ups and Bitcoin questions that name a place's idea to the Worker, and answers every suggestion",
     !wrong.length && there === "trip:lab" && followUp === "none" && suggested && lines, JSON.stringify({ wrong, there, followUp, suggested, lines }));
+};
+// Regression: her tour counted eight rooms and called keys 0 to 7, two rooms after the Sphere had ten.
+const tessRoomChecks = (BL) => {
+  const L = BL.hubGuide.LINES, count = BL.timechainRooms.COUNT, words = { 9: "nine", 10: "ten", 11: "eleven", 12: "twelve" };
+  record("tess tour: she counts as many Timechain Sphere rooms as there are, and names the keys that open them", !!words[count] && L.timechain.includes(`${words[count]} rooms`) && L.timechainWalls.includes(`0 to ${count - 2}.`) && L.timechainWalls.includes(`Room ${count - 1} `), JSON.stringify({ count, line: L.timechain, keys: L.timechainWalls }));
 };
 // Shared Tess (#466) in Node: the real island guide under a stubbed room, its queue turns handed over as the Room
 // sends them. Under the shared guide her greeting offers Join queue, so news must come with the granted turn.
@@ -72960,6 +72967,7 @@ const unitChecks = async () => {
   }
   factoryChecks(BL);
   tessAnswerChecks(BL);
+  tessRoomChecks(BL);
   sharedTessNewsChecks(BL);
   tessRoundChecks(BL);
   const clearance = claimClearanceProof();
