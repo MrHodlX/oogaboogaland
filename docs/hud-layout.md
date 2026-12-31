@@ -28,6 +28,20 @@ If loading fails, the visitor can still retry or reload.
   touch screen's target, which switches between carry and combat, show only where the player can switch: not in a game with no Ooga to walk (Drop, Orbit, Mine, the hall's
   machines and cabinets), while a game keeps the Ooga in combat (the ghost hunt), or at a card table; Cloud Hopper keeps
   it.
+- **Character Profile** opens on narrow screens with your name, GitHub handle and **Edit Profile**
+  under your 3D Ooga. Pet controls, My Room, badges and moderation follow when available.
+  **Edit Profile** opens the editor in the same panel. Save returns to the overview. Back or Escape
+  asks before discarding edits. On wider screens the editor stays beside your Ooga.
+  The editor shows display name and bio first. Sayings, Accounts & links and Bitcoin tips
+  expand independently. Once you edit a field, the actions stay
+  in reach as you scroll the form. **Review errors** opens the first section that needs attention and
+  focuses the field.
+- **Another player's profile** links to GitHub beside their name. **Their room** shows their
+  public room number when they have one. On the main island, **Show on map** highlights the door
+  without moving you or granting entry. Below the bio, the action to give or revoke access to
+  your own room sits with voice and duel controls. Each appears when available. Links, Bitcoin
+  tips and Sayings expand independently. Links and tips start open on wider screens. Copy and QR
+  are separate actions. The local appearance setting follows the player's collection, before moderation.
 - **Top centre** starts level with the rail, inside the safe area. Music or Room controls comes first.
   Selecting another Ooga shows their portrait, name and Profile above the microphone note, even when
   they're offline. Zap sats appears beside Profile when they publish a valid Bitcoin tip address.

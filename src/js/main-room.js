@@ -328,6 +328,28 @@
     bed.walkAt.z = bed.z - side * bed.sr;
   };
 
+  const read = async (path, headers) => {
+    const response = await fetch(path, { cache: "no-store", headers, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("Room list unavailable");
+    return response.json();
+  };
+  // Profiles and HQ share the public door list. An explicit refresh after a move always starts a new read.
+  let pendingRooms = null;
+  const publishedRooms = fresh => {
+    if (!fresh && pendingRooms) return pendingRooms;
+    const reading = read("/api/characters/published?rooms=1&unified=1", { "x-ooga-revisions": "1" })
+      .finally(() => { if (pendingRooms === reading) pendingRooms = null; });
+    pendingRooms = reading;
+    return reading;
+  };
+  // Match the map's occupied doors only. A hold names the visitor who reserved it.
+  const roomOf = async (login, current) => {
+    const shared = await BL.roomFeeds.read("rooms-v2", 15000);
+    if (!current()) return null;
+    const feed = shared || await publishedRooms(false);
+    return feed.rooms.find(row => !row.expiresAt && !row.daysAway && row.owner.toLowerCase() === login)?.key || null;
+  };
+
   // `showBed` redraws a bed after its `dressed` bedding is set or cleared.
   const create = (root, hq, viewed, holds, assignBeds, { renderer, camera, showBed, previewDoors }) => {
     const doors = new Map(), sites = new Map(), originals = new Map(), originalRooms = new Map(), visible = [], eligible = new Set();
@@ -918,11 +940,6 @@
       }
       if (expired && Date.now() >= retryAt) { retryAt = Date.now() + 10000; next = 0; }
     };
-    const read = async (path, headers) => {
-      const response = await fetch(path, { cache: "no-store", headers, signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error("Room list unavailable");
-      return response.json();
-    };
     // Use a fresh public list after an action. Otherwise share the island's read
     // and fetch private offers while the owner is inside or using the card.
     // A scheduled poll must not cancel the owner's pending preview.
@@ -940,7 +957,7 @@
         if (shared && BL.roomFeeds.at(shared) <= freshAfter) shared = null;
         // The room can take seconds to answer: ask the Worker only for a visitor still here.
         if (stale()) return;
-        const feed = preview ? BL.bedroomInteriors.fixture() : shared || await read("/api/characters/published?rooms=1&unified=1", { "x-ooga-revisions": "1" });
+        const feed = preview ? BL.bedroomInteriors.fixture() : shared || await publishedRooms(fresh || reporter || !!freshAfter);
         // `now` is the server's clock when the list was read, which for a shared one was a while ago.
         const { rooms, keys, now } = feed, readAt = shared ? BL.roomFeeds.at(shared) : Date.now(), around = JSON.stringify([rooms, keys, feed.vacant, feed.denReserved, feed.unifiedBedrooms]);
         let account = user === claimOf ? claim : null;
@@ -1392,5 +1409,5 @@
       originalRoom: kind => originalRooms.get(kind),
       get revision() { return revision; }, get warming() { return visible.some(site => site.warming); } };
   };
-  BL.mainRoom = { create, observed, dress };
+  BL.mainRoom = { create, observed, dress, roomOf };
 })();

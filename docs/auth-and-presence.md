@@ -91,9 +91,11 @@ Before normal scene construction, a signed-out visitor gets the remembered chara
 ## Breakwater staging
 
 The [staging pilot](breakwater-pilot.md) checks the signed-in account before showing the visit dialog.
-Each frame or room admission needs its own short-lived proof bound to the session, public body, release and
-window. The room checks the session and public look again through the private `LandSessions` binding.
-The chamber checks the current account, appearance, release and invitation during solo and shared visits.
+Each frame or room admission needs its own short-lived proof bound to the session, public body,
+reviewed terms and window. The Worker checks the consent version against the current release and
+permissions before issuing or consuming the proof. A consent version alone grants no access.
+The room checks the session, terms and public look again through the private `LandSessions` binding.
+The chamber checks the current account, appearance, terms and invitation during solo and shared visits.
 A revoked visit closes immediately on recheck. One transient service failure is tolerated.
 The island keeps the room socket and restores the previous zone on return. See [retention](privacy.md#breakwater-staging).
 

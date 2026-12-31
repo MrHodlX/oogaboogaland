@@ -4,11 +4,19 @@
   "use strict";
   /* LAND_WIRE */
   const release = document.currentScript.dataset;
+  // An old chamber may still have the previous script tag. Leave it in
+  // ₿IFRÖST rather than constructing a visit with missing terms.
+  if (!release.visit || !/^[a-f0-9]{64}$/.test(release.consent)) {
+    history.replaceState(history.state, "", "/bifrost");
+    return;
+  }
+  const info = JSON.parse(decodeURIComponent(release.visit));
   const until = Number(release.until) * 1000;
-  const path = "/x/breakwater", origin = release.origin;
+  const path = "/x/" + info.id, origin = release.origin;
   const sceneryBytes = Number(release.scenery);
   if (!origin || location.pathname !== path || !/^[a-f0-9]{64}$/.test(release.release) || !Number.isSafeInteger(until)) return;
-  const destination = { id: "breakwater", path, origin, file: "land-breakwater-" + release.release + ".html" };
+  const destination = { id: info.id, path, origin, consent: release.consent,
+    file: "land-" + info.id + "-" + release.release + ".html" };
   history.replaceState(history.state, "", "/bifrost");
 
   function element(parent, tag, id, text, style) {
@@ -37,7 +45,7 @@
   function visit(BL, pilot) {
     const handle = pilot?.player?.traits.name, account = BL.net.state.me?.id;
     if (!account || !handle || BL.net.ownCharacter()?.handle !== handle || Date.now() >= until) {
-      BL.hud.toast("Open Breakwater with your own Ooga during the invitation window.");
+      BL.hud.toast("Open " + info.name + " with your own Ooga during the invitation window.");
       return;
     }
     history.replaceState(history.state, "", path);
@@ -47,24 +55,29 @@
     const consent = element(document.body, "dialog", "land-consent", "", "modal");
     consent.setAttribute("aria-labelledby", "land-title");
     const head = element(consent, "div", "", "", "panel-head");
-    element(head, "h2", "land-title", "Visit Breakwater?");
+    element(head, "h2", "land-title", "Visit " + info.name + "?");
     const cancel = element(head, "button", "", "×", "modal-close");
     cancel.setAttribute("aria-label", "Cancel visit");
     const slab = element(consent, "div", "", "", "slab");
-    element(slab, "p", "", "A private visit by w-s-bitcoin. Explore the coast, ring the pier bell and fly to the islands.");
-    element(slab, "p", "", "Share your public Ooga, name, gear, active pet and a temporary visitor ID with Breakwater. Your look updates as you play.");
-    const choice = element(slab, "label", "land-sharing");
-    const shared = element(choice, "input", "land-shared");
-    shared.type = "checkbox";
-    element(choice, "span", "", "Join the shared room. Other invited players can see your Ooga, movement and actions.");
+    element(slab, "p", "", info.description);
+    element(slab, "p", "", info.disclosure);
+    let shared;
+    if (info.sharing) {
+      const choice = element(slab, "label", "land-sharing");
+      shared = element(choice, "input", "land-shared");
+      shared.type = "checkbox";
+      shared.autocomplete = "off";
+      shared.checked = false;
+      element(choice, "span", "", info.sharing);
+    }
     const notice = element(consent, "p", "land-notice", "Visiting as " + handle);
     notice.setAttribute("role", "status");
     const buttons = element(consent, "div", "land-options");
     const enter = element(buttons, "button", "", "Visit as my Ooga", "menu-button primary");
     const stay = element(buttons, "button", "", "Stay in ₿IFRÖST", "menu-button");
     const dialog = element(document.body, "dialog", "land-visit");
-    dialog.setAttribute("aria-label", "Breakwater");
-    const loading = element(dialog, "p", "land-loading", "Crossing to Breakwater…");
+    dialog.setAttribute("aria-label", info.name);
+    const loading = element(dialog, "p", "land-loading", "Crossing to " + info.name + "…");
     loading.setAttribute("role", "status");
     const back = element(dialog, "button", "land-back", "← ₿IFRÖST", "menu-button");
     let frame, port, stopRoom, unmute, timer, closing, sequence = 0, current, applied = false;
@@ -91,7 +104,7 @@
       document.getElementById("scene").focus({ preventScroll: true });
       if (message) BL.hud.toast(message);
     }
-    const failed = () => close(null, "Breakwater is unavailable. You’re back in ₿IFRÖST.");
+    const failed = () => close(null, info.name + " is unavailable. You’re back in ₿IFRÖST.");
     const deadline = setTimeout(failed, Math.min(until - Date.now(), 2147483647));
     const leave = () => {
       if (!applied || closing) return close();
@@ -127,7 +140,9 @@
     enter.onclick = async () => {
       unready();
       clearTimeout(timer);
-      enter.disabled = shared.disabled = true;
+      const joinRoom = shared?.checked === true;
+      if (shared) shared.disabled = true;
+      enter.disabled = true;
       notice.textContent = "Checking your visit…";
       timer = setTimeout(failed, 15000);
       try {
@@ -143,7 +158,7 @@
         unmute = BL.sound.holdOutput();
         BL.net.setZone("none");
         frame = document.createElement("iframe");
-        frame.title = "Breakwater";
+        frame.title = info.name;
         frame.sandbox = "allow-scripts allow-pointer-lock";
         frame.allow = "autoplay; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; fullscreen 'none'";
         frame.credentialless = true;
@@ -244,7 +259,7 @@
             clearTimeout(timer);
             loading.hidden = true;
             frame.focus();
-            if (shared.checked) {
+            if (joinRoom) {
               room = join(BL, handle, port, s => grant("room-request", body.digest, s), failed);
               stopRoom = room.stop;
             }
@@ -362,7 +377,7 @@
       try {
         const { code, verifier } = await grant(signal);
         if (signal.aborted) return;
-        ws = new WebSocket("wss://" + location.host + "/api/land-travel/room/breakwater",
+        ws = new WebSocket("wss://" + location.host + "/api/land-travel/room/" + destination.id,
           ["obl.land.v1", "code." + code, "proof." + verifier]);
         ws.onclose = e => {
           if (signal.aborted) return;
