@@ -2404,6 +2404,7 @@
     id: "mine", padContext: "mine", enter, update, overlay, onDonation, onKey, renderOpts: RENDER_OPTS,
     leave, stats, liveGeometry,
     root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
+    get paused() { return !!s && s.paused; },
     get inMotion() {
       return fx ? fx.inMotion : false;
     }
