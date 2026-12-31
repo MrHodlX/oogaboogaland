@@ -52583,7 +52583,7 @@ scene("block", { label: "block phone", opts: PHONE_SIZE, steps: [phone("block", 
 const orbitFlightPhone = { name: "orbit flight phone", why: "regression: on a phone the button to let go covered the gauge that times it, held sideways the instruments hid the right stick and ran off the screen, every prompt named a key and the Build label was dark on dark", run: async (b) => {
   const out = [], sizes = [[390, 664], [320, 568], [844, 340], [568, 320]];
   const stops = [
-    ["ignite", "O.launch(); O.simulate(3.05); O.simulate(1);", "RELEASE!"],
+    ["ignite", "O.toBuild(); O.launch(); O.simulate(3.05); O.simulate(1);", "RELEASE!"],
     ["ascent", "while (O.gauge < 0.68) O.simulate(1 / 60); O.releaseClamps(); O.simulate(0.5);", "STAGE"],
     ["orbit", "O.simulate(0.1); for (let t = 0; t < 400 && O.phase === 'ascent'; t += 0.25) { if (s().fuel[s().stage] <= 0 && F().stages[s().stage + 1] && F().stages[s().stage + 1].engine) O.act(); O.simulate(0.25); } O.simulate(5);", "DROP"],
     ["orbit", "O.act(); O.simulate(0.2);", "WALK"],
