@@ -2843,7 +2843,7 @@
   // one live table that stands in whichever room that is: the visitor sees no other room's, so one serves all six.
   let suiteIndex=-1,suiteAt=-1,suitePlace=null;
   // Whether a chair there may be taken: a game is open, or this visitor may open one, and no tournament is under way.
-  const suiteOpen=()=>{const l=session.live,s=l?.connected && l.table===suiteIndex?l.setup:null;return !!s && (s.hosted || l.mayHost) && !s.tourney?.started;};
+  const suiteOpen=()=>{const l=session.live,s=l?.connected && l.table===suiteIndex?l.setup:null;return !!s && (s.hosted || l.mayHost || l.retryHost) && !s.tourney?.started;};
   const onGamingFloor=i=>!onTrain() && (i===suiteIndex ? suiteAt>=0 : suiteAt>=0 ? false : i>=hallCount ? roofLevel() && rollerState?.admitted : salon<0 && !upperView());
   let gameTables;
   // Voice ids 0–14 belong to the original hall. Keep terrace tables in their own range.
@@ -3992,7 +3992,7 @@
     connecting = true;
     panel.setConnecting(true); updatePanel();
     let restoring = true, hosting = false;
-    const live = BL.pokerLive.create(() => {
+    const live = BL.pokerLive.create(retry => {
       if (!panel || session?.live !== live) return;
       HERO = live.identity || "connecting";
       if (restoring && live.connected) { selected = live.table; restoring = false; }
@@ -4037,12 +4037,22 @@
       const host = !!live.host && seatTable >= 0 && !ghostSeat && !!live.setup;
       // (a table handed to them with its game under way is told, never a menu over the hand they are playing)
       if (host && !hosting) { if (live.setup.awaiting) panel.openRules(live.setup, true, 0, suiteRules(true)); else if (previous >= 0) hud.toast("You host this table now."); }
+      else if (host && retry && seatTable === suiteIndex && live.setup.awaiting) panel.retryRules();
       // The table handed on, or the visitor stood, with its rules still open.
       if (!host && hosting) { panel.closeRules(); if (seatTable >= 0 && live.setup?.awaiting) hud.toast("Setting up this table has passed to the next player."); }
       hosting = host;
       suiteNews(live);
       refresh(true);
-    }, message => { if (panel && session?.live === live) panel.notice(message); }, world.poker.tables, i => {
+    }, (message, refused) => {
+      if (!panel || session?.live !== live) return;
+      if (refused && claimSent && claim >= 0 && (claim / 9 | 0) === suiteIndex && seatTable < 0) {
+        // The table already answered. Leave the chair without sending another stand.
+        claimSent = false;
+        placeInAisle();
+        setView(false);
+        hud.toast(message);
+      } else panel.notice(message);
+    }, world.poker.tables, i => {
       // Table i changed hands between this page's NPC game and the server's table: what was shown is let go and the
       // other is taken as it stands (a first look), so the NPCs' hand stops the moment someone sits there.
       if (!panel || session?.live !== live) return;
@@ -4199,7 +4209,10 @@
       }
       if (name === "suite-invite") { suiteVisit.invite(); return; }
       if (name === "rules-open") {
-        if (session.live?.host && session.live.setup) panel.openRules(session.live.setup, false, 0, suiteRules(false));
+        if (session.live?.host && session.live.setup) {
+          const first = seatTable === suiteIndex && session.live.setup.awaiting;
+          panel.openRules(session.live.setup, first, 0, suiteRules(first));
+        }
         else if (!session.live && seatTable >= 0 && session.rules[seatTable]) panel.openRules(session.rules[seatTable], session.rules[seatTable].awaiting, 1);
         return;
       }

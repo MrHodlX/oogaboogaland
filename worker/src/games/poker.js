@@ -91,7 +91,8 @@
 // whose page has gone AWAY_MS leaves the chair empty. A chair asked for is the only one ever given.
 //
 // Private rooms (`suite`, poker-suites.js): live players only, so no NPC is ever seated. The first to sit hosts only if they
-// may open a game (`mayHost`, poker-hosting.js); until one has, nobody else is given a chair. The host also chooses whether
+// may open a game. GameHost refreshes the private offer and checks the pilot again before accepting the first rules.
+// Until a host sits, nobody else is given a chair. The host also chooses whether
 // the game is public or private (`setup.private`), which the host object reads (`suiteTable`) to lock the room's door. A
 // choice of rules passes only to another who may open a game; once the game is under way, it goes on under whoever sat longest.
 //
@@ -397,6 +398,16 @@ const create = (now, env, name = "") => {
     q.movedAt = now;
     return true;
   };
+  // A new host chooses the first rules, including on return to a held
+  // chair if the previous host left while this page was disconnected.
+  const firstSetup = (q, now) => {
+    setup.host = q.id;
+    setup.bots = rules.snapshot(null).seats.filter((x) => x && x.bot).length;
+    setup.applied = setup.bots;
+    setup.awaiting = now;
+    setup.scores = [];
+    nextHandAt = q.outAt = 0;
+  };
   const sitDown = (q, wanted, now) => {
     const seats = rules.snapshot(null).seats;
     if (wanted >= limit || setup.started || !setup.host && !opens(q)) { q.pending = NONE; return false; }
@@ -422,7 +433,7 @@ const create = (now, env, name = "") => {
     // to the chair: a sit between hands, or a seat asked for during one and given at the next start.
     // (at a kept table, its rules stand: they host it as it is, with nothing to choose)
     if (!setup.host && setup.kept) setup.host = q.id;
-    else if (!setup.host) { setup.host = q.id; setup.bots = rules.snapshot(null).seats.filter((x) => x && x.bot).length; setup.applied = setup.bots; setup.awaiting = now; setup.scores = []; nextHandAt = 0; }
+    else if (!setup.host) firstSetup(q, now);
     if (look || !draw(q, 0)) job("read", q);
     return true;
   };
@@ -804,7 +815,7 @@ const create = (now, env, name = "") => {
       setup: { blinds: setup.blinds, act: setup.act, bots: setup.bots, stack: setup.stack, pace: setup.pace, hosted: !!setup.host || setup.kept, kept: setup.kept, ...(suite ? { private: setup.private, rebuys: setup.rebuys, last: last && { name: last.name, chips: last.chips }, tourney: tourneyFor(game), scores: scoresFor(q) } : null), awaiting: !!setup.awaiting, waiting: !!setup.due,
         hostSeat: setup.host && people.has(setup.host) ? seatOf(people.get(setup.host)) : -1 },
       // `out`: a wish to sit out (1) or come back (2) at the next deal; `releaseAt`: when a seat sitting out is let go.
-      you: q ? { hurried: hurried.has(q.id), host: q.id === setup.host, ...(suite ? { mayHost: opens(q), buys: seat >= 0 && !q.want && buys(q) } : null), seat, stack: seat >= 0 ? game.seats[seat].stack : 0, bank: q.bank,
+      you: q ? { hurried: hurried.has(q.id), host: q.id === setup.host, ...(suite ? { mayHost: opens(q), ...(p.retryHost ? { retryHost: true } : null), buys: seat >= 0 && !q.want && buys(q) } : null), seat, stack: seat >= 0 ? game.seats[seat].stack : 0, bank: q.bank,
         // The chips they may still bring to this seat (-1 not counted yet), how many of those are free, and one draw under way.
         chips: seat >= 0 && q.purse >= 0 ? q.purse + freeOf(q) : -1, free: seat >= 0 && q.purse >= 0 ? freeOf(q) : 0, buying: !!q.want,
         // All their chips but those on this seat, -1 not counted yet, and how many of those are at another table: as they last
@@ -840,6 +851,7 @@ const create = (now, env, name = "") => {
       q.login = p.login; q.mayHost = !!p.mayHost;
       // (their total, for the page to show as they walk the floor)
       if (seatOf(q) < 0) { job("read", q); return false; }
+      if (suite && !setup.host && !setup.kept && !q.forgotten && opens(q)) firstSetup(q, at);
       // Back in the chair held since their page went: dealt in from the next hand.
       if (q.dropped) {
         q.dropped = false;
@@ -853,7 +865,7 @@ const create = (now, env, name = "") => {
       if (p.watcher) return;
       const q = people.get(p.id);
       if (!q) return;
-      q.connected = false; q.awayAt = at;
+      q.connected = false; q.awayAt = at; q.mayHost = false;
       // Gone while drawing on the bank: the turn is played now.
       if (turn.id === q.seatId && at >= turn.actionAt) turn.dueAt = at;
       if (seatOf(q) >= 0) { dealNow(at); return true; }
@@ -1086,6 +1098,10 @@ const create = (now, env, name = "") => {
     },
     /** A private room's host (-1 for one whose account has gone) and whether its game is private. */
     suiteTable: () => ({ host: setup.host && people.get(setup.host)?.forgotten ? -1 : setup.host, locked: setup.private }),
+    // Only initial setup creates a game. The seat order changes on each new sit and
+    // each pass of the choice, even if it comes back to the same seated player.
+    suiteChoice: id => !setup.awaiting ? null : !setup.opening && setup.host === id && people.get(id).since + 1,
+    suiteOffer(id, allowed) { people.get(id).mayHost = allowed; },
     /** Whether a private room waits on a tournament yet to start, so its host object need not look in often. */
     suiteWaits: () => tourney() && !setup.started,
     suiteSettled: () => !peopleInHand() && !held.size && !debts.size && ![...people.values()].some(q=>q.pending>=0 || seatOf(q)>=0 || q.want),

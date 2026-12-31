@@ -1,7 +1,7 @@
 // Who is in each private room, its door leaves and its host's invitations.
 // Every room stands unlocked until the host of its table makes the game private. Walking up to an unlocked door asks the
 // server for entry. The game itself is played at the room's own table as at any live one (scene-poker.js `stepSuite`),
-// and the first to sit who may open a game (worker/src/poker-hosting.js) sets it up in the public tables' rules dialog.
+// and the first player the table admits as host sets it up in the public tables' rules dialog.
 (() => {
   "use strict";
   const BL=window.BL;
@@ -81,7 +81,7 @@
       if(inside===active){
         if(closed()?.tourney){head("Tournament under way");element("p","The seats are closed until it ends. You can stay and watch.");return;}
         head("No game here yet");
-        element("p","Ooga Booga team members and premium members can start a game. Once one does, anyone in the room can take a seat.");
+        element("p","Once a host starts a game, anyone in the room can take an open seat.");
         return;
       }
       element("p","The door is locked. The host can send you an invitation link or add you to the guest list.");

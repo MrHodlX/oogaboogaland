@@ -457,6 +457,13 @@ deals nothing on the server: each page plays its computer opponents itself, at i
 by scene-poker.js's practice loop on the practice clock), until the followed state or a summary says someone sits there,
 when the server's table takes its place and the page's hand under way is called off (`abort`).
 
+**Starting a suite game.** The [private poker pilot](ooga-plus.md#private-poker-suites)
+checks the first chair and the initial `setup` privately. While the answer is pending,
+a stand, replaced connection or change of host invalidates the request. A refusal sends
+`suiteStart` only with that player's state. On `denied` they yield the choice. On
+`retry` the host can submit it again. An admitted game keeps its original buy-in,
+succession and settlement paths even when the membership reader is unavailable.
+
 **A table's rules.** The first person to sit at a hosted table nobody sits at hosts it: their page opens Set up your
 table (blinds from the rules' `BLINDS`, 5/10 to 50/100; a starting stack from `STACKS`, 1,000 to 10,000, which a
 person with no chips kept there sits down with, everyone refills to and the host's opponents bring, the table's felt

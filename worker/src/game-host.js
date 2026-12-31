@@ -43,6 +43,7 @@ import { CLOSE_KICK, CLOSE_PROTOCOL, pokerSuites, pokerSlotFloor, rollers, inspe
 import { kindOf } from "./games.js";
 import * as hunts from "./hunt-matches.js";
 import { mayHost } from "./poker-hosting.js";
+import * as suiteHosting from "./ooga-plus-suites.js";
 import "../../src/js/game-wire.js";
 
 const WIRE = globalThis.BL.gameWire;
@@ -221,7 +222,10 @@ export class GameHost extends DurableObject {
 
   record(ws, a) {
     if (a.hunt) this.hunt = true;
-    return { ws, at: Date.now(), id: a.id, login: a.login, display: a.display, hunt: a.hunt, many: !!a.many, watcher: !!a.watcher, debug: this.debugIds.has(a.id), mayHost: this.suiteIndex >= 0 && mayHost(this.env, a.id), buckets: Object.create(null) };
+    // Keep the private hint with this socket. A wake or a hand in progress must not depend on D1.
+    const host = this.suiteIndex >= 0 && (this.env.OOGA_PLUS_POKER === "1" ? a.suiteOffer === true : mayHost(this.env, a.id));
+    return { ws, at: Date.now(), id: a.id, login: a.login, display: a.display, hunt: a.hunt, many: !!a.many, watcher: !!a.watcher, debug: this.debugIds.has(a.id), mayHost: host,
+      retryHost: this.env.OOGA_PLUS_POKER === "1" && a.suiteOffer === null, buckets: Object.create(null) };
   }
 
   endHuntVisit(id, key) {
@@ -281,6 +285,7 @@ export class GameHost extends DurableObject {
         if (!await this.kind.admit(this.env, who.id, request.headers.get("x-game-session"))) return new Response("Session expired", {status:403});
       } catch { return new Response("Account check unavailable", {status:503}); }
     }
+    const offer = this.suite && this.env.OOGA_PLUS_POKER === "1" ? await suiteHosting.offer(this.env, who.id) : null;
     const kept = who && this.kind.accounts ? (await this.ctx.storage.get(ACCOUNT + who.id)) ?? null : null;
     // Reload the latest owner after admission, then fence deletion across both reads.
     if (this.kind.admit && generation !== this.forgetGeneration) return new Response("Retry connection", {status:503});
@@ -313,6 +318,7 @@ export class GameHost extends DurableObject {
     const a = who ? { id, login: who.login, display: who.display, name } : { id, login: "", display: "", name, watcher: true };
     if (hunt) a.hunt = hunt;
     if (request.headers.get("x-game-many") === "1") a.many = true;
+    if (this.suite && this.env.OOGA_PLUS_POKER === "1") a.suiteOffer = offer;
     server.serializeAttachment(a);
     const p = this.record(server, a), now = Date.now();
     // What was said before they came is in the state they are about to get.
@@ -357,7 +363,59 @@ export class GameHost extends DurableObject {
         else this.evict(p,"visit ended");
       });
     }
+    if (this.suite) {
+      const pilot = this.env.OOGA_PLUS_POKER === "1";
+      if (msg.t === "stand") p.suiteCheck = null;
+      if (pilot && msg.t === "sit" && !this.game.suiteTable().host) return this.checkSuiteStart(p, msg, null);
+      if (msg.t === "setup") {
+        const choice = this.game.suiteChoice(p.id);
+        if (pilot && choice !== null) return choice ? this.checkSuiteStart(p, msg, choice) : undefined;
+        // After a rollback the retained choice still needs the legacy grant.
+        if (choice && !p.mayHost) return this.applyMessage(p, { t: "stand" }, now);
+      }
+    }
     return this.applyMessage(p,msg,now);
+  }
+
+  // A hint can go stale while the visitor walks to a chair or chooses rules.
+  // A seat in an existing game and changes to its rules never require another grant.
+  async checkSuiteStart(p, msg, choice) {
+    if (p.suiteCheck) return;
+    p.suiteCheck = msg;
+    let slot;
+    try {
+      const current = () => this.sockets.get(p.id) === p && p.suiteCheck === msg &&
+        (!choice || this.game.suiteChoice(p.id) === choice);
+      let present = false;
+      try {
+        const room = this.env.ROOM.getByName("emberden-aquarium");
+        present = await room.suitePresent(p.id, this.suiteIndex, this.suite.locked ? this.suite.generation : null, true);
+      } catch { /* A room that cannot confirm this visit cannot open a game. */ }
+      if (!current()) return;
+      if (present && (choice || !this.game.suiteTable().host))
+        slot = choice ? await suiteHosting.reserve(this.env, p.id) : await suiteHosting.check(this.env, p.id);
+      if (!current()) return;
+      // Another first chair may have won during the account read. The same
+      // visitor can still join that game under the usual guest rules.
+      if (present && !choice && this.game.suiteTable().host) return this.applyMessage(p, msg, Date.now());
+      const now = Date.now(), allowed = choice ? slot?.state === "reserved" && now < slot.stopAt : slot?.state === "allow";
+      const denied = slot?.state === "deny";
+      if (allowed || denied) {
+        this.game.suiteOffer(p.id, allowed);
+        if (p.retryHost || p.mayHost !== allowed) {
+          p.retryHost = false;
+          p.mayHost = allowed;
+          p.ws.serializeAttachment({ ...p.ws.deserializeAttachment(), suiteOffer: allowed });
+        }
+      }
+      if (allowed) return this.applyMessage(p, msg, now);
+      // A lapsed host gives the choice back. A temporary failure leaves it available for retry.
+      if (choice && denied) this.applyMessage(p, { t: "stand" }, now);
+      this.send(p.ws, { t: "state", now, s: this.game.stateFor(p, now), suiteStart: denied ? "denied" : "retry" });
+    } finally {
+      if (p.suiteCheck === msg) p.suiteCheck = null;
+      if (slot?.state === "reserved") await suiteHosting.release(this.env, slot);
+    }
   }
 
   applyMessage(p,msg,now) {

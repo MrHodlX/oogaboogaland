@@ -4,6 +4,6 @@
 // list, since who belongs to the organization is private. Unset, nobody is on the team.
 export const teamMember = (env, id) => Number.isSafeInteger(id) && id > 0 &&
   String(env.TEAM_IDS || "").split(",").some((part) => Number(part) === id);
-// Subscriptions do not exist yet: this is the one place to ask once they do.
-export const premiumMember = () => false;
-export const mayHost = (env, id) => teamMember(env, id) || premiumMember(env, id);
+// The synchronous legacy grant only. The optional suite pilot checks current coverage
+// separately in ooga-plus-suites.js. It must never add subscribers to the Team.
+export const mayHost = teamMember;

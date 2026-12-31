@@ -83,6 +83,8 @@
       link = BL.gameNet.open("poker", venueName, { keep: playing, state: msg => {
         const s = msg.s;
         if (!s || s.v !== 1 || s.table !== at) return;
+        if (i === suite && msg.suiteStart === "denied") notice("You can join a game here, but you can’t start one.", s.you?.seat < 0);
+        if (i === suite && msg.suiteStart === "retry") notice("Couldn’t open this table. Try again in a moment.", s.you?.seat < 0);
         if (pending >= 0 && (s.game.version !== pending || s.you && s.you.ack === pending)) pending = -1;
         // The server keeps the turn's clocks itself (`s.clock`, ms on its clock): they stand in for the rules' own practice
         // clock, which it never ticks, as the panel and seated view draw one, in seconds on the server's clock (`now`), with
@@ -90,7 +92,8 @@
         const c = s.clock;
         served[i] = s.setup && s.setup.hosted || s.game.seats.some(x => x && !x.bot) || i === suite ? 1 : 0; place(i);
         last = s; snapshots[i] = { ...s.game, clock: c ? { seat: c.seat, actEnd: c.actionAt / 1000, bankEnd: c.bankAt / 1000, bankLeft: (c.bankAt - c.actionAt) / 1000,
-          span: s.setup ? s.setup.act : BL.pokerRules.ACT_TIME } : null, fairPhase: fairOf(s.game.phase), ...(s.cut ? { cut: true } : null) }; revisions[i]++; changed();
+          span: s.setup ? s.setup.act : BL.pokerRules.ACT_TIME } : null, fairPhase: fairOf(s.game.phase), ...(s.cut ? { cut: true } : null) }; revisions[i]++;
+        changed(i === suite && msg.suiteStart === "retry" && s.setup?.awaiting && s.you?.host);
       } });
     };
     let listedRoof = false;
@@ -207,6 +210,7 @@
       /** Whether the visitor may bring chips to their seat in a private room now: again only where its host allows it. */
       get buys() { return !(last && last.you && last.you.buys === false); },
       // Whether the visitor may open a game in this private room (worker/src/poker-hosting.js).
+      get retryHost() { return resting() ? !!suiteTable().retryHost : !!last?.you?.retryHost; },
       get mayHost() { return resting() ? !!suiteTable().mayHost : !!(last && last.you && last.you.mayHost); },
       get fairness() { return { phase: last ? fairOf(last.game.phase) : "idle" }; },
       get connection() { return !failed && resting() ? "live" : failed || link && link.state === "refused" ? "failed" : link && link.state === "live" ? "live" : "connecting"; },

@@ -50,6 +50,12 @@ D1 stores the account ID, choice and revision in `ooga_plus_visibility` until
 account deletion. Keeping the revision after opt-out prevents an older window
 from making it public again.
 
+In the disabled [private poker pilot](ooga-plus.md#private-poker-suites), the aquarium
+keeps a hosting hint in memory for the current suite visit. The table keeps the hint, including whether a check needs a retry,
+with that player's socket until it closes. Only the visitor receives their own hint
+and any declined start. No grant source or membership dates go to the table's guests.
+The initial setup uses the same admission record described below, with no media usage.
+
 The [hosting meter](ooga-plus.md#reserving-hosting) currently uses only synthetic
 accounts. D1 keeps the current period, time and outbound byte totals and limits,
 the latest reservation's opaque session, lease and retry references, deadlines, aggregate
