@@ -43,7 +43,8 @@ profile on the island or in Ooga Chat, even signed out, can see the UTC month an
 year of the current paid or redeemed gift period. No renewal deadline, billing
 history or Team role is public. Rosters receive no membership fields. An open
 profile clears or rechecks the line within a minute. Hiding it or losing coverage
-removes it from new reads. A lapse keeps the choice for the next covered period.
+removes it from new reads. Losing the character required to manage the choice
+also hides the date until eligibility returns. A lapse keeps the choice for the next covered period.
 D1 stores the account ID, choice and revision in `ooga_plus_visibility` until
 account deletion. Keeping the revision after opt-out prevents an older window
 from making it public again.

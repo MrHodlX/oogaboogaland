@@ -17,7 +17,8 @@
 
 import "../../src/js/profile-policy.js";
 import { collectionOf, EARNED } from "./achievements.js";
-import { profileDatesEnabled, publicMemberSince } from "./ooga-plus.js";
+import { profileDatesEnabled, publicMemberSince, readVisibility } from "./ooga-plus.js";
+import { accountDecision } from "./open-joining.js";
 import { BridgeRefusal } from "./chat-bridge-protocol.js";
 import { decideCapability, githubAccount } from "./chat-capability.js";
 import CAST_ROWS from "./characters.gen.json" with { type: "json" };
@@ -78,8 +79,12 @@ export const readProfile = async (env, handle) => {
   if (row.x_username) profile.x = row.x_username;
   if (profileDatesEnabled(env)) {
     try {
-      const month = await publicMemberSince(env.DB, row.id, row.login);
-      if (month) profile.memberSince = month;
+      // Only check character eligibility for opt-ins. The owner must still be able
+      // to reach the control. Recheck consent and ownership after any feed wait.
+      if ((await readVisibility(env.DB, row.id)).visible && (await accountDecision(env, row)).character) {
+        const month = await publicMemberSince(env.DB, row.id, row.login);
+        if (month) profile.memberSince = month;
+      }
     } catch { /* Unverified dates stay private. The rest of the profile still works. */ }
   }
   return { ...profile, equipment: outfit(row), collection: collectionOf(row.achievements) };

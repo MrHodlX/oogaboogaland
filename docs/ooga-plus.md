@@ -194,7 +194,8 @@ the start and excluding the end. Adjacent or overlapping intervals keep the star
 Use the actual settlement time even if a notification arrived late. A gap starts a new
 period. Recompute after reversals. Only disclose `memberSince` as a UTC year and month
 while covered and opted in. Omit it on expiry, opt-out, unverified state or Team access
-alone. Both profile reads advertise `profileDates: true` outside the profile when
+alone. Hide the date whenever the owner lacks the current character needed to
+withdraw consent. Both profile reads advertise `profileDates: true` outside the profile when
 enabled, including for players without a date. The shared dialog clears the line
 before a fresh read each minute and on tab hide. A failed or late response cannot
 keep an old date visible. Older readers ignore the extra fields. The editor,

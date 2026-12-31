@@ -249,6 +249,7 @@
     let stopDates = null;
     const watchDates = (who, first, started) => {
       if (first.profileDates !== true) return;
+      const login = githubOf(first);
       let timer, request;
       const clear = () => {
         clearTimeout(timer);
@@ -264,7 +265,7 @@
           timer = setTimeout(refresh, 60000);
           return;
         }
-        if (p.handle !== first.handle || p.profileDates !== true) return;
+        if (p.handle !== first.handle || githubOf(p) !== login || p.display !== profile?.display || p.profileDates !== true) return;
         ui.month.textContent = memberLabel(p.memberSince);
         ui.month.hidden = !ui.month.textContent;
         timer = setTimeout(refresh, remaining);

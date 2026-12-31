@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { membershipFixture } from "./ooga-plus-fixture.mjs";
 import { bindTerm, recordTermEvent, readVisibility, saveVisibility } from "../src/ooga-plus.js";
-import { upsertPlayerFromGitHub, deletePlayer } from "../src/db.js";
+import { upsertPlayerFromGitHub, createSession, deletePlayer } from "../src/db.js";
+import { getSessionFromRequest } from "../src/http.js";
 
 const { handleProfiles, saveProfile } = await import("../src/profiles.js");
 const { award } = await import("../src/achievements.js");
@@ -15,7 +16,10 @@ const { default: cast } = await import("../src/characters.gen.json", { with: { t
 const setup = t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
   t.after(() => DB.raw.close());
-  const env = { DB, ENVIRONMENT: "staging", OOGA_CHAT_FEATURES: "bridge", OOGA_PLUS_ACCOUNT: "1", OOGA_PLUS_PROFILE: "1" };
+  const OOGATRON = { fetch: async () => Response.json({ contributors: [],
+    meta: { schema_version: 3, org: "OogaBoogaX", generated_at: new Date(Date.now()).toISOString() } }) };
+  const env = { DB, ENVIRONMENT: "staging", OOGA_CHAT_FEATURES: "bridge", OOGA_PLUS_ACCOUNT: "1", OOGA_PLUS_PROFILE: "1",
+    SITE_ORIGIN: "https://island.invalid", OPEN_JOINING: "1", OOGATRON };
   const edge = { ENVIRONMENT: env.ENVIRONMENT, OBL: { call: envelope => new ChatBridge({}, env).call(envelope) } };
   const read = async handle => {
     const island = new URL("https://island.invalid/api/profile/" + handle);
@@ -53,6 +57,31 @@ test("contract: both signed-out profile routes reveal only the opted-in covered 
     if (expected.memberSince) before.profile.memberSince = expected.memberSince;
     assert.deepEqual(await read(login), before, name);
   }
+});
+
+test("regression: losing the character needed to withdraw consent hides the date on both signed-out surfaces", async t => {
+  const { DB, env, read } = setup(t);
+  const id = 895, login = "zz-only-open-joining", now = Date.now();
+  await upsertPlayerFromGitHub(DB, { id, login });
+  const term = await bindTerm(DB, { playerId: id, origin: "open", source: "payment", offer: "annual-v1" });
+  await recordTermEvent(DB, term, "grant", now);
+  await saveVisibility(DB, id, true, 0);
+  await award(DB, id, "lab-explorer", now);
+  const token = await createSession(DB, id, "fixture");
+  const request = new Request("https://island.invalid/api/me/ooga-plus", { headers: { cookie: "__Host-obl_session=" + token } });
+  const session = () => getSessionFromRequest(request, env, true);
+  assert.equal((await session()).player.id, id);
+  const visible = await read(login);
+  assert.ok(visible.profile.memberSince);
+  env.OPEN_JOINING = "0";
+  assert.equal(await session(), null);
+  const hidden = await read(login);
+  assert.ok(!Object.hasOwn(hidden.profile, "memberSince"));
+  assert.deepEqual(hidden.profile.collection, visible.profile.collection);
+  env.OPEN_JOINING = "1";
+  assert.deepEqual(await read(login), visible);
+  assert.equal(await saveVisibility(DB, id, false, 1), true);
+  assert.deepEqual(await read(login), hidden);
 });
 
 test("rule: renewal, reversal, hiding, a real gap and profile conflicts leave earned badges public and progress private", async t => {

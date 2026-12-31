@@ -12,7 +12,7 @@ const { castRows } = await import("../src/chat-public.js");
 test("contract: only the current island account can read its coverage, never through a stale tab or public surface", async t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url)), SITE_ORIGIN = "https://island.invalid";
   t.after(() => DB.raw.close());
-  const env = { DB, SITE_ORIGIN };
+  const env = { DB, SITE_ORIGIN, OPEN_JOINING: "1", OOGATRON: { fetch: async () => new Response("", { status: 503 }) } };
   const lookup = Object.assign(async name => ({ handle: name }), { fresh: () => true });
   const { worker } = routeFixture({ lookup });
   const id = 851, other = 852;
