@@ -89,8 +89,9 @@ share `worker/src/land/wire.js` for the allowed pose and interaction messages.
 `scripts/land-package.mjs` verifies and stores the package for private review and offline recovery.
 
 For the offline [native land rehearsal](native-land-rehearsal.md), `scripts/native-land-source.mjs`
-exports selected Valhodl or DSB Land history to a private repository. Separately,
-`scripts/native-land-rehearsal.mjs` moves synthetic saves between temporary local stores.
+exports selected Valhodl or DSB Land history to a private repository. `scripts/native-land-release.mjs`
+checks the committed sources and rehearses switching each land's code independently.
+`scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
 
 The pilot and the [local hosted room](movement-ownership.md#independent-land-rooms) use
 `worker/src/land/room.js` for membership, rechecks and public messages. Under the same directory,

@@ -235,6 +235,9 @@ The offline [Valhodl and DSB Land rehearsal](native-land-rehearsal.md) uses synt
 The test discards its private temporary stores and backups on teardown. A separate local source export
 retains Git author and committer details, messages and earlier revisions of the selected files.
 Keep each export private, never upload it and discard it after review, including partial exports.
+The [offline release rehearsal](native-land-rehearsal.md#rehearse-a-code-release) keeps source packages,
+commit IDs and local selections in a private working directory until the operator discards it.
+The packages omit Git history and game saves. Source text can still identify contributors.
 
 ## Breakwater staging
 

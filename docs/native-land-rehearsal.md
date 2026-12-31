@@ -1,8 +1,9 @@
 # Rehearsing a native land move
 
-[The approved rehearsal](https://github.com/OogaBoogaX/oogaboogaland/issues/2140#issuecomment-8246671049)
-has two independent parts. Both run offline on a developer machine. Leave all remotes, owner repositories,
-routes, deployment settings and live saves alone. Never publish these exports or attach them to a PR.
+[Source export and save transfer](https://github.com/OogaBoogaX/oogaboogaland/issues/2140#issuecomment-8246671049)
+and [code releases](https://github.com/OogaBoogaX/oogaboogaland/issues/2145#issuecomment-8247295584) run offline
+on a developer machine. Leave remotes, owner repositories, routes, deployments and live saves alone.
+Never publish the local copies or attach them to a PR.
 
 ## Review the source boundary
 
@@ -30,6 +31,59 @@ are retained. Earlier names before a rename need separate review. Filtering rewr
 signatures. Names, emails, commit messages and earlier file contents can remain. Review attribution,
 asset rights and [privacy](privacy.md#native-land-rehearsal) with each owner before considering a handoff.
 Discard each private directory after review, including partial output on error. Always retry in a fresh directory.
+
+## Rehearse a code release
+
+Use a trusted, fixed OBL checkout and a separate private directory for the rehearsal. The tool reads
+the OBL baseline from committed `HEAD`. It takes the land files from the source revision you specify,
+ignoring uncommitted edits. The example starts with the local Valhodl export above. For DSB Land
+use `dsb` and its own export. Keep the review directory outside any served or synced tree.
+
+```sh
+tool=scripts/native-land-release.mjs
+desk=untracked/release-review
+mkdir -m 700 "$desk"
+land=valhodl
+repo=untracked/valhodl-review/valhodl
+commit=$(git -C "$repo" rev-parse HEAD)
+node "$tool" pack "$land" "$desk" "$repo" "$commit"
+node "$tool" stage "$land" "$desk" "$repo" "$commit" "$desk/$land-$commit.json.gz"
+```
+
+Choose the full commit from the separately reviewed local repository. Never take it from an incoming
+package. The SDK's gzip archive contains the land, commit and ordered file contents. Staging compares
+the entire uncompressed payload with the expected package and keeps the exact compressed bytes.
+It never runs package code. The first release must match OBL byte for byte. Later changes to shared
+progress, Studio catalogue or stage, Rescue contracts or route data need a coordinated Core review.
+
+Read the returned `changes` relative to OBL, review the full source diff and compare the archive checksum.
+Only then use the returned `id` as `reviewed_id`. It identifies one package for the land, OBL baseline
+and current selection. Matching bytes do not establish that the code is safe or compatible.
+
+```sh
+node "$tool" select "$land" "$desk" "$reviewed_id"
+node "$tool" status "$land" "$desk"
+node "$tool" copy "$land" "$desk"
+```
+
+Each land has its own SQLite store. Selection only changes the local record. `copy` verifies the selected
+package and writes a new archive named for its ID. No command loads the code into a game. Keep each
+output path fresh. For a second version, repeat the review with another local commit. If a switch
+stops partway, check `status`. The previous selection remains until the transaction commits.
+Selecting the active ID again leaves the rollback copy intact.
+
+To return to the previous local package, use the current `revision` from `status` as `current_revision`.
+
+```sh
+node "$tool" rollback "$land" "$desk" "$current_revision"
+node "$tool" status "$land" "$desk"
+node --test worker/test/native-land-release.test.mjs
+```
+
+Rollback verifies the saved bytes before switching and consumes the rollback slot. Stage a fresh review
+after a switch invalidates a pending ID. If the committed OBL sources for that land change, start a
+fresh rehearsal. The test uses temporary Git fixtures and interrupts a selection inside its transaction.
+Discard the entire private directory after review. A code rollback never opens the save stores.
 
 ## Rehearse a save transfer
 
