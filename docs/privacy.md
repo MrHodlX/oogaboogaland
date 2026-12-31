@@ -222,6 +222,12 @@ The optional [personal movement file](character-repos.md#personal-movements) con
 
 ## Breakwater staging
 
+For [builder release review](breakwater-pilot.md#inspect-a-builder-release), the operator keeps a
+private local invitation, packages and receipts. They identify the public repository and its owner,
+the App and installation, the release, tag, commit and asset, and the checksums and reviewed IDs.
+Keep them only while needed for review and rollback, then remove the local records and any restored
+copy. The commands save no tokens or visitor data and send no records to the island.
+
 Only an invited account can open the [pilot](breakwater-pilot.md). The island asks before loading the land.
 Declining keeps the player in ₿IFRÖST. Accepting sends the sandbox a temporary ID, public handle and Ooga
 body or default, active look and equipment, companion and movement choices, held item and view settings.

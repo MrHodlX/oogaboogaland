@@ -85,6 +85,8 @@ The isolated Worker in `worker/src/land/index.js` serves the frame and runs the 
 share `worker/src/land/wire.js` for the allowed pose and interaction messages.
 `worker/src/land/peer.js` loads remote bodies for the chamber with a bounded retry schedule.
 `scripts/breakwater-frame.mjs` prepares the separately pinned production candidate without running builder code.
+`scripts/land-release.mjs` checks a builder release through the read-only Lands App.
+`scripts/land-package.mjs` verifies and stores the package for private review and offline recovery.
 
 The pilot and the [local hosted room](movement-ownership.md#independent-land-rooms) use
 `worker/src/land/room.js` for membership, rechecks and public messages. Under the same directory,
