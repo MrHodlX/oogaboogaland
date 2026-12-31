@@ -2224,7 +2224,7 @@
           // The trigger runs full auto while held. A single press fires one burst.
           const fired = action === "weapon-secondary-down" ? crew.setWeaponTrigger(true, ads, target) : crew.fireWeapon(cave, target, ads ? 1 : undefined);
           if (fired && action === "weapon-secondary-down") triggerButtonCave = cave;
-          if (!fired && !cave.weapon.unlimited && !cave.weapon.ammo) hud.hint("Empty magazine · press Space within reach of the pile to reload");
+          if (!fired && !cave.weapon.unlimited && !cave.weapon.ammo) hud.hint(coarse ? "Empty magazine · tap RELOAD beside the pile" : "Empty magazine · press Space within reach of the pile to reload");
         }
       } else if (action === "weapon-toggle" || action === "weapon-switch") {
         crew.toggleWeapon(cave);
@@ -2233,13 +2233,13 @@
         if (action === "weapon-toggle" && armed() && cave.weapon.equipped) lockAim();
       } else if (action === "weapon-fire") {
         if (cave.weapon.primaryEquipped) crew.swingWeapon(cave, false, ads);
-        else if (!(held ? crew.setWeaponTrigger(true, ads) : crew.fireWeapon(cave, null, ads ? 1 : undefined)) && cave.weapon.equipped && !cave.weapon.unlimited && !cave.weapon.ammo) hud.hint("Empty magazine · press Space within reach of the pile to reload");
+        else if (!(held ? crew.setWeaponTrigger(true, ads) : crew.fireWeapon(cave, null, ads ? 1 : undefined)) && cave.weapon.equipped && !cave.weapon.unlimited && !cave.weapon.ammo) hud.hint(coarse ? "Empty magazine · tap RELOAD beside the pile" : "Empty magazine · press Space within reach of the pile to reload");
       } else if (action === "weapon-bash") {
         crew.bashWeapon(cave);
       } else if (action === "weapon-reload") {
         crew.startReload(cave);
       } else if (action === "magazine-swap" || action === "weapon-magazine") {
-        if (!crew.swapMagazine(cave) && !crew.hasMagazine(cave)) hud.hint("Find a spare magazine · Space reloads the AK and both spares beside the pile");
+        if (!crew.swapMagazine(cave) && !crew.hasMagazine(cave)) hud.hint(coarse ? "Find a spare magazine · RELOAD beside the pile fills the AK and both spares" : "Find a spare magazine · Space reloads the AK and both spares beside the pile");
       } else return false;
       syncWeaponHud();
       return true;

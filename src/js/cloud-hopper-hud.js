@@ -16,10 +16,12 @@
     // A run lost to a tornado says so, under its own picture.
     swept: ["Disqualified", "Swept up into the tornado and caught spinning inside it!"]
   };
+  // What each card says on touch names the stick and the buttons there, never a key.
+  const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const GUIDE = [
-    ["normal", "Drifting clouds", "WASD moves, Shift runs and Space jumps. The clock starts when you leave this cloud. A shimmering cloud is about to fade."],
+    ["normal", "Drifting clouds", `${COARSE ? "The left stick moves and JUMP! jumps" : "WASD moves, Shift runs and Space jumps"}. The clock starts when you leave this cloud. A shimmering cloud is about to fade.`],
     ["boost", "Boost clouds", "Touch a pink cloud anywhere to launch toward the island."],
-    ["jetpack", "Jetpacks", "Press J to wear a jetpack, then hold Space to fly up. Fuel never refills, so grab another pack for more."],
+    ["jetpack", "Jetpacks", `${COARSE ? "Tap the jetpack button to wear one, then hold Blast off! to fly up" : "Press J to wear a jetpack, then hold Space to fly up"}. Fuel never refills, so grab another pack for more.`],
     ["finish", "Banana pile", "Land on the banana pile to stop the clock. Toggle the global record ghost in the timer to compare runs. Clouds change each run; the ghost shows its original route."]
   ];
   // Bounce clouds (from Level 2), Aurora Heights' gusts, Thunderhead's tornadoes, Flipside's portal clouds and the
@@ -30,8 +32,8 @@
     tornado: ["tornado", "Tornadoes", "A tornado comes down where a glowing cap gathers, and it grows stronger as it goes. Dash through it fast or it sweeps you away."],
     portal: ["portal", "Portal clouds", "Touch a gold cloud and it throws you 50 metres down the course, still moving. It flies fast across your jump and never stays long, so time it."],
     xray: ["xray", "X-ray goggles", "For 30 seconds, see how long each cloud has before it fades. A gold ∞ never fades."],
-    updraft: ["updraft", "Sky feather", "Out of jumps? Press Space and the feather throws you high into the air."],
-    hook: ["hook", "Grappling hook", "Aim at a cloud and hold click (RT on a pad) to reel yourself in. Let go to fly on. Miss, and it's gone."]
+    updraft: ["updraft", "Sky feather", `Out of jumps? ${COARSE ? "Tap JUMP!" : "Press Space"} and the feather throws you high into the air.`],
+    hook: ["hook", "Grappling hook", `Aim at a cloud and hold ${COARSE ? "the hook button" : "click (RT on a pad)"} to reel yourself in. Let go to fly on. Miss, and it's gone.`]
   };
   const formatTime = (value) => `${String(Math.floor(value / 6000)).padStart(2, "0")}:${String(Math.floor(value / 100) % 60).padStart(2, "0")}.${String(value % 100).padStart(2, "0")}`;
   const create = ({ onStart, onReplay, onExit, onGuideDone, onSelect, onNext, onHook, onGhost, letterSign } = {}) => {

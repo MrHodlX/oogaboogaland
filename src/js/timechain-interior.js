@@ -276,9 +276,9 @@
   const BODY = { kind: "body" };
 
   const TIPS = {
-    exit: "Exit · press Space beside it to walk out",
+    exit: COARSE ? "Exit · tap it from beside the doors to walk out" : "Exit · press Space beside it to walk out",
     door: "The way out · use the Exit button",
-    lockkey: "Room lock · walk up and press Space",
+    lockkey: COARSE ? "Room lock · walk up and tap it" : "Room lock · walk up and press Space",
     chair: COARSE ? " · tap SIT beside it" : " · Space beside it sits"
   };
   // How close to a seat an Ooga reaches to sit in it (past its own body and the seat's) and how squarely the view
@@ -1184,7 +1184,7 @@
         if (o.kind === "exit") { if (nearExit()) walkOut(); else hud.toast("Walk up to the Exit button, then press it"); }
         else if (o.kind === "lockkey") {
           if (lock.on) lockPress(o.key);
-          else if (!nearLock()) hud.toast("Walk up to the keypad, then press Space");
+          else if (!nearLock()) hud.toast(COARSE ? "Walk up to the keypad, then tap it" : "Walk up to the keypad, then press Space");
           else { lockEngage(); lockPress(o.key); }
         }
         else if (o.kind === "live" && o.slot.spec.board === "charts" && charts.length) {

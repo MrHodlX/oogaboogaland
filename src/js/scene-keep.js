@@ -2239,7 +2239,8 @@
     id: "cannon", title: "Cannon Basics", giver: "Old Gunnar", steps: ["tower", "battle", "report", "done"],
     text: {
       tower: "Take the rowboat moored along the shipyard's quay and row to Outpost Island, north of Cold Storj, with Old Gunnar's longships as your escort. Climb one of its eight towers to the cannon at the top.",
-      battle: "Raiders are coming for your tower, one at a time. Man the cannon (press Space Bar beside it), aim with the mouse and click to fire. Sink all three before they bring the tower down.",
+      battle: COARSE ? "Raiders are coming for your tower, one at a time. Man the cannon (tap CANNON beside it), look to aim and tap FIRE. Sink all three before they bring the tower down."
+        : "Raiders are coming for your tower, one at a time. Man the cannon (press Space Bar beside it), aim with the mouse and click to fire. Sink all three before they bring the tower down.",
       report: "All three raiders are sunk. Go back to Old Gunnar in his hall by the bridge and hand it in.",
       done: "Old Gunnar trusts you with a cannon, and any small longship is yours to sail."
     }
@@ -2249,8 +2250,10 @@
     // bought from him.
     id: "sails", title: "Red Sails", giver: "Old Gunnar", steps: ["helm", "hunt", "report", "done"],
     text: {
-      helm: "Take the small longship's wheel. She lies along the north side of the shipyard's pier, straight out from Old Gunnar's hall: walk out along the pier to the wheel on her deck and press Space (HELM).",
-      hunt: "Sail west, out to sea, and find the three ships with red sails (RED SAILS stands in the sky over each). W and S sail, A and D steer. Point the mouse at the water beside her and click or press Space to fire that side's guns. 1 full sail, 2 quick repair, 3 smoke screen, 4 ram. Sink all three.",
+      helm: COARSE ? "Take the small longship's wheel. She lies along the north side of the shipyard's pier, straight out from Old Gunnar's hall: walk out along the pier to the wheel on her deck and tap HELM."
+        : "Take the small longship's wheel. She lies along the north side of the shipyard's pier, straight out from Old Gunnar's hall: walk out along the pier to the wheel on her deck and press Space (HELM).",
+      hunt: COARSE ? "Sail west, out to sea, and find the three ships with red sails (RED SAILS stands in the sky over each). The left stick sails and steers. Tap the water beside her to fire that side's guns. Her four buttons are full sail, quick repair, smoke screen and ram. Sink all three."
+        : "Sail west, out to sea, and find the three ships with red sails (RED SAILS stands in the sky over each). W and S sail, A and D steer. Point the mouse at the water beside her and click or press Space to fire that side's guns. 1 full sail, 2 quick repair, 3 smoke screen, 4 ram. Sink all three.",
       report: "All three red-sailed ships are sunk. Sail back to the shipyard and tell Old Gunnar in his hall by the bridge.",
       done: "Old Gunnar trusts you at a helm. The great longships and the galleon are his to sell. Aras-Son has blades to sell in the Armory, the hall across the stairs from his."
     }
@@ -7086,7 +7089,8 @@
         { text: "You've the look of someone who wants a deck under their feet. Old Gunnar's the name. Every keel in this yard has had my mallet on it, and I say who sails them." },
         { text: "But nobody takes a ship of mine who can't work a gun. Take the rowboat moored along this quay, just south of the pier, and row out to Outpost Island, north of Cold Storj." },
         { text: "You won't go alone: two of my longships will sail as your escort, one on each side of you, and fire on any raider that comes for you on the way." },
-        { text: "Climb one of its towers to the cannon at the top. Pressing Space Bar beside it mans it, the mouse aims it and a click fires. Raiders will come for that tower, one at a time." },
+        { text: COARSE ? "Climb one of its towers to the cannon at the top. Tap CANNON beside it to man it, look to aim it and tap FIRE. Raiders will come for that tower, one at a time."
+          : "Climb one of its towers to the cannon at the top. Pressing Space Bar beside it mans it, the mouse aims it and a click fires. Raiders will come for that tower, one at a time." },
         { text: "Sink three of them before they bring the tower down, and come back and tell me. Will you go?", choices: [{ label: "Accept", value: "accept", main: true }, { label: "Decline", value: "decline" }] }
       ],
       report: [
@@ -7097,8 +7101,10 @@
     sails: {
       ask: [
         { text: "You held that tower. Now let's see what you do with a deck under you." },
-        { text: "Start small. The little longship along the north side of the pier, straight out from my hall, is yours to try: walk out to the wheel on her deck and take it. W and S sail her, A and D steer." },
-        { text: "Her guns follow your mouse: point at the water off either side and click, and that side fires, one gun after another. Keys 1 to 4 are her full sail, a quick repair, a smoke screen and her ram. Or mend her at a glowing ring on her deck." },
+        { text: COARSE ? "Start small. The little longship along the north side of the pier, straight out from my hall, is yours to try: walk out to the wheel on her deck and take it. The left stick sails and steers her."
+          : "Start small. The little longship along the north side of the pier, straight out from my hall, is yours to try: walk out to the wheel on her deck and take it. W and S sail her, A and D steer." },
+        { text: COARSE ? "Tap the water off either side and that side's guns fire, one after another. Her four buttons are full sail, a quick repair, a smoke screen and her ram. Or mend her at a glowing ring on her deck."
+          : "Her guns follow your mouse: point at the water off either side and click, and that side fires, one gun after another. Keys 1 to 4 are her full sail, a quick repair, a smoke screen and her ram. Or mend her at a glowing ring on her deck." },
         { text: "There are three raiders out to sea in the west, under red sails. Sink all three, come back and tell me, and any small longship is yours to sail. Will you go?", choices: [{ label: "Accept", value: "accept", main: true }, { label: "Decline", value: "decline" }] }
       ],
       report: [
@@ -7617,7 +7623,8 @@
   // to Old Gunnar to learn to sail.
   const SWORD_LESSON = [
     { text: "That sword is yours now. Keep it close; the small island's skeletons will want a taste of it." },
-    { text: "Click to swing it. Click again right after and it follows with a backhand, and once more for a spin that strikes all round. Three quick cuts in a row." },
+    { text: COARSE ? "Tap to swing it. Tap again right after and it follows with a backhand, and once more for a spin that strikes all round. Three quick cuts in a row."
+      : "Click to swing it. Click again right after and it follows with a backhand, and once more for a spin that strikes all round. Three quick cuts in a row." },
     { text: "Next, go and see Old Gunnar, the shipwright, in his hall on the shipyard's quay. He will teach you to sail." }
   ];
   const openShop = (only = null) => {
@@ -9914,7 +9921,7 @@
       s.cannon = { g: here, wave: 0, waves: 1 + Math.max(...s.cannonShips.map((w) => w.at.wave)), left: 0, hp: TOWER_QUEST.hp, next: 3, away: 0, live: false, ships: s.cannonShips };
       banner("Defend the tower", "Cannon Basics");
       if (audio) audio.quest();
-      hud.toast("Raiders are coming for this tower! Man the cannon: press Space Bar beside it.");
+      hud.toast(`Raiders are coming for this tower! Man the cannon: ${COARSE ? "tap CANNON" : "press Space Bar"} beside it.`);
       return;
     }
     const Q = s.cannon;

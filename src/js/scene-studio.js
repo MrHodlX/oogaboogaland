@@ -726,6 +726,7 @@
     petRow.note.id = "studio-pet-controls";
     petRow.note.setAttribute("aria-live", "polite");
     const petHint = (pet, size) => {
+      if (COARSE) return "Your pet follows your Ooga. Riding and driving it need a keyboard.";
       const canRide = BL.petControl.rideable;
       if (canRide(pet)) return "Press P to ride or get off. Shift+P drives solo. Hold Space to jet while riding with a pack. Otherwise tap twice to double jump. Zoom in for pet eyes. Zoom out wide in Carry or to the shoulder in Combat. X switches modes. 1/2 select weapons.";
       for (let v = W.PET.min; v <= W.PET.max; v++) {

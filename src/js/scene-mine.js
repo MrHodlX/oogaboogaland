@@ -721,7 +721,7 @@
   // Safety gear as the scene draws it, in R.SAFETY's order; a hung piece's target id is k * GEAR_IDS + hook.
   const GEAR_GEO = [MM.extinguisher, MM.spareBreaker, MM.smokeAlarm], GEAR_IDS = 16;
   const GEAR_NOTES = [
-    "Hangs by the breaker. Take it down (Space beside it) and carry it to a fire: out at once. Without one a fire is beaten out by hand, five seconds standing at it. Used once.",
+    `Hangs by the breaker. Take it down (${COARSE ? "WORK" : "Space"} beside it) and carry it to a fire: out at once. Without one a fire is beaten out by hand, five seconds standing at it. Used once.`,
     "Throws a tripped breaker back by itself once the load fits the circuit again. Used once.",
     "Beeps and blinks when the chamber is about to run too hot, every time."
   ];

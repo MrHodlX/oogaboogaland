@@ -12,7 +12,7 @@
 // (timechain-genesis-models.js) are original designs of real kinds of artefact.
 (() => {
   "use strict";
-  const BL = window.BL;
+  const BL = window.BL, COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const RM = BL.timechainRoomModels, CH = BL.timechainCharts, ROOMS = BL.timechainRooms, P = RM.paintKit, GM = BL.timechainGenesisModels, GF = BL.timechainGenesisFirst;
   const { box, noShadow } = BL.models;
   const { own } = RM.helpers;
@@ -223,7 +223,7 @@
     // Where it opens: three rings of orange light on the wall inside the outline, unseen until then.
     const swirlRing = (r0, r1) => own(() => { const geo = RM.helpers.blank(), m = 28; for (let k = 0; k < m; k++) { if (k % 7 === 6) continue; const a = TAU * k / m, b = TAU * (k + 1) / m; RM.helpers.face(geo, [[r0 * Math.cos(a), r0 * Math.sin(a), 0], [r1 * Math.cos(a), r1 * Math.sin(a), 0], [r1 * Math.cos(b), r1 * Math.sin(b), 0], [r0 * Math.cos(b), r0 * Math.sin(b), 0]], C.btc, 1, [0, 0, 1]); } return noShadow(geo); });
     [[0.22, 0.34], [0.5, 0.6], [0.8, 0.88]].forEach(([r0, r1], i) => { const q = onWall(L, 0, 1.55, 0.1); K.node(`portalSwirl${i}`, swirlRing(r0, r1)(), q.x, q.y, q.z, { ry: -PORTAL.az * DEG, glow: true, scale: 0.001 }); });
-    { const q = onWall(L, 0, 1.3, 0.4); K.node(null, null, q.x, q.y, q.z, { target: { kind: "genesis-portal", tip: "The wall · Space to test your knowledge", radius: 1.6 } }); }
+    { const q = onWall(L, 0, 1.3, 0.4); K.node(null, null, q.x, q.y, q.z, { target: { kind: "genesis-portal", tip: COARSE ? "The wall · tap BEGIN beside it to test your knowledge" : "The wall · Space to test your knowledge", radius: 1.6 } }); }
     // Light with no edge behind the drawing (the renderer's additive pictures): a halo every 0.3 m of the outline,
     // one behind the keystone and one where the cracks spring; a pool on the floor before the door and a wash on the
     // bench to either side. Unseen until the carving shows; orange when it opens.
@@ -291,7 +291,7 @@
         body.append(el("div", "gp-prog", "HEADER COMPLETE · MINE THE BLOCK"), headerTable());
         const dial = el("div", "gp-dial"); dial.append(el("div", "gp-hash", st.hash || "…"), el("div", "gp-zeros", `leading zeros ${leading(st.hash)} · needs ${PORTAL.zeros}`));
         const b = el("button", "gp-btn gp-push", "HOLD TO MINE"); b.type = "button"; b.dataset.gp = "push"; dial.append(b);
-        body.append(dial, el("p", "gp-how", `Hold Space at the door, or hold the button: each turn of the nonce is hashed again until the hash starts with ${PORTAL.zeros} zeros. A real block today needs about nineteen.`));
+        body.append(dial, el("p", "gp-how", `Hold ${COARSE ? "MINE" : "Space"} at the door, or hold the button: each turn of the nonce is hashed again until the hash starts with ${PORTAL.zeros} zeros. A real block today needs about nineteen.`));
       } else if (st.phase === "found" || st.phase === "opening") {
         body.append(el("div", "gp-prog", "BLOCK FOUND"), headerTable(), el("div", "gp-hash gp-found", st.finalHash), el("p", null, "Proof of work done. The door is opening."));
       } else if (st.phase === "open") {
@@ -2088,7 +2088,7 @@
         const g = K.group(x, 0, z, headingTo(x, z, 0, 0) + Math.PI);
         // The standing spot is in front of the bench (a negative `back`): behind it is the room's edge.
         const place = g.seat(0, 0, 0, 0.45, 0, -0.9, "bench");
-        g.node(null, null, 0, 0.3, 0, { target: { kind: "chair", tip: "The ledge · Space to sit and watch", radius: 0.5, index: place.index } });
+        g.node(null, null, 0, 0.3, 0, { target: { kind: "chair", tip: "The ledge", radius: 0.5, index: place.index } });
       }
       BL.timechainGenesis.ledge = { rIn, rOut, y: y1, pitch: 1.25 };
     }
@@ -2155,7 +2155,6 @@
       g.torus(MID_R, 0.03, C.btc, 0, MID_TOP, 0, { emissive: 1, glow: true, seg: 64 });
       const paper = EXHIBITS.find((ex) => ex.key === "whitepaper");
       // A press on the figure, or on the plaque, opens the pop-up about the paper, which leads to the large reader.
-      const COARSE = matchMedia("(pointer: coarse)").matches;
       const tP = { kind: "genesis", tip: COARSE ? "The whitepaper · tap to read" : "The whitepaper · click to read", index: paper.index };
       const tI = { kind: "genesis", tip: "31 Oct 2008 · the whitepaper · about this paper", radius: 1.1, index: paper.index };
       // The emitter in the drum's top: a dark well, a lit lens in a bezel at its middle, two rings of light round it.

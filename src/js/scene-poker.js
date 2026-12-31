@@ -1590,7 +1590,7 @@
   };
   const doorHint = i => {
     const den = game.state.emberDen;
-    if(i===2 || i===5)return liftOpenAt(i===2?0:BL.rollerMotion.height)?"Walk inside and press Space to ride":"Call the lift";
+    if(i===2 || i===5)return liftOpenAt(i===2?0:BL.rollerMotion.height)?`Walk inside and ${matchMedia("(pointer: coarse)").matches ? `tap ${i===2?"GO UP":"GO DOWN"}` : "press Space"} to ride`:"Call the lift";
     if (i === 6) return den.pass ? "Founder’s pass · secret entrance unlocked" : "Pick up the founder’s pass";
     return BL.pokerSalons.DOORS[i][6];
   };

@@ -19,8 +19,9 @@
   const INTRODUCED = ["bounce", "gust", "tornado", "portal", "xray", "updraft", "hook"], GUIDE_KEY = "ooga-cloud-hopper-guide-v1", ITEMS_KEY = "ooga-cloud-hopper-items-v1";
   // Each pickup's light under it, by kind, in the tint of its glow.
   const PICKUP_LIGHT = { jetpack: [0.55, 0.65, 0.75], xray: [0.35, 0.78, 0.88], updraft: [0.45, 0.8, 0.6], hook: [0.88, 0.72, 0.4] };
-  const PICKUP_TOAST = { xray: "X-ray goggles · every nearby cloud's time", updraft: "Sky feather · Space once both jumps are spent",
-    hook: "Grappling hook · click a cloud and hold to swing to it" };
+  const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const PICKUP_TOAST = { xray: "X-ray goggles · every nearby cloud's time", updraft: `Sky feather · ${COARSE ? "JUMP!" : "Space"} once both jumps are spent`,
+    hook: COARSE ? "Grappling hook · aim at a cloud and hold its button" : "Grappling hook · click a cloud and hold to swing to it" };
   // Where the hook is: in hand, flying out, biting a cloud, or reeling back in.
   const HAND = 0, OUT = 1, BIT = 2, REEL = 3, HOOK_NAMES = ["hand", "out", "bit", "reel"];
   // A tornado (Thunderhead's) takes an Ooga within `WHIRL_TAKE` of its side and lets it go past `WHIRL_LET_GO`: it is
@@ -783,7 +784,6 @@
       const spark = createNode({ geometry: BL.cloudHopperModels.sparkle(), visible: false, sightHidden: true });
       sparks.push(spark); addChild(routeRoot, spark);
     }
-    const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     const nearIndex = new Int16Array(8), nearDistance = new Float32Array(8), drawnX = new Float32Array(8), drawnY = new Float32Array(8);
     const screen = { x: 0, y: 0, depth: 0 }, edge = { x: 0, y: 0, depth: 0 };
     const dockMusicLevel = () => {
@@ -1581,7 +1581,7 @@
           if (!refill) crew.setJetpackOwnership(actor, true, BL.hubModels.jetpack(), BL.hubModels.jetFlame());
           actor.jetFuel = 1; actor.jetRecovering = false;
           // One taken during a roll's climb is the rider's own from then on, and stays on at the landing.
-          pilot.showAct(); hud.toast(refill ? "Jetpack refilled" : "Jetpack collected · J to equip");
+          pilot.showAct(); hud.toast(refill ? "Jetpack refilled" : COARSE ? "Jetpack collected · tap its button to wear it" : "Jetpack collected · J to equip");
         } else {
           // Another X-ray goggles refresh it to full; a feather or a hook is taken only with none held.
           if (pickup.kind === "xray") { xrayUntil = seconds + XRAY_SECONDS; xrayWarned = false; wearGoggles(true); }
@@ -1887,7 +1887,7 @@
     // past where the fog begins. A label that would overlap another is left out.
     const drawXray = (c2) => {
       const p = actor.root.position, haze = level.sky?.fog, radius = haze ? XRAY_HAZE_RADIUS : XRAY_RADIUS, size = ctx.renderer.size;
-      const cap = coarse || size.width < 600 ? 5 : 8, clouds = course.clouds;
+      const cap = COARSE || size.width < 600 ? 5 : 8, clouds = course.clouds;
       let count = 0, drawn = 0;
       for (let i = 0; i < clouds.length; i++) {
         const c = clouds[i], d = Math.hypot(c.x - p.x, c.top - p.y, c.z - p.z);
