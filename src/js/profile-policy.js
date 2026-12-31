@@ -37,7 +37,7 @@
   };
   const sayingError = (value) => {
     const error = textError(value, SAYING_MAX);
-    return error || (!value.trim() ? "Empty." : null);
+    return error || (!value.trim() ? "Enter a saying or remove this row." : null);
   };
   const spaced = (value) => String(value ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
   const display = (value) => {
@@ -202,7 +202,7 @@
   const X_HOST = /(?:^|\.)(?:x|twitter)\.com\.?$/, X_POST = /^\/(?:\w{1,15}|i\/web)\/status\/\d+(?:\/(?:photo|video)\/\d+)?\/?$/;
   const otherX = (href) => { const { hostname, pathname } = new URL(href); return X_HOST.test(hostname) && !X_POST.test(pathname); };
   const FIELD = { npub: [npub, "Not a valid Nostr public key (npub1…)."],
-    lnurl: [lnurl, "An LNURL (lnurl1…) or a Lightning Address (name@domain)."],
+    lnurl: [lnurl, "Enter an LNURL (lnurl1…) or a Lightning Address (name@domain)."],
     onchain: [onchain, "Not a valid mainnet Bitcoin address (bc1…, 1… or 3…)."], silent: [silentPayment, "Not a valid mainnet Silent Payments address (sp1q…)."] };
 
   // The whole profile in its normal form. An absent or empty field is left out; `sayings` absent means the
@@ -243,7 +243,7 @@
           if (!row.url || (typeof row.url === "string" && !row.url.trim())) { if (label) errors[`links.${i}`] = "Add the link's address."; return; }
           const url = typeof row.url === "string" ? link(row.url) : null;
           const labelError = textError(label, LABEL_MAX);
-          if (!url) errors[`links.${i}`] = "An https:// address.";
+          if (!url) errors[`links.${i}`] = "Enter a valid link starting with https://";
           else if (otherX(url)) errors[`links.${i}`] = "Connect X to show your X account. Only links to posts work here.";
           else if (labelError) errors[`links.${i}`] = `Label: ${labelError}`;
           else links.push(label ? { label, url } : { url });
