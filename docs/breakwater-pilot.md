@@ -16,7 +16,8 @@ Each entry names a trusted release selector, invitation and isolated room bindin
 Adding a land requires a separate review and its own private bindings.
 
 The island renders the reviewed description and asks before loading the frame. Sharing starts
-unchecked. A private invitation can narrow the offer to solo with `rooms: false`. This removes the
+unchecked. The staging script generates an invitation with optional sharing. A private configuration
+can narrow the offer to solo by setting `rooms: false` in `BREAKWATER_PILOT`. This removes the
 choice and blocks room tickets, upgrades and refreshes. A change in either direction ends existing
 visits on recheck so the player can read the new offer before choosing again.
 

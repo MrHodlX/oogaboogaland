@@ -171,8 +171,21 @@ async function visitLand(t, target) {
   assert.equal(forwarded.headers.has("x-land-arena"), false);
   const sessions = new LandSessions({}, env);
   assert.equal(forwarded.headers.get("x-land-consent"), coast.consent);
-  const refresh = () => sessions.look(release, profile.id, forwarded.headers.get("x-land-session"),
-    me.character.handle, null, forwarded.headers.get("x-land-consent"));
+  // Follow the private upgrade through the room and the real session lookup.
+  // Stop before opening a Cloudflare socket in the Node fixture.
+  const { BreakwaterRoom } = await import("../src/land/index.js");
+  let resolved;
+  const room = new BreakwaterRoom({}, { ENVIRONMENT: environment, OPEN: "1", RELEASE: release,
+    UNTIL: String(config.until), LAND_SESSIONS: { async look(...args) {
+      resolved = await sessions.look(...args);
+      return null;
+    } } });
+  const refresh = async () => {
+    resolved = undefined;
+    const response = await room.fetch(new Request("https://land-room.internal/join", { headers: forwarded.headers }));
+    assert.equal(response.status, 403);
+    return resolved;
+  };
   assert.equal((await refresh()).equipment.size, 100);
   DB.raw.prepare("INSERT INTO player_equipment(player_id, revision, size, updated_at) VALUES (?, 1, 110, unixepoch())")
     .run(profile.id);
