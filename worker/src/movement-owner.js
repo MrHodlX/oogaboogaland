@@ -1,23 +1,20 @@
-// Outside staging owners (#1485). Control comes only from the single directory. Input bypasses
+// Shared movement owners. Control comes only from the world's directory. Input bypasses
 // that directory and is accepted only under a live, unfrozen lease. Keep one absolute pose per seat.
 import { MovementReceipts } from "./movement-receipts.js";
-import { multiplayerRuntime } from "./multiplayer-runtime.js";
+import { outside } from "./movement-platform.js";
 import { DurableObject } from "cloudflare:workers";
 import { acceptLink, answer } from "../crowd/link.js";
 import { SEATS, OWNERS, SAVE_MS } from "./partition-policy.js";
 import { leaseAhead } from "./lease-clock.js";
 import { readLook } from "./outside-look.js";
 
-export const enabled = env => multiplayerRuntime(env) && env.MOVEMENT_PILOT === "1";
-export const ownerName = n => "outside-owner-" + n;
+export const { enabled, ownerName } = outside;
 // The least of a renewed lease that storage may hold, so a new object has time to be renewed again.
 const KEEP = 30000;
 // With POSE_RESEND=1 no pose is stored. A new object has none, says so at the next renewal, and each home sends
 // its players' again.
 const resend = env => env.POSE_RESEND === "1";
 const same = (p, q) => p && p.generation === q.generation && p.session === q.session;
-const position = p => Number.isFinite(p.x) && Math.abs(p.x) <= 360 && Number.isFinite(p.z) && Math.abs(p.z) <= 360 &&
-  Number.isFinite(p.y) && p.y >= -130 && p.y <= 100 && Number.isFinite(p.yaw);
 const snapshot = p => ({ sequence: p.sequence, motion: { x: p.x, y: p.y, z: p.z, yaw: p.yaw } });
 
 // Generations are unique across the directory. A frame has no identity,
@@ -30,7 +27,7 @@ function latest(p, frame) {
   return p;
 }
 
-export class MovementOwner extends DurableObject {
+export class PlatformOwner extends DurableObject {
   #receipts = new MovementReceipts();
   // The latest accepted poses, ahead of the saved row by at most SAVE_MS. A reset can lose that much.
   // A home sends a resting player's pose once more after that, which repairs it.
@@ -113,7 +110,9 @@ export class MovementOwner extends DurableObject {
   }
 
   #allowed(owner) {
-    return enabled(this.env) && Number.isInteger(owner) && owner >= 1 && owner <= OWNERS && this.ctx.id.name === ownerName(owner);
+    const platform = this.constructor.platform;
+    return platform.enabled(this.env) && Number.isInteger(owner) && owner >= 1 && owner <= OWNERS &&
+      this.ctx.id.name === platform.ownerName(owner);
   }
 
   // A repeat after losing an RPC reply must preserve any newer input. An unconfirmed arrival
@@ -128,7 +127,7 @@ export class MovementOwner extends DurableObject {
       sql.exec("update pose set until=?,live=? where id=?", q.expiresAt, q.awaiting ? 0 : 1, q.id);
     } else {
       const m = q.motion;
-      if (m && !position(m)) return false;
+      if (m && !this.constructor.platform.position(m)) return false;
       if (p) this.#forget([p]);
       sql.exec("insert or replace into pose values (?,?,?,?,?,?,?,?,?,?)", q.id, q.session, q.generation, q.expiresAt,
         q.awaiting ? 0 : 1, q.sequence, m?.x ?? null, m?.y ?? null, m?.z ?? null, m?.yaw ?? null);
@@ -207,8 +206,8 @@ export class MovementOwner extends DurableObject {
       const accepted = new Map(), frame = this.#frame();
       let changed = false;
       for (const q of moves) {
-        if (!q || q.owner !== owner || q.zone !== "outside" || !Number.isSafeInteger(q.id) || !Number.isSafeInteger(q.generation) ||
-            typeof q.session !== "string" || !Number.isSafeInteger(q.sequence) || !position(q) ||
+        if (!q || q.owner !== owner || q.zone !== this.constructor.platform.zone || !Number.isSafeInteger(q.id) || !Number.isSafeInteger(q.generation) ||
+            typeof q.session !== "string" || !Number.isSafeInteger(q.sequence) || !this.constructor.platform.position(q) ||
             q.look !== undefined && !readLook(q.look)) continue;
         const p = sql.exec("select generation,until,sequence from pose where id=? and generation=? and session=? and live=1",
           q.id, q.generation, q.session).toArray()[0];
@@ -240,7 +239,7 @@ export class MovementOwner extends DurableObject {
   }
 
   #row(p, owner) {
-    const row = { id: p.id, owner, session: p.session, generation: p.generation, zone: "outside",
+    const row = { id: p.id, owner, session: p.session, generation: p.generation, zone: this.constructor.platform.zone,
       sequence: p.sequence, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     const look = this.#known.get(p.generation);
     if (look) row.look = look;
@@ -291,4 +290,8 @@ export class MovementOwner extends DurableObject {
     try { await storage.setAlarm(due); }
     catch (error) { this.#armed = 0; throw error; }
   }
+}
+
+export class MovementOwner extends PlatformOwner {
+  static platform = outside;
 }

@@ -2,7 +2,7 @@
 // credentials. The only public response is the reviewed, isolated game.
 import { DurableObject } from "cloudflare:workers";
 import { randomToken, sha256Hex } from "../crypto.js";
-import { Roster } from "./room.js";
+import { PROTOCOL, Roster } from "./room.js";
 import { breakwaterRelease, partName, partSize } from "./release.js";
 
 const deny = status => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
@@ -47,7 +47,7 @@ function coast(env, profile, scenery) {
 export class BreakwaterRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.room = new Roster();
+    this.room = new Roster(seat => this.refresh(seat));
   }
   async ready(release, until) {
     return open(this.env) && this.env.RELEASE === release && Number(this.env.UNTIL) === until;
@@ -118,25 +118,8 @@ export class BreakwaterRoom extends DurableObject {
     });
     ws.addEventListener("close", () => room.leave(ws));
     ws.addEventListener("error", () => room.leave(ws, 1011));
-    if (room.join(ws, who, Date.now()) && !this.checking) this.schedule();
-    return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "obl.land.v1" } });
-  }
-  schedule() {
-    this.checking = true;
-    setTimeout(async () => {
-      const room = this.room;
-      await Promise.all(Array.from(room.seats, async ([ws, seat]) => {
-        const look = await this.refresh(seat);
-        if (room.seats.get(ws) !== seat) return;
-        if (!look || Date.now() - seat.seen >= 90000) return room.leave(ws, 4013);
-        if (JSON.stringify(look) !== JSON.stringify(seat.look)) {
-          seat.look = look;
-          room.profilePeer(ws, seat);
-        }
-      }));
-      this.checking = false;
-      if (room.seats.size) this.schedule();
-    }, 10000);
+    room.join(ws, who, Date.now());
+    return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": PROTOCOL } });
   }
 }
 

@@ -84,6 +84,13 @@ share `worker/src/land/wire.js` for the allowed pose and interaction messages.
 `worker/src/land/peer.js` loads remote bodies for the chamber with a bounded retry schedule.
 `scripts/breakwater-frame.mjs` prepares the separately pinned production candidate without running builder code.
 
+The pilot and the [local hosted room](movement-ownership.md#independent-land-rooms) use
+`worker/src/land/room.js` for membership, rechecks and public messages. Under the same directory,
+`host.js` coordinates private joins, `homes.js` holds the sockets, `scaling.js` controls placement,
+`movement.js` manages writers and `views.js` schedules what each listener sees. The island and land
+use the same directory, book, owner and `motion-rank.js` code. `worker/src/movement-platform.js`
+keeps the island's names, activation checks and coordinate limits together.
+
 ## Modules
 
 One row per file or group, in load order.

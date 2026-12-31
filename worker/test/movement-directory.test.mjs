@@ -30,6 +30,52 @@ function storage() {
 }
 const admit = id => ({ op: "admit", id, session: "test-connection-" + id, body: "fixture-" + id, replace: 0, zone: "outside" });
 
+test("contract: independent movement namespaces fence an old writer without changing island admission or bounds", async t => {
+  const { LandDirectory, LandMovementOwner } = await import("../src/land/movement.js");
+  const ctx = name => {
+    const store = storage();
+    t.after(() => store.db.close());
+    return { id: { name }, storage: store, blockConcurrencyWhile: fn => fn() };
+  };
+  function land() {
+    const owners = new Map();
+    const env = { LAND_MULTIPLAYER: "elastic-v1", LAND_SEATS: "16", LAND_HOMES: {}, LAND_DIRECTORY: {},
+      MOVEMENT_OWNERS: { getByName(name) {
+        if (!owners.has(name)) owners.set(name, new LandMovementOwner(ctx(name), env));
+        return owners.get(name);
+      } } };
+    const directory = new LandDirectory(ctx("land-v1"), env);
+    return { env, command: q => directory.command(q), writer: n => env.MOVEMENT_OWNERS.getByName("land-owner-" + n) };
+  }
+  const a = land(), b = land(), join = { ...admit(7), zone: "land" };
+  assert.equal((await new LandDirectory(ctx("outside-v1"), a.env).command(join)).code, "disabled");
+  assert.equal((await new MovementDirectory(ctx("outside-v1"), a.env).command(admit(7))).code, "disabled");
+  assert.equal((await a.command(admit(7))).code, "ineligible");
+  assert.equal((await a.command({ op: "snapshot" })).code, "disabled");
+  const session = crypto.randomUUID();
+  const first = await a.command(join), separate = await b.command({ ...join, session });
+  assert.ok(first.ok && separate.ok);
+  const pose = { id: join.id, session: join.session, zone: join.zone, owner: first.owner,
+    generation: first.generation, sequence: 1, x: 4000, y: 110, z: 0, yaw: 0 };
+  const input = (world, change) => world.writer(pose.owner).input(pose.owner, [{ ...pose, ...change }]).accepted.length;
+  assert.equal(input(b), 0);
+  assert.equal(input(a, { zone: "outside" }), 0);
+  assert.equal(input(a, { x: 10001 }), 0);
+  assert.equal(input(a), 1);
+  const moved = await a.command({ ...pose, op: "move", destination: 2, transfer: crypto.randomUUID() });
+  assert.ok(moved.ok && moved.owner === 2 && moved.generation !== first.generation);
+  assert.equal(input(a, { sequence: 2 }), 0);
+  const second = { ...join, session: crypto.randomUUID() };
+  const stale = await a.command(second);
+  assert.equal(stale.generation, moved.generation);
+  const current = await a.command({ ...second, replace: stale.generation });
+  assert.ok(current.ok && current.generation > moved.generation);
+  assert.equal((await a.command({ ...moved, session: join.session, op: "release" })).code, "stale");
+  assert.ok((await a.command({ ...current, session: second.session, op: "release" })).ok);
+  assert.equal(input(b, { session }), 1);
+  assert.equal((await b.command({ op: "counts" })).owners[0].seats, 1);
+});
+
 test("rule: renew a thousand travellers in bounded batches and ignore stale seat replies", async t => {
   let now = 1000, running = 0, high = 0;
   t.mock.method(Date, "now", () => now);

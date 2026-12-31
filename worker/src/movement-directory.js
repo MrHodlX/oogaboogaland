@@ -1,4 +1,4 @@
-// Private staging service (#1485). All trusted callers share one authority, including for two identical
+// Private movement service. All trusted callers in a world share one authority, including for two identical
 // coordinate ranges. There is no public upgrade, socket, login or caller-chosen object name here.
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { copyOnce } from "../crowd/copy.js";
@@ -11,9 +11,10 @@ import { rpcValue } from "./socket-home.js";
 import { Balance } from "./movement-balance.js";
 import { HOMES, OWNERS, homeSeats } from "./partition-policy.js";
 import { enabled, ownerName } from "./movement-owner.js";
+import { outside } from "./movement-platform.js";
 export { MovementOwner } from "./movement-owner.js";
 
-const NAME = "outside-v1";
+const NAME = outside.directory;
 // An idle object loses its memory after ten seconds.
 const QUIET = 8000;
 const disabled = () => ({ ok: false, code: "disabled" });
@@ -71,7 +72,7 @@ export class MovementControl extends WorkerEntrypoint {
   }
 }
 
-export class MovementDirectory extends DurableObject {
+export class PlatformDirectory extends DurableObject {
   #book;
   #seats;
   #effects;
@@ -95,7 +96,7 @@ export class MovementDirectory extends DurableObject {
     if (this.#book) return;
     const storage = this.ctx.storage, sql = storage.sql;
     this.#ahead = leaseAhead(this.env);
-    this.#book = new MovementBook(storage, undefined, this.#ahead);
+    this.#book = new MovementBook(storage, undefined, this.#ahead, this.constructor.platform);
     // Only the private fixture entrypoint can restrict one placement pool
     // for a capacity drill. Neither a client nor the island selects a pool.
     const drill = this.constructor.privateCrowd && this.env.ENVIRONMENT === "staging" ? this.env.CROWD_LAYOUT : null;
@@ -104,9 +105,12 @@ export class MovementDirectory extends DurableObject {
     this.#effects = this.constructor.interactions?.(storage, this.#book, this.env);
     // Configuration changes may retire an owner while it still has writers
     // or prepared transfers. Keep serving them without placing new arrivals.
-    const auto = this.env.DENSITY_BALANCE === "1" && this.env.MOVEMENT_OWNERS;
+    const scale = this.constructor.platform.scaling?.(this.env);
+    const auto = !scale && this.env.DENSITY_BALANCE === "1" && this.env.MOVEMENT_OWNERS;
     const limit = this.env.MOVEMENT_OWNER_LIMIT ?? "32";
-    const capacity = !auto ? 2 : /^\d{2}$/.test(limit) && +limit >= 32 && +limit <= OWNERS ? +limit : 32;
+    const capacity = scale ? scale.count : !auto ? 2 :
+      /^\d{2}$/.test(limit) && +limit >= 32 && +limit <= OWNERS ? +limit : 32;
+    if (scale) this.#book.place = scale.place;
     const target = drill === "two-owners" ? 2 : capacity;
     const high = sql.exec("select max(max(owner,coalesce(destination,0))) as n from member").one().n;
     this.#book.count = Math.max(capacity, high || 0);
@@ -178,7 +182,8 @@ export class MovementDirectory extends DurableObject {
   webSocketClose(ws) { ws.close(1000, "done"); }
 
   async command(request) {
-    if (!enabled(this.env) || this.ctx.id.name !== NAME) return disabled();
+    const platform = this.constructor.platform;
+    if (!platform.enabled(this.env) || this.ctx.id.name !== platform.directory) return disabled();
     this.#init();
     this.#watch();
     // Movement nodes have the matching immutable snapshot and enforce its
@@ -234,7 +239,7 @@ export class MovementDirectory extends DurableObject {
     return answer;
   }
 
-  #owner(n) { return this.env.MOVEMENT_OWNERS.getByName(ownerName(n)); }
+  #owner(n) { return this.env.MOVEMENT_OWNERS.getByName(this.constructor.platform.ownerName(n)); }
 
   // Each nested operation gets its own id but shares the original home deadline.
   #transition(until, owner, op, ...args) {
@@ -320,9 +325,11 @@ export class MovementDirectory extends DurableObject {
       return answer;
     }
     if (!Number.isSafeInteger(q?.id) || q.id <= 0 || typeof q.session !== "string") return { ok: false, code: "identity" };
-    // The home chooses the owner of a first claim, so only a seat this directory issued may name it.
-    let latest = false;
+    // An authenticated single gateway orders its own replacements. With
+    // multiple homes only the latest verified connection gets a retry fence.
+    let latest = this.constructor.platform.singleGateway === true;
     if (q.op === "admit" && q.seat) {
+      // Only a seat this directory issued may name a home for placement.
       const { home, key } = q.seat;
       const seat = this.#seats.held({ id: q.id, home, key, revision: q.seat.revision }, Date.now(), true);
       if (!seat) return { ok: false, code: "stale" };
@@ -344,7 +351,7 @@ export class MovementDirectory extends DurableObject {
         return this.#install(result, q.session, until);
       }
       const result = issue(q);
-      // A replacement that comes too late is told nothing.
+      // Return only the generation needed for this account, never a roster.
       if (result.code === "stale" && latest && q.replace === 0 && prior) return { ...result, generation: prior.generation };
       return this.#install(result, q.session, until);
     }
@@ -401,7 +408,7 @@ export class MovementDirectory extends DurableObject {
         try { this.#effects?.sweep(now); }
         catch { this.#health.effects++; }
         sql.exec("delete from repair where id not in (select id from member)");
-        if (!enabled(this.env) || !this.env.MOVEMENT_OWNERS) {
+        if (!this.constructor.platform.enabled(this.env) || !this.env.MOVEMENT_OWNERS) {
           // Retain revocation fences through lease expiry, including disable/re-enable.
           sql.exec("delete from repair where stop is null");
           for (const { id } of sql.exec("select id from repair").toArray())
@@ -438,6 +445,10 @@ export class MovementDirectory extends DurableObject {
     try { await storage.setAlarm(due); }
     catch (error) { this.#scheduled = 0; throw error; }
   }
+}
+
+export class MovementDirectory extends PlatformDirectory {
+  static platform = outside;
 }
 
 export default { fetch: () => new Response("Not found", { status: 404 }) };

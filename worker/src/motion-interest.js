@@ -4,39 +4,14 @@ import { poseTier, POSE_FULL, POSE_HELD, POSE_REDUCED, OUTSIDE, TIERED_GROUPS, s
 import { offsetOf } from "./linked-zones.js";
 import { lookZone } from "./outside-look.js";
 import { receiver, MAX_BODIES } from "./motion-batches.js";
+import { motionRank } from "./motion-rank.js";
 
 const NEAR = 132;
 const interval = rank => rank < 12 ? 2 : rank < 32 ? 3 : rank < 72 ? 6 : rank < NEAR ? 15 : 30;
 
 // One pick's working columns, by slot. A pick never waits, so every listener of a node shares them.
-const order = new Uint16Array(MAX_BODIES), near = new Uint16Array(NEAR);
-const cost = new Float64Array(MAX_BODIES), ids = new Float64Array(MAX_BODIES);
+const { order, cost, ids, rank } = motionRank(MAX_BODIES, NEAR);
 const important = new Uint8Array(MAX_BODIES), reduced = new Uint8Array(MAX_BODIES), here = new Uint8Array(MAX_BODIES);
-const compare = (a, b) => cost[a] - cost[b] || ids[a] - ids[b];
-
-// Put the first `n` slots of `order` in order by cost, then id. Past NEAR every rank has the same rate, so the
-// rest follow in any order: sorting a full plaza for each listener was a large part of a motion node's CPU.
-function rank(n) {
-  let low = 0, high = n - 1;
-  while (n > NEAR && low < high) {
-    const pivot = order[low + high >> 1];
-    let i = low, j = high;
-    while (i <= j) {
-      while (compare(order[i], pivot) < 0) i++;
-      while (compare(order[j], pivot) > 0) j--;
-      if (i > j) break;
-      const swap = order[i];
-      order[i++] = order[j];
-      order[j--] = swap;
-    }
-    if (NEAR <= j) high = j;
-    else if (NEAR >= i) low = i;
-    else break;
-  }
-  const count = Math.min(n, NEAR), first = near.subarray(0, count);
-  first.set(order.subarray(0, count));
-  order.set(first.sort(compare));
-}
 
 // Every row's place in columns, written once as it arrives. Each listener reads all of them on every pick.
 export function poseTable(sources) {

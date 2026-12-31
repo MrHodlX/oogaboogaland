@@ -331,3 +331,21 @@ test("contract: two invited Oogas share only public looks, motion and room switc
   room.leave(b);
   assert.equal(room.flags, 0);
 });
+
+test("rule: a late session check cannot revoke the new visit after a reconnect", async () => {
+  const socket = () => ({ send() {}, close(code) { this.code = code; } });
+  const old = socket(), fresh = socket(), player = { owner: 1, handle: "Apple", look: {} };
+  const check = Promise.withResolvers();
+  const room = new Roster(() => check.promise);
+  room.join(old, player, Date.now());
+  const pending = room.recheck();
+  try {
+    room.join(fresh, player, Date.now());
+    check.resolve(null);
+    await pending;
+    assert.equal(old.code, 4001);
+    assert.ok(room.seats.has(fresh));
+    await room.recheck();
+    assert.equal(fresh.code, 4013);
+  } finally { room.leave(fresh); }
+});

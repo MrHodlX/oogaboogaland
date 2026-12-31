@@ -246,6 +246,13 @@ origin header and a second single-use pass for the scenery. Only the chamber hol
 credentials or referrer accompany that download. The sandbox receives the asset bytes through a
 separate port before the game starts. Neither pass belongs in request logs.
 
+The [larger room](movement-ownership.md#independent-land-rooms) runs only with local test accounts.
+Its coordinator keeps the private session reference in memory for rechecks. Each land's private
+SQLite directory and movement owners use a numeric account ID, synthetic body label, random connection
+ID, lease and handoff records, and the latest position and facing. They discard expired membership
+and poses on cleanup. The island session hash, public handle and appearance stay out of those records.
+Other participants receive temporary room IDs with the same public details as the pilot.
+
 ## Appearance moderation
 
 When [revision moderator sync](open-joining.md#revision-moderator-sync) is enabled,
