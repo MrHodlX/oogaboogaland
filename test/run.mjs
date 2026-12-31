@@ -52723,7 +52723,7 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   const tap = async (q) => { const p = await at(q); await touch("touchStart", [p]); await touch("touchEnd"); return p.ok; };
   const drag = async (from, dx, dy, held) => { await touch("touchStart", [from]); for (let i = 1; i <= 4; i++) await touch("touchMove", [{ x: from.x + dx * i / 4, y: from.y + dy * i / 4 }]); const r = await held(); await touch("touchEnd"); return r; };
   const look = () => b.evaluate(`(() => { const B = __ooga, c = B.studio.cave, p = c.pet || {}, n = document.getElementById("pet-note"), h = document.getElementById("pet-hud");
-    return { mounted: p.mount?.t === 1, solo: !!p.solo, x: p.x, z: p.z, own: [c.root.position.x, c.root.position.z], hop: c.hop + (p.solo?.hop || 0), yaw: B.pilot.orbit.tYaw, note: n.hidden ? "" : n.lastElementChild.textContent, label: h.hidden ? "" : h.getAttribute("aria-label"), pressed: h.getAttribute("aria-pressed") }; })()`);
+    return { mounted: p.mount?.t === 1, solo: !!p.solo, x: p.x, z: p.z, own: [c.root.position.x, c.root.position.z], hop: c.hop + (p.solo?.hop || 0), yaw: B.pilot.orbit.tYaw, dist: B.pilot.orbit.tDist, mode: B.pilot.mode, note: n.hidden ? "" : n.lastElementChild.textContent, label: h.hidden ? "" : h.getAttribute("aria-label"), pressed: h.getAttribute("aria-pressed") }; })()`);
   const wait = (s) => b.evaluate(`__ooga.advance(${s}, 1 / 60)`);
   const wear = (item) => b.evaluate(`(() => { const B = __ooga, pet = document.getElementById("studio-slot-pet"), o = pet.querySelector('option[data-value="${item}"]'); if (!o) return [...pet.options].map((x) => x.dataset.value).join();
     B.studio.place("stand"); pet.value = o.value; pet.dispatchEvent(new Event("change", { bubbles: true })); document.activeElement.blur(); const f = document.getElementById("studio-features"); if (f.dataset.folded !== "true") f.querySelector(".panel-fold").click(); B.advance(1.5, 1 / 60); return true; })()`);
@@ -52760,6 +52760,8 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   await wait(1.5);
   out.noteReach = await tap("#pet-note"); await wait(1.2);
   out.off = await look();
+  // That finger was down before the ride and lifted during it. Off the pet, one finger turns the view and never zooms.
+  await drag({ x: 195, y: 300 }, 80, 0, () => wait(0.1)); out.after = await look();
   // The paw itself gets off too, and a small pet is driven alone.
   await wait(2); await tap("#pet-hud"); await wait(1.2); out.again = await look();
   await tap("#pet-hud"); await wait(1.2); out.pawOff = await look();
@@ -52769,10 +52771,10 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   await drag(stick, 0, -40, () => wait(0.8)); out.drove = await look();
   await tap("#pet-hud"); await wait(0.3); out.home = await look();
   await wear("none"); out.none = await look();
-  record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off; a small pet is driven alone, and without a pet there is no paw",
+  record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off, after which one finger still only turns the view; a small pet is driven alone, and without a pet there is no paw",
     out.none.label === "" && out.reach.every(Boolean) && out.before.label === "Ride your pet" && out.on.mounted && out.on.note === "Dismount" && out.on.pressed === "true"
     && far(out.on, out.rode) > 0.5 && Math.hypot(out.rode.own[0] - out.on.own[0], out.rode.own[1] - out.on.own[1]) > 0.5 && Math.abs(out.turned.yaw - out.rode.yaw) > 0.1 && out.jumped.hop > 0.05
-    && out.heldOn.mounted && out.heldTurn.yaw - out.heldOn.yaw > 0.05 && out.heldTurn.yaw - out.heldOn.yaw < 0.25 && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
+    && out.heldOn.mounted && out.heldTurn.yaw - out.heldOn.yaw > 0.05 && out.heldTurn.yaw - out.heldOn.yaw < 0.25 && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && Math.abs(out.after.yaw - out.off.yaw) > 0.1 && Math.abs(out.after.dist - out.off.dist) < 0.01 && out.after.mode === out.off.mode && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
     && out.small.label === "Drive your pet" && out.solo.solo && out.solo.note === "Return to Ooga" && far(out.solo, out.drove) > 0.5 && out.solo.own.join() === out.drove.own.join() && !out.home.solo, JSON.stringify(out));
 } };
 // A device that keeps the island while its visitor is elsewhere gives the pilot back by `resume`, the paw with it.
