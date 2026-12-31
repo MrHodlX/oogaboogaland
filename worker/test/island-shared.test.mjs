@@ -9,7 +9,7 @@ import { sha256Hex } from "../src/crypto.js";
 import { getPlayer } from "../src/db.js";
 import { sfuClient } from "../src/sfu.js";
 import * as studio from "../src/studio-policy.js";
-import { MOST } from "../src/partition-policy.js";
+import { MOST, homeSeats } from "../src/partition-policy.js";
 import { splitIsland, venueName } from "../src/socket-home.js";
 
 const { CHALK, CABINETS } = protocol;
@@ -34,7 +34,7 @@ function world(t) {
     serializeAttachment(v) { this.store = JSON.parse(JSON.stringify(v)); }, deserializeAttachment() { return this.store; } });
   const source = readFileSync(new URL("../src/room.js", import.meta.url), "utf8").replace(/import\s+[\s\S]*?from\s+"[^"]+";/g, "")
     .replace("export class Room", "class Room") + "\nglobalThis.Room = Room;";
-  const context = { ...protocol, ...studio, sfuClient, sha256Hex, getPlayer, CAST_ROWS: [], splitIsland, venueName, MOST,
+  const context = { ...protocol, ...studio, sfuClient, sha256Hex, getPlayer, CAST_ROWS: [], splitIsland, venueName, MOST, homeSeats,
     socketHome: () => null, hubRelay: () => null, islandMotion: () => ({ changed() {}, ready() {}, tick() {}, deadline: () => Infinity }),
     multiplayerRuntime: () => true, fenced: () => false,
     occupiedRooms: async () => {

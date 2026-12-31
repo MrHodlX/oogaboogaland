@@ -83,7 +83,7 @@ const handleRoom = async (request, env, ctx) => {
   const route = await routeUpgrade(env, found.player);
   if (!route.name) {
     const full = route.code === "full";
-    inspectEdge(env, ctx, "move", found.player, { from: "unknown", to: "island", ...(full ? { result: "full" } : { result: "failed", why: route.code }) });
+    inspectEdge(env, ctx, "move", found.player, { from: "unknown", to: "admission", ...(full ? { result: "full" } : { result: "failed", why: route.code }) });
     return text(full ? "Island full" : "Admission unavailable", 503);
   }
   if (env.EQUIPMENT_ENABLED === "1") route.headers["x-player-equipment-session"] = found.session.token_hash;

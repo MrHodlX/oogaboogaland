@@ -68,7 +68,7 @@ import { movementAuthority } from "./movement-authority.js";
 import { placeNotes } from "./place-note.js";
 import { socketHome, splitIsland, venueName } from "./socket-home.js";
 import { hubRelay } from "./hub-relay.js";
-import { MOST } from "./partition-policy.js";
+import { MOST, homeSeats } from "./partition-policy.js";
 import { propWorld, propHome, PROP_ROOM } from "./prop-world.js";
 import { relayHome, relayHub } from "../crowd/island-relay.js";
 import { occupiedRooms } from "./world-homes.js";
@@ -4974,9 +4974,9 @@ export class Room extends DurableObject {
   // The room as the inspector shows it; `detail` adds a row per player while someone watches. No positions, chat,
   // tokens, session descriptions or SFU ids.
   inspectState(detail) {
-    // Inspector reports this physical Room's limit even if a drain has left
-    // more existing accounts than new admissions would permit.
-    const MAX_PLAYERS = this.homeSeats || this.capacity;
+    // The seats the directory fills, even if a drain has left more existing accounts than new admissions would
+    // permit. A home itself takes more (`homeSeats`), so that a lowered limit never turns its own players away.
+    const MAX_PLAYERS = this.islandName ? homeSeats(this.env) : this.capacity;
     const zones = {}, rows = detail ? [] : undefined;
     const meter = detail && this.inspect.meter;
     const bodies = new Map();

@@ -42,7 +42,7 @@ test("the private counts frame shows separate authorities without overwriting Ro
     balancing: { status: "ready", limit: 32, moves: 3, repairs: 2, overflows: 1, owners: [
       { owner: 1, at: at - 5000, peak: 1.25, decision: "divert" }] } } } });
   assert.match(elements.owners.innerHTML, /timed out.*5 seats.*Density balancing.*2 \/ 32.*moves.*repairs.*overflows/);
-  assert.match(elements.owners.innerHTML, /Socket homes.*3 seats · draining.*island:2.*3 \/ 32/);
+  assert.match(elements.owners.innerHTML, /Home servers.*3 seats · draining.*Home server 2.*3 \/ 32/);
   assert.match(elements.owners.innerHTML, /owner 2.*no sample.*owner 1.*divert · 1.25× peak pressure · 5s old at read/);
   assert.match(panel("Room:island"), />one</);
 });
@@ -159,7 +159,7 @@ test("contract: what is in use is listed apart from what is quiet, and a silent 
     report("keep:keep:v1", { status: "running", sockets: 2, maxSockets: 128 }, at, "GameHost"), report("poker:table-1:v1", { status: "idle", sockets: 0, maxSockets: 40 }, at, "GameHost"),
     report("audience", { status: "serving", sockets: 1, connections: 1, limits: { connections: 500 } }, at, "Audience")]);
   assert.deepEqual(keys(elements.live.innerHTML), ["Room:island:2", "Room:island:10", "GameHost:keep:keep:v1", "Audience:audience"]);
-  assert.match(words(elements.live.innerHTML), /^Servers · 2 Island server 2 island:2 1 person .*Games · 1 Valhodl keep:keep:v1 2 connected of 128 places .*Chat · 1 Ooga Chat audience 1 connected/);
+  assert.match(words(elements.live.innerHTML), /^Servers · 2 Home server 2 island:2 1 person .*Games · 1 Valhodl keep:keep:v1 2 connected of 128 places .*Chat · 1 Ooga Chat audience 1 connected/);
   assert.match(elements.tiles.innerHTML, /<b>4 \/ 7<\/b><span>active objects/);
   assert.deepEqual(keys(elements.look.innerHTML), ["Room:island:3"]);
   assert.equal(elements.quiet.innerHTML, "");
@@ -179,10 +179,10 @@ test("contract: each object with a problem has one line, worst first, and choosi
   const { elements, press, location } = page([drained, full, room("island:1", [player(41, "y", "outside")]), report("edge", { status: "edge" }, at, "Worker")],
     [{ id: 1, key: "Worker:edge", kind: "limited", login: "", at: at - 1000, fields: { which: "voice" } }]);
   assert.deepEqual(keys(elements.look.innerHTML), ["Room:arcade", "Worker:edge", "Room:island:2"]);
-  assert.match(words(elements.look.innerHTML), /^Ooga Arcade Seats: 32 of 32 seats taken · Load: estimated CPU at 167% .* full Worker edge .*1 refusal in the last hour refused Island server 2 Draining/);
+  assert.match(words(elements.look.innerHTML), /^Ooga Arcade Seats: 32 of 32 seats taken · Load: estimated CPU at 167% .* full Worker edge .*1 refusal in the last hour refused Home server 2 Draining/);
   assert.match(elements.head.innerHTML, /Ooga Arcade/, "the worst opens by itself");
   press("look", "data-open", "Room:island:2");
-  assert.match(elements.head.innerHTML, /Island server 2.*takes no new arrivals/);
+  assert.match(elements.head.innerHTML, /Home server 2.*takes no new arrivals/);
   assert.equal(location.hash, "#Room:island:2");
   assert.equal(page([room("island:1", [player(41, "y", "outside")])]).elements.look.innerHTML, '<div class="empty">Nothing needs a look.</div>');
 });

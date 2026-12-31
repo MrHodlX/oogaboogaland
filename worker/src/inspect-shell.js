@@ -90,11 +90,20 @@ function put(id, html) {
   return true;
 }
 
-var NAMES = { island: "Central island", "island-hq": "HQ", arcade: "Ooga Arcade", "emberden-casino": "Ember Den casino", "emberden-aquarium": "Ember Den aquarium", "timechain-sphere": "Timechain Sphere", "dsb-studio": "DSB Studio" };
+var NAMES = { island: "Shared island services", "island-props": "Loose objects server", admission: "Site admission", "island-hq": "HQ", arcade: "Ooga Arcade", "emberden-casino": "Ember Den casino", "emberden-aquarium": "Ember Den aquarium", "timechain-sphere": "Timechain Sphere", "dsb-studio": "DSB Studio" };
 var PLACES = { outside: "The Island", "byzantine-keep": "Valhodl", none: "Between scenes", "scene-transition": "Between scenes", lab: "EntropyLab", factory: "Lightning Factory", "bifrost.chamber": "₿IFRÖST chamber", "dsb-outside": "DSB Land" };
 var GAMES = { island: "Island world", keep: "Valhodl", poker: "Poker", blackjack: "Blackjack", "dsb-rescue": "DSB rescue", slots: "Slots", "ghost-hunt": "Ghost hunt" };
 var named = function (table, key) { return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : key; };
-var serverName = function (name) { return /^island:\d+$/.test(name) ? "Island server " + name.slice(7) : named(NAMES, name); };
+// The original Room only keeps what the homes share once there are numbered homes and its last player has gone. Before
+// that (a site on one Room, or one still draining) it is where the players are.
+var islandShared = function () {
+  var row = S.objects.get("Room:island");
+  return !(row && row.state && row.state.players) && Array.from(S.objects.keys()).some(function (k) { return /^Room:island:\d+$/.test(k); });
+};
+var serverName = function (name) {
+  if (name === "island" && !islandShared()) return "Home server";
+  return /^island:\d+$/.test(name) ? "Home server " + name.slice(7) : named(NAMES, name);
+};
 var many = function (n, one, more) { return n + " " + (n === 1 ? one : more || one + "s"); };
 var pill = function (cls, text) { return '<span class="pill ' + cls + '">' + esc(text) + "</span>"; };
 // An object's name in plain words. The kinds with one table each go by the kind alone.
