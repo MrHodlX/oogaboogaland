@@ -1,9 +1,9 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01 and P02](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
-Only the contract and [offline examples](../worker/test/ooga-plus-fixture.mjs) are here.
-There is no checkout or change to access, collections, profiles or the database in P01.
+The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise the private coverage
+module. No live route uses it. Checkout, access, collections and profiles are unchanged.
 
 ## What a player can do
 
@@ -92,6 +92,30 @@ verified invoice to one credit atomically and recover missed deliveries in settl
 order. Pending, mismatched, manually marked and disputed payments cannot create coverage.
 Agree late-payment, refund and retention terms before live use.
 
+## Private coverage
+
+The [term store](../worker/src/ooga-plus.js) uses one private row per payment or
+gift redemption. Only the issuer calls `bindTerm`, before a settlement or redemption.
+Use a unique opaque origin and save the returned binding with the order. A retry with
+the same account, origin, source and offer returns that binding. Binding grants no time.
+
+Deliver verified events to `recordTermEvent` with that original binding and UTC event
+time in milliseconds. Never rebind on delivery or reconstruct a binding from a login.
+The grant and reversal times are each set once. Either can arrive first. Identical retries
+succeed, conflicting facts fail. Account deletion removes the terms, and the binding ID
+is never reused. Before payments go live, separately verify and deduplicate actual invoices
+and agree retention and reconciliation rules, including deletion during checkout.
+
+`readCoverage` uses one database snapshot. It counts grants effective at the requested time
+in settlement order, excluding any already reversed. A renewal at or before expiry extends
+the original calendar anchor. A gap starts a new one. The end is exclusive. After expiry
+only the last paid-through time remains, with no continuous start. Treat a failed lookup
+or overflow of the bounded history as unavailable. Never downgrade on that result.
+This answers only whether a term covers the account. Eligibility and access checks are separate.
+
+Migration 0059 is additive. Older Workers ignore the new table. Stage the migration
+before production and leave the table in place on a Worker rollback. No route needs it yet.
+
 ## What visitors see
 
 Use the same Character Profile in OBL and Ooga Chat. Keep earned badges and their dates
@@ -128,8 +152,9 @@ owner's repository to make it fit. Preserve private originals, allow eligible re
 on renewal and require published retention terms and notice before any cloud cleanup.
 
 The offline cases pair fixed account facts with expected future outcomes. The tests
-exercise today's profile, badge and hosting boundaries with no plan enabled. P02 and
-P03 should run the same cases against the real coverage and capability implementations.
+exercise today's profile, badge and hosting boundaries with no plan enabled. The
+[coverage checks](../worker/test/ooga-plus-coverage.test.mjs) use the same accounts.
+P03 should reuse them for capability decisions.
 Use an injected clock for exact expiry, early renewal, delayed settlement and a gap.
 Later check both profile viewers, both chat entry points, Studio saves and My Room
 selection with an admitted visitor. Exercise each new reader with an older peer before
