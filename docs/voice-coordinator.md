@@ -56,6 +56,9 @@ those flags to saved links. A roster outage withholds remote invitations until t
 returns. A private pause flag stays with the account during a crossing or a visit to a private
 room even though neither has a public audio route. Numbered homes also carry those flags
 with local-only voice. A remote host needs a verified status before an invitation can appear.
+Adding or removing that host’s roster row updates invitations even without an audio route.
+With local audio the host panel reads mutual partners from the island and each occupied home
+and configured venue that owns its own links. Each partner has one setting across Rooms.
 Without numbered homes or the site voice bridge, the island and aquarium check each other’s
 current stream host pauses directly. The island resends current
 link state to its restored players after loading its chat records. An aquarium, home or other

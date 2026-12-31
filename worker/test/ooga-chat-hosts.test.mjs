@@ -1559,8 +1559,10 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   roster(4, [], [1]);
   assert.equal(packet().invites, undefined, "a host's personal pause survives a route-less room");
   assert.equal((await room.streamPartners(2))[0].quiet, true);
-  roster(4, []);
-  assert.equal(packet().invites[0].key, stream.key);
+  room.roster.apply({ revision: 5, changes: [{ id: 1, left: true }], paused: [] });
+  assert.equal(packet().invites, undefined, "a paused host leaving every home is not a resume");
+  room.roster.apply({ revision: 6, changes: [{ id: 1 }] });
+  assert.equal(packet().invites[0].key, stream.key, "an unpaused host returned without a voice route");
   delete room.env.SITE_VOICE;
   room.env.MOVEMENT_HOST = "off";
   assert.equal((await room.streamPartners(2))[0].quiet, null, "roster presence alone does not prove a partner resumed");
@@ -1614,6 +1616,11 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   assert.equal(invited(2), false);
   assert.equal(packet().invites, undefined, "pausing withdraws the invitation");
   bea.p.linksPaused = false;
+  stream.exceptions = [...Array.from({ length: 64 }, (_, i) => "gh:" + (200 + i)), "gh:2"];
+  await broadcast();
+  assert.equal(invited(2), false, "choices across multiple homes can exceed a single link list");
+  assert.equal(invited(4), true);
+  delete stream.exceptions;
   stream.paused.push("gh:2");
   await broadcast();
   assert.equal(invited(2), false);
@@ -1754,11 +1761,15 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().stream.linked, true);
   assert.equal(you(app).streamKey, key);
   const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
-  let lastStream, graph;
+  let lastStream;
+  const graphs = [];
   w.env.ROOM = { getByName: name => ({
     streamPartners: async n => {
-      graph = name;
-      return n === 1 ? [{ id: "gh:2", display: "Bea" }, { id: "gh:4", display: "Dot", quiet: true }] : [];
+      graphs.push(name);
+      if (n !== 1) return [];
+      if (name === "island:3") return [{ id: "gh:6" }, { id: "gh:2", quiet: false }];
+      if (name === "island:4") return [{ id: "gh:7" }, { id: "gh:4", quiet: null }];
+      return [{ id: "gh:2", display: "Bea", quiet: null }, { id: "gh:4", display: "Dot", quiet: true }];
     },
     chatMembers: async (...args) => { lastStream = args[7]; return { ok: true }; }, chatVoice: async () => ({ ok: true }) }) };
   const manage = (fields = {}, p = app) => ask(p, { type: "streamLinks", key, ...fields });
@@ -1769,17 +1780,22 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   const partners = (await manage()).streamLinks.partners;
   assert.deepEqual(partners.map(p => p.on), [true, true]);
   assert.equal(partners[1].paused, true, "a partner's own pause is visible separately from the host setting");
-  assert.equal(graph, "island");
-  let source = "island:3";
-  Object.assign(w.env, { MOVEMENT_HOST: "partitioned", SITE_VOICE: "0",
-    MOVEMENT_CONTROL: { command: async q => ({ ok: q.op === "socketLookup" && q.id === 1, home: 3, source }) } });
-  assert.ok((await manage({ id: "gh:2", on: false })).ok);
-  assert.equal(graph, "island:3", "the host's home owns its local links");
-  assert.ok((await manage({ id: "gh:2", on: true })).ok);
-  for (source of ["emberden-casino", "emberden-aquarium"]) {
-    assert.ok((await manage()).ok);
-    assert.equal(graph, "island", "both floors use the island's graph");
-  }
+  assert.equal(graphs.at(-1), "island");
+  graphs.length = 0;
+  const homes = [{ home: 3, seats: 1 }, { home: 4, seats: 1 }];
+  Object.assign(w.env, { MOVEMENT_HOST: "partitioned", SITE_VOICE: "0", DESTINATION_ADMISSION: "1", DESTINATION_CASINO: "1",
+    MOVEMENT_CONTROL: { command: async q => ({ ok: q.op === "socketCounts", homes }) } });
+  const combined = (await manage({ id: "gh:6", on: false })).streamLinks;
+  assert.deepEqual(graphs, ["island", "island:3", "island:4"], "both floors share one list alongside each occupied home");
+  assert.deepEqual(combined.partners.map(p => p.id), ["gh:2", "gh:4", "gh:6", "gh:7"]);
+  assert.equal(combined.partners[0].unknown, false);
+  assert.equal(combined.partners[1].paused, true);
+  homes[0].seats = 0;
+  const away = (await manage({ id: "gh:2", on: false })).streamLinks;
+  assert.deepEqual(away.partners.map(p => p.on), [false, true, true], "a partner from the shared island list can be paused separately");
+  homes[0].seats = 1;
+  assert.deepEqual((await manage()).streamLinks.partners.map(p => p.on), [false, true, false, true], "the earlier pause survives an empty home");
+  assert.equal((await manage({ id: "all", on: true })).streamLinks.overrides, false);
   w.env.MOVEMENT_HOST = "off";
   // A link never grants a lease or reserves a seat, even to an older client that tries to claim one.
   const listeners = () => {

@@ -3340,7 +3340,8 @@ export class Room extends DurableObject {
   async streamPartners(host) {
     // With numbered homes the island owns the links but has no players or route feed.
     // Read the shared pause flags before checking which partners are still mutual.
-    const pauses = !this.players.size && (this.partitionedIsland || this.env.SITE_VOICE === "1") ? await this.roster?.linkPauses() : null;
+    const central = this.ctx.id?.name === "island" && !this.players.size;
+    const pauses = central && (this.partitionedIsland || this.env.SITE_VOICE === "1") ? await this.roster?.linkPauses() : null;
     const partners = new Map(), routes = this.roster?.voices?.();
     for (const id of linkView(this.links, host).linked) {
       const p = this.players.get(id);

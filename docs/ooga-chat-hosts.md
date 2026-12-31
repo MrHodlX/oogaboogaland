@@ -176,9 +176,11 @@ the default for new links and clear individual host choices. Personal pauses and
 cannot verify a partner’s pause, the panel shows **Link status unknown**. While voice spans homes,
 a roster outage withholds remote invitations. Travel or a private room can omit a voice route
 from a working roster without interrupting invitations. Personal pauses still apply in both places.
-With local voice on numbered homes, the host’s current home or venue owns the links shown in
-the panel. The casino and aquarium share the island’s links. An unverified remote host cannot
-send invitations. With local voice and a single island the two Rooms check host pauses directly.
+With local voice on numbered homes, **Links** combines mutual partners from occupied homes,
+venues and the island. The casino and aquarium share the island’s links. Each partner appears
+once. Individual choices survive a move or a home emptying. A remote host leaving the roster
+withdraws invitations until the host returns unpaused. With local voice and a single island
+the two Rooms check host pauses directly.
 Removed players
 receive no invitations until a moderator allows them back. A pause withdraws invitations, keeps current participants in the
 chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera

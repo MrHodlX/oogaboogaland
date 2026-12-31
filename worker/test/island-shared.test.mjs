@@ -639,6 +639,10 @@ test("regression: every home and venue shows the hosted chats, and only those re
   assert.equal(b.heard("links").at(-1).invites, undefined, "a pause crosses homes without an audio route");
   flags([]);
   assert.equal(b.heard("links").at(-1).invites[0].id, chat);
+  home.roster.apply({ revision: 2, changes: [{ id: 1, left: true }] });
+  assert.equal(b.heard("links").at(-1).invites, undefined, "a membership-only departure withdraws the card");
+  home.roster.apply({ revision: 3, changes: [{ id: 1 }] });
+  assert.equal(b.heard("links").at(-1).invites[0].id, chat, "a membership-only return restores it");
   assert.ok(!v.heard("links").some(m => m.invites));
   // A new socket can bring a pause while a home still has an invitation from before it arrived.
   island.links.get(1).add(7);

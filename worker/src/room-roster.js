@@ -235,7 +235,7 @@ export function roomRoster(room, clock = Date.now) {
       chatOnline = frame.chatOnline;
       if (frame.routes) for (const route of frame.routes) routes.set(route.id, route);
       if (frame.paused || frame.full) paused = new Set(frame.paused);
-      if (hadRoutes || routes.size || (frame.full || frame.paused) && room.streamMasks?.size) room.siteVoiceChanged?.();
+      if (hadRoutes || routes.size || (frame.full || frame.paused || frame.changes.length) && room.streamMasks?.size) room.siteVoiceChanged?.();
       send({ revision, full: frame.full, reconcile: frame.full, changes: frame.changes, chatOnline: frame.chatOnline });
       return true;
     },

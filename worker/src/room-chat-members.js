@@ -16,6 +16,7 @@
 // No timer of its own: an entry for a chat the directory no longer lists goes at the sweep the Room already runs.
 // Re-exported by protocol.js, as the audience glue is, so the Room's checks load it with the protocol.
 
+import { rosterPauses } from "./room-roster.js";
 import { bridgeFeatures } from "./chat-bridge-protocol.js";
 import "../../src/js/chat-policy.js";
 
@@ -75,7 +76,9 @@ const peopleOf = (room) => {
 
 // Only the two ends of a mutual link can use it. Keep the island's saved asks untouched.
 // The host's effective set filters paused partners in both directions, even for an app listener.
-const streamIds = list => Array.isArray(list) ? list.slice(0, globalThis.BL.chatPolicy.LINK_MAX).filter(id => typeof id === "string" && IDENTITY.test(id)) : [];
+// A stream can span many local link lists. Bound the choices independently of any one Room.
+export const STREAM_OVERRIDES_MAX = 4096;
+const streamIds = (list, max = globalThis.BL.chatPolicy.LINK_MAX) => Array.isArray(list) ? list.slice(0, max).filter(id => typeof id === "string" && IDENTITY.test(id)) : [];
 // Only GitHub accounts have island links. If the private list outgrows a report, withhold
 // invitations for this stream until it fits again. Never truncate a moderation decision.
 const exclusions = ids => {
@@ -90,7 +93,7 @@ const streamOf = (s) => {
   if (!s || typeof s.host !== "string" || !/^gh:[1-9][0-9]{0,15}$/.test(s.host) ||
       typeof s.key !== "string" || !/^[\w-]{1,64}$/.test(s.key) || !Array.isArray(s.paused)) return null;
   const startedAt = Number.isSafeInteger(s.startedAt) && s.startedAt > 0 ? s.startedAt : 0;
-  return { host: s.host, key: s.key, startedAt, linked: s.linked === true, paused: streamIds(s.paused), exceptions: streamIds(s.exceptions),
+  return { host: s.host, key: s.key, startedAt, linked: s.linked === true, paused: streamIds(s.paused), exceptions: streamIds(s.exceptions, STREAM_OVERRIDES_MAX),
     removed: s.removed === undefined ? [] : Array.isArray(s.removed) ? exclusions(s.removed) : null };
 };
 
@@ -107,8 +110,8 @@ export const chatMembersRoom = {
     for (const [id, e] of room.chatRosters) if (e.stream) streams.push({ id, title: e.title, stream: e.stream });
     streams.sort((a, b) => b.stream.startedAt - a.stream.startedAt);
     const routes = room.roster?.voices?.();
-    // A healthy roster omits routes during travel and in private rooms. Only an
-    // outage makes the absence of a remote route suppress invitations.
+    // A listed host can lack an audio route during travel or in a private room.
+    // A missing host has no verified pause state, even when the roster is healthy.
     const unavailable = streams.length > 0 && room.env.SITE_VOICE === "1" && !room.roster?.summary().ready;
     const quiet = n => room.players.get(n)?.linksPaused ??
       (room.roster?.linkPaused?.(n) || routes?.get(n)?.paused || unavailable);
@@ -116,9 +119,8 @@ export const chatMembersRoom = {
       const invite = { id, title, host: s.host, key: s.key };
       const host = Number(s.host.slice(3)), allowed = new Set();
       masks.set(host, allowed);
-      // With local-only voice no route can stand in for a private pause flag.
-      const unverified = !room.players.has(host) && (room.partitionedIsland && room.env.SITE_VOICE !== "1"
-        ? room.roster?.linkPaused(host) !== false : room.shared?.hostPaused?.(host));
+      const unverified = !room.players.has(host) && (rosterPauses(room.env)
+        ? room.roster?.linkPaused?.(host) !== false : room.shared?.hostPaused?.(host));
       const silent = quiet(host) || s.removed === null || unverified;
       for (const other of room.links.get(host) || []) {
         if (!room.links.get(other)?.has(host) || !chatMembersRoom.allows(s, "gh:" + other)) continue;

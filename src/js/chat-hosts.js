@@ -1086,8 +1086,9 @@
         }
         status.textContent = (data.partners.length ? active + " of " + data.partners.length + " enabled" : "No mutual links") +
           (data.linked ? " · New links invited" : " · New links paused");
-        pauseAll.disabled = !active && !data.linked;
-        resumeAll.disabled = !paused && data.linked;
+        // An individual choice can belong to a partner on a temporarily empty home.
+        pauseAll.disabled = !active && !data.linked && !data.overrides;
+        resumeAll.disabled = !paused && data.linked && !data.overrides;
         if (focus) ([...list.querySelectorAll("button")].find(b => b.dataset.linkId === focus) || refresh).focus({ preventScroll: true });
         body.scrollTop = scroll;
         place();

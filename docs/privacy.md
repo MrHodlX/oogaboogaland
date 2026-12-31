@@ -679,7 +679,9 @@ broadcast. While streaming, the chat includes removed GitHub account IDs in the 
 report so the island and its occupied homes and venues can withhold invitations. The island replaces
 this list on each update and drops it with the stream. The list stays out of public counts and link
 packets. The host can view their mutual partners' IDs, available display names and stream link status
-in a private reply. A host resume leaves players' own pauses in effect.
+in a private reply. For local voice on numbered homes the chat combines those mutual partners
+across occupied homes, enabled venues and the island when the host uses the controls. The reply
+does not identify the source Room. A host resume leaves players' own pauses in effect.
 Stopping the stream, changing hosts or ending the chat clears the stream choices. Existing voice link asks are unchanged.
 The host's tab passes the link choice with the title for new rooms or through the same origin-checked
 tab exchange for an existing room. The camera tab starts silent.
