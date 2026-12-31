@@ -1,5 +1,6 @@
-// NEW YEAR 2027, temporary (#1861), deferred with new-year.js (`new-year`). Ten silver kites with champagne
+// NEW YEAR 2027, temporary (#1861), deferred with new-year.js (`new-year`). Ten blue crystal kites with champagne
 // hearts dress the Timechain Sphere. A turning inscription stands over a deep blue girdle between two gold rails.
+// One gold star parts with the doors inside the Sphere's wooden frame.
 // Light climbs the cuts in the last minute. At midnight a white-gold wave falls from the crown to the skirt.
 // The painted ball and its shows carry on underneath. Reduced motion keeps the glass lit but still.
 // The island's clouds seem to thin away on their way to the Sphere and gather again past it.
@@ -16,12 +17,13 @@
   const WIDTH = [0, 0.054, 0.103, 0.151, 0.21, 0.27, 0.14, 0,
     0, 0.25, 0.125, 0];
   const GOLD = [255, 206, 119], PEARL = [255, 242, 205], BRASS = [181, 105, 38];
+  const ICE = [123, 222, 249], INK = [9, 19, 52];
   const GLASS = [
-    [[37, 71, 139], [19, 39, 91], [64, 104, 171]],
-    [[177, 205, 233], [108, 151, 200], [226, 239, 251]],
-    [[255, 213, 142], [139, 175, 211], [237, 241, 240]]
+    [[26, 54, 120], [10, 21, 67], [44, 85, 150]],
+    [[77, 163, 201], [46, 85, 160], [163, 217, 232]],
+    [[245, 186, 103], [72, 133, 191], [177, 224, 237]]
   ];
-  const NIGHT = [[12, 25, 66], [18, 37, 88], [26, 51, 116], [15, 31, 76]];
+  const NIGHT = [INK, [16, 32, 76], [22, 46, 99], [11, 24, 62]];
   const smooth = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
   const mesh = () => {
     const g = geometry();
@@ -37,6 +39,88 @@
     const r = at(g, a + w, b, 0.498), d = at(g, a, b - h, 0.498);
     face(g, [l, d, r], color, { emissive: 0.94 });
     face(g, [l, r, u], top, { emissive: 1 });
+  };
+
+  // A gold bezel, four dark facets and a pearl star. The long points follow the cuts in the glass.
+  const pendant = (g, a, b, w, h) => {
+    const tip = (i, r, z) => at(g, a + w * r * Math.sin(i * TAU / 8), b + h * r * Math.cos(i * TAU / 8), z);
+    const m = at(g, a, b, 0.53);
+    for (let i = 0; i < 8; i += 2) {
+      const l = tip(i, 0.88, 0.405), r = tip(i + 2, 0.88, 0.405);
+      face(g, [l, r, tip(i + 2, 1, 0.36), tip(i, 1, 0.36)], i < 4 ? GOLD : BRASS, { emissive: 0.83 });
+      face(g, [r, l, m], NIGHT[i / 2], { emissive: 0.64 });
+      const p = tip(i + 1, 0.18, 0.51);
+      face(g, [m, p, tip(i, 0.8, 0.45)], PEARL, { emissive: 0.94 });
+      face(g, [m, tip(i + 2, 0.8, 0.45), p], GOLD, { emissive: 0.76 });
+    }
+  };
+
+  // Stagger the rockets between the two inscriptions. Their trails turn with the writing.
+  const firework = (g, a, b, radius) => {
+    const sx = radius / Math.cos(b);
+    for (let i = 0; i < 18; i++) {
+      const angle = TAU * i / 18, x = Math.sin(angle), y = Math.cos(angle);
+      const end = i % 3 ? 0.72 : 1, ink = i & 1 ? ICE : GOLD;
+      const spark = (r, d) => at(g, a + sx * (x * r + y * d), b + radius * (y * r - x * d - 0.23 * r * r), 0.41);
+      face(g, [spark(0.16, 0), spark(end * 0.62, 0.031), spark(end * 0.87, 0), spark(end * 0.62, -0.031)],
+        ink, { emissive: 0.85 });
+      jewel(g, a + sx * x * end, b + radius * (y * end - 0.23 * end * end), sx * 0.037, radius * 0.055, ink, PEARL);
+    }
+    jewel(g, a, b, sx * 0.085, radius * 0.14, GOLD, PEARL);
+  };
+
+  // Each leaf carries half the star. Subdivide the broad facets to follow the curved paint under them.
+  const door = (side) => {
+    const g = mesh();
+    const pin = (x, dy, h) => {
+      const y = 2.4 + dy;
+      return pushVert(g, side * x, y, Math.sqrt((R + h) ** 2 - x * x - (y - Y) ** 2));
+    };
+    const set = (color, emissive, ...p) => face(g, side > 0 ? p : p.reverse(), color, { emissive });
+    // Leave the timber's amber strip clear at the top of both leaves.
+    const height = (j) => j === 4 ? 2.335 : j * 0.6;
+    const cut = (i, j) => pin(i * 0.64, height(j), 0.091);
+    for (let i = 0; i < 4; i++) for (let j = -4; j < 4; j++) {
+      const l = cut(i, j), r = cut(i + 1, j), u = cut(i, j + 1), v = cut(i + 1, j + 1);
+      if (j === i) {
+        set(NIGHT[1], 0.72, l, r, v);
+        set(NIGHT[2], 0.72, l, v, u);
+      } else if (j === -i - 1) {
+        set(NIGHT[3], 0.72, l, r, u);
+        set(NIGHT[1], 0.72, u, r, v);
+      } else set(NIGHT[j > i ? 2 : j < -i - 1 ? 3 : 1], 0.72, l, r, v, u);
+    }
+    const ray = (i, r) => pin(r * Math.sin(i * TAU / 16), r * Math.cos(i * TAU / 16), 0.15);
+    const hub = pin(0, 0, 0.168);
+    for (let i = 0; i <= 8; i += 2) {
+      const tip = ray(i, i % 4 ? 0.82 : 1.24);
+      if (i) set(BRASS, 0.88, hub, tip, ray(i - 1, 0.3));
+      if (i < 8) set(PEARL, 0.88, hub, ray(i + 1, 0.3), tip);
+    }
+    for (let j = -4; j < 4; j++) {
+      const y = height(j), top = height(j + 1);
+      set(INK, 0.4, pin(0, y, 0.18), pin(0.014, y, 0.18), pin(0.014, top, 0.18), pin(0, top, 0.18));
+    }
+    return g;
+  };
+
+  // Short sections sort with the planks on Canvas. The timber and its name board stay bare.
+  const runner = (flat) => {
+    const g = mesh();
+    const floor = SITE.bridgeFloor + 0.017;
+    const weave = (x0, x1, z0, z1, color, emissive) => {
+      face(g, [pushVert(g, x0, floor, z0), pushVert(g, x0, floor, z1),
+        pushVert(g, x1, floor, z1), pushVert(g, x1, floor, z0)], color, { emissive });
+    };
+    const sections = flat ? 20 : 1;
+    for (let i = 0; i < sections; i++) {
+      const z = 0.3 + 8 * i / sections, end = 0.3 + 8 * (i + 1) / sections;
+      weave(-2.08, 2.08, z, end, NIGHT[1], 0.46);
+      weave(-2.13, -2.08, z, end, GOLD, 0.72);
+      weave(2.08, 2.13, z, end, GOLD, 0.72);
+    }
+    weave(-2.13, 2.13, 8.3, 8.35, GOLD, 0.72);
+    return g;
   };
 
   // Coast to a stop at -20, leave at +30. Recover the lost angle over the next 50 seconds.
@@ -102,7 +186,7 @@
   const EDGE = [8, 12, 26];
   const IVORY = [EDGE, GOLD, [255, 241, 207], [211, 129, 46], EDGE];
   const ORANGE = [EDGE, [255, 201, 70], [255, 120, 9], [199, 68, 7], EDGE];
-  const EMIT = [0.22, 0.93, 1, 0.89, 0.22];
+  const EMIT = [0.22, 0.84, 0.84, 0.79, 0.22];
 
   // A short warm spill and a cool diffraction star. Both die out inside the quad.
   const picture = (star) => {
@@ -199,6 +283,13 @@
       }
       panel(forward ? p : q, forward ? q : p, v, kind);
     };
+    // Bring the glass all the way to both poles, including the crown under the falling block.
+    const south = point(0, -Math.PI / 2), north = point(0, Math.PI / 2), cap = LAT[LAT.length - 1];
+    for (let i = 0; i < 20; i++) {
+      const a = i * HALF, end = (i + 1) * HALF;
+      panel(south, point(end, LAT[0]), point(a, LAT[0]), 0);
+      panel(north, point(a, cap), point(end, cap), 1);
+    }
     for (let i = 0; i < 10; i++) {
       const a = i * 2 * HALF;
       for (let k = 0; k < LAT.length - 1; k++) {
@@ -209,10 +300,12 @@
         }
       }
       if (i) {
+        pendant(rails, a, -0.058, 0.082, 0.144);
         light(1, a, -0.058, 1.54, 0, false);
         light(1, a - 0.18, -0.19, 1.18, 0, false);
         light(1, a + 0.18, -0.19, 1.18, 0, false);
       }
+      pendant(rails, a, 1.12, 0.109, 0.078);
       light(1, a, 1.12, 1.48, 0, false);
       light(1, a + HALF, -0.42, 1.30, 0, false);
       light(1, a + 0.13, -0.66, 1.22, 0, false);
@@ -253,21 +346,25 @@
       }
     }
 
-    // The jambs curve in to meet the lower rail just outside the name board.
-    for (const side of [-1, 1]) {
-      let last;
-      for (let i = 0; i <= 16; i++) {
-        const b = -0.265 + (LOW - 0.019 + 0.265) * i / 16;
-        const a = side * (HALF + 0.018 + 0.042 * (1 - smooth((i - 10) / 6)));
-        const row = [at(rails, a - 0.016, b, 0.39), at(rails, a, b, 0.44),
-          at(rails, a + 0.016, b, 0.39)];
-        if (last) {
-          face(rails, [last[0], last[1], row[1], row[0]], side < 0 ? GOLD : BRASS, { emissive: 0.88 });
-          face(rails, [last[1], last[2], row[2], row[1]], side < 0 ? BRASS : GOLD, { emissive: 0.88 });
-        }
-        if (i & 1) jewel(rails, a, b, 0.013, 0.016, GOLD, PEARL);
-        last = row;
-      }
+    // Keep the glass behind the wooden posts. Above the opening it tucks under the name board.
+    const pane = (a, end, b, t, depth = 0.25) => {
+      const l = at(rails, a, b, depth), r = at(rails, end, b, depth);
+      const u = at(rails, a, t, 0.25), v = at(rails, end, t, 0.25);
+      const m = at(rails, (a + end) / 2, (b + t) / 2, depth + 0.035);
+      face(rails, [l, r, m], NIGHT[0], { emissive: 0.65 });
+      face(rails, [r, v, m], GLASS[0][0], { emissive: 0.68 });
+      face(rails, [v, u, m], GLASS[0][2], { emissive: 0.7 });
+      face(rails, [u, l, m], NIGHT[2], { emissive: 0.65 });
+    };
+    const jamb = 0.19;
+    for (let i = -2; i < 2; i++) {
+      const a = i * 0.1, end = (i + 1) * 0.1;
+      pane(a, end, LAT[4], -0.227);
+      pane(a, end, 0.14, LOW, 0.065);
+    }
+    for (let k = 4; k < 7; k++) {
+      pane(-HALF, -jamb, LAT[k], LAT[k + 1]);
+      pane(jamb, HALF, LAT[k], LAT[k + 1]);
     }
 
     // A dark shoulder on either side of the polished bevel. Divide long runs to follow the sphere.
@@ -311,6 +408,8 @@
     };
     const previous = String(year - 1), next = String(year);
     for (const front of [0, Math.PI]) {
+      firework(common, front + Math.PI / 2, 0.633, 0.218);
+      for (const side of [-1, 1]) firework(common, front + Math.PI / 2 + side * 0.33, 0.54, 0.101);
       for (let i = 0; i < 4; i++) {
         const a = front + (i - 1.5) * 0.307;
         if (previous[i] === next[i]) glyph(common, +next[i], a, 0);
@@ -340,6 +439,35 @@
     addChild(wheel, writing, old, fresh);
     addChild(node, solid(belt), edging, wheel);
     addChild(root, node);
+    // Inherit the real leaves' slide and the passage's camera hides, without touching the crossing or its picks.
+    const carpet = solid(runner(flat)), left = solid(door(-1)), right = solid(door(1));
+    addChild(site.entrance, carpet);
+    addChild(site.doors[0], left);
+    addChild(site.doors[1], right);
+    // Canvas sorts whole faces by their centres. Keep the paint behind the crystal, the controls ahead of
+    // the posts, and the star above the glass on its own leaf. No change to the pick geometry.
+    const biases = [];
+    if (flat) {
+      const bias = (n, depth) => {
+        biases.push({ n, depth: n.depthBias });
+        n.depthBias = depth;
+      };
+      for (const n of site.outer.children) bias(n, 2);
+      for (const n of site.doors) bias(n, 0.6);
+      bias(site.bridge, 0.46);
+      bias(site.entrance, -0.62);
+      for (const n of site.entrance.children) if (n !== carpet) bias(n, -0.82);
+      bias(site.keypad, -1.07);
+      for (const n of site.keypad.children) bias(n, -1.11);
+      for (const n of [left, right]) {
+        const x = n === left ? -1.25 : 1.25;
+        BL.models.moved(n.geometry, -x, -2.4, -R);
+        n.position = { x, y: 2.4, z: R };
+        const faces = n.geometry.faces;
+        for (let i = 0; i < faces.length; i++) faces[i].layer = i;
+      }
+      writing.depthBias = old.depthBias = fresh.depthBias = -1.4;
+    }
     // The painted ₿s are batches, which `cameraHidden` does not hide on WebGL.
     const logos = site.logoBatches.map(({ node: n }) => ({ n, count: n.drawInstanceCount }));
     for (const { n } of logos) n.drawInstanceCount = 0;
@@ -355,7 +483,7 @@
 
     // `away`: the Sphere is off the map (Cloud Hopper), and its dress with it.
     const update = (since, away) => {
-      node.visible = !away;
+      node.visible = carpet.visible = left.visible = right.visible = !away;
       for (let i = 0; i < batches.length; i++) batches[i].visible = !away;
       if (away) {
         for (let i = 0; i < passing.length; i++) passing[i].copy.visible = false;
@@ -377,6 +505,7 @@
       fresh.scale.x = fresh.scale.y = fresh.scale.z = lit ? 1 : 0.01;
       writing.glow = old.glow = fresh.glow = still ? 1 : 0.47 + 0.48 * power + 0.34 * fire;
       edging.glow = still ? 0.88 : 0.51 + 0.35 * power + 0.28 * fire;
+      carpet.glow = left.glow = right.glow = still ? 0.94 : 0.86 + 0.1 * power + 0.22 * fire;
 
       for (let i = 0; i < passing.length; i++) {
         const n = passing[i].n, copy = passing[i].copy, p = n.position, q = copy.position;
@@ -410,9 +539,8 @@
           const crest = onset * (1 - smooth((age - 0.18) / 0.68));
           const wake = onset * (1 - smooth(age / 3.45));
           const wave = 0.30 + 0.49 * a + 0.19 * b;
-          d[o + 16] = power * wave + 0.43 * climb + 0.80 * crest + 0.34 * wake;
-          d[o + 17] = Math.min(1, (k === 0 ? 0.04 : 0.15) * a * b +
-            0.19 * climb + 0.60 * crest + 0.20 * wake);
+          d[o + 16] = power * wave + 0.24 * climb + 0.80 * crest + 0.34 * wake;
+          d[o + 17] = (k === 0 ? 0.02 : 0.07) * a * b + 0.09 * climb + 0.47 * crest + 0.12 * wake;
         }
         n.instanceVersion++;
       }
@@ -440,7 +568,7 @@
             alpha = still ? 0.19 : 0.015 + 0.75 * pulse * pulse * power + 0.54 * white;
             size *= 0.72 + 0.28 * Math.max(pulse, white);
           } else {
-            alpha = (p.coin ? 0.15 : 0.22) * power + (p.coin ? 0.08 : 0.16) * fire;
+            alpha = (p.coin ? 0.1 : 0.12) * power + (p.coin ? 0.08 : 0.16) * fire;
           }
           alpha *= smooth(4 * facing / dist);
           if (alpha < 0.01) continue;
@@ -480,6 +608,10 @@
     };
 
     const dispose = () => {
+      for (const { n, depth } of biases) n.depthBias = depth;
+      removeChild(site.entrance, carpet);
+      removeChild(site.doors[0], left);
+      removeChild(site.doors[1], right);
       for (const { n, count } of logos) n.drawInstanceCount = count;
       for (const { n, copy } of passing) {
         BL.scene.hideFromCamera(n, node, false);
