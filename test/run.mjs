@@ -52408,6 +52408,14 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   out.rode = await look();
   await drag({ x: 195, y: 300 }, 80, 0, () => wait(0.1));
   out.turned = await look();
+  // A finger already on the view as the ride starts, the other thumb tapping the paw: it turns the view by its own travel
+  // alone, never by the last drag's (the review of #2115).
+  await tap("#pet-hud"); await wait(1.2); await wait(1);
+  const held = { x: 195, y: 300, id: 1 };
+  await touch("touchStart", [held]); await b.evaluate("document.getElementById('pet-hud').click()"); await wait(1.2);
+  out.heldOn = await look();
+  for (let i = 1; i <= 4; i++) await touch("touchMove", [{ ...held, x: held.x - 15 * i }]);
+  await wait(0.1); out.heldTurn = await look(); await touch("touchEnd");
   await tap("#act"); await wait(0.15);
   out.jumped = await look();
   await wait(1.5);
@@ -52425,8 +52433,17 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off; a small pet is driven alone, and without a pet there is no paw",
     out.none.label === "" && out.reach.every(Boolean) && out.before.label === "Ride your pet" && out.on.mounted && out.on.note === "Dismount" && out.on.pressed === "true"
     && far(out.on, out.rode) > 0.5 && Math.hypot(out.rode.own[0] - out.on.own[0], out.rode.own[1] - out.on.own[1]) > 0.5 && Math.abs(out.turned.yaw - out.rode.yaw) > 0.1 && out.jumped.hop > 0.05
-    && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
+    && out.heldOn.mounted && out.heldTurn.yaw - out.heldOn.yaw > 0.05 && out.heldTurn.yaw - out.heldOn.yaw < 0.25 && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
     && out.small.label === "Drive your pet" && out.solo.solo && out.solo.note === "Return to Ooga" && far(out.solo, out.drove) > 0.5 && out.solo.own.join() === out.drove.own.join() && !out.home.solo, JSON.stringify(out));
+} };
+// A device that keeps the island while its visitor is elsewhere gives the pilot back by `resume`, the paw with it.
+const petPawKept = { name: "pet paw kept island", why: "regression: (the review of #2115) on a phone that keeps the island, the paw stood after a trip away and back but a tap did nothing", run: async (b) => {
+  const go = async (to) => { await b.evaluate(`__ooga.go("${to}")`); if (!await untilPage(b, `__ooga.scene === "${to}" && !__ooga.transitioning`)) throw Error(`No arrival at ${to}`); };
+  const tap = () => b.evaluate(`(() => { const B = __ooga, paw = document.getElementById("pet-hud"), on = () => paw.getAttribute("aria-pressed") === "true" && !document.getElementById("pet-note").hidden;
+    if (!B.crew.player) B.pilot.possess([...B.cavemen.values()].find((o) => o.pet?.node.visible)); B.advance(2, 1 / 60); const shown = !paw.hidden && !on();
+    paw.click(); B.advance(0.2, 1 / 60); const started = on(); paw.click(); B.advance(1.5, 1 / 60); return { shown, on: started, off: !on() }; })()`);
+  const before = await tap(); await go("lab"); await go("hub"); const after = await tap();
+  record("pet paw kept island: the paw gets on and off the pet before a trip to another place and after it", [before, after].every((r) => r.shown && r.on && r.off), JSON.stringify({ before, after }));
 } };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
@@ -52783,6 +52800,7 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
   record("timechain keypad phone: in first person every physical key, 1–9, 0, Back, Enter and Directory, is on screen with nothing over it", keys.length === 13 && keys.every((k) => k.on && k.free), JSON.stringify(keys));
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
+scene("hub", { label: "pet paw phone", query: "character=Bitcoin-Bill&hubcache=keep&pos=0", opts: PHONE_SIZE, steps: [petPawKept] });
 for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: [carnivalPhone(kind)] });
 scene("arcade", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] })] });
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });

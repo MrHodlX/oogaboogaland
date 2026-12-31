@@ -322,7 +322,9 @@
     const petPinch = (e) => {
       const a = petFingerA, b = petFingerB;
       const f = a.id === e.pointerId ? a : b.id === e.pointerId ? b : null;
-      if (e.type === "pointerdown") {
+      petDragX = petDragY = 0;
+      // A finger already down when the ride began is taken up at its first move, which turns nothing.
+      if (e.type === "pointerdown" || !f && e.type === "pointermove" && e.buttons) {
         const free = f || (a.id < 0 ? a : b.id < 0 ? b : null);
         if (free) { free.id = e.pointerId; free.x = e.clientX; free.y = e.clientY; }
       } else if (f && e.type === "pointermove") {
@@ -4338,6 +4340,7 @@
       disposed = false;
       active = true;
       resetPad();
+      if (coarse && petView && petButton) petButton.onclick = petTap;
       controls.resume(); carryCursor.resume();
       window.addEventListener("mousemove", aimMouseMove);
       window.addEventListener("pointerup", aimMouseUp);
