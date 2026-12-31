@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P08](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P09](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -63,10 +63,10 @@ Enforce existing limits, including one hosted chat per account, until separately
 
 ### Reserving hosting
 
-The [server meter](../worker/src/ooga-plus-hosting.js) has a disabled
-[Voice Only pilot](ooga-chat-hosts.md#voice-only-pilot). Only offline fixtures supply
-its sender. The [poker pilot](#private-poker-suites) checks admission. P09–P11
-cover the other hosts. Keep existing paths unchanged until each
+The [server meter](../worker/src/ooga-plus-hosting.js) has disabled
+[Voice Only](ooga-chat-hosts.md#voice-only-pilot) and [Go Live](ooga-chat-hosts.md#go-live-pilot)
+pilots. Only offline fixtures supply their senders. The [poker pilot](#private-poker-suites)
+checks admission. P10–P11 cover the other hosts. Keep existing paths unchanged until each
 controller has an approved budget, trusted delivery counts and a tested stop mechanism.
 Configure version 1 separately for each action. Supply platform slots and, for media,
 the audience ceiling, monthly milliseconds and outbound bytes, and a per-window byte
@@ -114,6 +114,15 @@ Disable `OOGA_PLUS_USAGE` to hide totals independently of the account panel. Sto
 new admissions before a writer rollback, drain outstanding windows and keep the
 table. A previous Worker can ignore it. Drain metered chats before a rollback to
 a Worker that cannot enforce their limits. No deployment settings change here.
+
+### Gameplay hosting
+
+Starting Go Live needs both `chat.host` and `stream.host`. Confirming an upgrade
+reserves only `stream.host` against the same hosting session. Only the current host who
+started the chat may upgrade. Video has its own budget and hard stop. Stop video on handover, failed public view checks
+or loss of stream access. Keep the original voice payer and close the room when
+voice can no longer renew. Delivered video can keep muted voice active without
+a voice debit. An empty stream cannot keep an empty chat open.
 
 ### Private poker suites
 

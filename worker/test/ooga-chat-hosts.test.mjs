@@ -1,7 +1,7 @@
 // Hosted chats (docs/ooga-chat-hosts.md) through their objects on a fake host: starting one in the directory, a chat's
 // socket (protocol 2), a request answered, an invite taken up, a host's mute, removal, co-hosts' limits, the host's hold
 // and succession, the end, one voice an account across chats, and the bridge reaching only a live chat.
-// The Voice Only pilot exercises both signed routes with an in-memory meter and a simulated sender.
+// The voice and gameplay pilots exercise both signed routes with an in-memory meter and simulated senders.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1, readJsonc } from "./cloudflare-host.mjs";
@@ -295,13 +295,13 @@ const signedRoutes = async (t, pilot) => {
   const oc = { ...config("ooga-chat.").vars, DB: memoryD1(new URL("../chat/migrations/", import.meta.url)),
     GITHUB_CLIENT_SECRET: "fixture", OBL: { call: (envelope) => handleEnvelope(w.env, envelope, OPS) } };
   t.after(() => { DB.raw.close(); oc.DB.raw.close(); });
-  const post = (url, cookie, zone, voiceReset) => new Request(url, { method: "POST", headers: { origin: new URL(url).origin, cookie },
-    body: JSON.stringify({ title: "Team", zone, voiceReset, open: !pilot, id: "gh:95375789", login: "w-s-bitcoin",
+  const post = (url, cookie, zone, voiceReset, streamReset) => new Request(url, { method: "POST", headers: { origin: new URL(url).origin, cookie },
+    body: JSON.stringify({ title: "Team", zone, voiceReset, streamReset, open: !pilot, id: "gh:95375789", login: "w-s-bitcoin",
       plus: true, team: true, enabled: ["chat.host", "stream.host"] }) });
-  const startIsland = async (id, login, zone = "live", reset) => {
+  const startIsland = async (id, login, zone = "live", reset, streamReset) => {
     await db.upsertPlayerFromGitHub(DB, { id, login });
     const token = await db.createSession(DB, id, "test");
-    const req = post(w.env.SITE_ORIGIN + "/api/chats", "__Host-obl_session=" + token, zone, reset);
+    const req = post(w.env.SITE_ORIGIN + "/api/chats", "__Host-obl_session=" + token, zone, reset, streamReset);
     return island.handleChats(req, w.env, new URL(req.url));
   };
   const startChatApp = async (id, login, provider = "github", reset) => {
@@ -416,6 +416,252 @@ const pilotRoutes = async t => {
   return { ...routes, sender, start, quote, usage: async id => readHostingUsage(DB, id, now, (await readCoverage(DB, id, now)).since),
     expire: () => recordTermEvent(DB, term, "reverse", now) };
 };
+
+const liveRoutes = async t => {
+  const routes = await pilotRoutes(t);
+  const { sender, w, startIsland } = routes;
+  await refresh(routes.DB, [42, 101]);
+  const video = { ...sender, async limits() { return { slots: 2, viewers: 1, ms: 120000, bytes: 3000, windowBytes: 1000 }; } };
+  const room = { public: true, async broadcastPublic(id) { return id === 1 && this.public; },
+    async chatMembers() { return { ok: true }; }, async chatVoice() { return { ok: true }; } };
+  const pilot = { OOGA_PLUS_LIVE: "1", STREAM_HOSTING: video, ROOM: { getByName: () => room } };
+  Object.assign(w.env, pilot, { REALTIME_APP_ID: "fixture" });
+  Object.assign(w.directory.env, pilot);
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const { tracks = [] } = init.body ? JSON.parse(init.body) : {};
+    return Response.json({ tracks: tracks.map((track, i) => ({ ...track, mid: String(i) })),
+      sessionDescription: { type: tracks[0]?.location === "local" ? "answer" : "offer", sdp: "v=0" } });
+  });
+  const direct = (offer, reset = offer?.resetAt) => startIsland(1, "amy", "live", offer?.voice.resetAt, reset);
+  const join = async response => {
+    assert.equal(response.status, 201);
+    const { chat } = await response.json();
+    const host = await connect(w, chat.id, 1, { principal: "ob_1" });
+    const { a, ctx } = w.objects.get(chatName(chat.id));
+    const call = (p, action, extra = {}) => a.mediaRequest("gameplay", new Request("https://audience.invalid/media/gameplay", {
+      method: "POST", headers: { "x-audience-principal": JSON.stringify(p === host ? who(1, { principal: "ob_1" }) : who(3)) },
+      body: JSON.stringify({ connection: p.connId, action, token: "token123", sdp: "v=0", mids: ["0", "1"], playable: true, mbps: 2, ...extra }),
+    }));
+    return { chat, a, ctx, host, call };
+  };
+  const open = async () => join(await direct((await (await direct()).json()).allowance));
+  return { ...routes, room, video, direct, join, open };
+};
+
+test("contract: Go Live confirms both limits, binds the publisher and free viewer and stops only exhausted gameplay", async t => {
+  const { w, video, sender, direct, join, usage } = await liveRoutes(t);
+  const q = await direct();
+  assert.equal(q.status, 200);
+  assert.match(q.headers.get("cache-control"), /no-store/);
+  const { allowance } = await q.json();
+  assert.equal(allowance.bytes, 3000);
+  assert.equal(allowance.voice.bytes, 10000000);
+  assert.equal((await direct(allowance, allowance.resetAt - 1)).status, 200);
+  assert.deepEqual(await usage(1), []);
+  assert.equal(w.directory.list().length, 0);
+  const { a, host, call, chat } = await join(await direct(allowance));
+  assert.equal(sender.active.session, video.active.session);
+  assert.notEqual(sender.active.lease, video.active.lease);
+  assert.doesNotMatch(JSON.stringify([w.directory.list(), a.chatInfo(), a.summaryOf(), host.ws.sent]), /stream\.host|resetAt|stopAt|windowBytes/);
+  const guest = await connect(w, chat.id, 3), other = await connect(w, chat.id, 3);
+  assert.equal((await call(guest, "publish")).status, 403);
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  const attempts = await Promise.all([call(guest, "watch"), call(other, "watch")]);
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+  const watcher = attempts[0].ok ? guest : other;
+  assert.equal(a.gameplay.info().full, true);
+  assert.ok((await call(watcher, "answer")).ok);
+  assert.ok((await call(watcher, "ready")).ok);
+  assert.equal(video.sessions, 2);
+  assert.equal(sender.sessions, 0);
+  for (let i = 0; i < 3; i++) {
+    video.ms = 5000;
+    video.bytes = 1000;
+    now += 25000;
+    await a.alarm();
+    assert.equal(a.roles.ended, false);
+  }
+  await w.settle();
+  assert.equal(video.active, null);
+  assert.equal(a.chat.zone, "none");
+  assert.equal(a.summaryOf().stream, undefined);
+  assert.equal(a.gameplay.info().full, false);
+  const [voice, stream] = await usage(1);
+  assert.equal(voice.ms, allowance.voice.ms, "mute does not consume voice or close a watched broadcast");
+  assert.equal(stream.bytes, 0);
+  assert.equal(stream.stopAt, null);
+  assert.deepEqual(await usage(3), []);
+  assert.equal((await (await call(host, "start")).json()).error.code, "stream_exhausted");
+});
+
+test("rule: a Go Live upgrade quotes only gameplay, keeps the voice lease and ends publication on handover", async t => {
+  const { w, video, sender, quote, start, join } = await liveRoutes(t);
+  const { a, host, call, chat } = await join(await start(false, (await quote(false)).resetAt));
+  const first = sender.active;
+  const q = await call(host, "start");
+  assert.equal(q.status, 200);
+  assert.match(q.headers.get("cache-control"), /no-store/);
+  const { allowance } = await q.json();
+  assert.equal(allowance.voice, undefined);
+  assert.equal(video.active, null);
+  assert.ok((await call(host, "start", { streamReset: allowance.resetAt, linkSpeakers: false })).ok);
+  assert.equal(sender.active, first);
+  assert.equal(video.active.session, first.session);
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  assert.equal(a.summaryOf().stream.linked, false);
+  const next = await connect(w, chat.id, 2, { principal: "ob_2" });
+  assert.ok((await ask(host, { type: "cohost", id: "gh:2", on: true })).ok);
+  assert.ok((await ask(next, { type: "cohostAnswer", accept: true })).ok);
+  assert.ok((await ask(host, { type: "handover", id: "gh:2" })).ok);
+  await w.settle();
+  assert.equal(a.roles.host, "gh:2");
+  assert.equal(video.active, null);
+  assert.equal(sender.active, first);
+  assert.equal(a.chat.zone, "none");
+  assert.equal(a.summaryOf().stream, undefined);
+  assert.equal((await call(host, "publish")).status, 403);
+  const upgrade = await a.gameplay.request(a.model.conns.get(next.connId), { action: "start" });
+  assert.equal((await upgrade.json()).error.code, "starter_required", "handover cannot spend or disclose another host's allowance");
+  assert.equal(sender.active, first);
+});
+
+test("rule: Go Live with missing enforcement never opens through the ordinary roster or leaves voice running", async t => {
+  const { w, DB, video, sender, direct, usage } = await liveRoutes(t);
+  DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (1, 1, 'fixture')");
+  delete w.directory.env.STREAM_HOSTING;
+  assert.equal((await direct()).status, 503);
+  w.directory.env.STREAM_HOSTING = video;
+  const offer = (await (await direct()).json()).allowance;
+  video.activate = async () => false;
+  assert.equal((await direct(offer)).status, 503);
+  assert.equal(sender.active, null);
+  assert.equal(w.directory.list().length, 0);
+  assert.deepEqual((await usage(1)).map(x => x.stopAt), [null, null]);
+});
+
+test("rule: Go Live rechecks publication after negotiation and never advertises a revoked camera", async t => {
+  const { open, DB, sender, video } = await liveRoutes(t);
+  const { a, call, host } = await open();
+  assert.ok((await call(host, "publish")).ok);
+  DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (1, 0, 'fixture')");
+  assert.equal((await call(host, "ready")).status, 403);
+  assert.equal(a.summaryOf().publisher, undefined);
+  assert.equal(video.active, null);
+  assert.equal(a.chat.zone, "none");
+  now += 25000;
+  await a.alarm();
+  assert.equal(sender.active, null);
+  assert.equal(a.roles.ended, true);
+});
+
+test("rule: Go Live requires a public view before starting and on camera resume", async t => {
+  const { room, direct, sender, video, open, startIsland } = await liveRoutes(t);
+  room.public = false;
+  assert.equal((await (await direct()).json()).error.code, "public_view_required");
+  room.broadcastPublic = async () => true;
+  assert.equal((await (await startIsland(3, "cyd")).json()).error.code, "capability_required");
+  const { a, host, call } = await open();
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  assert.ok((await call(host, "pause")).ok);
+  assert.equal(a.gameplay.info().phase, "paused");
+  room.broadcastPublic = async () => false;
+  assert.equal((await call(host, "publish")).status, 403);
+  assert.equal(video.sessions, 1);
+  assert.equal(video.active, null);
+  assert.ok(sender.active);
+  assert.equal(a.chat.zone, "none");
+});
+
+test("rule: Go Live gives up both holds when the last gameplay slot is taken before confirmation", async t => {
+  const { w, direct, sender, video, usage, DB, quote } = await liveRoutes(t);
+  const { allowance } = await (await direct()).json();
+  // Fill the single sender slot after the quote, independently of the directory.
+  const { createHostingMeter } = await import("../src/ooga-plus-hosting.js");
+  video.limits = async () => ({ slots: 1, viewers: 1, ms: 120000, bytes: 3000, windowBytes: 1000 });
+  const meter = createHostingMeter({ version: 1, limits: { "stream.host": await video.limits() } });
+  const { upsertPlayerFromGitHub } = await import("../src/db.js");
+  await upsertPlayerFromGitHub(DB, { id: 42, login: "member" });
+  const ctx = { eligible: true, capacity: true, viewers: 1 };
+  const ticket = await meter.preview(w.env, { id: 42, action: "stream.host", session: "other-stream" }, ctx);
+  assert.equal((await meter.reserve(w.env, ticket, ctx)).state, "reserved");
+  const result = await direct(allowance);
+  assert.equal((await result.json()).error.code, "streams_full");
+  assert.equal(sender.active, null);
+  assert.equal(video.active, null);
+  assert.equal(w.directory.list().length, 0);
+  assert.equal((await usage(1))[0].stopAt, null);
+  assert.equal((await quote(true)).ms, allowance.voice.ms);
+});
+
+test("rule: Go Live viewer reconnect and a pending watch cannot outlive a host stop", async t => {
+  const { w, video, sender, open } = await liveRoutes(t);
+  const { a, host, call, chat } = await open();
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  const first = await connect(w, chat.id, 3);
+  assert.ok((await call(first, "watch")).ok);
+  assert.ok((await call(first, "answer")).ok);
+  assert.ok((await call(first, "ready")).ok);
+  await a.webSocketClose(first.ws);
+  assert.equal(a.gameplay.info().full, false);
+  const back = await connect(w, chat.id, 3);
+  const waiting = Promise.withResolvers(), release = Promise.withResolvers();
+  video.newSession = async () => { waiting.resolve(); return release.promise; };
+  const pending = call(back, "watch");
+  await waiting.promise;
+  assert.ok((await call(host, "stop")).ok);
+  release.resolve({ sessionId: "stale-viewer" });
+  assert.equal((await pending).status, 409);
+  await w.settle();
+  assert.equal(a.chat.zone, "none");
+  assert.equal(a.gameplay.info().full, false);
+  assert.equal(video.active, null);
+  assert.ok(sender.active);
+});
+
+test("rule: Go Live never hands an active camera to a second client, even at renewal", async t => {
+  const { w, sender, video, open } = await liveRoutes(t);
+  const { a, host, call, chat } = await open();
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  const other = await connect(w, chat.id, 1);
+  assert.equal((await a.gameplay.request(a.model.conns.get(other.connId), { action: "publish" })).status, 403);
+  const waiting = Promise.withResolvers(), release = Promise.withResolvers();
+  const seal = video.finish.bind(video);
+  video.finish = async (...args) => { waiting.resolve(); await release.promise; return seal(...args); };
+  now += 25000;
+  const renewing = a.alarm();
+  await waiting.promise;
+  const closing = a.gameplay.request(a.model.conns.get(other.connId), { action: "stop" });
+  release.resolve();
+  await renewing;
+  assert.ok((await closing).ok);
+  await w.settle();
+  assert.equal(video.active, null);
+  assert.ok(sender.active);
+  assert.equal(a.chat.zone, "none");
+  assert.equal(a.summaryOf().publisher, undefined);
+});
+
+test("rule: an expired Go Live publisher cannot resume after sleep or renew voice", async t => {
+  const { w, open, expire, sender, video } = await liveRoutes(t);
+  const { ctx, host, call } = await open();
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  await w.settle();
+  await expire();
+  const wake = new Audience(ctx, w.env);
+  await w.settle();
+  assert.equal(wake.chat.zone, "none");
+  assert.equal(video.active, null);
+  now += 25000;
+  await wake.alarm();
+  assert.equal(sender.active, null);
+  assert.equal(wake.roles.ended, true);
+});
 
 test("contract: both signed routes quote and start Voice Only with independent coverage, never Go Live", async t => {
   const { w, DB, quote, start, sender, usage, startIsland, startChatApp } = await pilotRoutes(t);

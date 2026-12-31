@@ -3,7 +3,7 @@
 // list, the rules and each chat's object are one. ChatDirectory checks host access on each start; the
 // principal handed to a chat is the island's own (`ob_<GitHub id>`), so a chat tells it apart from an Ooga Chat one.
 //   GET  /api/chats                 the live chats, through a short edge cache
-//   POST /api/chats                 quote or start one with `{ title, zone, open, linkSpeakers?, voiceReset? }`
+//   POST /api/chats                 quote or start one with `{ title, zone, open, linkSpeakers?, voiceReset?, streamReset? }`
 //   POST /api/chats/player          Online Oogas preview lookup: one public directory entry or null
 //   GET  /api/chats/<id>/live       the chat's socket (audience protocol 2)
 //   POST /api/chats/<id>/media/<op> its media, as Ooga Chat's `/api/chat/media/<op>`
@@ -77,7 +77,7 @@ export const handleChats = async (request, env, url) => {
     const res = await startChat(env, { id: `gh:${found.player.id}`, login: found.player.login, display: found.player.display, character: found.character ? found.character.handle : null }, body, true);
     if (res.allowance) return json({ allowance: res.allowance }, 200, { "cache-control": "private, no-store" });
     if (res.ok) return json({ chat: res.chat }, 201);
-    return json({ error: { code: res.code, retryable: !!res.retryable, ...(res.retryAfter ? { retryAfter: res.retryAfter } : {}) } }, res.code === "capability_required" || res.code === "voice_exhausted" ? 403 : res.code === "unavailable" ? 503 : res.code === "already_hosting" ? 409 : res.retryable ? 429 : 400);
+    return json({ error: { code: res.code, retryable: !!res.retryable, ...(res.retryAfter ? { retryAfter: res.retryAfter } : {}) } }, res.code === "capability_required" || res.code === "voice_exhausted" || res.code === "stream_exhausted" || res.code === "public_view_required" ? 403 : res.code === "unavailable" ? 503 : res.code === "already_hosting" ? 409 : res.retryable ? 429 : 400);
   }
   if (parts.length === 1 && id === "player" && request.method === "POST") {
     if (!(await allowed(env.ROOM_LIMITER, `chat-preview:${found.player.id}`)))

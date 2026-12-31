@@ -106,7 +106,10 @@ export const createHostingMeter = ({ version, limits = {}, team, clock = Date.no
     if (!start) return { state: "preview", id, action, session, request: crypto.randomUUID(), lease: previous, validUntil: Math.min(now + WINDOW, reset),
       ms: media ? left : null, bytes: media ? data : null, resetAt,
       low: media && (left <= rule.ms / 10 || data <= rule.bytes / 10) };
-    const idle = renew && !row.sent_ms ? row.idle_since : checked;
+    // A muted host may be delivering gameplay to the same chat. Only the
+    // server's settled video window can keep idle voice open, without a debit.
+    const active = row?.sent_ms || action === "chat.host" && context.videoDelivered === true;
+    const idle = renew && !active ? row.idle_since : checked;
     const stop = Math.min(checked + Math.min(WINDOW, left), reset, since === null ? reset : paidThrough, media ? idle + IDLE : Infinity);
     if (stop <= checked) return deny;
     const result = await db.prepare(reserveSQL).bind(id, action, session, crypto.randomUUID(), previous, checked, stop,

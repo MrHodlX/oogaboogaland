@@ -3355,6 +3355,17 @@ export class Room extends DurableObject {
   }
   // Controls show the saved relationship. Cross-room audio must also respect temporary pauses.
   linkViewOf(id, audible = false) { return linkView(audible ? this.audibleLinks || this.links : this.links, id); }
+  // Private Audience RPC. Null means this Room does not own the player.
+  broadcastPublic(id) {
+    const p = this.players.get(id);
+    if (!p) return null;
+    if (!p.body || p.held || !p.visible || p.cabinet || p.suiteEntry || p.pokerVoice != null) return false;
+    if (p.zone !== "emberden-aquarium") return !!broadcastWire.scope(p.zone);
+    if (!p.suite) return true;
+    const view = this.suiteViews[p.suite.index];
+    return view?.locked === false && view.generation === p.suite.generation && view.members.includes(id);
+  }
+
   // Private Audience RPC. Only mutual partners are eligible for a host's stream controls.
   async streamPartners(host) {
     // With numbered homes the island owns the links but has no players or route feed.

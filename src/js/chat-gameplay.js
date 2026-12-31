@@ -72,7 +72,7 @@
       const game = room.chat?.gameplay, phase = game?.phase || "paused";
       const viewing = !!peer?.video, playing = viewing && peer.ready, live = phase === "live";
       const blocked = !host && !viewing && (reason() || (poor ? "Connection too weak for gameplay." :
-        full || game?.full ? "All 25 places are taken. Voice and chat are still available." : ""));
+        full || game?.full ? "All gameplay places are taken. Voice and chat are still available." : ""));
       const muted = globalMute || !host && localMute;
       const state = !host && !live ? phase === "paused" ? "Gameplay paused" : phase === "connecting" ? "Stream starting" : "Gameplay reconnecting" : "";
       box.dataset.live = String(host ? live && !paused : wanted ? playing && live : live);
@@ -186,7 +186,7 @@
       if (peer || !room || !connection) return;
       if (host && !BL.gameplayCapture?.safe) { paused = true; waiting = "Gameplay paused · return to a public area."; paint(); return; }
       if (!host && (reason() || room.chat?.gameplay?.full)) {
-        halted = reason() || "All 25 places are taken. Voice and chat are still available.";
+        halted = reason() || "All gameplay places are taken. Voice and chat are still available.";
         return paint();
       }
       halted = "";
@@ -273,7 +273,7 @@
         if (error.code === "viewers_full" || error.name === "NotAllowedError" || error.name === "NotSupportedError") {
           cancel();
           full = error.code === "viewers_full";
-          halted = full ? "All 25 places are taken. Voice and chat are still available." : "Playback is unavailable.";
+          halted = full ? "All gameplay places are taken. Voice and chat are still available." : "Playback is unavailable.";
           waiting = host ? halted : "";
           paint();
         } else lost(p);

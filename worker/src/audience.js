@@ -27,7 +27,7 @@ import { createGameplay } from "./chat-gameplay.js";
 import { DurableObject } from "cloudflare:workers";
 import { appRow, createAudience, DEFAULT_LIMITS, FANOUT_DEFAULT, ID, isZone, ZONES, zoneReactHz } from "./audience-model.js";
 import { decideCapability } from "./chat-capability.js";
-import { activateVoice, finishVoice, stillEligible } from "./ooga-plus-voice.js";
+import { activateMedia, finishMedia, publicView, releaseMedia, stillEligible } from "./ooga-plus-voice.js";
 import { contributorForEnv } from "./contributor-access.js";
 import { oogatron, readContributorSnapshot } from "./contributor-policy.js";
 import { bridgeFeatures } from "./chat-bridge-protocol.js";
@@ -570,7 +570,7 @@ export class Audience extends DurableObject {
     next = Math.min(next, this.media.nextCleanup(), this.gameplay.next());
     if (this.roles) next = Math.min(next, this.roles.nextAt(), this.model.quietUntil(), this.throws.next(Date.now()));
     // Someone on the stage: look for a silent connection every SWEEP_MS (`sweepSilent`).
-    if (this.chat?.voice && !this.roles.ended) next = Math.min(next, this.chat.voice.renewAt);
+    if (this.chat?.voice && !this.roles.ended) next = Math.min(next, this.chat.voice.renewAt, this.chat.video?.renewAt ?? Infinity);
     if (this.chat && this.roles && !this.roles.ended && this.stageHeld()) next = Math.min(next, Date.now() + SWEEP_MS);
     if (this.members.failed && !this.roles.ended) next = Math.min(next, Date.now() + MEMBERS_RETRY_MS);
     if (this.islandWords.size || this.members.gone || this.retiring || this.directoryGone) next = Math.min(next, Date.now() + ISLAND_RETRY_MS);
@@ -582,15 +582,19 @@ export class Audience extends DurableObject {
   async alarm() {
     const now = Date.now();
     if (this.directoryGone) await this.unlist();
-    const voice = this.chat?.voice;
-    if (voice && !this.roles.ended && voice.renewAt <= now) {
+    const voice = this.chat?.voice, video = this.chat?.video;
+    if (voice && !this.roles.ended && (voice.renewAt <= now || video?.renewAt <= now)) {
       let listed;
       try { listed = await this.env.CHATS.getByName(DIRECTORY_NAME).has(this.chat.id); }
       catch { /* A transient outage may recover within this lease. Never extend it on trust. */ }
-      if (listed) await this.renewVoice();
-      else if (listed === false || Date.now() >= voice.stopAt) await this.endVoice();
+      if (listed) {
+        if (video && this.chat.video === video && video.renewAt <= now) await this.renewVideo(video);
+        if (voice.renewAt <= Date.now()) await this.renewVoice();
+      } else if (listed === false || Date.now() >= voice.stopAt) await this.endVoice();
       else {
-        voice.renewAt = Math.min(voice.stopAt, Date.now() + 1000);
+        if (video && this.chat.video === video && Date.now() >= video.stopAt) await this.endGameplay();
+        for (const budget of [voice, this.chat.video]) if (budget && budget.renewAt <= now)
+          budget.renewAt = Math.min(budget.stopAt, Date.now() + 1000);
         if (!this.roles.ended) await this.ctx.storage.put("chat", this.chat);
       }
     }
@@ -1116,6 +1120,7 @@ export class Audience extends DurableObject {
   tellYouId(id, reason = "") { const p = this.model.people.get(id); if (p) for (const connId of p.conns.keys()) this.tellYou(connId, reason); }
 
   async rolesChanged() {
+    if (this.chat.video && this.roles.host !== "gh:" + this.chat.video.id) await this.endGameplay();
     // Setup choices belong only to the host who made them, even before the camera is ready.
     if ((this.chat.pauseLinksFor && this.chat.pauseLinksFor !== this.roles.host) ||
         (this.chat.stream && this.chat.stream.host !== this.roles.host)) {
@@ -1480,7 +1485,9 @@ export class Audience extends DurableObject {
     const voice = this.chat.voice;
     if (this.roles.ended) return;
     if (this.renewing) return this.renewing;
-    this.renewing = finishVoice(this.env, voice, true).then(async next => {
+    const delivered = this.chat.videoDelivered;
+    delete this.chat.videoDelivered;
+    this.renewing = finishMedia(this.env, voice, true, delivered).then(async next => {
       if (next) {
         this.chat.voice = next;
         await this.ctx.storage.put("chat", this.chat);
@@ -1497,7 +1504,7 @@ export class Audience extends DurableObject {
     await this.endChat("ended");
   }
 
-  // Only a stream upgraded from a metered chat can return to Voice Only during the pilot.
+  // An older stream without a voice reservation cannot fall back to unmetered voice.
   stopEndsChat() {
     return this.chat.zone === "live" && !this.chat.voice && this.env.OOGA_PLUS_CHAT === "1" && !!this.env.VOICE_HOSTING;
   }
@@ -1512,7 +1519,7 @@ export class Audience extends DurableObject {
 
   /** The chat ends: everyone hears so, every socket closes, and it leaves the directory. */
   async endChat(reason) {
-    this.gameplay.stop();
+    const stopping = this.chat.video ? this.endGameplay() : this.gameplay.stop();
     this.throws.stop();
     this.textReceipts.clear();
     this.textBuckets.clear();
@@ -1521,7 +1528,8 @@ export class Audience extends DurableObject {
     this.model.expire(Infinity);
     await this.flush();
     if (this.renewing) await this.renewing;
-    if (this.chat.voice && !this.chat.voice.stopped) await finishVoice(this.env, this.chat.voice, false);
+    await stopping;
+    if (this.chat.voice && !this.chat.voice.stopped) await finishMedia(this.env, this.chat.voice, false);
     if (this.env.CHATS) {
       this.directoryGone = this.chat.id;
       await this.ctx.storage.put("directoryGone", this.directoryGone);
@@ -1546,16 +1554,73 @@ export class Audience extends DurableObject {
     await this.scheduleAlarm();
   }
 
+  // Only a fresh, confirmed upgrade can put a new host on air. Stop peers
+  // synchronously before awaiting the sender or directory.
+  async endGameplay() {
+    const video = this.chat.video;
+    delete this.chat.video;
+    this.chat.zone = "none";
+    this.endStreamLinks();
+    this.gameplay.stop();
+    if (!this.roles.ended) {
+      await this.ctx.storage.put("chat", this.chat);
+      this.listed();
+      this.reportMembers(true);
+    }
+    if (!video) return;
+    if (this.renewingVideo) await this.renewingVideo;
+    if (!video.stopped) await finishMedia(this.env, video, false);
+  }
+
+  async renewVideo(video) {
+    if (this.renewingVideo) return this.renewingVideo;
+    if (!await publicView(this.env, video.id)) {
+      if (this.chat.video === video) await this.endGameplay();
+      return;
+    }
+    if (this.chat.video !== video || this.roles.ended || this.renewingVideo) return;
+    this.renewingVideo = finishMedia(this.env, video, true).then(async next => {
+      video.stopped = true;
+      if (this.chat.video !== video || this.roles.ended) {
+        if (next) await finishMedia(this.env, next, false);
+        return;
+      }
+      if (video.delivered) this.chat.videoDelivered = true;
+      if (next) {
+        this.chat.video = next;
+        await this.ctx.storage.put("chat", this.chat);
+      }
+    });
+    try { await this.renewingVideo; } finally { this.renewingVideo = null; }
+    if (this.chat.video === video) await this.endGameplay();
+  }
+
   // Order the reservation with listing updates. A counts change queued while we wait must not
   // put the room back in Voice Only. Check the socket and host again before committing the change.
-  async beginGameplay(c, linkSpeakers = true) {
+  async beginGameplay(c, linkSpeakers = true, streamReset) {
     const current = () => !this.roles.ended && this.roles.host === c.id && this.model.conns.get(c.connId) === c && c.zone;
     const reserve = async () => {
       if (!current()) return "host_required";
       if (this.chat.zone !== "none") return "already_connected";
-      const result = await this.env.CHATS.getByName(DIRECTORY_NAME).reserveLive(this.chat.id, c.id);
+      const result = await this.env.CHATS.getByName(DIRECTORY_NAME).reserveLive(this.chat.id, c.id, this.chat.voice,
+        Number.isSafeInteger(streamReset) ? streamReset : null);
       if (!result.ok) return result.code;
-      if (!current()) return "host_required";
+      if (result.allowance) return { allowance: result.allowance };
+      if (!current()) {
+        if (result.video) await releaseMedia(this.env, result.video);
+        return "host_required";
+      }
+      if (result.video) {
+        if (!await stillEligible(this.env, result.video) || !current() || !await activateMedia(this.env, result.video)) {
+          await releaseMedia(this.env, result.video);
+          return "unavailable";
+        }
+        if (!current() || this.chat.voice.stopAt <= Date.now()) {
+          await finishMedia(this.env, result.video, false);
+          return "host_required";
+        }
+        this.chat.video = result.video;
+      }
       this.chat.zone = "live";
       this.chat.pauseLinksFor = linkSpeakers ? null : c.id;
       await this.ctx.storage.put("chat", this.chat);
@@ -1568,6 +1633,7 @@ export class Audience extends DurableObject {
     // Release a reservation whose caller went away, including an unanswered directory call.
     this.listedSig = "";
     this.listed();
+    if (this.chat.video) await this.scheduleAlarm();
     return error;
   }
 
@@ -1598,10 +1664,17 @@ export class Audience extends DurableObject {
     if (!meta || !CHAT_ID.test(meta.id) || typeof meta.title !== "string" || meta.title.length > CHAT_TITLE_MAX || !isChatLand(meta.zone) || !ID.test(meta.host)
       || !meta.hostInfo || typeof meta.hostInfo.login !== "string") return { ok: false };
     const now = Date.now();
-    if (meta.voice && (meta.zone !== "none" || meta.host !== "gh:" + meta.voice.id ||
-        !await activateVoice(this.env, meta.voice))) return { ok: false };
+    if (meta.zone === "live" && this.env.OOGA_PLUS_LIVE === "1" && !meta.video) return { ok: false };
+    if (meta.video && (meta.zone !== "live" || !meta.voice || meta.video.session !== meta.voice.session ||
+        meta.host !== "gh:" + meta.video.id || !await stillEligible(this.env, meta.video))) return { ok: false };
+    if (meta.voice && (meta.zone === "live" && !meta.video || meta.host !== "gh:" + meta.voice.id ||
+        !await activateMedia(this.env, meta.voice))) return { ok: false };
+    if (meta.video && !await activateMedia(this.env, meta.video)) {
+      await finishMedia(this.env, meta.voice, false);
+      return { ok: false };
+    }
     this.chat = { id: meta.id, title: meta.title, zone: meta.zone, startedAt: now,
-      ...(meta.voice ? { voice: meta.voice } : {}),
+      ...(meta.voice ? { voice: meta.voice } : {}), ...(meta.video ? { video: meta.video } : {}),
       pauseLinksFor: meta.zone === "live" && meta.linkSpeakers === false ? meta.host : null,
       hostInfo: { login: meta.hostInfo.login.slice(0, 39), display: String(meta.hostInfo.display || meta.hostInfo.login).slice(0, 50), character: meta.hostInfo.character || null } };
     this.roles = createRoles({ host: meta.host, now });

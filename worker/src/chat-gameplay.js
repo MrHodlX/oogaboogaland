@@ -1,5 +1,6 @@
 // One island publisher per hosted chat. The browser never supplies a provider session or a remote track name.
 // A pending seat counts toward admission until playback starts or negotiation expires. Voice has its own sessions.
+import { stillEligible } from "./ooga-plus-voice.js";
 import { sfuClient } from "./sfu.js";
 
 const MAX = 25, PENDING = 30000, TRACKS = ["picture", "soundscape"];
@@ -10,13 +11,20 @@ const sdp = (value) => typeof value === "string" && value.startsWith("v=0");
 export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sfuMeasured(...args))) => {
   const peers = new Map(), storage = aud.ctx.storage;
   let source = null, phase = "paused", muted = false, starting = false;
-  const info = () => ({ phase, muted, full: peers.size > MAX });
+  const full = () => peers.size > (aud.chat?.video?.viewers ?? MAX);
+  const info = () => ({ phase, muted, full: full() });
   const save = () => peers.size ? storage.put("gameplay", { peers: [...peers], phase, muted }) : storage.delete("gameplay");
   const changed = () => {
     aud.background(save());
     if (aud.chat && !aud.roles.ended) aud.sendChatInfo();
   };
   const host = (c) => c && c.id === aud.roles.host && c.principal === "ob_" + c.id.slice(3);
+  const allowed = async video => {
+    if (!video) return aud.env.OOGA_PLUS_LIVE !== "1";
+    return aud.roles.host === "gh:" + video.id && !aud.roles.ended && await stillEligible(aud.env, video) &&
+      aud.chat.video === video && aud.chat.voice.stopAt > Date.now();
+  };
+  const end = () => aud.stopEndsChat() ? aud.endVoice() : aud.endGameplay();
   const drain = (peer) => {
     if (peer.session) aud.background(aud.media.queueClose(peer.session, [], true).then(() => aud.scheduleAlarm()));
   };
@@ -50,14 +58,15 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
   };
   const restore = async () => {
     const data = await storage.get("gameplay");
-    if (!data) return;
-    phase = data.phase;
-    muted = data.muted;
-    for (const [key, peer] of data.peers) {
+    if (!data && aud.chat?.zone !== "live") return;
+    phase = data?.phase || "paused";
+    muted = data?.muted || false;
+    for (const [key, peer] of data?.peers || []) {
       peers.set(key, peer);
       if (peer.publisher) source = peer;
     }
-    if (aud.chat?.zone !== "live" || !source) stop();
+    if (aud.chat?.zone === "live" && !await allowed(aud.chat.video)) await end();
+    else if (aud.chat?.zone !== "live" || !source) stop();
     else {
       sweep(Date.now());
       if (source?.state === "playing" && phase === "live" && ensureStream(aud.roles.host)) aud.reportMembers(true);
@@ -72,9 +81,10 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
       if (starting || aud.chat.zone !== "none") return fail("already_connected");
       starting = true;
       try {
-        const error = await aud.beginGameplay(c, body.linkSpeakers !== false);
+        const error = await aud.beginGameplay(c, body.linkSpeakers !== false, body.streamReset);
+        if (error?.allowance) return reply(error);
         if (!error) return reply();
-        if (error === "host_required" || error === "capability_required") return fail(error, 403);
+        if (["host_required", "starter_required", "capability_required", "public_view_required", "stream_exhausted"].includes(error)) return fail(error, 403);
         return fail(error, error === "unavailable" ? 503 : error === "rate_limited" ? 429 : 409);
       } finally { starting = false; }
     }
@@ -82,15 +92,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
     // The host can stop from either page. Only the publishing island socket controls the camera and audio.
     if (action === "stop") {
       if (c.id !== aud.roles.host) return fail("host_required", 403);
-      if (aud.stopEndsChat()) {
-        await aud.endVoice();
-        return reply();
-      }
-      aud.chat.zone = "none";
-      aud.endStreamLinks();
-      stop();
-      await storage.put("chat", aud.chat);
-      aud.listed();
+      await end();
       return reply();
     }
     const publishing = action === "publish";
@@ -105,7 +107,16 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
     if (!sfu) return fail("gameplay_unavailable", 503);
     if (typeof token !== "string" || !/^[\w-]{8,64}$/.test(token)) return fail("malformed", 400);
     let peer = peers.get(key);
-    const current = () => peers.get(key) === peer;
+    const current = () => peers.get(key) === peer && aud.model.conns.get(key) === c && !aud.roles.ended;
+    const admit = async () => {
+      const video = aud.chat.video;
+      if (!await allowed(video)) {
+        if (current() && aud.chat.video === video) await end();
+        else if (current()) drop(key);
+        return false;
+      }
+      return current() && (!peer.publisher || host(c));
+    };
     try {
       if (publishing || action === "watch") {
         if (peer || publishing && source) return fail("already_connected");
@@ -115,7 +126,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
         } else {
           if (!source || phase !== "live") return fail("not_live");
           if (body.playable !== true || body.mbps !== null && (!Number.isFinite(body.mbps) || body.mbps < 0.6)) return fail("connection_weak");
-          if (peers.size > MAX) return fail("viewers_full");
+          if (full()) return fail("viewers_full");
         }
         // Reserve before the first await so two requests cannot both win the last place.
         peer = { key, publisher: publishing, token, until: Date.now() + PENDING, state: "opening" };
@@ -123,7 +134,14 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
         if (publishing) { source = peer; phase = "connecting"; }
         changed();
         await aud.scheduleAlarm();
-        const { sessionId } = await sfu.newSession();
+        const video = aud.chat.video;
+        if (!await admit()) return fail("unavailable", 403);
+        if (!current() || aud.chat.video !== video) {
+          if (current()) drop(key);
+          return fail("stale_epoch");
+        }
+        const { sessionId } = video ? await aud.env.STREAM_HOSTING.newSession(video.session, video.lease) : await sfu.newSession();
+        if (typeof sessionId !== "string" || !sessionId) throw Error("session unavailable");
         peer.session = sessionId;
         if (!current()) { drain(peer); return fail("stale_epoch"); }
         await save();
@@ -136,6 +154,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
           !sdp(result.sessionDescription?.sdp)) throw Error("tracks unavailable");
         peer.state = publishing ? "connecting" : "answer";
         await save();
+        if (!current()) return fail("stale_epoch");
         return reply({ sessionDescription: result.sessionDescription });
       }
       if (!peer || token !== peer.token) return fail("stale_epoch");
@@ -149,6 +168,9 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
         return reply();
       }
       if (action === "ready" && peer.state === "connecting") {
+        if (peer === source && !await admit()) return fail("unavailable", 403);
+        if (!current()) return fail("stale_epoch");
+        if (peer.until <= Date.now()) { drop(key); return fail("stale_epoch"); }
         peer.until = Infinity;
         peer.state = "playing";
         if (peer === source) {
