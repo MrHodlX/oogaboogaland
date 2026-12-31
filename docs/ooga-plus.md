@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P06](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P07](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -63,8 +63,9 @@ Enforce existing limits, including one hosted chat per account, until separately
 
 ### Reserving hosting
 
-The [server meter](../worker/src/ooga-plus-hosting.js) runs only in offline checks.
-P07–P11 connect the individual hosts. Keep the existing paths unchanged until each
+The [server meter](../worker/src/ooga-plus-hosting.js) has a disabled
+[Voice Only pilot](ooga-chat-hosts.md#voice-only-pilot). Only offline fixtures supply
+its sender. P08–P11 cover the other hosts. Keep existing paths unchanged until each
 controller has an approved budget, trusted delivery counts and a tested stop mechanism.
 Configure version 1 separately for each action. Supply platform slots and, for media,
 the audience ceiling, monthly milliseconds and outbound bytes, and a per-window byte
@@ -78,7 +79,7 @@ keeps its settlement rules.
    preview and reservation. Retry an admission with its original private ticket. Only a renewal
    retries with its preceding lease. Neither can pick up a reconnect. Use the same session for voice and its
    gameplay stream. Never accept these inputs from a page. Chat accounts without an
-   island player retain their existing path until the bridge integration.
+   island player retain their current roster path through the authenticated bridge.
 2. Call `preview` for remaining use, warnings and reset time before starting. Keep
    the ticket private. Only `reserved` from `reserve` can admit a host. One database
    write checks the expected window, last available slot and competing publications.
@@ -110,7 +111,8 @@ automatic overage purchases.
 Rehearse additive migration 0061 after 0060 on staging before enabling any reader.
 Disable `OOGA_PLUS_USAGE` to hide totals independently of the account panel. Stop
 new admissions before a writer rollback, drain outstanding windows and keep the
-table. A previous Worker can ignore it. No deployment settings change in P06.
+table. A previous Worker can ignore it. Drain metered chats before a rollback to
+a Worker that cannot enforce their limits. No deployment settings change here.
 
 ## Plan and payment boundary
 

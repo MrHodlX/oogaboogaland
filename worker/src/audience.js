@@ -27,6 +27,7 @@ import { createGameplay } from "./chat-gameplay.js";
 import { DurableObject } from "cloudflare:workers";
 import { appRow, createAudience, DEFAULT_LIMITS, FANOUT_DEFAULT, ID, isZone, ZONES, zoneReactHz } from "./audience-model.js";
 import { decideCapability } from "./chat-capability.js";
+import { activateVoice, finishVoice, stillEligible } from "./ooga-plus-voice.js";
 import { contributorForEnv } from "./contributor-access.js";
 import { oogatron, readContributorSnapshot } from "./contributor-policy.js";
 import { bridgeFeatures } from "./chat-bridge-protocol.js";
@@ -155,6 +156,7 @@ export class Audience extends DurableObject {
     this.inspect = inspectReporter(ctx, env, "Audience", () => this.chat ? chatName(this.chat.id) : AUDIENCE_NAME, () => this.inspectState());
     // A hosted chat's own word (null for the old public object): its id, title, zone and host, and its roles.
     this.chat = null;
+    this.renewing = null;
     this.roles = null;
     this.listedSig = "";
     // Words for the island room it has not yet taken (`tellIsland`), account -> { on, chat }: kept past the chat's end, so
@@ -207,6 +209,8 @@ export class Audience extends DurableObject {
       // An older save's words are a bare `on` for the chat it held.
       this.islandWords = new Map(((await ctx.storage.get("islandWords")) || []).map(([id, w]) => [id, typeof w === "boolean" ? { on: w, chat: chat && chat.id } : w])
         .filter(([, w]) => w && CHAT_ID.test(w.chat || "")));
+      const directory = await ctx.storage.get("directoryGone");
+      this.directoryGone = typeof directory === "string" && CHAT_ID.test(directory) ? directory : null;
       const gone = await ctx.storage.get("membersGone");
       this.members.gone = typeof gone === "string" && CHAT_ID.test(gone) ? gone : null;
       // The model reads these limits as it goes: a chat opened later raises them to a chat's own (`open`).
@@ -263,7 +267,7 @@ export class Audience extends DurableObject {
       this.inspect.woke(this.sockets.size);
       // Retry from the restored sockets, moderation and camera, never a saved copy of an old roster.
       if (this.members.failed && !this.members.busy) this.reportMembers(true);
-      if (this.retiring) await this.scheduleAlarm();
+      if (this.retiring || this.directoryGone) await this.scheduleAlarm();
     });
   }
 
@@ -566,9 +570,10 @@ export class Audience extends DurableObject {
     next = Math.min(next, this.media.nextCleanup(), this.gameplay.next());
     if (this.roles) next = Math.min(next, this.roles.nextAt(), this.model.quietUntil(), this.throws.next(Date.now()));
     // Someone on the stage: look for a silent connection every SWEEP_MS (`sweepSilent`).
+    if (this.chat?.voice && !this.roles.ended) next = Math.min(next, this.chat.voice.renewAt);
     if (this.chat && this.roles && !this.roles.ended && this.stageHeld()) next = Math.min(next, Date.now() + SWEEP_MS);
     if (this.members.failed && !this.roles.ended) next = Math.min(next, Date.now() + MEMBERS_RETRY_MS);
-    if (this.islandWords.size || this.members.gone || this.retiring) next = Math.min(next, Date.now() + ISLAND_RETRY_MS);
+    if (this.islandWords.size || this.members.gone || this.retiring || this.directoryGone) next = Math.min(next, Date.now() + ISLAND_RETRY_MS);
     if (next === Infinity) return;
     const current = await this.ctx.storage.getAlarm();
     if (!current || current > next) await this.ctx.storage.setAlarm(next);
@@ -576,6 +581,19 @@ export class Audience extends DurableObject {
 
   async alarm() {
     const now = Date.now();
+    if (this.directoryGone) await this.unlist();
+    const voice = this.chat?.voice;
+    if (voice && !this.roles.ended && voice.renewAt <= now) {
+      let listed;
+      try { listed = await this.env.CHATS.getByName(DIRECTORY_NAME).has(this.chat.id); }
+      catch { /* A transient outage may recover within this lease. Never extend it on trust. */ }
+      if (listed) await this.renewVoice();
+      else if (listed === false || Date.now() >= voice.stopAt) await this.endVoice();
+      else {
+        voice.renewAt = Math.min(voice.stopAt, Date.now() + 1000);
+        if (!this.roles.ended) await this.ctx.storage.put("chat", this.chat);
+      }
+    }
     this.gameplay.sweep(now);
     if (this.chat) { this.throws.sweep(now); this.media.announce(); }
     this.sweepSilent(now);
@@ -699,11 +717,15 @@ export class Audience extends DurableObject {
     if (request.headers.get("upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
     const who = readPrincipal(request.headers.get("x-audience-principal"));
     if (!who) { this.inspect.count("refusePrincipal"); return new Response("Forbidden", { status: 403 }); }
+    const voice = this.chat?.voice;
+    if (voice && !this.roles.ended && this.roles.host === who.id && !await stillEligible(this.env, voice))
+      return new Response("Unavailable", { status: 503 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     // A chat that has ended, or someone its hosts removed or who was put out for flooding and has not waited, gets a
     // socket that says so and closes.
-    const shut = !this.chat && url.searchParams.get("chat") ? [CLOSE.ended, "ended"] : this.roles && this.roles.ended ? [CLOSE.ended, "ended"]
+    const stopped = this.chat?.voice?.stopped || this.chat?.voice?.stopAt <= Date.now();
+    const shut = stopped || !this.chat && url.searchParams.get("chat") || this.roles?.ended ? [CLOSE.ended, "ended"]
       : this.roles && this.roles.isRemoved(who.id) ? [CLOSE.removed, "removed"]
       : this.floods.has(who.id, Date.now()) ? [CLOSE.full, "flood"] : null;
     if (shut) { server.accept(); server.close(shut[0], shut[1]); return new Response(null, { status: 101, webSocket: client }); }
@@ -1011,6 +1033,7 @@ export class Audience extends DurableObject {
     const c = this.model.conns.get(connId);
     if (!this.roles || !c) return you;
     const now = Date.now(), invite = this.roles.inviteUntil(c.id, now);
+    if (this.roles.host === c.id && this.stopEndsChat()) you.stopEndsChat = true;
     const s = this.chat.stream;
     if (s?.host === c.id && this.roles.host === c.id) { you.streamKey = s.key; you.linkRevision = s.revision || 0; }
     return { ...you, rank: this.roles.rankOf(c.id), request: this.roles.requestOf(c.id, now), ...(invite ? { inviteUntil: invite } : {}) };
@@ -1408,6 +1431,8 @@ export class Audience extends DurableObject {
         }
         break;
       case "handover":
+        if (this.chat.voice && me === R.host && (!await stillEligible(this.env, this.chat.voice) ||
+            this.model.conns.get(c.connId) !== c)) return { ok: false, code: "unavailable", retryable: true };
         res = R.handover(me, target, now);
         if (res.ok) { this.touchId(me); this.touchId(target); this.notify(null, { kind: "host", id: target, by: me }); this.tellYouId(me); this.tellYouId(target); this.sendRemoved([target]); this.sendChatInfo(); }
         break;
@@ -1439,12 +1464,50 @@ export class Audience extends DurableObject {
 
   /** What the clock changed in a chat: lapsed invites, the held host's hold run out (a new host, or the end). */
   async rolesTick(now) {
+    if (this.chat.voice && this.roles.hostAway && this.roles.hostAway <= now &&
+        !await stillEligible(this.env, this.chat.voice)) return this.endVoice();
     const t = this.roles.tick(now, (id) => this.present(id));
     for (const id of t.expired) { this.touchId(id); this.tellYouId(id); this.notify([id], { kind: "expired" }); }
     if (t.host) { this.touchId(t.host); this.notify(null, { kind: "host", id: t.host }); this.tellYouId(t.host); this.sendRemoved([t.host]); this.sendChatInfo(); }
     for (const id of t.reinstated) this.cohostReinstated(id);
     if (t.expired.length || t.host || t.ended || t.reinstated.length) await this.rolesChanged();
     if (t.ended) await this.endChat("host_left");
+  }
+
+  // Only the original payer can fund this chat. The sender seals one window before
+  // accepting another. A simultaneous End waits for the replacement and closes it too.
+  async renewVoice() {
+    const voice = this.chat.voice;
+    if (this.roles.ended) return;
+    if (this.renewing) return this.renewing;
+    this.renewing = finishVoice(this.env, voice, true).then(async next => {
+      if (next) {
+        this.chat.voice = next;
+        await this.ctx.storage.put("chat", this.chat);
+      } else voice.stopped = true;
+    });
+    try { await this.renewing; } finally { this.renewing = null; }
+    if (voice.stopped) await this.endVoice();
+  }
+
+  async endVoice() {
+    if (this.roles.ended) return;
+    this.roles.end(this.roles.host);
+    await this.rolesChanged();
+    await this.endChat("ended");
+  }
+
+  // Only a stream upgraded from a metered chat can return to Voice Only during the pilot.
+  stopEndsChat() {
+    return this.chat.zone === "live" && !this.chat.voice && this.env.OOGA_PLUS_CHAT === "1" && !!this.env.VOICE_HOSTING;
+  }
+
+  async unlist() {
+    try {
+      if (!(await this.env.CHATS.getByName(DIRECTORY_NAME).end(this.directoryGone))?.ok) return;
+    } catch { return; }
+    await this.ctx.storage.delete("directoryGone");
+    this.directoryGone = null;
   }
 
   /** The chat ends: everyone hears so, every socket closes, and it leaves the directory. */
@@ -1457,7 +1520,14 @@ export class Audience extends DurableObject {
     for (const connId of [...this.sockets.keys()]) this.close(connId, CLOSE.ended, "ended");
     this.model.expire(Infinity);
     await this.flush();
-    if (this.env.CHATS) await this.env.CHATS.getByName(DIRECTORY_NAME).end(this.chat.id).catch(() => {});
+    if (this.renewing) await this.renewing;
+    if (this.chat.voice && !this.chat.voice.stopped) await finishVoice(this.env, this.chat.voice, false);
+    if (this.env.CHATS) {
+      this.directoryGone = this.chat.id;
+      await this.ctx.storage.put("directoryGone", this.directoryGone);
+      await this.scheduleAlarm();
+      await this.unlist();
+    }
     // The speakers' last words to the island (their island voice free again) go now; any the Room did not take stay,
     // with the chat they name, and the alarm sends them again even after the chat is gone.
     for (const [id, w] of [...this.islandWords]) await this.sendIsland(id, w);
@@ -1528,7 +1598,10 @@ export class Audience extends DurableObject {
     if (!meta || !CHAT_ID.test(meta.id) || typeof meta.title !== "string" || meta.title.length > CHAT_TITLE_MAX || !isChatLand(meta.zone) || !ID.test(meta.host)
       || !meta.hostInfo || typeof meta.hostInfo.login !== "string") return { ok: false };
     const now = Date.now();
+    if (meta.voice && (meta.zone !== "none" || meta.host !== "gh:" + meta.voice.id ||
+        !await activateVoice(this.env, meta.voice))) return { ok: false };
     this.chat = { id: meta.id, title: meta.title, zone: meta.zone, startedAt: now,
+      ...(meta.voice ? { voice: meta.voice } : {}),
       pauseLinksFor: meta.zone === "live" && meta.linkSpeakers === false ? meta.host : null,
       hostInfo: { login: meta.hostInfo.login.slice(0, 39), display: String(meta.hostInfo.display || meta.hostInfo.login).slice(0, 50), character: meta.hostInfo.character || null } };
     this.roles = createRoles({ host: meta.host, now });

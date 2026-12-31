@@ -17,7 +17,7 @@ Active OogaBoogaX members, including private members, can start Voice Only and G
 The island checks the session’s numeric GitHub ID against its private [roster](ooga-chat-operations.md#chat-hosting)
 at every start. Joins and departures take effect on the next successful refresh. Pending invitations and public
 team cards confer no access. Migration 0038’s `public-team-2026-12-20` seed remains for audit only.
-A missing or expired roster returns a retryable error for membership checks. Existing chats continue.
+A missing or expired roster returns a retryable error for membership checks. Existing unmetered chats continue.
 
 Explicit decisions take precedence over membership. For an approved exception, append a row through a
 reviewed island D1 migration. Keep private membership data out of the repository. Use the verified numeric GitHub ID,
@@ -30,6 +30,38 @@ INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (?1, ?2, ?3
 ON CONFLICT (github_id, change_ref) DO NOTHING;
 SELECT decision, allowed, change_ref, decided_at FROM chat_host_access WHERE github_id = ?1 ORDER BY decision DESC;
 ```
+
+### Voice Only pilot
+
+The [private pilot](../worker/src/ooga-plus-voice.js) is off by default. The island
+needs both `OOGA_PLUS_CHAT=1` and an enforcing sender. Only local fixtures provide
+one. Existing starts still follow the roster when the pilot is absent. A GitHub
+principal verified by the Chat bridge who has no island player also keeps that path.
+
+For island accounts in the pilot, the directory checks the numeric GitHub ID and
+[hosting allowance](ooga-plus.md#reserving-hosting). A suspension or explicit denial
+wins. Active coverage, a manual grant or a current roster match can independently
+qualify the host. A missing roster cannot erase a verified grant. An unreadable denial
+check blocks admission. The directory still enforces one chat and the starter cooldown.
+
+On either page, choose **Start a chat → Voice Only**. The first **Start chat**
+shows the remaining time and data, low allowance warning and reset in UTC. It opens
+no chat and starts no microphone. **Confirm start** requests a fresh decision.
+An empty allowance prevents starting and leaves joining available. Earlier pages
+cannot confirm a pilot quote. Both apps need the new reader before activation.
+
+The confirmation warns that the chat ends after about a minute without voice
+reaching anyone. This includes waiting muted for the first listener. A quiet
+window uses no allowance. The sender counts only delivered voice. Free listeners keep their existing request,
+invitation, microphone and co-host controls. Handing over the chat changes its host
+while the same account continues to fund it. The original starter cannot open
+a second chat. Reconnecting as host and handing over recheck the responsible account.
+The chat alarm settles delivery and renews while listed and eligible. A lost grant,
+failed renewal or exhausted limit ends the chat through normal teardown. The sender
+must stop independently at the reserved deadline. Go Live and the upgrade of a
+Voice Only chat still require their own existing authorization. During this pilot,
+a stream without a Voice Only reservation has **End chat** in place of the
+switch back to voice. A stop from an older page ends that chat for everyone.
 
 ## Roles
 
@@ -44,8 +76,8 @@ SELECT decision, allowed, change_ref, decided_at FROM chat_host_access WHERE git
 device names, **Allow mic access** briefly opens and immediately releases a local stream to reveal them.
 No audio is published. The listener stays muted and can change the choice while waiting for an invitation.
 
-- **The host is on stage from the start**, muted, as in X Spaces: Start chat opens their microphone on the strength of
-  that press (refused, they stay host with no microphone, and Join voice asks again). A co-host joins the stage only by
+- **The host starts muted on stage.** The press that opens the chat (**Confirm start** in the Voice Only pilot)
+  requests the microphone. If refused, they stay host and **Join voice** asks again. A co-host joins the stage only by
   pressing Join voice. A host's tile is labelled **Host** and a co-host's **Co-host** in place of Speaker or Listener,
   with no separate badge; the microphone mark still shows whether one on stage is speaking or muted.
 - **Co-hosting is offered.** Make co-host sends the person an offer, which holds one of the three slots (co-hosts and
@@ -55,7 +87,7 @@ No audio is published. The listener stays muted and can change the choice while 
   the stage's hold gets the same if still in the chat, and frees the slot if gone. The host may withdraw an offer, or
   make a co-host a plain speaker who stays on stage. Leaving the chat frees an offer's slot. A row with an offer has
   `request: "cohost"`.
-- OogaBoogaX members and explicitly approved GitHub accounts can host one chat each. See [host access](#host-access). Joining and requesting to speak are unchanged.
+- OogaBoogaX members and explicitly approved GitHub accounts can host one chat each. The disabled [Voice Only pilot](#voice-only-pilot) also accepts active Ooga+ coverage. See [host access](#host-access). Joining and requesting to speak are unchanged.
 - **Speakers** count the host and co-hosts: at most 32 a chat (`CHAT_SPEAKERS`, a setting that may lower it, never raise it: a copy holds 32 Oogas; every listener
   receives one voice per speaker, about 32 kb/s each while they talk, much less while muted, and the media server sends
   speakers × listeners streams, about 16,000 at 32 to 500), at most 500 listeners
@@ -141,7 +173,7 @@ Leave and End chat controls.
 opens another tab for the camera. The original tab keeps room audio and the microphone. The island checks
 the signed-in account, room and host role before showing the camera controls. Its playback starts held to
 avoid echo. Choose **Go live** on the island, check the shot and press **Start stream**. **Stop stream** on
-either host page returns the same chat to Voice Only. The room code, roster, text, moderation and lob rules
+either host page returns the same chat to Voice Only when available. The room code, roster, text, moderation and lob rules
 stay with the room. A busy stream slot leaves voice available.
 
 **Voice links during this stream.** Both setup paths default to **Invite linked players**. When the
@@ -399,6 +431,12 @@ toast and the region.
 | player waveform | — | `POST /api/chats/player` with `{ player }` returns `{ chat }`, one public list entry or null |
 | a chat's socket | `GET /api/chat/audience?chat=<id>` | `GET /api/chats/<id>/live` |
 | its media | `POST /api/chat/media/<op>?chat=<id>` | `POST /api/chats/<id>/media/<op>` |
+
+In the [pilot](#voice-only-pilot), a Voice Only POST may first return a private,
+uncached `200 { allowance: { ms, bytes, resetAt, low } }`. Repeat the same POST with
+`voiceReset` set to that reset time. This only acknowledges the displayed period.
+The server controls the payer, limits, reservation and delivery reports. A changed
+period returns a new quote. Exhaustion returns `voice_exhausted` (403).
 
 Both need a session. Only `open: true` enables Open mic at creation. Omitting it keeps approval on.
 A list entry is `{ id, title, zone, host: { login, display, character }, startedAt, speakers,

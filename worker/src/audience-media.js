@@ -52,6 +52,14 @@ export const createMediaBroker = (aud) => {
   const env = aud.env;
   // Every SFU call counted for the owner's Inspector and the readiness answer (#669): its time and its status class.
   const sfu = sfuClient(env, (ms, failed, status) => aud.sfuMeasured(ms, failed, status));
+  // The sender must bind both publisher and receiver sessions to this private
+  // budget before offering any tracks. Never fall back to unmetered delivery.
+  const newSession = () => {
+    const voice = aud.chat?.voice;
+    if (!voice) return sfu.newSession();
+    if (voice.stopped || Date.now() >= voice.stopAt || aud.roles.ended) throw new Error("Voice window ended");
+    return env.VOICE_HOSTING.newSession(voice.session, voice.lease);
+  };
   const states = new Map();
   const queues = new Map();
   let cleanup = [];
@@ -268,7 +276,7 @@ export const createMediaBroker = (aud) => {
     const leaseOk = () => !!conn.lease && conn.lease.generation === body.generation;
     if (op === "receive/open") {
       if (s.sub) { await queueClose(s.sub, Object.keys(s.mids), !Object.keys(s.mids).length); s.sub = null; s.mids = {}; }
-      const { sessionId } = await sfu.newSession();
+      const { sessionId } = await newSession();
       if (!current()) { await queueClose(sessionId, [], true); return refuse("stale_epoch", 409); }
       s.sub = sessionId; s.mids = {};
       await save(conn.connId);
@@ -324,7 +332,7 @@ export const createMediaBroker = (aud) => {
     if (op === "publish/open") {
       if (!leaseOk()) return refuse("capability_required", 403);
       if (s.pub) await retirePublication(conn.connId);
-      const { sessionId } = await sfu.newSession();
+      const { sessionId } = await newSession();
       if (!current() || !leaseOk()) { await queueClose(sessionId, [], true); return refuse("stale_epoch", 409); }
       s.pub = sessionId; s.pubMid = null; s.track = null; s.pending = false; s.lease = body.generation;
       await save(conn.connId);

@@ -121,7 +121,7 @@ export const chatOps = ({ contributorForEnv: lookup }) => ({
     const res = await startChat(env, { id: `gh:${p.providerUserId}`, login: p.login, display: typeof payload.display === "string" ? payload.display.slice(0, 50) : p.login,
       character: answer.character }, payload);
     if (!res.ok) throw new BridgeRefusal(res.code, !!res.retryable, res.retryAfter || 0);
-    return { chat: res.chat };
+    return res.allowance ? { allowance: res.allowance } : { chat: res.chat };
   } },
 });
 
