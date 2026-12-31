@@ -7711,7 +7711,7 @@
     nameInto(el, name);
     el.removeAttribute("data-show"); el.hidden = false; void el.offsetWidth; el.dataset.show = "1";
   };
-  BL.keepArea = { show: areaShow, hide: () => { const el = document.getElementById("keep-area"); el.hidden = true; el.removeAttribute("data-show"); } };
+  BL.keepArea = { show: areaShow, banner, hide: () => { const el = document.getElementById("keep-area"); el.hidden = true; el.removeAttribute("data-show"); } };
   // The orange beam that comes down on someone or something (the crystal taken): out of the sky and
   // down onto it in `grow` seconds, an aura round it and a ring rolling out from its feet, following it and fading
   // over `life` seconds. `g` holds its beam, aura and ring nodes; `h` is how tall it stands, the look scaled from an

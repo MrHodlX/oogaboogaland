@@ -32874,7 +32874,9 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
   const r = await b.evaluate(`(() => { const area = document.getElementById("keep-area"); BL.keepArea.show("Cold Storj - Beneath"); const a = area.getBoundingClientRect(); return { width: a.width, right: a.right, W: innerWidth, fits: area.scrollWidth <= area.clientWidth + 1, over: [...document.querySelectorAll("#stage .keep-side > *, .keep-side > *, .site-header button, #keep-now")].filter((el) => { const q = el.getBoundingClientRect(); return q.width && q.left < a.right && q.right > a.left && q.top < a.bottom && q.bottom > a.top; }).map((el) => el.id || el.className) }; })()`);
   record(`${id} phone arrival: a place's name stands clear of the badges and the header, wholly on screen`, r.width > 50 && r.fits && r.right <= r.W && !r.over.length, JSON.stringify(r));
   // The badges as a new visitor, one with a weapon and dice, and a skipper have them, upright and on a phone's side.
-  const clash = [];
+  // The header has a signed-in player's Sign out and mic, whose row can wrap and move the music bar down.
+  const clash = [], rail = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
+  await rail(false);
   for (const [width, height] of [[390, 844], [390, 664], [320, 640], [375, 600], [360, 560], [320, 510], [844, 340], [667, 375]]) {
     await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
     await b.sleep(300);
@@ -32891,20 +32893,28 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
         await new Promise((done) => setTimeout(done)); // shown.js marks what shows before the next paint
         BL.keepArea.show("Cold Storj - Beneath");
         for (const a of at("keep-area").getAnimations()) { a.pause(); a.currentTime = 2000; }
-        const name = at("keep-area").getBoundingClientRect();
+        const name = at("keep-area").getBoundingClientRect(), bar = at("keep-now").getBoundingClientRect();
+        // The large words of a quest or a land, at rest between their coming and going.
+        const words = at("keep-quest-banner"), upright = innerHeight > innerWidth;
+        BL.keepArea.banner("Quest updated", "Outpost Island held");
+        for (const a of words.getAnimations()) { a.pause(); a.currentTime = 1800; }
+        const lines = [...words.children].map((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); });
+        if (lines.some((q) => q.left < 0 || q.right > innerWidth)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner off the screen");
         const badges = [...document.querySelectorAll(".keep-side > *, #keep-ship > *")].filter((el) => el.getClientRects().length);
         if (badges.length < 5) out.push(who + " badges " + badges.length);
-        for (const el of badges) { const q = el.getBoundingClientRect(); if (q.right > name.left && q.left < name.right && q.bottom > name.top && q.top < name.bottom) out.push(innerWidth + "x" + innerHeight + " " + who + ": a place's name on " + el.id); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight || thumbs.some((t) => q.right > t.left && q.left < t.right && q.bottom > t.top && q.top < t.bottom)) out.push(innerWidth + "x" + innerHeight + " " + who + " " + (el.id || el.title)); }
+        for (const el of badges) { const q = el.getBoundingClientRect(), meets = (t) => t.width > 0 && q.right > t.left + 1 && q.left < t.right - 1 && q.bottom > t.top + 1 && q.top < t.bottom - 1; if (meets(bar)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the music bar on " + el.id); if (upright && lines.some(meets)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner on " + el.id); if (q.right > name.left && q.left < name.right && q.bottom > name.top && q.top < name.bottom) out.push(innerWidth + "x" + innerHeight + " " + who + ": a place's name on " + el.id); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight || thumbs.some((t) => q.right > t.left && q.left < t.right && q.bottom > t.top && q.top < t.bottom)) out.push(innerWidth + "x" + innerHeight + " " + who + " " + (el.id || el.title)); }
       }
       for (const id of ["keep-quests-open", "keep-bananas", "keep-level-card", "keep-map-open"]) at("keep-side").append(at(id));
       at("keep-sail-side").hidden = true;
+      at("keep-quest-banner").hidden = true;
       ids.forEach((id, i) => { at(id).hidden = was[i]; });
       return out;
     })()`));
   }
+  await rail(true);
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
   await b.sleep(300);
-  record(`${id} phone arrival: every badge stands on screen, clear of the move stick and the act button, whatever the visitor carries, with a place's name beside them`, !clash.length, JSON.stringify(clash));
+  record(`${id} phone arrival: every badge stands on screen, clear of the move stick and the act button, whatever the visitor carries, with a place's name and a quest's banner beside them and the music bar over them`, !clash.length, JSON.stringify(clash));
   const music = await b.evaluate(`["volume", "mute", "next"].map((k) => { const el = document.getElementById("keep-now-" + k), q = el.getBoundingClientRect(), x = q.x + q.width / 2; return { k, w: q.width, h: q.height, own: [q.top + 2, q.bottom - 2].every((y) => { const hit = document.elementFromPoint(x, y); return hit === el || el.contains(hit); }) }; })`);
   record(`${id} phone arrival: each of the music bar's controls is 44 px under a thumb, all of it its own`, music.every((q) => q.w >= 44 && q.h >= 44 && q.own), JSON.stringify(music));
 } });
