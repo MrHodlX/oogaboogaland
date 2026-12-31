@@ -7514,6 +7514,7 @@ body[data-active-scene] :is(.mic-note, .pet-note) { top: var(--hub-equipment-bot
 
   #orbit-notice {
     bottom: calc(max(48px, var(--stick-inset) - var(--home-chrome)) + var(--stick-size) + var(--safe-bottom) + 12px);
+    width: max-content;
     line-height: 1.4;
   }
 
