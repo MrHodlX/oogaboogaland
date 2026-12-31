@@ -133,7 +133,11 @@ test("rule: concurrent devices cannot reuse time or bytes, including in the last
   assert.equal(last.bytes, 100);
   assert.equal((await usage(981))[0].low, true);
   set(last.stopAt);
-  assert.equal(await b.deliver(DB, last, 2000, 50), true);
+  const third = key(981, stream, "third");
+  assert.equal((await a.preview(env, third, ctx)).state, "retry");
+  set(last.stopAt + 5000);
+  assert.equal((await open(third)).state, "retry");
+  assert.equal(await b.deliver(DB, last, 2000, 50, true), true);
   assert.equal((await open(key(981, stream, "third"))).state, "exhausted");
   set(Date.UTC(2028, 1, 29, 12) - 1);
   assert.equal((await open(key(981, stream, "fourth"))).state, "exhausted");
@@ -149,6 +153,8 @@ test("rule: concurrent devices cannot reuse time or bytes, including in the last
   assert.equal((await b.reserve(env, fresh, ctx)).state, "exhausted");
   assert.equal(await a.close(DB, fresh), true);
   assert.equal((await open(key(981, stream, "new-video"))).state, "exhausted");
+  assert.equal((await open(key(981, voice, "separate"))).state, "retry");
+  assert.equal(await b.close(DB, voiceLease), true);
   assert.equal((await open(key(981, voice, "separate"))).state, "reserved");
 });
 
@@ -171,6 +177,48 @@ test("regression: exhausted calendar usage survives a gift and the old reset unt
   set(anniversary);
   assert.deepEqual(await usage(982), []);
   assert.equal((await open(key(982))).bytes, 100);
+});
+
+test("regression: a reversed gift keeps one reset for the menu, preview and later reservations", async t => {
+  const { a, env, DB, open, set, usage } = await setup(t, { [voice]: { ...rule(1), bytes: 100 }, [screen]: { ...rule(1), bytes: 100 } });
+  const term = await bindTerm(DB, { playerId: 982, origin: "reversed", source: "gift", offer: "annual-v1" });
+  await recordTermEvent(DB, term, "grant", start);
+  const first = await open(key(982));
+  const exhausted = await open(key(982, screen, "share"));
+  set(start + 1000);
+  assert.equal(await a.deliver(DB, exhausted, 1000, 100, true), true);
+  assert.equal(await a.deliver(DB, first, 1000, 80, true), true);
+  await recordTermEvent(DB, term, "reverse", start + 1000);
+  const reset = Date.UTC(2028, 2, 1);
+  const next = await a.preview(env, key(982, voice, "next"), context(982));
+  assert.equal(next.bytes, 20);
+  assert.equal(next.resetAt, reset);
+  assert.equal((await usage(982))[0].resetAt, next.resetAt);
+  const last = await a.reserve(env, next, context(982));
+  set(start + 2000);
+  assert.equal(await a.deliver(DB, last, 1000, 20, true), true);
+  for (const at of [start + 2000, Date.UTC(2028, 1, 1), reset - 1]) {
+    set(at);
+    assert.equal((await open(key(982))).state, "exhausted");
+    assert.equal((await open(key(982, screen, "again"))).state, "exhausted");
+    assert.deepEqual((await usage(982)).map(r => r.resetAt), [reset, reset]);
+  }
+  set(reset);
+  assert.deepEqual(await usage(982), []);
+  assert.equal((await open(key(982))).bytes, 100);
+});
+
+test("rule: a missing final report delays only the same payer and action, never a platform slot", async t => {
+  const { open, set, a, DB } = await setup(t);
+  const first = await open(key(981));
+  set(first.stopAt);
+  assert.equal((await open(key(981, voice, "retry"))).state, "retry");
+  const other = await open(key(982, voice, "other"));
+  assert.equal(other.state, "reserved");
+  assert.equal(await a.close(DB, other), true);
+  set(first.stopAt + 5001);
+  assert.equal((await open(key(981, voice, "retry"))).state, "reserved");
+  assert.equal(await a.deliver(DB, first, 100, 20, true), false);
 });
 
 test("contract: action limits, account eligibility and capacity are checked again before admission and renewal", async t => {

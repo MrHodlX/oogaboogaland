@@ -1,7 +1,7 @@
 // Server-only. A host service supplies its authenticated payer, opaque session and measured
 // delivery. Never accept a ticket, limit, viewer count or usage report from a client.
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
-import { hostingMonth, readCoverage } from "./ooga-plus.js";
+import { hostingMonth, hostingReset, readCoverage } from "./ooga-plus.js";
 import "../../src/js/chat-policy.js";
 
 const WINDOW = 30000, IDLE = 60000, SETTLE = 5000;
@@ -99,14 +99,18 @@ export const createHostingMeter = ({ version, limits = {}, team, clock = Date.no
     const ms = carry ? row.used_ms : 0, bytes = carry ? row.used_bytes : 0;
     const left = media ? rule.ms - ms : WINDOW, data = media ? rule.bytes - bytes : 0;
     if (media && (left <= 0 || data <= 0)) return spent;
+    // The platform slot is already free. Keep this payer's row until the sender
+    // seals its last counters or its final reporting deadline has passed.
+    if (!renew && row && !row.closed && row.viewers && checked <= row.stop_at + SETTLE) return retry;
+    const resetAt = hostingReset(since, reset, row);
     if (!start) return { state: "preview", id, action, session, request: crypto.randomUUID(), lease: previous, validUntil: Math.min(now + WINDOW, reset),
-      ms: media ? left : null, bytes: media ? data : null, resetAt: reset,
+      ms: media ? left : null, bytes: media ? data : null, resetAt,
       low: media && (left <= rule.ms / 10 || data <= rule.bytes / 10) };
     const idle = renew && !row.sent_ms ? row.idle_since : checked;
     const stop = Math.min(checked + Math.min(WINDOW, left), reset, since === null ? reset : paidThrough, media ? idle + IDLE : Infinity);
     if (stop <= checked) return deny;
     const result = await db.prepare(reserveSQL).bind(id, action, session, crypto.randomUUID(), previous, checked, stop,
-      viewers, idle, period, reset, media ? rule.ms : 0, media ? rule.bytes : 0, ms, bytes,
+      viewers, idle, period, resetAt, media ? rule.ms : 0, media ? rule.bytes : 0, ms, bytes,
       media && viewers ? Math.min(rule.windowBytes, data) : 0, row?.closed ?? 0,
       row?.used_ms ?? 0, row?.used_bytes ?? 0, rule.slots, request).first();
     if (!result) return full;

@@ -90,6 +90,8 @@ keeps its settlement rules.
    refused or uncertain write. Retry the same totals without counting them twice.
    Mark a final report with `final = true` to close delivery. It has a short arrival grace
    on the same window only. Nothing delivered beyond the stop time is allowed.
+   The platform slot frees at the stop time. A new start on the same account and
+   action waits until the sender closes that window or the reporting grace ends.
 4. Use the current reservation to renew. The meter rechecks eligibility and space.
    Refresh before the stop time and whenever the audience reservation changes.
    A host that cannot verify a replacement must stop at the current deadline or byte
@@ -100,8 +102,9 @@ keeps its settlement rules.
 The [offline cases](../worker/test/ooga-plus-hosting.test.mjs) use synthetic limits.
 Independent grants without paid coverage reset at UTC month boundaries. A change of
 grant carries recorded usage across overlapping periods, even after the old reset date.
-The private summary uses the same rule. Reservations end by the next
-reset. Show an exhaustion warning when either allowance runs low. There are no
+Both the private summary and new starts use the first new monthly boundary at
+or after the carried reset. Taking another reservation cannot move it earlier.
+Reservations end by the next monthly boundary. Show an exhaustion warning when either allowance runs low. There are no
 automatic overage purchases.
 
 Rehearse additive migration 0061 after 0060 on staging before enabling any reader.
