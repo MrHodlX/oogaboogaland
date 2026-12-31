@@ -119,7 +119,7 @@
   // On touch the thumb controls stand under the strip: THUMB_PX is how far up from the foot the stick reaches. Where that
   // would shrink a tall screen, its two panels would meet (under NARROW_W), or a wide one is under TIGHT_H high, the layout goes tight (`data-raid-tight` on the page):
   // each stat on one line (TIGHT_ROW_PX) and the controls lower (TIGHT_THUMB_PX), and only then does the screen give way.
-  // Beside a wide screen Jump! stands over Fire (`data-raid-stack`) where the margin is under STACK_PX, too narrow for both.
+  // Beside a wide screen Jump! stands over Fire (`data-raid-stack`) where the margin, less a notch, is under STACK_PX, too narrow for both.
   const THUMB_PX = 188, TIGHT_THUMB_PX = 128, TIGHT_ROW_PX = 66, TIGHT_H = 440, STACK_PX = 220, NARROW_W = 341;
   const FRAME_Z = 3, SLAB = 80, RIM = 0.12;
   // How far the move stick leans before it runs or aims: under sin 22.5 degrees, so a diagonal sets both.
@@ -1694,7 +1694,8 @@
     viewH = Math.max(1, canvas.clientHeight);
     headerPx = header ? Math.min(viewH * 0.5, Math.max(0, header.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top)) : 0;
     const free = viewH - headerPx, row2 = players === 2 ? ROW2_PX : 0;
-    const safe = COARSE ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-bottom")) || 0 : 0;
+    const page = getComputedStyle(document.documentElement), inset = (side) => COARSE ? parseFloat(page.getPropertyValue(side)) || 0 : 0;
+    const safe = inset("--safe-bottom");
     const across = FIT_TALL * viewW / SCREEN_X, down = (foot) => (free - row2 - BOSS_PX - foot) / SCREEN_Y;
     const cramped = COARSE && (viewW < NARROW_W || down(ROW_PX + THUMB_PX + safe) < across);
     const foot = cramped ? TIGHT_ROW_PX + TIGHT_THUMB_PX + safe : ROW_PX;
@@ -1715,7 +1716,7 @@
     if (COARSE && (isWide ? viewH < TIGHT_H : cramped)) document.body.dataset.raidTight = "true";
     else delete document.body.dataset.raidTight;
     const edge = viewW / 2 - (SCREEN_X / 2 + RIM) * scale;
-    if (COARSE && isWide && edge < STACK_PX) document.body.dataset.raidStack = "true";
+    if (COARSE && isWide && edge - inset("--safe-right") < STACK_PX) document.body.dataset.raidStack = "true";
     else delete document.body.dataset.raidStack;
     raidHud.el.raid.style.setProperty("--raid-hud-top", `${Math.round(hudY)}px`);
     raidHud.el.raid.style.setProperty("--raid-screen-edge", `${Math.round(edge)}px`);

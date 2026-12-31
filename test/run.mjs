@@ -44848,7 +44848,9 @@ const raidSecrets = { name: "raid secrets", why: "rule: the Konami code on the t
 const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phones Jump! and Fire covered the raid's score and shot, sideways Jump! covered the play, and on narrow ones its two panels ran into each other", run: async (b) => {
   const bad = [], read = [];
   await b.evaluate(`document.querySelector('[data-intro="raid"]:not([hidden]) [data-action="intro-go"]')?.click()`);
-  for (const [w, h] of [[390, 844], [390, 664], [375, 600], [375, 548], [360, 560], [320, 568], [320, 640], [560, 600], [844, 340], [667, 375], [568, 320], [1024, 768]]) {
+  // The last three are notched phones: the notch's side and the home bar's edge, in pixels.
+  for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 600], [375, 548], [360, 560], [320, 568], [320, 640], [560, 600], [844, 340], [667, 375], [568, 320], [1024, 768], [844, 390, 47, 21], [812, 375, 44, 21], [375, 700, 0, 34]]) {
+    await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
     await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await b.sleep(250);
     // The longest words a run shows, rapid fire and the secrets mark on.
@@ -44879,6 +44881,7 @@ const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phone
       }
     }
   }
+  await b.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
   await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   record("raid phone: the lives, the score, the stick, Jump! and Fire stand clear of each other, and the buttons of the picture, upright and sideways", bad.length === 0, bad.length ? bad.join("; ") : read.join(" | "));
 } };
