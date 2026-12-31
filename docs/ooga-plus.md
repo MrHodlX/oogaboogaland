@@ -1,9 +1,9 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01 and P02](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P03](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
-The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise the private coverage
-module. No live route uses it. Checkout, access, collections and profiles are unchanged.
+The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
+and benefit decisions. No live route enables them. Checkout, access, collections and profiles are unchanged.
 
 ## What a player can do
 
@@ -116,6 +116,39 @@ This answers only whether a term covers the account. Eligibility and access chec
 Migration 0059 is additive. Older Workers ignore the new table. Stage the migration
 before production and leave the table in place on a Worker rollback. No route needs it yet.
 
+## Checking a benefit on the server
+
+The [private access policy](../worker/src/ooga-plus-access.js) takes a trusted version
+and a list of enabled capabilities. Only version 1 recognizes the actions above. No
+benefits are enabled by default. Sales and free-limit enforcement are separate decisions.
+
+Authenticate each operation first. Use the numeric GitHub ID from the current island
+session or the verified Ooga Chat bridge after its identity checks. Only the bridge may
+set `bridge` for an account with no island player. That path preserves existing chat
+rights. An X principal keeps its listener permissions. Never accept an ID, policy,
+Team status or eligibility flags from a request body, repository or profile.
+
+Build the context from the operation's own checks. Set `eligible` only after location,
+admission and moderation pass. Supply the current owner ID for a library or screen,
+the actual door key for a screen, and the capacity result for a host. Guest actions
+stay on their own paths. Recheck and reserve before starting a session. A decision
+does not reserve space or spend quota.
+
+| Result | What the caller does |
+|---|---|
+| `existing` | Run the current rules. A missing plan or disabled action grants nothing extra. |
+| `allow` | Continue this operation only. A library limit counts selectable custom designs. |
+| `deny` | Refuse this operation, including any unknown action. |
+| `retry` | Withhold the new benefit and offer retry. Preserve free access, selections and data. |
+
+The private chat roster serves only Voice Only and Go Live. A stale roster does not
+invalidate an independent grant when the explicit denial check succeeded. A failed
+denial check always blocks a new chat start. Existing poker and study permissions
+remain specific to those actions. The optional Team reader must answer for the
+verified ID at the requested time, returning true or false for a fresh decision and
+unknown or an error otherwise. Only tests supply it. Approve a source and its privacy
+terms before connecting it. Keep all grant sources out of client responses.
+
 ## What visitors see
 
 Use the same Character Profile in OBL and Ooga Chat. Keep earned badges and their dates
@@ -154,7 +187,9 @@ on renewal and require published retention terms and notice before any cloud cle
 The offline cases pair fixed account facts with expected future outcomes. The tests
 exercise today's profile, badge and hosting boundaries with no plan enabled. The
 [coverage checks](../worker/test/ooga-plus-coverage.test.mjs) use the same accounts.
-P03 should reuse them for capability decisions.
+The [access checks](../worker/test/ooga-plus-access.test.mjs) cover the same accounts
+with benefits enabled in isolation. The [chat route checks](../worker/test/ooga-chat-hosts.test.mjs)
+exercise both signed-in starts while benefits are off.
 Use an injected clock for exact expiry, early renewal, delayed settlement and a gap.
 Later check both profile viewers, both chat entry points, Studio saves and My Room
 selection with an admitted visitor. Exercise each new reader with an older peer before
