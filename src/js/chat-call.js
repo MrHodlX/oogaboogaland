@@ -47,7 +47,7 @@
     },
     // A chat's preview, or the refusal (`ended` once it is gone), `{}` unanswered.
     chatPreview: async (boot, id) => { const r = await ask(`${PATH}/${encodeURIComponent(id)}`); return r.ok ? r.data || {} : r.data?.error || {}; },
-    startChat: async (boot, body) => { const r = await ask(PATH, { method: "POST", body: JSON.stringify(body) }); return r.ok && r.data?.chat?.id ? { chat: r.data.chat } : r.data?.error || {}; },
+    startChat: async (boot, body) => { const r = await ask(PATH, { method: "POST", body: JSON.stringify(body) }); return r.ok && r.data?.chat?.id ? { chat: r.data.chat } : r.ok && r.data?.allowance ? { allowance: r.data.allowance } : r.data?.error || {}; },
     media: (boot, chat) => ({ async call(op, body) {
       const r = await ask(`${PATH}/${chat}/media/${op}`, { method: "POST", body: JSON.stringify(body) }, MEDIA_TIMEOUT_MS);
       if (r.ok && r.data && typeof r.data === "object") return r.data;

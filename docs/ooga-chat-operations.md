@@ -11,6 +11,29 @@ in staging and production.
 The island Worker refreshes the private OogaBoogaX roster every ten minutes. The standalone app
 uses the same decision through the bridge. Starting a chat never contacts GitHub.
 
+### Before any Voice Only pilot
+
+No deployment config supplies the [pilot](ooga-chat-hosts.md#voice-only-pilot).
+The ordinary SFU client observes signaling. Those calls cannot measure outbound
+voice. Only a trusted sender that controls delivery can supply `VOICE_HOSTING`.
+The offline fixture defines the contract.
+
+- `limits()` supplies validated service ceilings and the time and byte allowances.
+- `activate` accepts an opaque session, lease, maximum recipients, bytes and hard
+  stop time. The sender must fence prior leases, refuse stale requests and enforce
+  the limits even during an outage. `newSession` must bind each publish and receive
+  session to the active budget before any track can flow. Renewals must keep
+  existing tracks under the new lease without a gap in enforcement.
+- `finish` seals the lease and returns cumulative delivered milliseconds and total
+  outbound bytes. Identical retries must return the same result. Keep no listener history.
+
+Before enabling admissions, verify the migration sequence, both readers, the private
+provider, measured budgets, retention, wake and crash recovery, and actual media stop
+on staging. Keep the sender available while draining. Disable new admissions with
+`OOGA_PLUS_CHAT` off, let outstanding windows close and confirm no metered sessions
+remain before removing the sender or reverting the Worker. The existing roster
+continues to govern ordinary hosting.
+
 ### Provision each environment
 
 1. Register two private GitHub Apps owned by OogaBoogaX, one for staging and one for production.

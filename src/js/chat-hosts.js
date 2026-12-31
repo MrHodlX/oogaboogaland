@@ -176,7 +176,18 @@
   const STARTS = { streams_full: () => "All gameplay streams are busy. Voice Only is still available.", bad_title: () => "Give it a title of 1–60 characters.", zone_unavailable: () => "Open the island to start gameplay.",
     already_hosting: () => "You're hosting a chat already.", rate_limited: (s) => `You started one a moment ago. Try again in ${s || 300} s.`,
     chats_full: () => "Every chat spot is taken. Try again soon.", capability_required: () => "This GitHub account doesn’t have permission to host chats.",
+    voice_exhausted: () => "Your Voice Only allowance has run out. You can still join other chats.",
     auth_required: () => "Sign in again to start a chat." };
+
+  const allowanceText = ({ ms, bytes, resetAt, low }) => {
+    if (![ms, bytes, resetAt].every(n => Number.isSafeInteger(n) && n > 0) ||
+        resetAt > 8640000000000000 || typeof low !== "boolean") return "";
+    const time = ms < 60000 ? "under 1 min" : Math.floor(ms / 60000) + " min";
+    const data = bytes < 1000000 ? "under 1 MB" : Math.floor(bytes / 1000000).toLocaleString() + " MB";
+    const reset = new Date(resetAt).toLocaleString(undefined, { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
+    return (low ? "Running low. " : "") + "Voice Only has " + time + " and " + data + " left. Resets " + reset +
+      " UTC. Hosting stops at either limit. No extra charges.";
+  };
 
   // Open mic changes stage access. Each listener still chooses whether to speak.
   const stageSwitch = (id, help) => {
@@ -228,8 +239,11 @@
         : "Resume any link while live. Pauses end with the stream.";
     };
     links.addEventListener("change", explain);
-    let zone = first, existing = null;
+    let zone = first, existing = null, voiceReset = 0, revision = 0;
     const choose = (value, focus = false) => {
+      revision++;
+      voiceReset = 0;
+      why.textContent = "";
       zone = value;
       linkChoice.hidden = value !== "live";
       if (camera) {
@@ -271,7 +285,11 @@
     }
     let started = false;
     dialog.append(heading, form);
-    dialog.addEventListener("close", () => { if (!dialog.open) existing = null; });
+    dialog.addEventListener("close", () => { if (!dialog.open) { existing = null; revision++; } });
+    form.addEventListener("input", () => {
+      revision++;
+      if (voiceReset) { voiceReset = 0; why.textContent = ""; go.textContent = "Start chat"; }
+    });
     // Keep the confirmed view while Start is in flight. Escape and backdrop
     // clicks reach the dialog even when the form itself is inert.
     dialog.addEventListener("cancel", (event) => { if (form.inert) event.preventDefault(); });
@@ -286,13 +304,28 @@
       form.inert = !!camera && zone === "live";
       why.textContent = form.inert ? "Starting…" : "";
       let words;
+      const sent = revision;
       const body = { title: text, zone };
+      if (voiceReset) body.voiceReset = voiceReset;
       if (!existing) body.open = stage.input.checked;
       if (zone === "live") body.linkSpeakers = links.value === "add";
       try { words = await submit(body, existing); }
       finally { go.disabled = form.inert = false; }
       if (!dialog.open) return;
-      if (words) why.textContent = words;
+      if (words?.allowance) {
+        if (sent !== revision || zone !== "none") return;
+        const note = allowanceText(words.allowance);
+        if (!note) { why.textContent = "Couldn’t check your allowance. Try again."; return; }
+        voiceReset = words.allowance.resetAt;
+        why.textContent = note;
+        go.textContent = "Confirm start";
+        go.focus();
+        return;
+      }
+      if (words) {
+        if (voiceReset) { voiceReset = 0; go.textContent = "Start chat"; }
+        why.textContent = words;
+      }
       else { started = true; dialog.close(); }
     });
     const open = (name, zone = first, called = "", current = null, linked = true, openMic = false) => {
@@ -640,10 +673,11 @@
       const placed = body.zone === "live" && BL.broadcastCamera.detached;
       const answer = await chats.start(body);
       if (listeners.signal.aborted || !starter.node.open) return "";
+      if (answer.allowance) return { allowance: answer.allowance };
       if (!answer.chat) return (STARTS[answer.code] || (() => "The chat couldn't start. Try again."))(answer.retryAfter);
       const entry = parseEntry({ ...answer.chat, host: { login: state.session.identity.login } });
       // The host is on stage from the start, muted, as in X Spaces: once the snapshot is here they speak (`update`),
-      // the microphone asked for on the strength of this Start chat press.
+      // the microphone asked for on the press that opens the chat.
       if (entry) { if (entry.zone === "live") gameplay.start(entry.id, placed); wantSpeak = entry.id; chats.open(entry); }
       return "";
     } });
@@ -1401,6 +1435,7 @@
     addEventListener("pagehide", () => { if (state?.room && state.voice?.role === "speaker") stamp(); }, { signal });
     const update = (next) => {
       const before = room;
+      if (me && me !== next.session?.identity.participant && starter.node.open) starter.close();
       state = next;
       const voiceNotice = !toast && next.room && next.room.zone === "live" && next.voice ? next.voice.notice || "" : "";
       if (voiceNotice !== voiceSaid) { voiceSaid = voiceNotice; say(voiceNotice); }
