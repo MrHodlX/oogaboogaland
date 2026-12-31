@@ -7,16 +7,11 @@
 // while a page follows it). It is cached at the edge for SUMMARY_MAX_AGE seconds, so however many pages poll it, each
 // table is woken at most once in that time per data centre: every wake is billed, so pages poll it once a minute too.
 import { GAME_KINDS, gameName } from "./games.js";
+import { gameObject as stubOf } from "./native/gateway.js";
 import { floorRoom } from "./high-rollers.js";
 import { allowed, getSessionFromRequest, json } from "./http.js";
 
 export const SUMMARY_MAX_AGE = 60;
-
-// The object for a game's name, made where GAME_LOCATION_HINT says, as index.js `handleGame` makes it.
-const stubOf = (env, name) => {
-  const hint = env.GAME_LOCATION_HINT;
-  return env.GAMES.get(env.GAMES.idFromName(name), hint ? { locationHint: hint } : undefined);
-};
 
 /** GET /api/games/<kind>: `{ kind, venues: { <venue>: summary or null }, at }`, public and cached briefly. */
 export const createGameSummaries = (cacheOf = () => globalThis.caches && globalThis.caches.default, session = getSessionFromRequest) => async (request, env, url, ctx) => {

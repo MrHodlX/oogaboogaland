@@ -5,6 +5,43 @@ and [code releases](https://github.com/OogaBoogaX/oogaboogaland/issues/2145#issu
 on a developer machine. Leave remotes, owner repositories, routes, deployments and live saves alone.
 Never publish the local copies or attach them to a PR.
 
+## Prepare private game Workers
+
+[Private hosting approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2152#issuecomment-8258699372)
+covers local simulation only. The existing page, routes, Ooga Chat, movement and voice stay in Core.
+Use a reviewed OBL checkout with the Worker's locked development tools installed. The generator reads
+this checkout, including local edits. It never loads an owner repository or executes a staged archive.
+
+```sh
+mkdir -p untracked
+npm run build:worker-data
+node scripts/native-land-host.mjs valhodl untracked/local-valhodl
+node scripts/native-land-host.mjs dsb untracked/local-dsb
+node --test worker/test/native-land-host.test.mjs worker/test/native-land-host.local.mjs
+```
+
+Each game build needs a fresh output directory. One template runs Wrangler in dry-run mode and writes a
+local-only service configuration, a frozen module and a separate Core binding and pin in `core.json`.
+Keep these private. Check the module digest against the reviewed release before reuse. Service names and
+object names stay stable across builds, so changing code need not move a save. Each game has its own
+storage, CPU budget and seat ceiling within the original game's limits. Message limits stay with the game.
+The simulator checks the CPU configuration only. It cannot measure Cloudflare billing or enforce a spend cap.
+
+The fixture supplies synthetic identities. Only the optional Core entry exposes the private account
+methods. There is no public control endpoint. With no pin a game stays in Core. With a pin it fails
+closed on a missing service or wrong bundle. The private object starts closed. Read `operate` with
+`{ land, release, action: "status" }` over the private object binding. Supply its current revision
+with `start` or `stop`. Stop invalidates pending admission and persists the closed state before kicking
+players and checkpointing the game. A failed checkpoint leaves admission closed after restart.
+Test the other game before reopening. A new bundle requires a fresh start decision.
+
+To rehearse rollback, stop the game and restore the whole previous verified build directory, including
+`bundle/service.js`, `wrangler.json` and the matching Core binding and pin in `core.json`. Keep the current
+storage, verify its compatibility, read status and start the game again.
+Never recover a failed service by dropping the pin or restoring a stale save. A real cutover still needs
+a reviewed transfer of single-writer ownership, staging checks, operator access controls, monitoring and
+separate approval. No deployment profile is changed by this rehearsal.
+
 ## Review the source boundary
 
 Use a complete local checkout on a branch at the revision under review. Check the source SHA against

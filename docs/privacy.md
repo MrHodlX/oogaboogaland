@@ -239,6 +239,12 @@ The [offline release rehearsal](native-land-rehearsal.md#rehearse-a-code-release
 commit IDs and local selections in a private working directory until the operator discards it.
 The packages omit Git history and game saves. Source text can still identify contributors.
 
+The [private game rehearsal](native-land-rehearsal.md#prepare-private-game-workers) uses local test accounts
+and disposable game storage. Core forwards the existing game identity and connection mode, with the
+session hash only for DSB's second admission check. Cookies and browser credentials stay in Core.
+Valhodl can ask for progress and read or record ShipWars results. The games receive no database binding.
+Stopping play leaves account deletion available. The test discards its stores when it finishes.
+
 ## Breakwater staging
 
 For [builder release review](breakwater-pilot.md#inspect-a-builder-release), the operator keeps a

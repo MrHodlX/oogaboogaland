@@ -5,6 +5,11 @@ own, and every page in it follows. The first is the arcade's ghost hunt (HALLOWE
 the room (`docs/auth-and-presence.md`): presence, voice, chat, nameplate poses and the visual shot relay. None of a
 hosted game's traffic passes through it.
 
+The [private hosting rehearsal](native-land-rehearsal.md#prepare-private-game-workers) builds this same
+host with one game's registry. Core keeps the existing routes and account checks. Only an explicit release
+pin sends a game to its private object, including requests to forget an account. If the selected owner
+is unavailable, never start another copy in Core. Live deployments have no such pins.
+
 ## Why a game is hosted
 
 The room used to elect one player's page to run the ghost hunt and relay its state to the others. That page was
