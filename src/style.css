@@ -4280,8 +4280,9 @@ body.game-mode .weapon-hud[data-skin="ghost"] { display: flex; }
 }
 
 /* A driven Ooga's stick (controls.js, `soft`): the ring and its knob grow about their middle while a thumb is on them. */
+body[data-thumbs] { --stick-grow: 0.35; }
 body[data-thumbs] #joy-move.live {
-  --grow: calc(var(--stick-size) * 0.35);
+  --grow: calc(var(--stick-size) * var(--stick-grow));
   width: calc(var(--stick-size) + var(--grow));
   height: calc(var(--stick-size) + var(--grow));
   margin: 0 0 calc(var(--grow) / -2) calc(var(--grow) / -2);

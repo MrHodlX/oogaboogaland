@@ -149,7 +149,9 @@ other invitations in place. Select the host to see the title and **Not now**, or
   button is. A driven gorilla has Beat chest in the same spot outside gorilla-combat games; in those games the touch button is hidden and C still works. Lifting another finger leaves the attack held. In the Hub, release Hit! for each cut. In Valhodl, Hit! uses the weapon selected in the yard
   or the halls. Both buttons rise with the stick over an open drawer. Ooga Orbit and
   Ooga Drop keep the right stick, which flies them. Where a drag looks, the move stick grows while it is held and comes to a
-  thumb that lands on the view in its corner, the lower left, until the lift. A ring (`#look-mark`) follows the thumb that
+  thumb that lands on the view in its corner, the lower left, until the lift (`--stick-grow` in style.css is how much it
+  grows; the walk's softness and the look's speed are the constants at the top of controls.js and interact.js). A press at
+  the screen's side stays the thumb's, not iOS Safari's swipe back. A ring (`#look-mark`) follows the thumb that
   turns the view, and a drag that starts on JUMP, Hit! or Shoot! turns it too, the button still held.
 
 ## The look

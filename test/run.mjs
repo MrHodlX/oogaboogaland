@@ -52837,6 +52837,38 @@ const touchRun = { name: "touch run", why: "regression: running was Left Shift o
   record("touch run: the thumb pushed past the stick's ring runs, stays running at its edge, walks again inside it and lets go with the lift; the ring's far side is in reach of the screen's edge",
     out.walk.d > 0.5 && !out.walk.run && out.run.run && out.run.d > out.walk.d * 1.3 && out.edge.run && out.edge.d > out.walk.d * 1.3 && !out.back.run && out.back.d < out.walk.d * 1.1 && !out.lifted && out.left >= 8, JSON.stringify(out));
 } };
+const touchThumbs = { name: "touch thumbs", why: "rule: on a phone one thumb walks while the other looks, from beside the stick or from a button, and two fingers still zoom", run: async (b) => {
+  const touch = (type, ...touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const at = await b.evaluate(`(() => { const mid = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; };
+    return { ring: mid(document.getElementById("joy-move")), act: mid(document.getElementById("act")), w: innerWidth, h: innerHeight }; })()`);
+  const see = (s) => b.evaluate(`(() => { const B = __ooga, stick = document.getElementById("joy-move"), p = B.pilot.player.root.position; B.advance(${s}, 1 / 60); const r = stick.getBoundingClientRect(), o = B.pilot.orbit;
+    return { x: p.x, z: p.z, yaw: o.tYaw, dist: o.tDist, live: stick.classList.contains("live"), mark: document.getElementById("look-mark").hasAttribute("data-on"), ring: [r.left + r.width / 2, r.top + r.height / 2] }; })()`);
+  const walked = (a, c) => +Math.hypot(a.x - c.x, a.z - c.z).toFixed(2), home = (s) => Math.hypot(s.ring[0] - at.ring.x, s.ring[1] - at.ring.y) < 2;
+  // Beside the ring, in its corner of the view; and a place for the other thumb.
+  const L = { x: at.ring.x + at.ring.half * 1.6, y: at.ring.y - at.ring.half * 1.4, id: 1 }, up = { ...L, y: L.y - at.ring.half * 0.9 }, R = { x: at.w * 0.75, y: at.h * 0.42, id: 2 };
+  const slide = async (from, dx, ...rest) => { for (let i = 1; i <= 4; i++) await touch("touchMove", ...rest, { ...from, x: from.x + dx * i / 4 }); };
+  const out = {};
+  let a = await see(0.1);
+  await touch("touchStart", L); await stickMove(b, up.x, up.y); let c = await see(0.4);
+  out.walk = { d: walked(a, c), live: c.live, came: Math.hypot(c.ring[0] - L.x, c.ring[1] - L.y) < 3 };
+  await touch("touchStart", up, R); await slide(R, -60, up); a = await see(0.3);
+  out.both = { d: walked(a, c), yaw: +(a.yaw - c.yaw).toFixed(2), live: a.live, mark: a.mark };
+  // A `touchEnd` names the fingers that lift.
+  await touch("touchEnd", { ...R, x: R.x - 60 }); await see(0.3); c = await see(0.1);
+  out.lookLifted = { live: c.live, mark: c.mark };
+  await touch("touchEnd"); await see(0.5); a = await see(0.1); c = await see(0.3);
+  out.lifted = { live: c.live, d: walked(a, c), home: home(c) };
+  await touch("touchStart", { ...at.act, id: 3 }); await slide({ ...at.act, id: 3 }, -60); a = await see(0.05); await touch("touchEnd"); a = await see(1.5);
+  out.button = { yaw: +(a.yaw - c.yaw).toFixed(2), mark: a.mark };
+  const F = { ...L, id: 1 }, G = { x: L.x + at.w * 0.3, y: L.y, id: 2 };
+  await touch("touchStart", F, G); for (let i = 1; i <= 5; i++) await touch("touchMove", { ...F, x: F.x + 5 * i }, { ...G, x: G.x - 5 * i }); c = await see(0.3); await touch("touchEnd");
+  out.pinch = { zoom: +(c.dist - a.dist).toFixed(2), live: c.live, d: walked(a, c) };
+  await touch("touchStart", L); await touch("touchEnd"); a = await see(0.3);
+  out.tap = { live: a.live, home: home(a) };
+  record("touch thumbs: the stick comes to a thumb beside it and goes home on the lift, the other thumb looks meanwhile and from JUMP, two fingers together zoom and walk nowhere, and a tap beside the stick leaves it be",
+    out.walk.live && out.walk.came && out.walk.d > 0.3 && out.both.live && out.both.mark && out.both.d > 0.3 && Math.abs(out.both.yaw) > 0.1 && out.lookLifted.live && !out.lookLifted.mark
+      && !out.lifted.live && out.lifted.home && out.lifted.d < 0.05 && Math.abs(out.button.yaw) > 0.1 && !out.button.mark && Math.abs(out.pinch.zoom) > 0.2 && !out.pinch.live && out.pinch.d < 0.2 && !out.tap.live && out.tap.home, JSON.stringify(out));
+} };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   // Clears whatever fingers a case left down; a cancel with none down is refused, which is fine here.
@@ -52923,7 +52955,7 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
     at.act.shown && thumbs.length === 4 && thumbs.every(t => t.both.d > 0.3 && t.both.live && stopped(t.afterWalk) && (!t.afterOther || t.afterOther.d > 0.3 && t.afterOther.live))
       && thumbs[0].afterWalk.look, JSON.stringify(thumbs));
 } };
-scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, petTouch, touchRun, touchRelease] });
+scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, petTouch, touchRun, touchThumbs, touchRelease] });
 scene("race", { query: "pos=0&rain=0&draw=0", opts: PHONE_SIZE, steps: [phone("race", { card: '[data-intro="race"]', play: "window.__ooga.race.startRace()", required: ["#joy-move", "#act", "#item-btn", "#race-garage-btn", PHONE_LEAVE] }), touchNoRun] });
 scene("drop", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("drop", { card: '[data-intro="drop"]', play: "window.__ooga.drop.start()", required: ["#joy-move", "#joy-look", "#act", PHONE_LEAVE] })] });
 // The new layout's phone screen (the one visitors get) with a block held, upright, sideways and narrow: Drop, the scores and

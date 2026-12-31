@@ -25,6 +25,8 @@
   // A press that strays no farther and lifts no later is a tap on the world, as interact.js reads one. Two fingers that
   // come down this close together in time are a pinch, not two thumbs.
   const TAP_PX = 7, TAP_MS = 420, TOGETHER_MS = 150;
+  // iOS Safari takes a press this near the screen's side for its own swipe back.
+  const EDGE_PX = 32;
   const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
   const THUMB_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
   // How long after a press's pointer lifts its own click may still arrive (a phone sends it a beat later).
@@ -451,11 +453,17 @@
       else if (button && onDrag && drag.id === null && e.pointerType === "touch") { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; }
     };
     const releaseThumbs = () => { endDrag(); for (const button of document.querySelectorAll(".act[data-pressed]")) button.removeAttribute("data-pressed"); };
+    // On the view and the stick that swipe stays the thumb's. Pointer events still come, so a tap there still taps.
+    const keepEdge = (e) => {
+      const x = e.changedTouches[0].clientX;
+      if (e.cancelable && (x < EDGE_PX || x > window.innerWidth - EDGE_PX)) e.preventDefault();
+    };
     const setThumbs = (on) => {
       if (!thumbs) return;
       document.body.toggleAttribute("data-thumbs", on);
       const method = on ? "addEventListener" : "removeEventListener";
       for (const type of THUMB_EVENTS) window[method](type, pressThumb, true);
+      for (const el of [document.getElementById("scene"), move]) if (el) el[method]("touchstart", keepEdge, { passive: false });
       window[method]("blur", releaseThumbs);
       if (on) floating = moveStick;
       else { releaseThumbs(); if (floating === moveStick) { floating = null; markLook(); } }
