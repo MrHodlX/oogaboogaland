@@ -131,24 +131,34 @@
   /** Every Commons line out of the list at once, timers and words and all (a sign-out clears this page's transcript). */
   const clearChat = () => { for (let i = logLive.length - 1; i >= 0; i--) if (logLive[i].chat) logDrop(logLive[i]); };
   // Page-owned recovery stays through scene visits, beside ordinary toasts such as payment notices.
-  let reloadOffered = false;
-  const offerReload = (message = "Ooga Booga Land was updated") => {
-    if (reloadOffered) return;
-    reloadOffered = true;
+  let reloadOffered = 0; // 1 an offer that closes, 2 one that stays
+  // `closes` gives it a × (touch screens show it), where it stands over the play area; the next offer brings it back. An
+  // offer that stays takes the place of one that closes: after a failure it may be the only way out.
+  const offerReload = (message = "Ooga Booga Land was updated", closes = false) => {
+    const rank = closes ? 1 : 2;
+    if (reloadOffered >= rank) return;
+    reloadOffered = rank;
     const box = $("reload-notice"), reload = document.createElement("button");
     reload.type = "button"; reload.className = "link"; reload.textContent = "Reload";
     reload.addEventListener("click", () => location.reload(), { once: true });
     box.replaceChildren(`${message} · `, reload);
+    if (closes) {
+      const hide = document.createElement("button");
+      hide.type = "button"; hide.className = "reload-line-close"; hide.textContent = "×";
+      hide.setAttribute("aria-label", "Put this away");
+      hide.addEventListener("click", () => { box.hidden = true; box.classList.remove("show"); reloadOffered = 0; }, { once: true });
+      box.append(hide);
+    }
     box.hidden = false;
     $("message-stack").append(box);
     box.classList.add("show");
   };
   // A newer version live (deferred.js `stale`): besides the reload above, a line at the foot of every side-panel tab, as
   // Ooga Chat's own (its device line), which moves with its panel between the sheet's windows. Its × hides every copy
-  // until the page reloads; the reload above stays.
+  // until the page reloads; the reload above stays, or on a touch screen until its own ×.
   let updateOffered = false;
   const offerUpdate = () => {
-    offerReload();
+    offerReload(undefined, true);
     if (updateOffered) return;
     updateOffered = true;
     const lines = [];

@@ -53262,7 +53262,35 @@ const prizeTouch = { name: "arcade phone prize counter", why: "regression: on a 
   record("arcade phone prize counter: the act button opens it, steps aside while it is open, and comes back when Ooga done closes it", !before.open && before.act && open.open && open.clear && !open.act && !after.open && after.act, JSON.stringify({ before, open, after }));
 } };
 scene("arcade", { query: "character=portlandhodl&pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] }), prizeTouch] });
-for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });
+const touchOffer = { name: "touch reload offer", why: "regression: after every deploy a phone's offer to reload lay unboxed over scores and titles with a 14 px link, Valhodl's music bar on top of it, and could not be put away", run: async (b) => {
+  // Each button of the offer: its size, and whether a thumb on it meets nothing else.
+  const look = () => b.evaluate(`(() => { const n = document.getElementById("reload-notice"), r = n.getBoundingClientRect(); return { shown: r.width > 0, fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, boxed: /^rgb\\(|0?\\.[89]\\d*\\)$/.test(getComputedStyle(n).backgroundColor),
+    buttons: [...n.querySelectorAll("button")].map((e) => { const q = e.getBoundingClientRect(), x = q.x + q.width / 2, y = q.y + q.height / 2; return { x, y, w: Math.round(q.width), h: Math.round(q.height), own: document.elementFromPoint(x, y) === e, words: e.getAttribute("aria-label") || e.textContent }; }) }; })()`);
+  // A game's title card is up first, and messages wait behind it.
+  await b.evaluate(`(() => { const go = [...document.querySelectorAll("[data-intro] .game-intro-go")].find((e) => e.getClientRects().length); if (go) go.click(); })()`); await b.sleep(400);
+  await b.evaluate("BL.hud.offerUpdate()");
+  const sizes = [];
+  for (const [width, height] of [[390, 664], [320, 568], [667, 375], [568, 320], [844, 390]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true }); await b.sleep(450);
+    sizes.push({ size: width + "x" + height, ...await look() });
+  }
+  record("touch reload offer: at every phone size the offer stands boxed and whole, with Reload and a way to put it away each 40 px or more under a thumb",
+    sizes.every((s) => s.shown && s.fits && s.boxed && s.buttons.length === 2 && s.buttons[0].words === "Reload" && s.buttons.every((q) => q.w >= 40 && q.h >= 40 && q.own)), JSON.stringify(sizes));
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true }); await b.sleep(350);
+  const hide = (await look()).buttons[1], out = {};
+  if (hide) { await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: hide.x, y: hide.y }] }); await b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await b.sleep(350); }
+  out.away = !(await look()).shown;
+  await b.evaluate("BL.hud.offerUpdate()"); await b.sleep(350); out.again = (await look()).shown;
+  out.lines = await b.evaluate(`document.querySelectorAll(".reload-line").length / document.querySelectorAll("#bananas-panel, #roster-panel, #players-panel, #chat-panel, #cloud-panel").length`);
+  // A place then fails with the offer still up: every other tap is held, so the only way out may not be put away.
+  await b.evaluate('BL.hud.offerReload("Ooga Booga Land could not be opened")'); await b.sleep(350);
+  const failed = await look(), words = await b.evaluate('document.getElementById("reload-notice").textContent');
+  record("touch reload offer: a failure takes the offer's place, with its own words, Reload and no way to put it away",
+    failed.shown && failed.fits && failed.buttons.map((q) => q.words + q.own).join() === "Reloadtrue" && words.startsWith("Ooga Booga Land could not be opened"), JSON.stringify({ words, ...failed }));
+  record("touch reload offer: a tap puts it away, and a place that then cannot open makes it again, each panel's own line standing once", out.away && out.again && out.lines === 1, JSON.stringify(out));
+} };
+for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id), touchOffer] });
+scene("raid", { label: "raid touch reload offer", opts: PHONE_SIZE, steps: [touchOffer] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
 scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] }), raidThumbs] });
 

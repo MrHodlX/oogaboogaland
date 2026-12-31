@@ -2850,6 +2850,19 @@ button.players-hand:focus-visible { outline: 2px solid var(--accent); outline-of
 .reload-line-close:hover { background: rgba(243, 239, 228, 0.1); color: var(--paper); }
 .reload-line-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 @media (pointer: coarse) { .reload-line-close { width: 40px; height: 40px; } }
+/* On a touch screen the offer stands over the play area: a box of its own above the HUD, thumb-sized, with a × to put it
+   away. */
+#reload-notice .reload-line-close { display: none; }
+@media (pointer: coarse) {
+  .message-stack:has(#reload-notice[data-shown="reload"]) { z-index: 13; }
+  .message-stack > #reload-notice[data-shown="reload"] {
+    display: flex; align-items: center; max-height: none; padding: 0 0 0 8px; box-sizing: border-box;
+    background: rgba(18, 18, 20, 0.92); border: 1px solid rgba(243, 239, 228, 0.16); border-radius: 8px;
+    font: 12px/1.25 system-ui, sans-serif; letter-spacing: normal;
+  }
+  #reload-notice .link { flex: none; min-width: 44px; min-height: 44px; padding: 0 6px; color: var(--accent-text); font-size: 12px; }
+  #reload-notice .reload-line-close { display: block; flex: none; }
+}
 
 .toast.show,
 .hint.show {
@@ -10356,6 +10369,8 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
 }
 @media (max-width: 720px) and (max-height: 480px) and (orientation: landscape) {
   body[data-active-scene="studio"] #equipment-hud ~ .bottom-hud > #message-stack { width: 112px; }
+  body[data-active-scene="studio"] .message-stack > #reload-notice[data-shown="reload"] { flex-wrap: wrap; font-size: 11px; line-height: 1.15; }
+  body[data-active-scene="studio"] #reload-notice .link { padding: 0; letter-spacing: 0; }
 }
 
 /* Keep a character control in every banner, including detached views and game scenes. */
