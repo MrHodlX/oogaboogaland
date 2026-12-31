@@ -77,8 +77,9 @@ To check a broadcast, the island Worker asks the player's Room by account ID
 whether the host can start or continue gameplay. Without numbered homes it can
 also ask the Aquarium and enabled venues. The reply omits the location,
 room contents and cards. Metered streams use the same [camera rules](ooga-chat-hosts.md#go-live-pilot)
-as other streams. A delivery flag or a playing viewer on the live video lease
-can keep muted voice active until the next voice check. Only simulated senders
+as other streams. Until the next voice check the chat keeps two yes or no flags
+for delivery and playback, even if the viewer leaves. Neither identifies a viewer.
+They can keep muted voice active. Only simulated senders
 receive the opaque budget references and limits. Public listings, previews,
 rosters and socket messages omit the quote, payer and reservation. If the directory
 is unavailable when a chat ends, its listing can remain until the retry succeeds.

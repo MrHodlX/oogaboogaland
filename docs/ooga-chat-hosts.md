@@ -96,8 +96,8 @@ voice controls and cannot spend the starter's gameplay allowance. Hand back the
 chat to let the starter request video again. **Stop stream**, an unsuccessful
 video renewal or about a minute without delivered gameplay also releases the
 video slot. The same chat continues within its voice limits. Delivered gameplay
-or a viewer playing the live stream keeps a muted chat active without using
-voice time. A pending viewer does not count. Losing voice coverage or
+or playback since the last check keeps a muted chat active without using voice
+time, even if the viewer has left. A pending viewer does not count. Losing voice coverage or
 running out of voice allowance ends the whole chat.
 
 ## Roles

@@ -184,6 +184,11 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
         if (peer === source) {
           phase = "live";
           ensureStream(c.id);
+        } else if (aud.chat.video?.stopAt > Date.now() && !aud.chat.videoWatched) {
+          // A viewer may leave before either sender settles. Remember only
+          // that playback began, even across a pause, disconnect or wake.
+          aud.chat.videoWatched = true;
+          aud.background(storage.put("chat", aud.chat));
         }
         changed();
         return reply();

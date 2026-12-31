@@ -528,10 +528,10 @@ test("rule: a Go Live upgrade quotes only gameplay, keeps the voice lease and en
   assert.equal(sender.active, first);
 });
 
-test("regression: a watched upgrade keeps muted voice open before the first video settlement", async t => {
+for (const playback of ["watching", "closed", "disconnected"]) test("regression: a watched upgrade keeps muted voice open before settlement, viewer " + playback, async t => {
   const { w, video, sender, quote, start, join, usage } = await liveRoutes(t);
   const voice = await quote(false);
-  const { a, host, call, chat } = await join(await start(false, voice.resetAt));
+  const { a, host, call, chat, ctx } = await join(await start(false, voice.resetAt));
   now += 25000;
   await a.alarm();
   now += 15000;
@@ -543,15 +543,24 @@ test("regression: a watched upgrade keeps muted voice open before the first vide
   assert.ok((await call(guest, "watch")).ok);
   assert.ok((await call(guest, "answer")).ok);
   assert.equal(a.gameplay.watched(), false, "a pending seat cannot extend voice");
+  assert.equal((await ctx.storage.get("chat")).videoWatched, undefined);
+  now += 1000;
   assert.ok((await call(guest, "ready")).ok);
   const first = video.active;
-  now += 10000;
+  now += 8000;
+  if (playback === "closed") assert.ok((await call(guest, "close")).ok);
+  if (playback === "disconnected") await a.webSocketClose(guest.ws);
+  await w.settle();
+  assert.equal(a.gameplay.watched(), playback === "watching");
+  assert.equal((await ctx.storage.get("chat")).videoWatched, true);
+  now += 1000;
   await a.alarm();
   await w.settle();
   assert.equal(video.active, first);
   assert.ok(sender.active.stopAt > first.stopAt);
+  assert.equal((await ctx.storage.get("chat")).videoWatched, undefined);
   now += 15000;
-  video.ms = 15000;
+  video.ms = playback === "watching" ? 15000 : 8000;
   video.bytes = 500;
   await a.alarm();
   await w.settle();
@@ -621,6 +630,34 @@ test("regression: voice renews one second after a stalled video renewal and only
   assert.equal(a.roles.ended, false);
   assert.equal(a.chat.zone, "none");
   assert.ok(sender.active.stopAt > now);
+});
+
+test("rule: a slow cleanup and a late final video report cannot delay the voice settlement", async t => {
+  const { w, video, sender, open, usage } = await liveRoutes(t);
+  const { a } = await open();
+  const cleanup = Promise.withResolvers(), release = Promise.withResolvers();
+  let runs = 0;
+  a.media.cleanup.push({ at: now, session: "retired" });
+  a.media.runCleanup = async () => { runs++; await cleanup.promise; a.media.cleanup.length = 0; };
+  await a.alarm();
+  await a.alarm();
+  assert.equal(runs, 1);
+  cleanup.resolve();
+  await w.settle();
+  const seal = video.finish.bind(video);
+  video.finish = async (...args) => { await release.promise; return seal(...args); };
+  sender.ms = 4000;
+  sender.bytes = 400;
+  now = sender.active.stopAt;
+  w.env.CHATS = { getByName() { throw Error("directory offline"); } };
+  await a.alarm();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sender.active, null);
+  assert.equal((await usage(1))[0].ms, 116000);
+  now += 8000;
+  release.resolve();
+  await w.settle();
+  assert.equal(video.active, null);
 });
 
 test("rule: Go Live with missing enforcement never opens through the ordinary roster or leaves voice running", async t => {

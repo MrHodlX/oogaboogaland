@@ -651,7 +651,14 @@ export class Audience extends DurableObject {
     this.sourcesChanged();
     this.listenersChanged();
     this.cloudsChanged();
-    if (this.media.cleanup.length) await this.media.runCleanup();
+    if (this.media.cleanup.length && !this.cleaning) {
+      // A slow SFU close must not hold the next metered alarm. The cleanup
+      // queue persists independently and still contributes a retry deadline.
+      if (this.chat?.voice && !this.roles.ended) {
+        this.cleaning = this.media.runCleanup().finally(() => { this.cleaning = null; });
+        this.background(this.cleaning);
+      } else await this.media.runCleanup();
+    }
     this.confirmRetired();
     this.inspect.peak("cleanupJobs", this.media.cleanup.length);
     this.inspect.tick();
@@ -1546,8 +1553,10 @@ export class Audience extends DurableObject {
     if (this.renewing) return this.renewing;
     // An upgrade can start just before voice's idle cutoff. A playing viewer
     // keeps the chat active even before the first video window settles.
-    const active = this.chat.videoDelivered || this.chat.video?.stopAt > Date.now() && this.gameplay.watched();
+    const active = this.chat.videoDelivered || this.chat.videoWatched ||
+      this.chat.video?.stopAt > Date.now() && this.gameplay.watched();
     delete this.chat.videoDelivered;
+    delete this.chat.videoWatched;
     this.renewing = finishMedia(this.env, voice, true, active).then(async next => {
       if (next) {
         this.chat.voice = next;
@@ -1581,6 +1590,7 @@ export class Audience extends DurableObject {
   /** The chat ends: everyone hears so, every socket closes, and it leaves the directory. */
   async endChat(reason) {
     const stopping = this.chat.video ? this.endGameplay() : this.gameplay.stop();
+    const voice = this.finishVoice();
     this.throws.stop();
     this.textReceipts.clear();
     this.textBuckets.clear();
@@ -1588,9 +1598,7 @@ export class Audience extends DurableObject {
     for (const connId of [...this.sockets.keys()]) this.close(connId, CLOSE.ended, "ended");
     this.model.expire(Infinity);
     await this.flush();
-    if (this.renewing) await this.renewing;
-    await stopping;
-    if (this.chat.voice && !this.chat.voice.stopped) await finishMedia(this.env, this.chat.voice, false);
+    await Promise.all([stopping, voice]);
     if (this.env.CHATS) {
       this.directoryGone = this.chat.id;
       await this.ctx.storage.put("directoryGone", this.directoryGone);
@@ -1613,6 +1621,13 @@ export class Audience extends DurableObject {
     // bookkeeping stays until it drains). Woken again, the object has no chat and refuses every socket as ended.
     await this.ctx.storage.delete(["chat", "roles", "meta", "world", "watch", "sourcesSig", "cloudsSig", "copy", "looks", "quiet", "handoffs", "throwSettings", "membersPending", ...(this.islandWords.size ? [] : ["islandWords"])]);
     await this.scheduleAlarm();
+  }
+
+  // Settle each sender within its own grace period, including when the other
+  // sender is still finishing a renewal.
+  async finishVoice() {
+    if (this.renewing) await this.renewing;
+    if (this.chat.voice && !this.chat.voice.stopped) await finishMedia(this.env, this.chat.voice, false);
   }
 
   // Only a fresh, confirmed upgrade can put a new host on air. Stop peers
