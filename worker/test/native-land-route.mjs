@@ -6,10 +6,9 @@ import { gameObject, lands } from "../src/native/gateway.js";
 import { message, withGame } from "./native-land-compatibility.mjs";
 import { waitFor } from "./native-land-drain.mjs";
 
-export async function checkRoutes(tmp, land, core, active, from, id, final) {
+export async function checkRoutes(tmp, land, core, active, sessions, from, id, final) {
   const { name, key } = lands[land], to = from === "core" ? "land" : "core";
-  const boot = (side, build, run) => withGame(join(tmp, side), land, build, run, side,
-    () => new Response(null, { status: 403 }));
+  const boot = (side, build, run) => withGame(join(tmp, side), land, build, run, side, sessions.admit);
   return boot("core", core, (original, local) => boot("land", active, async (remote, service) => {
     const hosts = { core: original, land: remote };
     const previous = JSON.parse(await hosts[from].checkpoint());
@@ -18,12 +17,11 @@ export async function checkRoutes(tmp, land, core, active, from, id, final) {
     // The service stays bound in both configurations. Only the pin changes.
     const bindings = { GAMES: local, [binding]: service };
     const routes = { core: bindings, land: { ...bindings, [pin]: active.release } };
-    const url = "https://fixture.test/game/" + name.split(":").slice(0, 2).join("/");
-    const connect = (env, player) => gameObject(env, name).fetch(new Request(url, { headers: {
-      upgrade: "websocket", "x-game-name": name, "x-game-session": "fixture",
-      "x-player-id": String(player), "x-player-login": "test" + player, "x-player-contributor": "1"
-    } }));
+    const { connect } = sessions;
     const changed = from === "core" ? 73 : 91;
+    // A separate account requests deletion mid-transfer. Both returning
+    // players must still be able to reconnect and inspect their saves.
+    const waiting = from === "core" ? 99 : 100;
     const forget = env => gameObject(env, name).forgetAccount(name, changed);
     const refused = async env => {
       assert.equal((await connect(env, changed)).status, 503);
@@ -35,6 +33,7 @@ export async function checkRoutes(tmp, land, core, active, from, id, final) {
       assert.equal(next.phase, "sealed");
       await refused(routes.core);
       await refused(routes.land);
+      if (land === "dsb") await sessions.pending(routes[from], waiting);
       return;
     }
 
@@ -46,12 +45,18 @@ export async function checkRoutes(tmp, land, core, active, from, id, final) {
     assert.equal(await target.admission(land, "start"), true);
     const sockets = [];
     try {
+      await sessions.checkEntry(selected);
       await refused(routes[from]);
       // A lost private binding must fail even when Core is accepting play.
       const lost = { ...routes.land, [binding]: undefined };
       assert.equal((await connect(lost, changed)).status, 503);
       if (land === "dsb") await assert.rejects(async () => forget(lost));
       assert.equal((await connect({ ...routes.land, [pin]: "0".repeat(64) }, changed)).status, 503);
+      if (land === "dsb") {
+        assert.equal((await connect(selected, waiting)).status, 403);
+        await sessions.retry(selected, waiting);
+        if (to === "core") assert.equal((await connect(selected, 73)).status, 401);
+      }
       for (const player of [81, changed]) {
         const response = await connect(selected, player);
         assert.equal(response.status, 101, land + " reconnect to " + to);
@@ -75,13 +80,18 @@ export async function checkRoutes(tmp, land, core, active, from, id, final) {
       for (const socket of sockets) socket.close(1000, "finished");
     }
     await waitFor(target, []);
+    if (land === "dsb") {
+      // An obsolete owner cannot confirm deletion of a populated record.
+      await sessions.pending(routes[from], changed);
+      assert.equal((await connect(selected, changed)).status, 403);
+    }
     assert.equal(await target.admission(land, "stop"), true);
     if (land !== "dsb") return final;
 
     // The private admission switch can stop play without suspending
     // erasure. Only the current save owner can confirm this retry.
     assert.deepEqual(JSON.parse(await target.checkpoint()).rows.accounts, next.rows.accounts);
-    assert.equal(await forget(selected), true);
+    await sessions.retry(selected, changed);
     const after = JSON.parse(await target.checkpoint());
     assert.deepEqual(after.rows.accounts, next.rows.accounts.filter(([player]) => player !== changed));
     assert.deepEqual(JSON.parse(await hosts[from].checkpoint()), previous);

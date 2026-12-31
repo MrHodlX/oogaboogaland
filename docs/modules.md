@@ -103,6 +103,8 @@ as the SQLite rehearsal. Before each move, `worker/test/native-land-drain.mjs` e
 with local player connections and checks that it can stop admitting players and finish saving.
 During the handoff and after it, `worker/test/native-land-route.mjs` connects the Core gateway
 to both local stores and checks which one accepts players and DSB account cleanup.
+`worker/test/native-land-session.mjs` keeps synthetic sessions in memory across the move
+and exercises Core's signed-in game routes and account deletion handler.
 The operator starts `worker/test/native-land-recovery.mjs` in fresh processes to check interrupted
 commands against the stored phases. The drain and ownership checks live only in the fixtures.
 Under `worker/src/native/`, `gateway.js` selects one game owner for admission and deletion,

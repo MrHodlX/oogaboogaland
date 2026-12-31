@@ -21,7 +21,9 @@ export async function waitFor(game, expected) {
 
 export async function drain(dir, land, build, side, expected) {
   const entered = Promise.withResolvers(), release = Promise.withResolvers();
-  const boot = run => withGame(dir, land, build, run, side, async () => {
+  const boot = run => withGame(dir, land, build, run, side, async request => {
+    const { proof } = await request.json();
+    if (proof !== "hold") return new Response(null, { status: proof === "fixture" ? 200 : 403 });
     entered.resolve();
     await release.promise;
     return new Response("OK");

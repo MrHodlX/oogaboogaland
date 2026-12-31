@@ -255,22 +255,27 @@ to Core, check that the source can stop admitting players without disconnecting 
 3. Reopen the stores for each transfer step. Saves and account deletions must fail on closed
    stores. A damaged backup before sealing exercises cancellation. A fresh move must restore the
    last player's action on the destination before sealing and finish after losing the backup.
-4. While the source is frozen and the destination sealed, try both routes through the local Core
-   gateway. Neither may admit players or confirm DSB cleanup. After the handoff, verify both
+4. While the source is frozen and the destination sealed, try both routes through Core with
+   [synthetic sessions](https://github.com/OogaBoogaX/oogaboogaland/issues/2184#issuecomment-8265710555).
+   Neither may admit players or confirm DSB cleanup. After the handoff, verify both
    stores name the same transfer before admitting players. Keep the private service bound and
-   change only the local release pin. Reconnect at the same game address and check each player's
+   change only the local release pin. Reject expired sessions and cross-site requests.
+   Reconnect at `/game/keep/keep` or `/game/dsb-rescue/dsb` and check each player's
    welcome and first game state for the last ship position or rescue command. The old route,
    a missing private service and a wrong release pin must refuse entry.
-5. Retry DSB cleanup on the new owner. The retired store must stay empty and the other player's
-   adoption must survive. Add a new player on the land and repeat the transfer in reverse. Check
-   the latest changes and deletions again after restarting Core.
+5. Try `DELETE /api/me` during the sealed pause with a separate DSB account. After reconnecting,
+   also try deleting a returning player's account through the retired owner. In each case expect
+   a 503 with retry instructions. The session must still allow a retry while Rescue refuses entry.
+   Retry on the current owner. The old cookie must fail, the retired store must stay empty and
+   the other player's adoption must survive. Add a new player and repeat the transfer in reverse.
+   Check the latest changes and deletions again after restarting Core.
 
 The local transfer fixture refuses DSB account deletion as soon as draining begins, even while
 existing players can still play. A drain can wait indefinitely. If it cannot finish, cancel
 before sealing and retry cleanup on the original owner. After sealing, complete the transfer
 and retry on the new owner. Stopping private admission alone still allows deletion.
-The rehearsal exercises the gateway after authentication with synthetic identities. It does
-not call the account API or schedule retries for players.
+The rehearsal creates sessions in memory and calls the local Worker handlers directly.
+It supplies the retry requests itself and leaves browser sign-in and OAuth out of the exercise.
 
 The same command [rehearses operator recovery](https://github.com/OogaBoogaX/oogaboogaland/issues/2171#issuecomment-8262909878).
 The parent retains the verified builds and a checksum for each move's private recovery record.
