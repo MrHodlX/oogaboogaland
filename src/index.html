@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="hq21.css">
   <link rel="stylesheet" href="room-editor.css">
   <link rel="stylesheet" href="bedroom-media.css">
+  <link rel="stylesheet" href="ooga-plus.css">
   <link rel="stylesheet" href="arcade.css" data-defer="arcade">
   <link rel="stylesheet" href="block.css" data-defer="block">
   <link rel="stylesheet" href="cloud-hopper.css" data-defer="cloud-hopper">
@@ -3153,11 +3154,49 @@
         <button type="button" class="game-menu-panel" data-menu="panel" data-panel-name="poker" aria-controls="poker-panel"><i class="game-menu-panel-icon" data-native-icon="poker" aria-hidden="true"></i></button>
       </div>
       <button type="button" class="game-menu-leave" data-menu="leave" id="game-menu-leave" hidden></button>
+      <button type="button" class="menu-button" data-menu="plus" id="game-menu-plus" aria-haspopup="dialog" aria-controls="ooga-plus" hidden>Ooga+</button>
       <div class="game-menu-account" id="game-menu-account" hidden>
         <p><small id="game-menu-account-label">Signed in as</small><b id="game-menu-account-name"></b></p>
         <button type="button" id="game-menu-account-button"></button>
       </div>
     </section>
+    <dialog id="ooga-plus" class="modal menu-panel" aria-labelledby="ooga-plus-heading">
+      <header>
+        <h2 id="ooga-plus-heading">My Ooga+</h2>
+        <button type="button" class="modal-close" aria-label="Close My Ooga+" autofocus>&times;</button>
+      </header>
+      <div class="ooga-plus-scroll" tabindex="0" role="region" aria-label="Membership details">
+        <section class="slab">
+          <p id="ooga-plus-owner"></p>
+          <div role="status" aria-atomic="true">
+            <strong id="ooga-plus-status"></strong>
+            <p id="ooga-plus-date"></p>
+          </div>
+          <button class="menu-button" type="button" id="ooga-plus-retry" hidden>Try again</button>
+        </section>
+        <div id="ooga-plus-details" hidden>
+          <section class="slab">
+            <h3>Planned benefits</h3>
+            <table aria-label="Planned custom design slots">
+              <thead><tr><th scope="col">Custom designs</th><th scope="col">Free</th><th scope="col">Ooga+</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Oogas</th><td>1</td><td>3</td></tr>
+                <tr><th scope="row">Rooms</th><td>1</td><td>3</td></tr>
+                <tr><th scope="row">Pets</th><td>1</td><td>3</td></tr>
+                <tr><th scope="row">Outfits</th><td>1</td><td>5</td></tr>
+              </tbody>
+            </table>
+            <p>Host Ooga Chats and private poker games, stream gameplay and share your screen in your room.</p>
+          </section>
+          <section class="slab">
+            <h3>Your account</h3>
+            <p>Hosting time remaining and primary designs will appear here when those features launch.</p>
+            <label><input type="checkbox" disabled> Show membership date on my profile</label>
+            <p>Private for now. You’ll be able to opt in later.</p>
+          </section>
+        </div>
+      </div>
+    </dialog>
     <!-- New notifications as cards under the rail, on a desktop (notification-bell.js `pop`). -->
     <ol class="notification-pops" id="notification-pops" aria-label="New notifications"></ol>
     <!-- Asked of a visitor in voice nobody has seen or heard for a while (net.js, still-there.js). -->
@@ -4076,6 +4115,7 @@
   <script src="js/sound-panel.js"></script>
   <script src="js/character-move.js"></script>
   <script src="js/notification-bell.js"></script>
+  <script src="js/ooga-plus.js"></script>
   <script src="js/game-menu.js"></script>
   <script src="js/pad-focus.js"></script>
   <script src="js/pad-settings.js"></script>

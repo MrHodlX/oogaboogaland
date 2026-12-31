@@ -42,6 +42,7 @@
     const newer = typeof raw.build === "string" && raw.build.length <= 64 && build && raw.build !== build ? raw.build : null;
     // The island a chat's Go there opens (an https origin, never a path), only with chats.
     const island = chats && typeof raw.island === "string" && /^https:\/\/[a-z0-9.-]{1,253}$/i.test(raw.island) ? raw.island : null;
+    if (island && features.github && raw.oogaPlus === true) features.oogaPlus = true;
     return { ok: true, mode: "live", features, paths: { login, session, logout, audience, chats }, island, protocols, newer };
   };
   // The signed-in account as the session address reports it (identity protocol 1, docs/ooga-chat-app.md); anything else

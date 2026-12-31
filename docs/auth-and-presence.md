@@ -101,6 +101,11 @@ The island keeps the room socket and restores the previous zone on return. See [
 
 ## Being signed in
 
+When the [My Ooga+ panel](ooga-plus.md#my-ooga) is available, a signed-in
+`/api/me` response includes `oogaPlus: true`. Its separate same-origin read
+requires a fresh eligible session. The `X-OBL-Player` header is a stale-page check.
+Only the session selects the account. Neither request can change any term or grant.
+
 - `GET /api/me` answers `{ "player": null, "character": null, "donations": false }` or `{ "player": { id, login, display, look, createdAt }, "character": { handle, joined, lastCommit }, "donations": false }`, always 200, so a signed-out page logs nothing. `avatar_url` stays server-side while the content policy blocks GitHub images. `donations` is true once the Worker has its bananapayserver binding (`DONATIONS`): the page then takes real donations through its own address (`donations.useOrigin`), and until then stays simulated. `seat { kind, venue, left }` is there only while a poker or blackjack table keeps the player's chair with its page gone (`docs/game-host.md`, Finding the chair again).
 - Session reads recheck character eligibility for account, room, voice and signed-in donation attribution. Old guest cookies no longer identify a signed-in player. Bundled owners do not depend on Oogatron availability; an unbundled owner must still be verified by the bounded cached lookup. A refresh failure retains previously verified rows only until the original snapshot is 24 hours old. Unknown accounts remain denied, and a successful refresh replaces the rows immediately.
 - Who counts as a contributor is written for people in [CONTRIBUTING.md](../CONTRIBUTING.md#who-is-a-contributor); a change to the rule changes it there too.

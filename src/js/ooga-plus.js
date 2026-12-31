@@ -1,0 +1,129 @@
+// Private island account view, shared by the game and Studio. No grant comes from the page.
+(() => {
+  "use strict";
+  const BL = window.BL = window.BL || {};
+  const stamp = n => Number.isSafeInteger(n) && n >= 0 && n <= 8640000000000000;
+  const valid = (data, id) => data?.version === 1 && data.id === id && stamp(data.checkedAt) &&
+    (data.active === true ? stamp(data.since) && data.since <= data.checkedAt && stamp(data.paidThrough) && data.checkedAt < data.paidThrough
+      : data.active === false && data.since === null && (data.paidThrough === null || stamp(data.paidThrough) && data.paidThrough <= data.checkedAt));
+  const date = ms => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+
+  const create = button => {
+    const $ = id => document.getElementById(id);
+    const dialog = $("ooga-plus"), details = $("ooga-plus-details"), retry = $("ooga-plus-retry");
+    const status = $("ooga-plus-status"), dates = $("ooga-plus-date"), owner = $("ooga-plus-owner");
+    const listeners = new AbortController(), { signal } = listeners;
+    const account = () => BL.net?.state.oogaPlus && BL.net.state.me;
+    let player = null, pending = null, deadline = 0;
+    const clear = () => {
+      clearTimeout(deadline);
+      pending?.abort();
+      pending = null;
+      owner.textContent = status.textContent = dates.textContent = "";
+      details.hidden = retry.hidden = true;
+    };
+    const close = () => {
+      clear();
+      player = null;
+      if (dialog.open) dialog.close();
+    };
+    const unavailable = text => {
+      clear();
+      status.textContent = text;
+      retry.hidden = false;
+    };
+    const load = async () => {
+      if (!player || player !== account() || !dialog.open) return close();
+      clear();
+      if (document.hidden) return;
+      if (!navigator.onLine) return unavailable("You’re offline. Reconnect to check your membership.");
+      owner.textContent = "@" + player.login + " · Only you can see this";
+      status.textContent = "Checking membership…";
+      const request = pending = new AbortController(), started = performance.now();
+      const current = () => pending === request && dialog.open && account() === player;
+      deadline = setTimeout(() => {
+        if (current()) unavailable("The membership check timed out.");
+      }, 8000);
+      try {
+        const res = await fetch("/api/me/ooga-plus", { credentials: "same-origin", mode: "same-origin", redirect: "error",
+          cache: "no-store", headers: { "x-obl-player": String(player.id) }, signal: request.signal });
+        if (!current()) return;
+        if (res.status === 401 || res.status === 409) {
+          clear();
+          status.textContent = "Your session changed. Reload the island to check your account.";
+          return;
+        }
+        if (!res.ok) return unavailable("Membership details are unavailable.");
+        const data = await res.json();
+        if (!current()) return;
+        if (!valid(data, player.id)) return unavailable("Couldn’t verify your membership.");
+        clearTimeout(deadline);
+        pending = null;
+        // Expire the displayed snapshot even if the tab stays open. Never decide access from this clock.
+        const remaining = data.active ? data.paidThrough - data.checkedAt - (performance.now() - started) : Infinity;
+        const stale = () => unavailable("Refresh to see your latest membership details.");
+        if (remaining <= 0) return stale();
+        deadline = setTimeout(stale, Math.min(remaining, 5 * 60000));
+        status.textContent = data.active ? "Ooga+ active" : data.paidThrough === null ? "No active membership" : "Membership ended";
+        if (data.active) dates.textContent = "Member since " + date(data.since) + "\nRenew by " + date(data.paidThrough) + "\nNo automatic charges.";
+        else if (data.paidThrough !== null) dates.textContent = "Ended " + date(data.paidThrough);
+        details.hidden = false;
+      } catch {
+        if (current()) unavailable("Couldn’t load your membership. Check your connection.");
+      }
+    };
+    const open = () => {
+      if (dialog.open || !account()) return;
+      player = account();
+      dialog.showModal();
+      dialog.querySelector(".ooga-plus-scroll").scrollTop = 0;
+      load();
+    };
+    // Two windows can stay visible while the shared session changes. Invalidate the
+    // other view on account discovery or sign-out without broadcasting who signed in.
+    let observed = null, channel = null;
+    const accountChanged = () => {
+      const next = account() || null;
+      if (next === observed) return;
+      observed = next;
+      if (player && player !== next) close();
+      if (next && !channel && typeof BroadcastChannel === "function") {
+        channel = new BroadcastChannel("ooga-plus");
+        channel.onmessage = () => {
+          if (dialog.open) unavailable("Another window checked the account. Refresh to verify your membership.");
+        };
+      }
+      channel?.postMessage("refresh");
+      if (!next) { channel?.close(); channel = null; }
+    };
+    accountChanged();
+    dialog.querySelector(".modal-close").addEventListener("click", close, { signal });
+    dialog.addEventListener("close", () => { if (!dialog.open) close(); }, { signal });
+    dialog.addEventListener("click", e => {
+      if (e.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+    }, { signal });
+    retry.addEventListener("click", () => { dialog.querySelector(".modal-close").focus(); load(); }, { signal });
+    document.addEventListener("visibilitychange", () => { if (dialog.open) load(); }, { signal });
+    window.addEventListener("offline", () => { if (dialog.open) unavailable("You’re offline. Reconnect to check your membership."); }, { signal });
+    window.addEventListener("pagehide", close, { signal });
+    // A link from Chat carries no account. Use the island's own sign-in and wait for the startup curtain.
+    if (new URLSearchParams(location.search).get("oogaPlus") === "1") {
+      $("curtain").addEventListener("uncovered", () => {
+        const url = new URL(location.href);
+        if (url.searchParams.has("signin") || url.searchParams.has("xlink") || document.querySelector("dialog:modal")) return;
+        if (BL.net.state.backend && !BL.net.state.me) {
+          button.click();
+          $("game-menu-account-button").focus();
+          return;
+        }
+        url.searchParams.delete("oogaPlus");
+        history.replaceState(history.state, "", url);
+        if (account()) open();
+      }, { once: true, signal });
+    }
+    return { open, accountChanged, close, dispose() { listeners.abort(); channel?.close(); close(); } };
+  };
+  BL.oogaPlus = { create };
+})();

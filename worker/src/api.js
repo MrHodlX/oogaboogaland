@@ -27,8 +27,27 @@ import { announce, characterReposEnabled, dropFiles, forgetFiles, publishedDiges
 import { openJoining } from "./open-joining.js";
 import { canBan } from "./character-moderation.js";
 import { teamMember } from "./poker-hosting.js";
+import { readCoverage } from "./ooga-plus.js";
 
 const BODY_MAX = 1024;
+
+// A menu read only. Compare the page's account with the fresh session before fetching
+// any dates. A tab can still show the previous player after a sign-in in another tab.
+const plusAccount = async (request, env, url) => {
+  if (env.OOGA_PLUS_ACCOUNT !== "1" || !env.DB) return json({ error: "not found" }, 404);
+  if (request.method !== "GET") return json({ error: "method not allowed" }, 405, { allow: "GET" });
+  if (url.search || !fromSite(request, env.SITE_ORIGIN)) return json({ error: "forbidden" }, 403);
+  try {
+    const found = await getSessionFromRequest(request, env, true);
+    if (!found) return json({ error: "unauthenticated" }, 401);
+    const id = found.player.id;
+    if (request.headers.get("x-obl-player") !== String(id)) return json({ error: "account changed" }, 409);
+    const checkedAt = Date.now();
+    const { active, since, paidThrough } = await readCoverage(env.DB, id, checkedAt);
+    return json({ version: 1, id, checkedAt, active, since, paidThrough }, 200,
+      { "cache-control": "private, no-store", "cross-origin-resource-policy": "same-origin" });
+  } catch { return json({ error: "unavailable" }, 503, { "retry-after": "5" }); }
+};
 
 const me = async (request, env, ctx) => {
   let found;
@@ -42,6 +61,7 @@ const me = async (request, env, ctx) => {
     character: found ? found.character : null, donations: !!env.DONATIONS, tess: !!env.ANTHROPIC_API_KEY, highscores: !!env.DB, highscoreSnapshots: !!env.DB, arcadePlays: !!env.DB, connectionReports: !!env.DB && !!env.CONNECTION_REPORT_LIMITER, reviews: !!env.DB,
     games: env.GAMES ? [...GAME_KINDS.values()].filter(k => !k.enabled || k.enabled(env)).map(k => k.id) : [], equipment: equipmentEnabled(env), characterRepos: characterReposEnabled(env),
     ...(found && bedroomsEnabled(env) ? { bedroomAccess: true } : {}),
+    ...(found && env.OOGA_PLUS_ACCOUNT === "1" ? { oogaPlus: true } : {}),
     ...(seat ? { seat } : {}),
     ...(openJoining(env) ? { openJoining: true } : {}),
     ...(found && teamMember(env, found.player.id) ? { moderator: true } : {}),
@@ -110,6 +130,7 @@ const me = async (request, env, ctx) => {
 export const handleApi = (request, env, url, ctx) => {
   if (url.pathname.startsWith("/api/merchants/")) return handleMerchant(request, env, url);
   if (url.pathname === "/api/bedroom") return handleBedroom(request, env, ctx);
+  if (url.pathname === "/api/me/ooga-plus") return plusAccount(request, env, url);
   if (url.pathname === "/api/me") return me(request, env, ctx);
   if (url.pathname === "/api/health") return text("ok", 200);
   return json({ error: "not found" }, 404);

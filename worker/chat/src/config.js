@@ -68,7 +68,8 @@ export const islandOrigin = (env) => {
 };
 
 export const bootstrap = async (env) => {
-  const features = effective(env, await bridgeHello(env));
+  const hello = await bridgeHello(env), features = effective(env, hello);
+  const island = features.chats && islandOrigin(env);
   const login = {};
   if (features.github) login.github = PATHS.login.github;
   if (features.x) login.x = PATHS.login.x;
@@ -82,7 +83,8 @@ export const bootstrap = async (env) => {
     features: { github: features.github, x: features.x, voice: features.listen, feed: features.feed, speak: features.speak, commons: features.commons, cloud: features.cloud, chats: features.chats },
     paths,
     // The island the chats belong to, for a chat's Go there: an https origin, or none.
-    ...(features.chats && islandOrigin(env) ? { island: islandOrigin(env) } : {}),
+    ...(island ? { island } : {}),
+    ...(island && features.github && hello.oogaPlus === true ? { oogaPlus: true } : {}),
   };
 };
 

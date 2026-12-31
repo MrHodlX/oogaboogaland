@@ -147,7 +147,7 @@ opens just above the smiley in the sidebar. A choice replaces the selection or i
 The message stays in the draft until sent.
 The central panel keeps the voice controls and Reactions together. Its bar holds the room's title and count, so the
 docked Room chat shows neither again, and the way to the island beside Share. Signed in, the menu holds only the
-account name, Sign out and any install offer, since the left column and the bar already hold its other rows.
+account name, Sign out, the optional My Ooga+ link and any install offer, since the left column and the bar already hold its other rows.
 Full-screen island view hides both sides until exit. Signed out, the two columns show the island and sign-in options.
 
 **Single column.** The same three filters sit in a row under search. A filter stays selected when the layout changes.
@@ -167,7 +167,7 @@ the menu button. The menu is the island's (`.game-menu-*`, taken by `ISLAND_RULE
 Feed the Oogas (the donation dialog, greyed out with "Not open right now" while the feed is off), Messages or
 The Commons, Microphone (the shared picker in voice or while listening in a hosted chat), Sound (one level for everyone's voices,
 `ooga-chat-media.js` `setEveryone`, kept per account as `<preferenceKey><owner>.all`), Open the island
-(the bootstrap's `island`, else `https://oogabooga.land`, in a new tab), Install Ooga Chat
+(the bootstrap's `island`, else `https://oogabooga.land`, in a new tab), My Ooga+ when offered, Install Ooga Chat
 (an install prompt where available, or instructions for Safari on iOS) and the account at its foot (Sign out,
 or Sign in, which focuses the first available provider). It
 closes on its ×, Escape or a press outside.
@@ -214,6 +214,11 @@ when it falls outside the results. If nothing matches, **Show all chats** clears
 Changing the window width keeps both.
 
 ## The bootstrap contract (v1)
+
+The optional top-level `oogaPlus: true` advertises only a link. It requires the
+island’s enabled account view, a matching chat bridge, GitHub sign-in and a validated
+island origin. For a GitHub session the menu can open `/?oogaPlus=1` there in a new
+tab. The island checks its own account. No membership details travel through Chat.
 
 The page asks `GET /api/bootstrap` on its own origin, with credentials, no cache and an 8 s limit. The backend owns
 this address (#662, #663); the path is a proposal for the owner to confirm.

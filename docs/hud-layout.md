@@ -6,6 +6,11 @@ actions when the studio is served with sign-in. Pose, Test scene, Camera & play 
 
 The game, the studio and browser regression checks use the same layout.
 
+The shared Menu offers [Ooga+](ooga-plus.md#my-ooga) above the account row when
+the island enables it for a signed-in player. The [dialog layout](../src/ooga-plus.css)
+keeps the close button above the scrolling details in short windows. Closing the
+dialog clears private dates.
+
 At startup the jungle curtain covers restored windows, notices and account prompts.
 The donation link and sign-in or X linking results open their dialogs once the curtain has lifted.
 If loading fails, the visitor can still retry or reload.

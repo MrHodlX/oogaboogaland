@@ -6,6 +6,7 @@
   const create = () => {
     const $ = (id) => document.getElementById(id);
     const button = $("rail-menu");
+    const plus = BL.oogaPlus.create(button);
     const panel = $("game-menu"), place = $("game-menu-place"), time = $("game-menu-time");
     const account = $("game-menu-account"), accountLabel = $("game-menu-account-label");
     const accountName = $("game-menu-account-name"), accountButton = $("game-menu-account-button");
@@ -159,8 +160,9 @@
       accountButton.textContent = me ? "Sign out" : "Sign in with GitHub";
       accountButton.dataset.primary = String(!me && accounts);
       accountButton.disabled = !me && !accounts;
+      $("game-menu-plus").hidden = !me || !net.oogaPlus;
     };
-    const offNet = BL.net ? BL.net.subscribe(() => { if (!panel.hidden) render(); }) : null;
+    const offNet = BL.net ? BL.net.subscribe(() => { plus.accountChanged(); if (!panel.hidden) render(); }) : null;
 
     // Under the menu button, its right edge on the button's, inside the window.
     const fit = () => {
@@ -207,6 +209,7 @@
       if (returnFocus) button.focus({ preventScroll: true });
     };
     const items = {
+      plus: plus.open,
       leave: () => { if (way) way.take(); },
       here: (row) => here[Number(row.dataset.index)]?.take(),
       panel: (row) => pick(row.dataset.panelName),
@@ -218,7 +221,7 @@
       const item = e.target.closest("[data-menu]");
       if (!item || item.disabled) return;
       // A scene action can open a dialog. Give it a visible place to return focus.
-      const sceneAction = item.dataset.menu === "here";
+      const sceneAction = item.dataset.menu === "here" || item.dataset.menu === "plus";
       close(sceneAction);
       items[item.dataset.menu]?.(item);
       // Without a dialog, Space and Enter belong to the scene again.
@@ -226,9 +229,10 @@
     }, true);
     return {
       open,
-      close,
+      close() { close(); plus.close(); },
       dispose() {
         close();
+        plus.dispose();
         if (offNet) offNet();
         offNotices();
         for (const shut of closers) shut.remove();

@@ -36,8 +36,12 @@ const refuse = (code, retryable = false, extra = {}) => ({ ok: false, error: { c
 // What every version answers. `hello` reports what this side can do, without a binding id, secret or account
 // identifier, so the edge's health and bootstrap can say why something is off.
 export const BASE_OPS = {
-  hello: { always: true, run: (env) => ({ version: BRIDGE_VERSION, environment: env.ENVIRONMENT || "", features: bridgeFeatures(env),
-    voice: !!(env.REALTIME_APP_ID && env.REALTIME_SECRET) }) },
+  hello: { always: true, run: (env) => {
+    const features = bridgeFeatures(env);
+    return { version: BRIDGE_VERSION, environment: env.ENVIRONMENT || "", features,
+      ...(features.bridge && features.chats && env.DB && env.OOGA_PLUS_ACCOUNT === "1" ? { oogaPlus: true } : {}),
+      voice: !!(env.REALTIME_APP_ID && env.REALTIME_SECRET) };
+  } },
 };
 
 // The checks every envelope passes, in order, then the operation. `ops` maps a name to `{ run(env, envelope, ctx), always? }`;
