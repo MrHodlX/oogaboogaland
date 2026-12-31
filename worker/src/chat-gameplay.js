@@ -9,7 +9,7 @@ const sdp = (value) => typeof value === "string" && value.startsWith("v=0");
 
 export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sfuMeasured(...args))) => {
   const peers = new Map(), storage = aud.ctx.storage;
-  let source = null, phase = "paused", muted = false;
+  let source = null, phase = "paused", muted = false, starting = false;
   const info = () => ({ phase, muted, full: peers.size > MAX });
   const save = () => peers.size ? storage.put("gameplay", { peers: [...peers], phase, muted }) : storage.delete("gameplay");
   const changed = () => {
@@ -53,17 +53,33 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
   };
   const request = async (c, body) => {
     const { action, token } = body, key = c.connId;
-    if (aud.chat?.zone !== "live" || !c.zone || aud.roles.ended || aud.roles.isRemoved(c.id)) return fail("unavailable", 403);
+    if (!aud.chat || !c.zone || aud.roles.ended || aud.roles.isRemoved(c.id)) return fail("unavailable", 403);
+    if (action === "start") {
+      if (!host(c)) return fail("host_required", 403);
+      if (!sfu) return fail("gameplay_unavailable", 503);
+      if (starting || aud.chat.zone !== "none") return fail("already_connected");
+      starting = true;
+      try {
+        const error = await aud.beginGameplay(c, body.linkSpeakers !== false);
+        if (!error) return reply();
+        if (error === "host_required" || error === "capability_required") return fail(error, 403);
+        return fail(error, error === "unavailable" ? 503 : error === "rate_limited" ? 429 : 409);
+      } finally { starting = false; }
+    }
+    if (aud.chat.zone !== "live") return fail("unavailable", 403);
+    // The host can stop from either page. Only the publishing island socket controls the camera and audio.
+    if (action === "stop") {
+      if (c.id !== aud.roles.host) return fail("host_required", 403);
+      aud.chat.zone = "none";
+      aud.endStreamLinks();
+      stop();
+      await storage.put("chat", aud.chat);
+      aud.listed();
+      return reply();
+    }
     const publishing = action === "publish";
-    if (["publish", "mute", "pause", "stop", "retry"].includes(action)) {
+    if (["publish", "mute", "pause", "retry"].includes(action)) {
       if (!host(c) || source && source.key !== key) return fail("host_required", 403);
-      if (action === "stop") {
-        aud.chat.zone = "none";
-        stop();
-        await storage.put("chat", aud.chat);
-        aud.listed();
-        return reply();
-      }
       if (action === "pause" || action === "retry") {
         stop(action === "retry" ? "reconnecting" : "paused");
         return reply();
@@ -119,7 +135,15 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
       if (action === "ready" && peer.state === "connecting") {
         peer.until = Infinity;
         peer.state = "playing";
-        if (peer === source) phase = "live";
+        if (peer === source) {
+          phase = "live";
+          // A camera pause or reconnect is still the same broadcast.
+          if (!aud.chat.stream) {
+            aud.chat.stream = { host: c.id, key: crypto.randomUUID(), linked: aud.chat.linkHost === c.id, paused: [] };
+            aud.background(storage.put("chat", aud.chat));
+            aud.tellYouId(c.id);
+          }
+        }
         changed();
         return reply();
       }

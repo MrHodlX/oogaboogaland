@@ -402,6 +402,14 @@ Neither kind of tab changes consent by pausing. A crossing carries only
 audible links. The Online Oogas panel withholds
 the distance and camera shortcut for someone in another bedroom.
 
+For a hosted livestream the island overlays the [host’s link choice](ooga-chat-hosts.md) on the saved asks.
+Only a mutual partner with an active link receives a private `links.invites` entry on the island.
+The page checks for active island voice before showing an invitation, including after a late voice join.
+Opening the invitation uses the ordinary listener path. A link confers no stage or microphone permission.
+The host's private `streamLinks` request checks the broadcast key and current mutual links. Individual
+exceptions override the host's default. Bulk changes reset exceptions and preserve players' own pauses.
+Neither form of pause blocks a manual join. A camera pause keeps the choice. Returning to Voice Only clears it.
+
 The hub checks the final eye of a targeted or pet view against the same
 socket decisions as the ordinary camera sweep. The pet camera also checks
 the distance from the pet's body to its eyes so a long muzzle cannot see

@@ -4,6 +4,7 @@
 // principal handed to a chat is the island's own (`ob_<GitHub id>`), so a chat tells it apart from an Ooga Chat one.
 //   GET  /api/chats                 the live chats, through a short edge cache
 //   POST /api/chats                 start one: `{ title, zone }`
+//   POST /api/chats/player          Online Oogas preview lookup: one public directory entry or null
 //   GET  /api/chats/<id>/live       the chat's socket (audience protocol 2)
 //   POST /api/chats/<id>/media/<op> its media, as Ooga Chat's `/api/chat/media/<op>`
 //   GET  /api/chats/<id>            its preview: the chat, its stage and how many listen (chat-directory.js)
@@ -42,6 +43,20 @@ export const listChats = async (env, cache = typeof caches !== "undefined" ? cac
   return chats;
 };
 
+// Look only in the live directory (bounded by CHATS_MAX). Read one account from each
+// chat on demand, without keeping a second membership index or caching the result.
+const playerChat = async (env, player) => {
+  const chats = await env.CHATS.getByName(DIRECTORY_NAME).list();
+  const calls = await Promise.all(chats.map(c => env.AUDIENCE.getByName(chatName(c.id)).playerCall(player)));
+  // Across devices prefer the active stage, then the most recent island join.
+  let best = -1;
+  for (let i = 0; i < calls.length; i++) {
+    const next = calls[i], prev = calls[best];
+    if (next && (!prev || (next.stage !== prev.stage ? next.stage : next.joinedAt > prev.joinedAt))) best = i;
+  }
+  return chats[best] || null;
+};
+
 export const handleChats = async (request, env, url) => {
   if (!bridgeFeatures(env).chats || !env.CHATS || !env.AUDIENCE) return json({ error: { code: "unavailable", retryable: true } }, 503);
   const parts = url.pathname.split("/").slice(3);
@@ -62,6 +77,17 @@ export const handleChats = async (request, env, url) => {
     const res = await startChat(env, { id: `gh:${found.player.id}`, login: found.player.login, display: found.player.display, character: found.character ? found.character.handle : null }, body, true);
     if (res.ok) return json({ chat: res.chat }, 201);
     return json({ error: { code: res.code, retryable: !!res.retryable, ...(res.retryAfter ? { retryAfter: res.retryAfter } : {}) } }, res.code === "capability_required" ? 403 : res.code === "unavailable" ? 503 : res.code === "already_hosting" ? 409 : res.retryable ? 429 : 400);
+  }
+  if (parts.length === 1 && id === "player" && request.method === "POST") {
+    if (!(await allowed(env.ROOM_LIMITER, `chat-preview:${found.player.id}`)))
+      return json({ error: { code: "rate_limited", retryable: true } }, 429);
+    const raw = await readBody(request, BODY_MAX);
+    if (raw === null) return text("Too large", 413);
+    let player;
+    try { player = JSON.parse(raw)?.player; } catch { return json({ error: { code: "malformed" } }, 400); }
+    if (!Number.isSafeInteger(player) || player <= 0) return json({ error: { code: "malformed" } }, 400);
+    try { return json({ chat: await playerChat(env, player) }); }
+    catch { return json({ error: { code: "unavailable", retryable: true } }, 503); }
   }
   if (parts.length === 1 && request.method === "GET") {
     const preview = await previewChat(env, id);

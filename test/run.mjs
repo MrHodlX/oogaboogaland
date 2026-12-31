@@ -64750,14 +64750,17 @@ const chatMembersNetChecks = async BL => {
   message({ t: "chat-online", n: 5 }); online.push(f.net.state.chatOnline);
   message({ t: "chat-summary", chat: A, title: "", speakers: 0, listeners: 0 });
   const dropped = kept();
+  const invites = Array.from({ length: 12 }, (_, i) => ({ id: String(i).padStart(16, "C"), host: "gh:" + (100 + i), key: "show-" + i, title: "Show " + i }));
+  message({ t: "links", invites: [{ ...invites[0], id: "short" }, ...invites] });
+  const allHosts = JSON.stringify(f.net.state.liveLinks) === JSON.stringify(invites);
   const before = told;
   ws.onclose({ code: 1006, reason: "", wasClean: false });
-  const lost = { size: f.net.state.chatMembers.size, online: f.net.state.chatOnline, told: told > before };
+  const lost = { links: f.net.state.liveLinks, size: f.net.state.chatMembers.size, online: f.net.state.chatOnline, told: told > before };
   f.net.dispose();
   record("hosted chats summary wire: each chat's title and counts reach the page only where welcome lists chat-summary-v1, whole in the welcome and then a chat at a time, every value checked (a count a whole number up to a million, nothing but the title and two counts kept) and frozen; nobody in it drops the chat and a dropped room forgets them all",
     shut === ":0" && welcomed === "A:Dev:2/5:title,speakers,listeners" && added === "A:Dev:2/5:title,speakers,listeners|B::0/1000000:title,speakers,listeners" && frozen
-      && online.join() === "7,1000000,0,5" && dropped === "B::0/1000000:title,speakers,listeners" && lost.size === 0 && lost.online === 0 && lost.told,
-    JSON.stringify({ shut, welcomed, online, added, frozen, dropped, lost }));
+      && online.join() === "7,1000000,0,5" && dropped === "B::0/1000000:title,speakers,listeners" && allHosts && lost.links === null && lost.size === 0 && lost.online === 0 && lost.told,
+    JSON.stringify({ shut, welcomed, online, added, frozen, dropped, allHosts, lost }));
 };
 // Rule (#660, #656): Ooga Chat's panel on a DOM stand-in, through its own handlers: it asks for the visitor's own zone,
 // draws the whole of a long roster as tiles (audience-tiles.js) for its slab to scroll, keeps each tile's nodes by id
@@ -69492,7 +69495,7 @@ const oogaChatChecks = async () => {
 
   // Hosted chats' rules on the page (ooga-chat-hosts.js): a tile's menu offers only what the viewer outranks, never on
   // themselves; the list keeps only entries in its contract; a burst of requests is one line.
-  const H = load(["src/ooga-chat/ooga-chat-config.js", "src/ooga-chat/ooga-chat-roster.js", "src/js/chat-hosts.js"], { window: {}, URLSearchParams }).chatHosts;
+  const H = load(["src/js/chat-policy.js", "src/ooga-chat/ooga-chat-config.js", "src/ooga-chat/ooga-chat-roster.js", "src/js/chat-hosts.js"], { window: {}, URLSearchParams }).chatHosts;
   const offers = (viewer, row) => H.actionsFor(viewer, { display: "x", ...row }).map((a) => a.on === undefined ? a.type : `${a.type}:${a.on}`).join();
   const host = { id: "gh:1", rank: "host" }, cohost = { id: "gh:2", rank: "cohost" };
   const listEntry = (extra) => ({ id: "abcdefghijklmnop", title: "Sample", zone: "live", host: { login: "sample-oak" }, speakers: 2, listeners: 3, ...extra });
@@ -69715,7 +69718,7 @@ const oogaChatChecks = async () => {
     Object.values(marks).every(Boolean), JSON.stringify(marks));
 
   const slots = [...islandHtml.matchAll(/data-native-icon="([a-z]+)"/g)].map((m) => m[1]);
-  record("shared native icons: Menu has sliders for the microphone picker and a matching icon for each panel in order", slots.join() === "sliders,bananas,roster,players,chat,offbeat,poker"
+  record("shared native icons: the Ooga Chat heading matches Menu, which has sliders for the microphone picker and an icon for each panel in order", slots.join() === "offbeat,sliders,bananas,roster,players,chat,offbeat,poker"
     && slots.every((name) => icons.names.includes(name)), JSON.stringify(slots));
   // Voice (ooga-chat-media.js, #654) against a fake broker, fake WebRTC and a fake feed: a listener never asks for a
   // microphone; Join voice captures muted before anything carries it, takes the server's lease and becomes a speaker only

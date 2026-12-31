@@ -61,7 +61,7 @@ export class BedroomPrivacy {
     this.petTo = { x: 0, y: 0, z: 0 };
     // Never edit the relationship graph. A paused account contributes
     // no outgoing edge to either island or Ooga Chat authorization.
-    this.audibleLinks = { get: id => room.players.get(id)?.linksPaused ? undefined : room.links?.get(id) };
+    this.audibleLinks = { get: id => room.players.get(id)?.linksPaused ? undefined : room.streamMasks?.get(id) || room.links?.get(id) };
     this.owners = bedroomsEnabled(room.env, room.ctx?.id?.name) ? "bedroom_owners" : claims;
   }
 

@@ -323,7 +323,7 @@ export const PM_ACCOUNT_KEEP = MAX_PLAYERS * 2;
 export const LINK_FEATURE = "vlink-v1";
 export const LINK_HZ = 2;
 export const LINK_BURST = 6;
-export const LINK_WANTS = 64;
+export const LINK_WANTS = globalThis.BL.chatPolicy.LINK_MAX;
 export const LINK_ACCOUNTS = 512;
 const PM_OPS = ["invite", "accept", "decline", "block", "end"];
 const PM_DATA = /^[A-Za-z0-9+/]+={0,2}$/;

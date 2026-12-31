@@ -376,7 +376,16 @@ After **Copy message for my clanker**, this browser keeps the time it was copied
 save `off` under `oogaboogaland.move-backups.<id>` in localStorage. This preference lasts
 until you clear site data in this browser. Neither the copy time nor the preference is sent.
 
-A Go Live chat named in Ooga Chat keeps that name in the island tab's sessionStorage (`ooga-go-live-title`) until Start a chat opens with it, then removes it. It arrives in the address's fragment, which no server receives.
+**Online Oogas** lets a signed-in island player press a waveform to find one current public chat.
+The same-origin request sends the selected player's numeric GitHub ID in its body. The Worker checks
+live chat connections and returns only a public directory entry, preferring an active stage on either
+device over the most recent island listener connection. A standalone app listener alone does not
+match. No lookup history or player-to-chat index is saved, and the response is not cached.
+
+When a host moves Go Live setup from Ooga Chat to the island, the name, link choice and Open mic
+setting travel in the address fragment, which no server receives. The island tab holds them in
+sessionStorage (`ooga-go-live-title`, `ooga-go-live-title-links`, `ooga-go-live-title-open`) through
+sign-in and removes them when setup opens. Starting the chat sends the confirmed choices.
 
 A poker seat held while its player is away from the Ember Den is kept in this browser under the account's id (localStorage `oogaboogaland.held-seat.<id>`: the table's name, when the hold ends and how long it was), only to show its card again after a reload. It is removed when the hold ends, is given up or the player is back in the den, and ignored once its time has passed. It is never sent. A poker or blackjack table keeps the chair of a signed-in player whose page went for ten minutes, showing the others their name, ghost and the time left, as when they walk off from it; until then their own `/api/me` names that table and the time left (`seat`), so the page can load them back into it. Nothing more is stored for it than the table's own game record (`docs/game-host.md`).
 
@@ -649,5 +658,19 @@ number, the rollout time and two global times.
 ### Go Live pilot
 
 Camera setup and unconfirmed framing changes stay on the host device. During publication the chat includes the publisher account in its internal Room membership record until the next non-live report or removal. World poses carry a cosmetic camera location, direction, mount, operator facing and normalized controller actions for other players in the same public scene, including players who have not opened gameplay. These fields expire on silence and are not saved in socket attachments. No raw input is sent. Guides and controls never enter the picture. Only after the host presses Start in the island panel can the browser publish the game picture and game audio through the existing Realtime SFU. Watching is opt-in. Stage voice stays on the existing voice path. Gameplay does not request a microphone, desktop, camera or system audio. The chat object keeps the active connections, negotiation identifiers and SFU session IDs for access control and cleanup. Failed negotiations expire after 30 seconds. On close the object drops the entry and retires its tracks through the existing media cleanup queue. No recording or playback archive is created.
+
+Starting gameplay invites mutual links by default. Hosts can pause links during setup or while live.
+Only linked players receive the room title, code, host ID and stream key through private island link
+updates. The island sorts invitations using the existing public chat start time in its internal
+membership record. The invitation carries no timestamp. The page shows the banner only in island
+voice and remembers dismissal in memory for this broadcast. An invitation never adds a roster
+entry or starts microphone capture. **Join** opens
+a listener connection. The chat and the island's internal membership
+record keep the link choice, host, stream key, host overrides and temporary per-account pauses for this
+broadcast. The host can view their mutual partners' IDs, available display names and stream link status
+in a private reply. A host resume leaves players' own pauses in effect.
+Stopping the stream, changing hosts or ending the chat clears them. Existing voice link asks are unchanged.
+The host's tab passes the link choice with the title for new rooms or through the same origin-checked
+tab exchange for an existing room. The camera tab starts silent.
 
 For a listener who explicitly opens the island, the two tabs exchange the room code, participant ID and handoff status through origin-checked browser messages. Neither account credentials nor a position are shared between tabs. The island reads its existing saved visit locally. The original tab releases playback only after Move audio here and successful audio preparation. No gameplay subscription follows the listener.

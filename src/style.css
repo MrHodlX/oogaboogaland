@@ -123,6 +123,15 @@ body {
 .curtain-label .sign { max-width:75vw; }
 .curtain[data-failed="true"] .curtain-label { visibility: visible; }
 
+/* Keep layout measurements intact during the fade. Dialogs paint above ordinary stacking contexts. */
+body:has(> #stage > :is(#curtain, #deep-crossing-status[data-preparing])) > :not(#stage),
+#stage:has(> :is(#curtain, #deep-crossing-status[data-preparing])) > :not(#curtain, #deep-crossing-status, #scene, #overlay, .vignette, .scanlines),
+body:has(> #stage > :is(#curtain, #deep-crossing-status[data-preparing])) dialog[open],
+body:has(> #stage > :is(#curtain, #deep-crossing-status[data-preparing])) dialog[open]::backdrop {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+
 .curtain-half {
   position: absolute;
   top: 0;
@@ -1619,10 +1628,28 @@ body[data-landfall] #stage > :not(#scene,#island-arrival,#curtain,.vignette,.sca
   cursor: pointer;
 }
 .players-link[hidden] { display: none; }
-/* In a hosted chat's voice (players.js `call`, call-v1): Ooga Chat's purple cloud where the voice mark would stand. */
-.call-mark { display: inline-flex; }
+/* Use the same waveform as Menu. The native 16px grid keeps all five bars separate in the voice column. */
+.call-mark {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+  min-height: 24px;
+  width: 24px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-r-in);
+  background: none;
+  cursor: pointer;
+}
+.call-mark:is(:hover, :focus-visible, .virtual-hover) svg { filter: brightness(1.3); }
+.call-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.call-mark[aria-busy="true"] { cursor: progress; opacity: .65; }
 .call-mark[hidden] { display: none; }
-.call-mark svg { width: 12px; height: 12px; shape-rendering: crispEdges; }
+.call-mark svg, .players-group .offbeat-icon { width: 16px; height: 16px; }
+.players-group .section-head .offbeat-icon { margin-right: 6px; vertical-align: middle; }
+#cloud-panel .panel-title .offbeat-icon { width: 22px; height: 22px; margin-right: 8px; vertical-align: middle; }
 .players-link svg { width: 11px; height: 11px; shape-rendering: crispEdges; }
 .players-link:hover, .players-link:focus-visible { color: #fff; outline: none; }
 .players-link:focus-visible { box-shadow: 0 0 0 2px var(--accent); }

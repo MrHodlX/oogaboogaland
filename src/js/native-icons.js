@@ -41,13 +41,6 @@
     // Offbeat, Ooga Chat's five purple bars. The 16px grid includes the favicon's padding.
     offbeat: ["offbeat-icon", "0 0 16 16", true, [
       ["#b18aff", "M1 6h2v4H1zM4 2h2v12H4zM7 5h2v6H7zM10 3h2v10H10zM13 6h2v4H13z"]]],
-    // The cloud marks people in a call.
-    cloud: ["cloud-icon", "0 0 11 11", true, [
-      ["#2b1b10", "M5 1h1v1H5zM4 2h1v1H4zM6 2h1v1H6zM5 3h1v1H5zM4 5h3v1H4zM2 6h2v1H2zM7 6h2v1H7zM1 7h1v2H1zM9 7h1v2H9zM2 9h7v1H2z"],
-      ["#2b1b10", "M1 2h1v1H1zM0 3h1v1H0zM2 3h1v1H2zM1 4h1v1H1zM9 2h1v1H9zM8 3h1v1H8zM10 3h1v1H10zM9 4h1v1H9z"],
-      ["#f3efe4", "M4 6h3v1H4zM2 7h7v2H2z"],
-      ["#b18aff", "M5 2h1v1H5z"],
-      ["#b18aff", "M1 3h1v1H1zM9 3h1v1H9z"]]],
     // The Ember Den's seat: a playing card with a black spade.
     poker: ["poker-icon", "0 0 9 10", true, [
       ["#2b1b10", "M1 0h7v1H1zM0 1h1v8H0zM8 1h1v8H8zM1 9h7v1H1z"],
@@ -112,6 +105,10 @@
   const LINES = {
     sliders: [SLIDERS],
     wave: ["M2 10v4M7 6v12M12 2v20M17 7v10M22 10v4"],
+    eye: ["M1.5 12S5 5 12 5s10.5 7 10.5 7S19 19 12 19 1.5 12 1.5 12Z", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"],
+    drone: ["M9 5.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm13 0a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z",
+      "M9 18.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm13 0a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z",
+      "M8 8l8 8m0-8-8 8"],
     stream: ["M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 8l5 3-5 3zM8 21h8"]
   };
   const line = (paths) => {

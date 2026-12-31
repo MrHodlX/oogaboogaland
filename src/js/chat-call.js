@@ -41,6 +41,10 @@
   // review fixture can stand in for it.
   const island = {
     chats: async () => { const r = await ask(PATH); return { chats: r.ok && Array.isArray(r.data?.chats) ? r.data.chats : null }; },
+    playerChat: async (boot, player) => {
+      const r = await ask(PATH + "/player", { method: "POST", body: JSON.stringify({ player }) });
+      return r.ok ? r.data : r.data?.error || {};
+    },
     // A chat's preview, or the refusal (`ended` once it is gone), `{}` unanswered.
     chatPreview: async (boot, id) => { const r = await ask(`${PATH}/${encodeURIComponent(id)}`); return r.ok ? r.data || {} : r.data?.error || {}; },
     startChat: async (boot, body) => { const r = await ask(PATH, { method: "POST", body: JSON.stringify(body) }); return r.ok && r.data?.chat?.id ? { chat: r.data.chat } : r.data?.error || {}; },
@@ -138,6 +142,7 @@
   };
   const list = () => transport() ? transport().chats(boot()) : Promise.resolve({ chats: null });
   const start = (body) => transport() ? transport().startChat(boot(), body) : Promise.resolve({});
+  const playerChat = (player) => transport() ? transport().playerChat(boot(), player) : Promise.resolve({});
   const preview = (id) => transport() ? transport().chatPreview(boot(), id) : Promise.resolve({});
   const request = (type, fields = {}) => room && feed ? feed.request(type, fields) : 0;
   const setStatus = (next) => {
@@ -153,7 +158,7 @@
     // The chat's own word (its host, co-hosts and open stage): on the snapshot, and again whenever it changes.
     if (msg.chat && typeof msg.chat === "object") {
       chat.chat = msg.chat;
-      if (msg.chat.zone === "none") chat.zone = "none";
+      if (msg.chat.zone === "none" || msg.chat.zone === "live") chat.zone = msg.chat.zone;
     }
     if (msg.type === "snapshot") { chat.connection = msg.connection; chat.throwState = msg.throws; }
     if (msg.type === "throws") { m.heard(msg); for (const fn of heard) fn(msg); return; }
@@ -187,12 +192,12 @@
     }
   };
   // A chat chosen from the list (`entry`: its id, title and zone). The island's voice pauses first, remembered.
-  const open = (entry) => {
+  const open = (entry, studio = false) => {
     if (!available() || fixture && !fake || room?.id === entry.id) return;
     if (room) leave();
     const m = controller();
     if (voice.stats.enabled || voice.stats.joining || voice.stats.returning) { resumeVoice = true; voice.stop(); }
-    const chat = room = { id: entry.id, title: entry.title, zone: entry.zone, you: null, textReady: false, textIds: [] };
+    const chat = room = { id: entry.id, title: entry.title, zone: entry.zone, studio, linkSpeakers: entry.linkSpeakers, listener: entry.listener === true, you: null, textReady: false, textIds: [] };
     roster.expect(BL.chatHosts.rosterZone(entry.zone));
     listed++;
     m.identify(identity()?.participant || null);
@@ -212,11 +217,13 @@
   // room hears the call is over and the island's voice comes back for a visitor who was in it.
   function leave(kind = null) {
     if (!room) return;
+    const studio = room.studio;
     room = null;
     const was = feed;
     feed = null;
     was?.dispose();
     media?.stop();
+    if (studio) media.holdPlayback(false);
     roster.expect(null);
     listed++;
     status = "off";
@@ -282,7 +289,7 @@
     });
   };
   subs.add(arrive);
-  // Only an explicit listener handoff has an opener. Ordinary room links never open OBL.
+  // Only an explicit listener handoff or host camera setup has an opener.
   const chatOrigin = location.origin === "https://oogabooga.land" ? "https://ooga.chat"
     : location.origin === "https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev" ? "https://ooga-chat-staging.wickedsmartbitcoin.workers.dev" : null;
   // A sheet belongs to a scene. Opening it during script load loses it when the scene takes over.
@@ -303,7 +310,7 @@
   // deferred.js loads after this file: the fixture is fetched once the page's scripts have all run.
   if (fixture) addEventListener("DOMContentLoaded", () => fixtureAdapter().catch(() => {}), { once: true });
   BL.chatCall = {
-    open, leave, request, list, start, preview, identity, available, fixture, playable, get ready() { return ready; },
+    open, leave, request, list, start, preview, playerChat, identity, available, fixture, playable, get ready() { return ready; },
     gameplay: (id) => transport().media(boot(), id),
     hear(fn) { heard.add(fn); return () => heard.delete(fn); },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },

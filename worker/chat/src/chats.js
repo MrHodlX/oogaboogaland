@@ -1,6 +1,6 @@
 // Hosted chats from Ooga Chat's page (docs/ooga-chat-hosts.md): `GET /api/chat/chats`, the live chats (with `?chat=<id>`,
 // that chat's preview: its stage and how many listen), and
-// `POST /api/chat/chats` `{ title, zone }`, starting one, both for a signed-in principal and both over the private bridge
+// `POST /api/chat/chats` `{ title, zone, open }`, starting one, both for a signed-in principal and both over the private bridge
 // (`chats`, `startChat`, worker/src/chat-bridge.js), which decides who may start one. A chat's socket and media are the
 // audience's own routes with `?chat=<id>` (audience.js, media.js); `chatParam` reads it.
 
@@ -46,7 +46,7 @@ export const handleChats = async (request, env, deps) => {
   let body;
   try { body = JSON.parse(raw); } catch { return refusal("malformed", 400); }
   if (!body || typeof body.title !== "string" || typeof body.zone !== "string") return refusal("malformed", 400);
-  const reply = await bridgeCall(env, "startChat", { title: body.title, zone: body.zone, display: displayOf(found.principal) }, assertion(found.principal));
+  const reply = await bridgeCall(env, "startChat", { title: body.title, zone: body.zone, open: body.open === true, display: displayOf(found.principal) }, assertion(found.principal));
   if (reply.ok && reply.result && reply.result.chat) return json({ chat: reply.result.chat }, 201);
   const { code, retryable, retryAfter } = reply.ok ? { code: "unavailable", retryable: true } : reply.error;
   return refusal(code, STATUS[code] || (retryable ? 429 : 503), { retryable, retryAfter });

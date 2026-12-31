@@ -1,4 +1,4 @@
-// Ooga Chat's panel on the island (#660), the sheet's last tab with the outlined cloud: who speaks and who listens in
+// Ooga Chat's panel on the island (#660), marked by the Offbeat waveform: who speaks and who listens in
 // the outdoor conversation of Main Island or DSB Land, as the room's audience protocol reports it (audience.js;
 // docs/ooga-chat-app.md, The audience contract). Listeners appear here only, never as characters in the world.
 // Shown where the room's welcome lists `audience-v1` (`available`, read by sheet.js), so an older backend keeps the
@@ -37,14 +37,19 @@
   const status = $("cloud-status"), statusText = $("cloud-status-text"), retry = $("cloud-retry");
   const footer = $("account"), mute = $("account-mute"), voiceButton = $("account-voice");
   const params = new URLSearchParams(location.search);
-  // A Go Live chat named in Ooga Chat: its name waits in this tab, through a sign-in too, until Start a chat opens with it.
+  // Go Live choices wait in this tab through sign-in until the host can confirm them.
   const TITLE_KEY = "ooga-go-live-title";
   if (params.get("goLive") === "1" && location.hash.startsWith("#title=")) {
-    try { sessionStorage.setItem(TITLE_KEY, new URLSearchParams(location.hash.slice(1)).get("title")); } catch {}
+    const setup = new URLSearchParams(location.hash.slice(1));
+    try {
+      sessionStorage.setItem(TITLE_KEY, setup.get("title"));
+      sessionStorage.setItem(TITLE_KEY + "-links", setup.get("links") === "pause" ? "pause" : "add");
+      sessionStorage.setItem(TITLE_KEY + "-open", setup.get("open") === "1" ? "1" : "0");
+    } catch {}
     history.replaceState(history.state, "", location.pathname + location.search);
   }
-  const takeTitle = () => {
-    try { const title = sessionStorage.getItem(TITLE_KEY) || ""; sessionStorage.removeItem(TITLE_KEY); return title; } catch { return ""; }
+  const takeTitle = (key = TITLE_KEY) => {
+    try { const title = sessionStorage.getItem(key) || ""; sessionStorage.removeItem(key); return title; } catch { return ""; }
   };
   const fixture = params.get("debug") === "1" && params.get("audience") === "fixture";
   const calls = BL.chatCall;
@@ -268,7 +273,10 @@
   }, { signal: controls.signal });
   voiceButton.addEventListener("click", (e) => {
     if (e.detail) voiceButton.blur();
-    if (inChat()) return calls.state.voice.role === "speaker" ? calls.media.leave() : calls.media.join();
+    if (inChat()) {
+      if (calls.room.studio && calls.state.voice.playbackHeld) return calls.media.holdPlayback(false);
+      return calls.state.voice.role === "speaker" ? calls.media.leave() : calls.media.join();
+    }
     if (relay() ? footerState.voice.action === "leave" : voice.stats.enabled || voice.stats.returning || voice.stats.reconnecting) voice.leave();
     else voice.toggle();
   }, { signal: controls.signal });
@@ -419,13 +427,46 @@
   let hosts = null, chatMode = false, chatDrawn = -1, unread = 0;
   const STATUS_CHAT = { connecting: "Joining the chat…", reconnecting: "Reconnecting… this list may be out of date.", full: "This chat is full right now. Trying again soon.",
     stale: "This page is older than the chat. Reload to keep listening." };
+  // Pages without hosted chats need no link banner or invitation subscriptions.
+  let watchingInvites = false;
+  const watchInvites = () => {
+    watchingInvites = true;
+    // Recheck on both arrivals: voice may become active well after a linked host went live.
+    const sampleLink = calls.fixture && params.has("linked");
+    const sampleVoice = sampleLink && params.get("voice") === "joined" && { stats: { enabled: true } };
+    const paintInvite = BL.chatHosts.streamInvite({
+      current() {
+        if (!calls.available() || calls.arrival || BL.visitSpot.fromChat && !calls.ready) return null;
+        if (sampleLink) return calls.identity() && BL.oogaChatFixtures.liveLinks;
+        return net.state.liveLinks;
+      },
+      hostName(invite) {
+        if (sampleLink) return invite.name;
+        const host = invite.host, id = Number(host.slice(3)), p = net.state.siteRoster?.rows.get(id) || net.remotes.get(id) ||
+          net.state.linkApp.find(p => p.id === id) || net.state.chatPeople.find(p => p.id === host);
+        return p?.display || p?.login || "";
+      },
+      open(entry) { ++joining; openChat(entry); },
+      voice: sampleVoice || voice, signal: controls.signal
+    });
+    // A host's name can arrive after the invitation or change while it is minimized.
+    let hadLinks = !!net.state.liveLinks?.length;
+    const refreshHost = () => {
+      const linked = !!net.state.liveLinks?.length;
+      if (linked || hadLinks) paintInvite();
+      hadLinks = linked;
+    };
+    subs.push(net.subscribeRoster(refreshHost), net.subscribeChatMembers(refreshHost),
+      calls.subscribe(paintInvite), voice.subscribe(paintInvite));
+    paintInvite();
+  };
   const paintChat = () => {
     const on = chatsOn();
     if (on !== chatMode) {
       chatMode = on;
       tiles.clear();
       chatDrawn = drawnVersion = -1;
-      if (on) hosts = BL.chatHosts.create({ node: panel, head: panel.querySelector(".panel-title"), space: spaceOf(), chats: { media: calls.gameplay, list: calls.list, start: calls.start, preview: calls.preview, open: (entry) => openChat(entry), leave: () => calls.leave(), request: calls.request, hear: calls.hear },
+      if (on) hosts = BL.chatHosts.create({ node: panel, head: panel.querySelector(".panel-title"), space: spaceOf(), chats: { media: calls.gameplay, list: calls.list, start: calls.start, preview: calls.preview, open: (entry) => openChat(entry), leave: (kind) => calls.leave(kind), request: calls.request, hear: calls.hear },
         joinVoice: () => calls.media.join(), faceOf: (c) => BL.characters.get(c) ? faceUrl(c) : "", toast: (text) => BL.hud.toast(text), shown: () => showing,
         // A preview's portraits as this panel draws a chat's: the Ooga, else the GitHub picture, never Ooga Chat's paths.
         rowFace: chatFace,
@@ -441,6 +482,7 @@
       }
     }
     if (!on) return;
+    if (!watchingInvites) watchInvites();
     const s = calls.state, room = s.room, v = s.voice, me = calls.identity();
     // In a chat the space is chat-hosts.js's (`update`: "on", or "list" while browsing); out of one, the list.
     if (!room && panel.dataset.space !== "list") panel.dataset.space = "list";
@@ -453,11 +495,15 @@
       const url = new URL(location.href);
       url.searchParams.delete("goLive");
       history.replaceState(history.state, "", url);
-      queueMicrotask(() => { showPanel(); hosts?.setupLive(takeTitle()); });
+      queueMicrotask(() => {
+        showPanel();
+        hosts?.setupLive(takeTitle(), takeTitle(TITLE_KEY + "-links") !== "pause", takeTitle(TITLE_KEY + "-open") === "1");
+      });
     }
     if (menuLevel?.node.isConnected) menuLevel.refresh();
     // The status line: the chat's socket, then what voice last said, then an empty chat.
-    const words = !room ? "" : STATUS_CHAT[s.audience.status] || (s.audience.status === "live" && !s.audience.list.length ? "Nobody is here yet." : v.notice || "");
+    const words = !room ? "" : STATUS_CHAT[s.audience.status] || (room.studio && v.playbackHeld ? "Voice is in Ooga Chat. This tab shares gameplay only."
+      : s.audience.status === "live" && !s.audience.list.length ? "Nobody is here yet." : v.notice || "");
     set(statusText, "textContent", words);
     set(status, "hidden", !words);
     set(retry, "hidden", true);
@@ -475,6 +521,12 @@
     const look = speaker && !mute.disabled ? v.muted ? "muted" : "live" : "";
     if (mute.dataset.mic !== look) mute.dataset.mic = look;
     if (voiceButton.dataset.voice !== v.role) voiceButton.dataset.voice = v.role;
+    if (room.studio && v.playbackHeld) {
+      set(voiceButton, "hidden", false);
+      set(voiceButton, "textContent", "Hear here too");
+      set(voiceButton, "disabled", false);
+      return;
+    }
     set(voiceButton, "textContent", speaker ? "Listen only" : v.phase === "leaving" ? "Leaving…" : v.busy ? "Joining…" : "Join voice");
     // The host stays on stage. Only the invitation card can accept a pending invitation.
     set(voiceButton, "disabled", !room.you || v.busy || (speaker ? room.you.rank === "host"
@@ -568,7 +620,8 @@
   }));
   BL.sheet.watchViews(panel, () => { if (unread) { unread = 0; BL.sheet.setBadge("cloud", 0); } });
 
-  // --- a chat previewed from Online Oogas' Active chats (players.js) ---
+  // --- a chat previewed from a player's waveform or Active chats (players.js) ---
+  // A waveform looks up its player only on a press. Discard replies for a closed list or an old row.
   // `preview(id, from)`: the chat as the live list has it now (one no longer listed is said to have ended) in the chat's
   // preview (chat-hosts.js), whose Join as listener or Join as speaker opens it here (`openChat`) and shows the Ooga Chat
   // tab; the chat the visitor is in already only shows the tab. A visitor in another chat is asked first (`Change
@@ -579,7 +632,14 @@
     const id = calls.room ? calls.room.id : null;
     if (id !== roomShown) { roomShown = id; if (BL.players) BL.players.refresh(); }
   }));
-  const showPanel = () => { if (!BL.sheet.visible(panel)) BL.sheet.selectTab("cloud", true); };
+  const showPanel = (from = null) => {
+    if (from || !BL.sheet.visible(panel)) BL.sheet.selectTab("cloud", true);
+    if (!from) return;
+    // A phone has already switched drawers. A narrow window can still have two saved panels stacked up.
+    if (matchMedia("(max-width: 720px)").matches && BL.sheet.visible($("players-panel"))) BL.sheet.closePanel("players");
+    hosts?.showRoom();
+    panel.querySelector(".people-close")?.focus({ preventScroll: true });
+  };
   let switcher = null, joining = 0;
   // Made the first time it is wanted: a wood-framed modal, its words on a stone slab, Switch chats the amber action.
   const switchDialog = () => {
@@ -628,28 +688,42 @@
   // A host can't simply switch: they hand the chat to a co-host as they leave it (Leave chat), or end it, first.
   const hostingNow = () => calls.room?.you?.rank === "host";
   let opener = null;
-  const preview = async (id, from = null) => {
+  const preview = async (id, from = null, player = 0) => {
     if (!calls.available()) return;
-    const ticket = ++joining;
-    if (calls.room && calls.room.id === id) return showPanel();
-    const answer = await calls.list();
-    if (ticket !== joining) return;
-    if (!answer || !Array.isArray(answer.chats)) return BL.hud.toast("The chats can't be reached right now. Try again.");
-    const entry = (BL.chatHosts.parseList(answer.chats) || []).find((c) => c.id === id);
-    if (!entry) return BL.hud.toast("That chat has ended");
+    const ticket = ++joining, room = calls.room;
+    if (room && room.id === id) return showPanel(from);
+    let entry;
+    if (player) {
+      from.setAttribute("aria-busy", "true");
+      const answer = await calls.playerChat(player);
+      from.removeAttribute("aria-busy");
+      if (ticket !== joining || !from.isConnected || from.hidden || !BL.sheet.visible($("players-panel")) ||
+          net.state.changingZone || !calls.available() || room !== calls.room) return;
+      if (answer?.chat === null) return BL.hud.toast("That player is no longer in a chat.");
+      if (answer?.code === "rate_limited") return BL.hud.toast("Too many previews. Try again in a moment.");
+      entry = BL.chatHosts.parseEntry(answer?.chat);
+      if (!entry) return BL.hud.toast("Couldn't reach that chat. Try again.");
+      if (room?.id === entry.id) return showPanel(from);
+    } else {
+      const answer = await calls.list();
+      if (ticket !== joining) return;
+      if (!answer || !Array.isArray(answer.chats)) return BL.hud.toast("The chats can't be reached right now. Try again.");
+      entry = (BL.chatHosts.parseList(answer.chats) || []).find((c) => c.id === id);
+      if (!entry) return BL.hud.toast("That chat has ended");
+    }
     paintChat();
     if (!hosts) return;
-    opener = from;
-    hosts.preview(entry, from);
+    opener = { entry, from };
+    hosts.preview(entry, from, !!player);
   };
   // A chat chosen in a preview, from the Ooga Chat tab's list or Online Oogas'.
   const openChat = (entry) => {
-    const from = opener;
+    const from = opener?.entry === entry ? opener.from : null;
     opener = null;
     const open = () => {
       if (calls.room && calls.room.id !== entry.id) calls.leave();
       calls.open(entry);
-      showPanel();
+      showPanel(from);
     };
     if (!calls.room || calls.room.id === entry.id) return open();
     const s = switchDialog(), host = hostingNow();
@@ -680,6 +754,7 @@
   paintChat();
 
   const dispose = () => {
+    ++joining;
     controls.abort(); lifetime.abort();
     react.remove();
     for (const off of subs) off();

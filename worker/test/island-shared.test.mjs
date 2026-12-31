@@ -559,6 +559,22 @@ test("regression: every home and venue shows the hosted chats, and only those re
   assert.equal(a.room().chatRosters.get(chat).publisher, "gh:1", "so their camera is let through there");
   const b = await w.join(2, "island:2");
   assert.equal(b.room().chatRosters.size, 1, "a home that opens later has them too");
+  // A host changes only their temporary link policy. The home must still hear the change.
+  island.links.set(1, new Set([2]));
+  island.links.set(2, new Set([1]));
+  await b.room().refreshLinks();
+  const publish = linked => say("Fireside", 1, 4, ["gh:1", "x:7"], [], "gh:1",
+    { host: "gh:1", key: "show", linked, paused: [], startedAt: Date.now() });
+  publish(true);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites[0].id, chat);
+  assert.ok(!v.heard("links").some(m => m.invites));
+  publish(false);
+  await w.settle();
+  assert.equal(b.heard("links").at(-1).invites, undefined);
+  assert.deepEqual(island.linkViewOf(2).linked, [1], "the saved link remains");
+  assert.deepEqual(island.linkViewOf(2, true).linked, [], "cross-room audio respects the pause");
+  assert.equal(protocol.voiceLinked(b.room().audibleLinks, 2, 1), false);
   const before = w.calls.filter(([n, op]) => n === "arcade" && op === "sharedCast").length;
   await a.board();
   await a.say(chalk("take"));
@@ -570,6 +586,7 @@ test("regression: every home and venue shows the hosted chats, and only those re
     assert.equal(x.room().chatRosters.size, 0);
     assert.equal(x.heard("chat-summary").at(-1).listeners, 0);
   }
+  assert.equal(protocol.voiceLinked(b.room().audibleLinks, 2, 1), true, "ending the stream restores link audio");
   // Names stay in memory there, so an empty Room never keeps them past the chat.
   for (const name of ["island:1", "island:2", "arcade", "emberden-aquarium"]) assert.equal(w.stores.get(name).has("chatMembers"), false);
   // A home sleeps with a page connected, and the chat ends meanwhile.

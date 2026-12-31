@@ -13,7 +13,8 @@
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   const seconds = (ms) => Math.ceil(ms / 1000) + "s";
   const tile = (list, id) => list.querySelector(`.cloud-tile[data-id="${CSS.escape(id)}"] .cloud-face`);
-  const words = (s) => !s.enabled ? "Poop throws are off" : s.threshold ? `Mute after ${s.threshold} poops` : "Poop throws are cosmetic only";
+  const words = (s) => !s.enabled ? "Poop throws are off" : "Lob every " + seconds(s.gap) +
+    (s.threshold ? ` · ${s.threshold} hits mute for ${seconds(s.duration)}` : " · No muting");
 
   // Pick the flight endpoints once per portrait, in percentages. Leave room for the glyph at the
   // rim and the timer below. Restart if the early picks leave no space for the last mark.
@@ -187,7 +188,11 @@
       go.type = "button";
       icon.setAttribute("aria-hidden", "true");
       go.append(icon, caption, bar);
-      node.append(go, hint);
+      const info = make("span", "hc-lob-info"), progress = make("span", "hc-lob-progress");
+      hint.id = "hc-lob-hint";
+      info.id = "hc-lob-info";
+      go.setAttribute("aria-describedby", hint.id + " " + info.id);
+      node.append(go, hint, progress, info);
       let target = null, dismiss = null;
       const paint = (now) => {
         const m = target && meters.get(target.id);
@@ -197,11 +202,15 @@
         const wait = Math.max(0, ready - now);
         go.disabled = go.hidden || wait > 0;
         text(caption, wait ? "Ready in " + seconds(wait) : "Lob poop");
-        bar.style.transform = "scaleX(" + (wait / P.GAP) + ")";
+        bar.style.transform = "scaleX(" + Math.min(1, wait / rules.gap) + ")";
         const n = m ? P.count(m, now) : 0;
+        progress.hidden = !rules.threshold || !rules.enabled || !!m?.mute;
+        if (!progress.hidden) progress.style.setProperty("--fill", n / rules.threshold * 100 + "%");
+        text(info, !rules.enabled ? "" : "Lob every " + seconds(rules.gap) +
+          (rules.threshold ? " · One hit clears every " + seconds(rules.fade) : ""));
         text(hint, m?.mute > now ? "Muted · " + seconds(m.mute - now) :
           m?.mute ? "Recovering · " + seconds(P.expires(m) - now) :
-          rules.threshold ? `${n} / ${rules.threshold} to mute for 10s` : "Just for fun · no mute");
+          rules.threshold ? `${n} / ${rules.threshold} hits to mute for ${seconds(rules.duration)}` : "Just for fun · no mute");
       };
       go.addEventListener("click", () => {
         if (!allowed(target) || ready > clock()) return;
@@ -210,7 +219,7 @@
           if (!msg.ok) ready = clock() + (msg.error?.retryAfter || 0) * 1000;
           refresh();
         })) {
-          ready = clock() + P.GAP;
+          ready = clock() + rules.gap;
           dismiss();
           refresh();
         }
@@ -224,29 +233,56 @@
       return { select, paint, node };
     };
     const menu = action();
-    const toggle = make("input", ""), choices = make("select", "hc-throw-count"), settings = make("div", "hc-throw-settings");
+    const toggle = make("input", ""), settings = make("div", "hc-throw-settings");
     toggle.type = "checkbox";
     toggle.setAttribute("role", "switch");
-    const label = make("label", "hc-throw-toggle"), threshold = make("label", "hc-throw-threshold", "Poops to mute");
+    const label = make("label", "hc-throw-toggle");
     label.append(toggle, "Allow poop throws");
-    for (const n of P.thresholds) choices.add(new Option(n ? String(n) : "Off", String(n)));
-    threshold.append(choices);
-    const detail = make("p", "hc-throw-help");
-    settings.append(label, threshold, detail);
-    const showSettings = () => {
-      if (!rules) return;
-      toggle.checked = rules.enabled;
-      choices.value = String(rules.threshold);
-      choices.disabled = !rules.enabled;
-      text(detail, !rules.enabled ? "Nobody can throw in this room." : rules.threshold ?
-        "One throw every 10s. One poop clears each second. A full meter mutes for 10s, followed by 10s of recovery." :
-        "One throw every 10s. Nobody gets muted.");
+    const fields = {}, names = { gap: "Lob cooldown", threshold: "Poops to mute", fade: "Clear one hit every", duration: "Mute duration", recovery: "Recovery time" };
+    const detail = make("p", "hc-throw-help"), actions = make("div", "hc-settings-actions");
+    const reset = make("button", "foot-button", "Defaults"), apply = make("button", "foot-button foot-primary", "Apply lob rules");
+    reset.type = apply.type = "button";
+    detail.setAttribute("role", "status");
+    settings.append(label);
+    for (const key in names) {
+      const row = make("label", "hc-throw-threshold", names[key]), select = fields[key] = make("select", "hc-throw-count");
+      for (const n of P.choices[key]) select.add(new Option(key === "threshold" ? n ? String(n) : "Off" : seconds(n), String(n)));
+      row.append(select);
+      settings.append(row);
+    }
+    settings.append(detail);
+    actions.append(reset, apply);
+    // Apply the whole draft together. Editing multiple controls clears partial meters only once.
+    const draft = () => {
+      const s = { enabled: toggle.checked };
+      for (const key in fields) s[key] = Number(fields[key].value);
+      return s;
     };
-    const change = () => {
-      if (!send("throwSettings", { enabled: toggle.checked, threshold: Number(choices.value) }, showSettings)) showSettings();
+    const describe = () => {
+      const s = draft();
+      for (const key in fields) fields[key].disabled = !s.enabled || (!s.threshold && key !== "threshold" && key !== "gap");
+      reset.disabled = P.same(s, P.defaults);
+      apply.disabled = P.same(s, rules);
+      text(detail, !s.enabled ? "Nobody can throw in this room." : !s.threshold ? "Cosmetic only. Hits won’t mute anyone." :
+        "During recovery, hits can’t mute the speaker again.");
     };
-    toggle.addEventListener("change", change, { signal });
-    choices.addEventListener("change", change, { signal });
+    const showSettings = (s = rules) => {
+      toggle.checked = s.enabled;
+      for (const key in fields) fields[key].value = String(s[key]);
+      describe();
+    };
+    settings.addEventListener("change", describe, { signal });
+    reset.addEventListener("click", () => showSettings(P.defaults), { signal });
+    const open = (close) => {
+      showSettings();
+      apply.onclick = () => {
+        apply.disabled = true;
+        if (!send("throwSettings", draft(), (msg) => {
+          if (msg.ok) close();
+          else describe();
+        })) describe();
+      };
+    };
 
     const badge = (id, m, now) => {
       let el = badges.get(id);
@@ -261,7 +297,7 @@
       const spots = el.firstChild, total = el.lastChild, n = P.count(m, now);
       const mode = m.mute > now ? "muted" : m.mute ? "recovery" : "filling";
       const ms = mode === "muted" ? m.mute - now : P.expires(m) - now;
-      const fraction = mode === "filling" ? n / rules.threshold : ms / (mode === "muted" ? P.MUTE : P.RECOVERY);
+      const fraction = mode === "filling" ? n / rules.threshold : ms / (mode === "muted" ? m.duration || P.defaults.duration : m.recovery || P.defaults.recovery);
       if (el.dataset.mode !== mode) el.dataset.mode = mode;
       el.style.setProperty("--fill", fraction * 100 + "%");
       const p = layout(id), marks = p.marks;
@@ -281,7 +317,7 @@
         }
       }
       // Only the newest five hits have visible marks. Older hits drain from the count first.
-      if (amount) spots.firstChild.style.opacity = mode === "muted" || n > SPOTS ? 1 : (ms / P.FADE - n + 1);
+      if (amount) spots.firstChild.style.opacity = mode === "muted" || n > SPOTS ? 1 : (ms / (m.fade || P.defaults.fade) - n + 1);
       spots.style.opacity = mode === "muted" ? fraction : 1;
       text(total, mode === "muted" ? "🔇 " + seconds(ms) : mode === "recovery" ? "🛡 " + seconds(ms) : n + "/" + rules.threshold);
     };
@@ -302,7 +338,7 @@
     const queue = (id, at) => {
       let q = pending.get(id);
       const prior = q ? q.steps.at(-1) : meters.get(id);
-      const next = P.hit(prior, rules.threshold, at);
+      const next = P.hit(prior, rules, at);
       if (next && next !== prior) {
         if (!q) pending.set(id, q = { id, steps: [] });
         q.steps.push(next);
@@ -337,16 +373,20 @@
       meters.clear();
       for (const el of badges.values()) el.remove();
       badges.clear();
-      rules = snapshot = null;
+      rules = snapshot = lastSettings = null;
       ready = serial = offset = 0;
       menu.select(null);
     };
+    let lastSettings = null;
     const update = (next, self) => {
       if (room !== next || me !== self) { clear(); room = next; me = self; }
       if (!room) return;
-      const settings = room.chat?.throws;
+      const incoming = room.chat?.throws;
+      if (!incoming) return;
+      const settings = incoming === lastSettings ? rules : P.read(incoming);
       if (!settings) return;
-      if (!rules || settings.enabled !== rules.enabled || settings.threshold !== rules.threshold) {
+      lastSettings = incoming;
+      if (!rules || !P.same(settings, rules)) {
         if (rules) {
           for (const [id, m] of meters) if (!m.mute) meters.delete(id);
           for (const [id, q] of pending) {
@@ -393,7 +433,7 @@
       }
       for (let i = start; i < msg.hits.length; i++) {
         const [from, to, at] = msg.hits[i];
-        if (from === me) ready = at + P.GAP;
+        if (from === me) ready = at + rules.gap;
         const a = visible ? tile(list, from) : faces.get(from), b = visible ? tile(list, to) : faces.get(to);
         const impact = queue(to, at);
         if (a && b) fx.play(visible ? list : log, a, b, impact, layout(to));
@@ -413,7 +453,7 @@
       else if (targeted) say(targeted);
       refresh();
     };
-    return { settings, toggle, receive, update, dispose: clear, menu: menu.select };
+    return { settings, actions, open, receive, update, dispose: clear, menu: menu.select };
   };
   BL.chatThrows = { create };
 })();

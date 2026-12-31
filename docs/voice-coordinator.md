@@ -4,6 +4,11 @@ This is the internal #1484 checkpoint in the [presence plan](https://github.com/
 
 ## Voice across island partitions and public floors
 
+During a hosted stream, cross-room voice and transfers check the current link permissions
+including [temporary host pauses](ooga-chat-hosts.md). A pause leaves the saved requests
+and the sound of the shared place intact. The existing shared chat updates carry these choices
+to numbered homes and venues.
+
 The ordinary game keeps each Room's voice local. The optional bridge requires the site roster from #1492. Transfers also need destination admission from #1500. This branch alone does not enable either integration. The [private outside pilot](#private-outside-pilot) runs separately.
 
 With a synchronized public profile reference, Online Oogas and Contributing Oogas

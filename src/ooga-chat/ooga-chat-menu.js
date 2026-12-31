@@ -238,7 +238,7 @@
         const { actions } = ctx;
         // Host confirmations live in the anchor's panel. The menu itself is outside both panels.
         const destination = shell.selected === "commons" && root.querySelector('.oc-destinations [aria-pressed="true"]');
-        if (!destination && shell.selected === "commons" && state.room) chats();
+        if (!destination && shell.selected === "commons" && activeRoom) chats();
         if (actions.signOutFrom) actions.signOutFrom(destination || open, actions.signOut); else actions.signOut();
       } else {
         chats();
@@ -253,7 +253,7 @@
       if (!state) return;
       const live = state.mode === "live", session = live && state.session, feed = live ? state.boot?.features.feed : "off";
       const contributor = live && BL.oogaChatAuth.gates(state, Date.now()).contributor;
-      const room = session && state.room, messages = !!room || contributor, split = desktop();
+      const room = session ? state.room : null, messages = !!room || contributor, split = desktop();
       if (room !== activeRoom) {
         const leaving = activeRoom && !room;
         activeRoom = room;
@@ -296,7 +296,7 @@
           paintFace();
         }
       }
-      set(where, "textContent", state.room ? state.room.title || "" : "");
+      set(where, "textContent", room?.title || "");
       micPicker.update(ctx.media, !!session, !!state.room);
       const mic = ctx.media.microphone?.();
       const feedOpen = feed === "live" || feed === "demo" && ctx.demo;

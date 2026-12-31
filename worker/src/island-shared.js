@@ -240,7 +240,7 @@ function home(room, tools) {
     const now = mine().filter(s => !room.farSeats.has(s.id));
     if (own.length !== now.length || now.some(s => !own.some(o => o.id === s.id && o.player === s.player))) pushSeats();
   }
-  const chatIs = (chat, e) => tools.chats.update(room, chat, e?.title || "", e?.speakers || 0, e?.listeners || 0, e?.ids || [], e?.people || [], e?.publisher || null);
+  const chatIs = (chat, e) => tools.chats.update(room, chat, e?.title || "", e?.speakers || 0, e?.listeners || 0, e?.ids || [], e?.people || [], e?.publisher || null, e?.stream || null);
 
   function take({ kind, data }) {
     if (kind === "chat") return chatIs(...data);
@@ -434,6 +434,8 @@ function home(room, tools) {
       last = null;
       woken = true;
       room.chatRosters = new Map();
+      room.liveInvites?.clear();
+      room.streamMasks?.clear();
       tools.chats.keep(room);
     },
     // Not while someone writes: strokes on their way would look like a difference and end the line, and a lost one shows

@@ -102,11 +102,11 @@ No audio is published. The listener stays muted and can change the choice while 
   Messages and back to the stage. An invitation leaves the cursor in an active message field.
 - **Decline:** the request goes; the person may ask again after 60 s. Cancel takes a request back at any time.
 - One request an identity a chat; the queue holds at most 50 a chat (a full queue refuses, retryable).
-- **Open stage**: the host (alone) can switch it on at the top of the Requests pop-up ("Open stage: anyone who asks may
-  speak"); everyone sees an Open stage tag beside the chat's title while it is on, and on both pages Ask to speak
-  reads Speak now. While it is on, every request is approved the
-  moment it is made, as an invite, and switching it on approves everyone waiting. Removed accounts stay out and the
-  speaker cap still holds.
+- **Open mic** is off by default. Only the host can enable it in **Start a chat** or change it in
+  **Room settings** or **Requests to speak**. It takes effect immediately in a running chat, including
+  for people waiting to speak. **Open stage** appears beside the speaker and listener counts, shown
+  with microphone and headphone icons in narrow headers. **Ask to speak** becomes **Speak now**. Each listener still decides whether to speak. The speaker limit and removals still apply.
+  Switching it off restores approval for new requests. Existing speakers keep their places.
 - **Preview and joining as either**: a chat in the Chats list opens a preview pop-up of its stage (the host, co-hosts
   and speakers, as the chat orders them), how many listen and wait, and whether its stage is open, with **Join as
   listener** and **Ask to speak** (**Join as speaker** on an open stage). Asking joins and asks at once; on an open stage that press goes
@@ -131,12 +131,50 @@ at any time. When a chat ends, everyone in it sees **The chat ended**, its voice
 
 **Start a chat** offers Voice Only first. Both pages use the same icons as Browse chats. A waveform marks
 **Voice Only** and a screen with a play symbol marks **OBL Live Stream** (**Go Live** on the island).
-Choosing it and pressing **Open Ooga Booga Land** opens the island’s **Go Live** setup with the chat name
-filled in. The name travels in the address's fragment, which no server receives, and waits in the tab's
-sessionStorage through a sign-in. Only explicit Start on the island creates a Go Live chat. The directory
-admits two simultaneous Go Live chats. Both modes keep the same roster, requests, moderation, Share,
+Choosing it and pressing **Open Ooga Booga Land** opens the island’s **Go Live** setup with the chat name,
+Open mic and voice link choices filled in. They travel in the address fragment, which no server receives, and wait in the tab’s
+sessionStorage through a sign-in. Only **Start stream** on the island creates a Go Live chat. The directory
+admits two simultaneous Go Live chats. Both modes keep the same roster, Open mic setting, requests, moderation, Share,
 Leave and End chat controls.
 
+**Going live during a chat.** The host can choose **Go live** from Voice Only. In Ooga Chat, **Open island**
+opens another tab for the camera. The original tab keeps room audio and the microphone. The island checks
+the signed-in account, room and host role before showing the camera controls. Its playback starts held to
+avoid echo. Choose **Go live** on the island, check the shot and press **Start stream**. **Stop stream** on
+either host page returns the same chat to Voice Only. The room code, roster, text, moderation and lob rules
+stay with the room. A busy stream slot leaves voice available.
+
+**Voice links during this stream.** Both setup paths default to **Invite linked players**. When the
+stream goes on air, mutual partners in island voice see a private invitation. Joining voice later
+also shows it while the stream is current. A muted mic counts. Passive overhearing, a signed-in
+directory or being in another chat do not trigger a banner.
+
+The compact banner shows one host at a time. It leads with the newest eligible chat by its
+original opening time, including for a late voice join. A camera restart, roster update
+or switch from Voice Only keeps that time. A newer chat takes the first position. Other updates
+preserve the invitation you are reading while it remains available.
+
+Press the host’s name for the chat title and **Not now**. Press again to minimize. While a host
+name is loading the chat title stands in. With multiple invitations, swipe the name or use the
+arrows in either view. Next goes to older chats and wraps to the newest. With keyboard focus
+in the banner, Left and Right cycle, Home and End go to the newest and oldest, and Escape folds
+the details. **Not now** dismisses only this broadcast on this page. The newest remaining chat
+takes its place.
+
+**Join** pauses island voice and opens only the displayed chat as a listener with the mic off.
+Speaker capacity has no bearing on this choice. No stage place or request to speak follows from
+the link. Listeners can use the usual **Ask to speak** action.
+
+Preview with `?debug=1&chats=fixture&linked=12&voice=joined`. Change `linked` to the number of
+sample hosts, up to the voice link limit, or omit `&voice=joined` for the idle case. Samples
+can exceed the live directory’s admission limits.
+
+Hosts can choose **Pause all links** during setup. Once on air, **Links** on either host page shows
+mutual partners. **Pause** and **Resume** affect one link. **Pause all** and **Resume all** also set
+the default for new links and clear individual host choices. Personal pauses and moderation still apply.
+**Refresh** looks up the current list. A pause withdraws invitations, keeps current participants in the
+chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera
+pause keeps the same broadcast. Stopping the stream or changing host ends the temporary choices.
 
 **Back to chats keeps the chat.** It shows the list over the chat, which goes on playing, its voice and the visitor's
 place in it untouched: the chat leads the list in Ooga Chat's purple, "You're in this chat · hosting / co-hosting / speaking /
@@ -188,19 +226,20 @@ mute in sessionStorage (`ooga-chat-voice-back`), stamped as the page signs out o
 chat, being moved to listener or removed, or the chat ending forget it.
 
 **Who the island sees in chats.** Each chat tells the island room its title and counts as they change (the Room's RPC
-`chatMembers(chat, title, speakers, listeners, ids, people, publisher?)`, from `reportMembers` in `audience.js`, `summaryOf`): how many of
+`chatMembers(chat, title, speakers, listeners, ids, people, publisher?, stream?)`, from `reportMembers` in `audience.js`, `summaryOf`): how many of
 its rows, a quiet hold's included, speak (its host and co-hosts always, on the stage or not, as its preview and the
 Chats list count them; `tally`) and how many listen, and which accounts are there through Ooga Chat's app by id
 (`ids`, every one the chat's limits let in: a row whose connections are none of them the island page's own `ob_` principal, `via` "app"),
 and by name (`people`: `{ id, login, display, speaking }`, speakers first, at most `PEOPLE_MAX`, 200), so Online Oogas
-can list them (the maintainer's ask, 2026-11-25, in place of the earlier rule that no page gets a name). A report goes at most every 2 s a chat, one in flight, a one-shot timer sending a burst's last change and nothing
-while the counts are what the room was told; a report that fails goes again with the next change. As the chat ends it
+can list them (the maintainer's ask, 2026-11-25, in place of the earlier rule that no page gets a name). Ordinary reports are at least 2 s apart. A one-shot timer sends the last change in a burst.
+Explicit stream link changes join the same ordered queue immediately. Unchanged ordinary reports stay local; a report that fails goes again with the next change. As the chat ends it
 sends zeros, kept in its storage (`membersGone`) and sent again from its alarm until the room takes them. The room
-(`room-chat-members.js`) keeps each chat's title, counts, app ids and their names, plus the active gameplay publisher id for pose authorization, in memory and in storage (`chatMembers`,
+(`room-chat-members.js`) keeps each chat's title, counts, app ids and their names, the active gameplay publisher id for pose authorization and the temporary stream link choices in memory and in storage (`chatMembers`,
 so a hibernation wake keeps them; an entry stored with names by an earlier version keeps only its counts), replaces
 them on each report and drops the chat when nobody is in it, and at the sweep it already runs while players are
 connected drops any chat the directory no longer lists, adding no timer. With players on numbered homes, `island` hears
-each chat and passes it to every occupied home and venue
+each chat and passes it to every occupied home and venue. Each copy applies the temporary choices
+to voice permissions and private invitations. The public counts never include the link choices
 ([One of each shared thing](auth-and-presence.md#one-of-each-shared-thing)). Pages hear it only where the welcome lists
 `chat-summary-v1` (on with the `chats` switch, beside `call-v1`): the welcome carries every chat's (`chatSummaries`)
 and each change goes to every page as `{ t: "chat-summary", chat, title, speakers, listeners }`, all zero when it
@@ -212,6 +251,13 @@ chats through the app and not on the island, each once, speaking if it speaks in
 members too), sent when the list changes. In both apps the online count in The Commons opens Online Oogas.
 The **Ooga Chat** group shows each app participant's name and role across all hosted chats. A player on the island
 keeps just their island row. If the count exceeds the names available, the group shows how many more are online.
+Press the purple waveform beside an island player to preview their chat. This works for a speaker on
+another device and for someone listening on the island. If both apply, the stage wins. Between island
+listener connections the most recent join wins. The lookup checks the live directory and current sockets
+only on a press. A stale mark cannot join a chat. Your own waveform or a chat you're already in brings
+the panel back. A waveform leading to a chat you host elsewhere offers **Back to your chat** before
+taking the stage. The app-only group still shows roles across rooms.
+
 The island page (`net.js` `state.chatMembers`,
 chat id to a frozen `{ title, speakers, listeners }`, and `state.chatOnline`, emptied with the socket) lists in Active chats one button a chat (`players.js`): its title, whole and wrapping, and its counts under
 it ("3 speaking · 12 listening", a count of nobody left out: "1 speaking" while nobody listens; a chat always has its
@@ -235,7 +281,7 @@ Chat-only speakers remain in the panel with normal stage audio. The cloud seatin
 
 In a hosted chat, select another host, co-host or speaker from the stage or Room chat. Choose **💩 Lob poop**
 to throw and dismiss the menu, **Volume for you** to adjust a speaker's level, or **View profile** for their Ooga. The same menu shows
-your cooldown and their meter. Anyone in the room can throw once every 10 seconds across their
+your cooldown and their meter. By default anyone in the room can throw once every 10 seconds across their
 tabs and devices. Throws are free and silent. Several listeners can hit the same speaker at once. The sender's
 portrait is the launch point when visible. Offscreen throws enter at the bottom of the visible roster in the
 sender's column. Flights take 0.55 to 1 second based on visible distance and follow the target as the roster
@@ -244,22 +290,25 @@ After five hits, throws reuse those spots with slight variation. Reduced motion 
 With the stage hidden, throws travel between visible Room chat bylines, or show a short notice if either is missing. There is no personal switch.
 
 Only the host sees **Room settings** beside Requests. Throws start enabled. Set **Poops to mute** to Off for
-cosmetic throws or choose 3, 5 (the default), 10, 20, 50 or 100. Turning off throws hides the action. A change
-announces the new rule to the room and clears unfinished meters. Cooldowns, active mutes and recovery continue.
+cosmetic throws or choose a threshold from 3 to 100 (default 5). Choose a lob cooldown, how often a hit
+clears, mute duration and recovery time. **Defaults** resets the throw draft. **Apply lob rules** updates throws.
+Closing without applying discards throw edits. Open mic works independently. Turning off throws hides the action. A change announces the new rule
+and clears unfinished meters. Existing cooldowns, mutes and recovery keep their original deadlines.
 The participant menu still shows an active mute or recovery countdown when throws are off.
 
 The server counts a hit when it accepts the throw. The portrait and menu show each hit on landing, with
 the mute countdown appearing on the threshold hit. The countdown shows the time left on the server,
 so the flight never extends a mute. If there is no animation, the meter updates immediately.
-Each hit adds one second to the remaining queue. The portrait shows the actual count and the five newest
+With the defaults, each hit adds one second to the remaining queue. The portrait shows the actual count and the five newest
 splats. Older hits drain from the count first, one per second. Once five or fewer remain, each visible
 splat fades over its last second, oldest first.
-At threshold, the speaker's voice stops reaching the room for 10 seconds. Their own microphone setting and
-the host's mute are independent. Then they have 10 seconds of recovery. During both intervals, throws still
+At threshold, the speaker’s voice stops reaching the room for the selected duration (default 10 seconds). Their own microphone setting and
+the host's mute are independent. Recovery also defaults to 10 seconds. During both intervals, throws still
 fly and cost the sender a cooldown, but cannot add to the meter or extend the silence.
 
 The hosted socket accepts `throw` with `item: "poop"` and `to`, or `throwSettings` with `enabled` and
-`threshold` (0 for cosmetic). Both use the ordinary request id. The server batches live `throws` frames for
+`threshold` (0 for cosmetic). Optional `gap`, `fade`, `duration` and `recovery` use milliseconds from the shared
+policy’s choices. Omitted timings keep their current values. Both use the ordinary request id. The server batches live `throws` frames for
 up to 40 ms or 64 hits. A snapshot contains the latest serial, clock, sender deadline and target timers only.
 Try `fixture.html?state=contributor&chats=on&throws=demo` and lob one at Sample Oak to see a volley.
 Add `&roster=crowd` to have all the sample listeners throw at your target at the same instant.
@@ -307,7 +356,9 @@ toast and the region.
   object a chat, named `chat:<id>` (`<id>` a random 16-character token). It keeps its sockets, roster model, leases,
   media broker, reactions and limits, and gains the roles, the queue and invites. The `audience` singleton goes unused.
 - **One directory.** A new class `ChatDirectory` (`worker/src/chat-directory.js`, migration `v6`, binding `CHATS`),
-  one object named `chats`: the live chats (id, title, zone, host, counts), at most 20 at once (`CHATS_MAX`), one a
+  one object named `chats`: the live chats (id, title, zone, host, counts). The shared chat policy sets
+  `CHATS_MAX` for the directory and sizes room snapshots to cover it. `STREAMS_MAX` in the directory
+  controls simultaneous gameplay streams. The directory allows one chat a
   host, a start a host every 5 minutes (`START_GAP_MS`). A chat tells it its counts and host whenever they change
   (`update`) and when it ends (`end`). It also keeps which chat each account last took the stage in (`claim`,
   `release`): taking the stage in another chat ends the lease in that one (`yieldVoice`), so one account has one
@@ -324,11 +375,13 @@ toast and the region.
 | live chats | `GET /api/chat/chats` → `{ chats }` | `GET /api/chats` → `{ chats }` |
 | modes | `none` for Voice Only | `none` or `live` |
 | a chat's preview | `GET /api/chat/chats?chat=<id>` | `GET /api/chats/<id>` |
-| start one | `POST /api/chat/chats` `{ title, zone }` → `201 { chat }` | `POST /api/chats` `{ title, zone }` → `201 { chat }` |
+| start one | `POST /api/chat/chats` `{ title, zone, open }` → `201 { chat }` | `POST /api/chats` `{ title, zone, open }` → `201 { chat }` |
+| player waveform | — | `POST /api/chats/player` with `{ player }` returns `{ chat }`, one public list entry or null |
 | a chat's socket | `GET /api/chat/audience?chat=<id>` | `GET /api/chats/<id>/live` |
 | its media | `POST /api/chat/media/<op>?chat=<id>` | `POST /api/chats/<id>/media/<op>` |
 
-Both need a session. A list entry is `{ id, title, zone, host: { login, display, character }, startedAt, speakers,
+Both need a session. Only `open: true` enables Open mic at creation. Omitting it keeps approval on.
+A list entry is `{ id, title, zone, host: { login, display, character }, startedAt, speakers,
 listeners, open }`, never an account id, busiest first then newest; a preview is `{ chat, stage, listeners, requests }`,
 `stage` the host, co-hosts and speakers as rows (no request or `self`); the island's is read through a 2 s edge cache. Starting
 one requires an allowed GitHub ID. An unreadable list returns `unavailable` (503). Possible refusals include
@@ -424,15 +477,23 @@ Everything audience protocol 1 has (docs/ooga-chat-app.md), with these differenc
 
 ### Broadcast camera
 
-The island’s Go Live controls keep **My View** visible and selected by default. **Fly the drone** stays selected during flight and hover until the camera returns to the player. In the public Mainland and DSB exteriors, **Fly the drone** moves the camera away from the player. Fly with WASD and Q/E, drag or use arrows to aim and use +/− for zoom. On a controller use the sticks, bumpers for height and triggers for zoom. **Done**, Escape, A or B leaves the drone hovering exactly where it is, and Fly the drone picks it up from there. There is no mount to choose. The dashed crop guides are for composition only. **Preview fit** shows the entire frame in the chosen screen shape. All watchers receive the same frame.
+In island setup, **Stream camera** appears below **Go Live**. **My View** follows the host’s gameplay
+and starts selected. **Fly the drone** opens a private preview. After **Done**, the check moves to
+**Drone view**. Select it again to adjust the shot or choose **My View** to return to the player.
+Only **Start stream** puts the chosen view on air. On the broadcasting island, tap the **LIVE** badge
+to reopen the same camera choices. **Fly the drone** moves the picture viewers see immediately.
+**Done** leaves **Drone view** selected. Tap it to adjust the live shot, or choose **My View** to
+follow the player again. While the stream connects, drone flight waits for confirmation.
 
-Before the broadcast the flight is private, and a tap toward a shot also moves the drone. On air it moves the published lens itself. While Start is pending the dialog keeps the shot and blocks dismissal. If it becomes unsafe before the room connects, gameplay stays paused until an explicit resume. **My View** in the camera controls returns to the player and releases them while the shot catches up. Flight slows outward at 45 m and stops at 55 m from the player's feet, measured in three dimensions. The drone passes through ordinary walls, trees and ground during preview, live flight and return, and can be left inside scenery. When the lens touches Mainland rock, the preview and feed show the stone texture until the lens clears it. Flight and Soundscape continue. At a protected boundary the drone holds its last public position. Mainland reserves the underground levels for HQ. If the current shot falls out of range or loses its public status, picture and game sound pause. Resume explicitly from a safe place. Soundscape always stays with the player.
+In the public Mainland and DSB exteriors, **Fly the drone** moves the camera away from the player. Fly with WASD and Q/E, drag or use arrows to aim and use +/− for zoom. On a controller use the sticks, bumpers for height and triggers for zoom. **Done**, Escape, A or B leaves the drone hovering exactly where it is. Reopening the drone controls resumes from there. There is no mount to choose. The dashed crop guides are for composition only. **Preview fit** shows the entire frame in the chosen screen shape. All watchers receive the same frame.
+
+Before the broadcast the flight is private, and a tap toward a shot also moves the drone. On air it moves the published lens itself. While **Start stream** is pending the dialog keeps the shot and blocks dismissal. If it becomes unsafe before the room connects, gameplay stays paused until an explicit resume. **My View** in the camera controls returns to the player and releases them while the shot catches up. Flight slows outward at 45 m and stops at 55 m from the player's feet, measured in three dimensions. The drone passes through ordinary walls, trees and ground during preview, live flight and return, and can be left inside scenery. When the lens touches Mainland rock, the preview and feed show the stone texture until the lens clears it. Flight and Soundscape continue. At a protected boundary the drone holds its last public position. Mainland reserves the underground levels for HQ. If the current shot falls out of range or loses its public status, picture and game sound pause. Resume explicitly from a safe place. Soundscape always stays with the player.
 
 During live publication other players see a blinking tally on the camera. In first person a hovering drone stands behind the host while the feed stays at the host’s eyes. While the host flies it, the planted Ooga turns to watch the drone while holding the twin-stick remote. Directly overhead the head tilts up and the body keeps its last heading. Other players in the same public scene see the pose and tally even if they join mid-flight without opening the stream. Leaving it or returning clears the remote and gaze immediately. The private candidate and its controls are never reported in the avatar pose.
 
 ### Gameplay signaling
 
-The authenticated media route accepts `gameplay` only inside a Go Live room. The island host publishes one picture and one game-audio track. Each viewer negotiates a separate receive session after Watch gameplay. The server binds each negotiation to the current socket. The room reserves at most 25 seats including in-flight negotiations, expires incomplete negotiations after 30 seconds and releases them on close. A paused or stopped publication drains all of its viewers. The stage, voice leases and room text continue. Stop gameplay converts the chat to Voice Only and releases the directory reservation.
+The authenticated `gameplay` action `start` reserves a stream slot for an existing Voice Only room. The directory rechecks host access and the stream limit. The other actions require a Go Live room. The island host publishes one picture and one game-audio track. Each viewer negotiates a separate receive session after Watch gameplay. The server binds each negotiation to the current socket. The room reserves at most 25 seats including in-flight negotiations, expires incomplete negotiations after 30 seconds and releases them on close. A paused or stopped publication drains all of its viewers. The stage, voice leases and room text continue. Stop stream converts the chat to Voice Only and releases the directory reservation.
 
 ### Share and Watch
 
@@ -440,4 +501,4 @@ Both production Share buttons and clipboard fallback use `https://ooga.chat/<cha
 
 A listener can press **Open Ooga Booga Land**. A new tab restores that visitor’s own last valid position or uses the normal spawn. Both tabs must have the same signed-in GitHub identity. The new tab opens the room panel with playback held and the microphone off. **Move audio here** prepares audio under the click. Only when that succeeds does the original tab close any video receiver and leave before the destination plays. Cancel or a failed check leaves the original tab listening. Video needs another **Watch gameplay**. A mobile browser may suspend a background tab independently of the handoff.
 
-Watch gameplay creates a receive peer. The viewing area then keeps its size until the viewer closes it. When the host drops or pauses, the peer and its last frame are destroyed, words take the picture's place, and a new peer opens by itself once gameplay is live again. A viewer's own reconnect to the same chat does the same. After three failed tries the area offers **Try again**. The controls are one row under the picture: state, game sound, its volume, fullscreen and close. Closing it discards the picture and Soundscape together. All stage audio remains independent. The pilot allows the public surface of the mainland and DSB, plus confirmed public Ember Den areas away from private hands. Other scenes and transitions pause. Only the host can resume, explicitly. A single game video track targets 720p at 30 fps, capped at source resolution, with a 360p fallback. Playback preserves the source shape across rotation.
+Watch gameplay creates a receive peer. The viewing area then keeps its size until the viewer closes it. When the host drops or pauses, the peer and its last frame are destroyed, words take the picture's place, and a new peer opens by itself once gameplay is live again. A viewer's own reconnect to the same chat does the same. After three failed tries the area offers **Try again**. Controls under the picture adapt to the available width and include state, game sound, volume, fullscreen and close. Closing it discards the picture and Soundscape together. All stage audio remains independent. The pilot allows the public surface of the mainland and DSB, plus confirmed public Ember Den areas away from private hands. Other scenes and transitions pause. Only the host can resume, explicitly. A single game video track targets 720p at 30 fps, capped at source resolution, with a 360p fallback. Playback preserves the source shape across rotation.

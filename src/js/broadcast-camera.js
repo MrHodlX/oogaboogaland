@@ -24,7 +24,7 @@
         badge.textContent="● LIVE · "+mode();
       }
     }
-    notify?.(mode(),live,available,reason);
+    notify?.();
   };
   const release=()=>{
     if (editing) editor.hide();
@@ -157,21 +157,38 @@
     }
     return true;
   };
-  const menu=(make,button)=>{
-    const fly=button("foot-button","Fly the drone"), back=button("foot-button","My View"), label=make("strong","bc-label");
-    const box=make("div","bc-menu",label,back,fly);
-    const paint=(name,on,ok,note)=>{
-      if (!ok && !note) note="The drone needs a public outdoor Ooga view.";
-      label.textContent="Camera · "+name+(note?" · "+note:"");
-      const drone=editing || fixed;
+  // The same two shots in setup and the host panel. While the peer connects,
+  // don't open a private flight that could become a live shot mid-edit.
+  const menu=(make,button,setup=false)=>{
+    const title=make("strong","","Fly the drone"), status=make("span","bc-note");
+    const back=button("bc-option",make("strong","","My View")), fly=button("bc-option",title);
+    back.prepend(BL.nativeIcons.svg("eye"));
+    fly.prepend(BL.nativeIcons.svg("drone"));
+    const box=make("div","bc-picker",back,fly,status);
+    if (setup) box.prepend(make("strong","bc-label","Stream camera"));
+    box.setAttribute("role","group");
+    box.setAttribute("aria-label","Stream camera");
+    status.setAttribute("role","status");
+    back.setAttribute("aria-label","My View");
+    fly.setAttribute("aria-haspopup","dialog");
+    let pending=false;
+    const paint=()=>{
+      const drone=editing || fixed, connecting=pending && !live;
+      title.textContent=drone?"Drone view":"Fly the drone";
+      fly.setAttribute("aria-label",title.textContent);
+      back.setAttribute("aria-description",returning?"Returning…":drone && live?"Return to player":"Follows you");
+      fly.setAttribute("aria-description",!available?"Unavailable":connecting?"Connecting…":
+        live ? (drone?"Adjust on air":"Live to viewers") : (drone?"Adjust shot":"Private preview"));
+      status.textContent=reason || (!available?"The drone needs a public outdoor Ooga view.":"");
       back.setAttribute("aria-pressed",String(!drone));
       fly.setAttribute("aria-pressed",String(drone));
       back.disabled=returning;
-      fly.disabled=!ok || returning;
+      fly.disabled=!available || returning || connecting;
     };
     fly.onclick=begin; back.onclick=()=>{ if (fixed || editing) home(); };
-    return {box,show(on){
+    return {box,show(on,connecting=false){
       box.hidden=!on;
+      pending=connecting;
       if(on) { notify=paint; update(); }
       else if(notify===paint) notify=null;
     }};

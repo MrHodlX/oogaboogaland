@@ -40,6 +40,7 @@ export function siteVoice(room) {
     return p.voice.gen;
   };
   let timer, refreshing, ready = name === "island";
+  const audible = () => ready ? room.audibleLinks || room.links : null;
   const subscriptions = new WeakMap();
 
   // A floor switch moves the speaker's publication too. The listener
@@ -86,7 +87,7 @@ export function siteVoice(room) {
     const listeners = new Map(), hearing = new Map();
     for (const other of room.links.get(id) || []) {
       const p = room.players.get(other);
-      if (!local(p) || !p.voice.sub || p.voice.passive || p.linksPaused || p.call || !voiceLinked(room.links, p.id, id)) continue;
+      if (!local(p) || !p.voice.sub || p.voice.passive || p.linksPaused || p.call || !voiceLinked(room.audibleLinks || room.links, p.id, id)) continue;
       // A listen-only traveller has no microphone in the peer list. Keep
       // counting the existing listener so the other mic doesn't gate off.
       if (!gen) {
@@ -275,7 +276,7 @@ export function siteVoice(room) {
         const route = routes().get(id), verified = live.get(id);
         if (!groups.get(route?.source)?.has(id) || room.players.has(id)) continue;
         if (verified?.lift) beforeDeparture(verified.lift);
-        else if (verified && route.gen === verified.gen && hears(p, verified, ready ? room.links : null)) continue;
+        else if (verified && route.gen === verified.gen && hears(p, verified, audible())) continue;
         if ((!verified || verified.lift) && checked.has(route.source) && moving.get(id)?.from === route.source &&
             continuing(p, id, mid)) continue;
         closed.push(mid);
@@ -319,7 +320,7 @@ export function siteVoice(room) {
       for (const id of ids) {
         const q = sources.get(id);
         if (!q?.gen || q.source === name || room.players.has(id) || seen.has(id) || turnedAway(p, id)) continue;
-        if (hears(p, q, ready ? room.links : null, here)) peers.push(q.id);
+        if (hears(p, q, audible(), here)) peers.push(q.id);
       }
       if (peers.length !== seen.size) peers.sort((a, b) => a - b);
     }
@@ -331,7 +332,7 @@ export function siteVoice(room) {
     const here = at(p), ids = candidates(p, here);
     if (ids) for (const id of ids) {
       const q = routes().get(id);
-      if (q?.listener && q.source !== name && hears(p, q, ready ? room.links : null, here)) count++;
+      if (q?.listener && q.source !== name && hears(p, q, audible(), here)) count++;
       else if (moving.size && ready && !q?.paused && !p.call && voiceLinked(room.audibleLinks || room.links, p.id, id)) {
         const move = moving.get(id);
         if (move?.hearing.has(p) && move.until > Date.now() && move.hearing.get(p) === sourceGen(p)) count++;
@@ -349,7 +350,7 @@ export function siteVoice(room) {
     const here = at(p);
     for (const id of ids) {
       const route = routes().get(id);
-      if (!route?.gen || route.source === name || room.players.has(id) || !hears(p, route, ready ? room.links : null, here)) continue;
+      if (!route?.gen || route.source === name || room.players.has(id) || !hears(p, route, audible(), here)) continue;
       if (!groups.has(route.source)) groups.set(route.source, []);
       groups.get(route.source).push({ id, gen: route.gen });
     }
@@ -368,7 +369,7 @@ export function siteVoice(room) {
       for (const row of rows) {
         const route = routes().get(row.id);
         if (ids.has(row.id) && route?.source === source && route.gen === row.gen &&
-            hears(p, row, ready ? room.links : null)) results.set(row.id, row);
+            hears(p, row, audible())) results.set(row.id, row);
       }
       for (const { id } of list) if (!results.has(id) && routes().get(id)) turned.set(id, routes().get(id));
     }));
@@ -390,7 +391,7 @@ export function siteVoice(room) {
       const p = room.players.get(q.id);
       return p && !placesOverlap(heardAt, at(p));
     });
-    const confirmed = linked ? await bounded(island().linkViewOf(listener)) : null;
+    const confirmed = linked ? await bounded(island().linkViewOf(listener, true)) : null;
     const receiver = asking();
     if (!receiver) return [];
     const result = [];
@@ -469,6 +470,7 @@ export function siteVoice(room) {
       if (!told && ready && Date.now() - failedAt < KEEP_MS) return false;
       ready = false;
       room.links.clear();
+      if (room.streamMasks?.size) room.bedroomVoiceChanged();
       room.enforceStudio();
       return false;
     }
@@ -485,7 +487,7 @@ export function siteVoice(room) {
     if (read || name === "island") return;
     known = undefined;
     room.linkRead++;
-    room.links.delete(p.id);
+    if (room.links.delete(p.id) && room.streamMasks?.size) room.bedroomVoiceChanged();
   }
   function invalidate() {
     if (room.env.ROSTER) {

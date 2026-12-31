@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 const script = (name) => readFileSync(new URL("../../src/js/" + name + ".js", import.meta.url), "utf8");
 const room = { id: "fixtureChatOak01", zone: "live" }, participant = "gh:23";
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-const pair = async ({ account = participant, play = async () => {}, listed = true } = {}) => {
+const pair = async ({ account = participant, play = async () => {}, listed = true, studio = false, rank = "host", linked } = {}) => {
   const events = [], tabs = [], focus = [];
   const tab = (origin) => {
     const handlers = new Map(), BL = {};
@@ -28,9 +28,9 @@ const pair = async ({ account = participant, play = async () => {}, listed = tru
     assert.equal(target, "_blank");
     return game;
   };
-  const state = { room, voice: { role: "listener" }, session: { identity: { participant } } };
+  const state = { room: studio ? { ...room, you: { rank: "host" } } : room, voice: { role: studio ? "speaker" : "listener" }, session: { identity: { participant } } };
   const source = app.BL.chatTransfer.source(game.origin, () => state, () => events.push("release source"), () => {});
-  source.open();
+  if (studio) source.studio(linked); else source.open();
   let prompt;
   game.BL.voiceHandoff = { build(handlers) {
     prompt = handlers;
@@ -43,7 +43,7 @@ const pair = async ({ account = participant, play = async () => {}, listed = tru
     list: async () => ({ chats: listed ? [room] : [] }),
     media: { state: { phase: "listening" }, holdPlayback: (held) => events.push(held ? "hold" : "unhold"),
       playbackReady: () => true, preparePlayback: play },
-    open(entry) { this.room = { ...entry, connection: "here" }; },
+    open(entry, studio) { this.room = { ...entry, studio, you: { rank }, connection: "here" }; },
     leave() { this.room = null; events.push("leave island"); } };
   game.BL.chatTransfer.destination(calls, app.origin, app);
   await tick();
@@ -81,6 +81,16 @@ test("cancel, denied playback, mismatched identity, missing room and speaker cha
     assert.ok(!calls.room);
     if (opts.account || opts.listed === false) assert.deepEqual(events, []);
   }
+});
+
+test("a host opens a silent camera without moving voice and must still be host on the island", async () => {
+  const ok = await pair({ studio: true });
+  assert.deepEqual(ok.events, ["hold", room.id]);
+  assert.equal(ok.calls.room.linkSpeakers, true);
+  assert.equal((await pair({ studio: true, linked: false })).calls.room.linkSpeakers, false);
+  const changed = await pair({ studio: true, rank: "" });
+  assert.deepEqual(changed.events, ["hold", room.id, "leave island", "unhold"]);
+  assert.equal(changed.calls.room, null);
 });
 
 test("a new island tab takes the visitor's own saved position once, ignoring invalid saves", () => {

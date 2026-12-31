@@ -569,7 +569,8 @@ body {
 .oc .hc-room-titles { font: 700 16px var(--ui-font); }
 .oc .hc-room-count { font: 12px var(--ui-font); }
 .oc .hc-gameplay .foot-button { min-height: 44px; }
-.oc .hc-live-controls .help { flex-basis: max-content; overflow-wrap: break-word; }
+.oc .hc-gameplay .hc-stop-stream { color: #ffb4a6; background: #ef6a5514; border-color: #ef6a5533; }
+.oc .hc-gameplay .hc-stop-stream:hover { background: #ef6a552b; }
 .oc .panel-title .hc-room-bar .hc-room-back { min-width: 32px; min-height: 40px; }
 .oc .cloud-name, .oc .cloud-role { font-family: var(--ui-font); }
 .oc .cloud-name { font-size: 12px; }
@@ -588,8 +589,9 @@ body {
 .hc-lob .hc-lob-button:disabled { background: var(--ui-face); color: var(--ui-muted); border-color: var(--ui-edge); }
 .hc-lob .hc-lob-bar { background: var(--accent); }
 body .hc-throw-banner { color: var(--accent-text); }
-.oc:not(.oc-wide) .panel[data-space="on"] > .panel-title > :is(.hc-requests, .hc-share) { width: 40px; height: 40px; }
-.oc:not(.oc-wide) .hc-room-bar .hc-room-back { min-width: 40px; }
+.oc:not(.oc-wide) .panel[data-space="on"] > .panel-title > :is(.hc-requests, .hc-share, .hc-room-settings) { width: 44px; height: 44px; }
+.oc:not(.oc-wide) .hc-room-bar .hc-room-back { min-width: 44px; min-height: 44px; }
+.oc:not(.oc-wide) .panel[data-space="on"] > .panel-title { gap: 2px; padding-inline: 0; }
 @media (max-width: 479px) {
   .oc .hc-chat-row { padding-block: 12px; column-gap: 11px; grid-template-columns: 40px minmax(0, 1fr) auto; }
   .oc .hc-chat-row-title { font-size: 16px; }
