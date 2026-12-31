@@ -2286,9 +2286,11 @@
     note.classList.toggle("room-open", !!expanded);
     measureLine(middle[0], den && !den.hidden ? den : $("keep-now"));
     measureLine(middle[1], expanded ? panel : action);
-    measureLine(middle[2], note);
-    measureLine(middle[3], pet);
-    measureLine(middle[4], duel);
+    // Put a selected Ooga above the mic reminder. Invitations and fights alone keep their place.
+    const selected = !$("duel-target").hidden;
+    measureLine(middle[2], selected ? duel : note);
+    measureLine(middle[3], selected ? note : pet);
+    measureLine(middle[4], selected ? pet : duel);
     // Let a long room card scroll before it pushes the notices off the screen.
     if (middle[1].node && middle[1].node === panel) {
       let tail = 0;
