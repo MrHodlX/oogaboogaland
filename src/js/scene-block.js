@@ -459,7 +459,7 @@
     ["View and game", [[["X"], "Capture the mouse"], [["V"], "Change view"], [["Wheel"], "Zoom"], [["0"], "Level the camera"], [["U"], "Hide the weapons bar"], [["N"], "Hide the map"], [["Z"], "Everyone's tally (hold)"],
       [["1", "–", "4"], "Answer a quiz"], [["?"], "Help"], [["P"], "Pause"], [["Esc"], "Step back"]]]
   ];
-  const TOUCH_GROUPS = [["Controls", [[["Left stick"], "Move"], [["Drag"], "Turn and aim"], [["Jump"], "Jump, jetpack"], [["Jump"], "Break a gorilla's grip (tap fast)"], [["Fire"], "Shoot, or throw a held crate"], [["Throw"], "Throw the block"], [["Crate"], "Place a crate"], [["Lift"], "Lift or set a crate"], [["Weapons bar"], "Pick a weapon"], [["Ride"], "Zipline, catapult"], [["Your tally"], "Everyone's tally (tap)"]]]];
+  const TOUCH_GROUPS = [["Controls", [[["Left stick"], "Move"], [["Stick past its ring"], "Sprint"], [["Drag"], "Turn and aim"], [["Jump"], "Jump, jetpack"], [["Jump"], "Break a gorilla's grip (tap fast)"], [["Fire"], "Shoot, or throw a held crate"], [["Throw"], "Throw the block"], [["Crate"], "Place a crate"], [["Lift"], "Lift or set a crate"], [["Weapons bar"], "Pick a weapon"], [["Ride"], "Zipline, catapult"], [["Your tally"], "Everyone's tally (tap)"]]]];
   blockScene.controlsHelp = (touch) => ({ title: "Block Frenzy", rows: (touch ? TOUCH_GROUPS : CONTROL_GROUPS)
     .flatMap(([, rows]) => rows.map(([keys, what]) => BL.controlsHelp.row(touch ? [] : keys, what, touch ? keys.join(" / ") : ""))) });
   const SUMMARY = [[["W", "A", "S", "D"], "move"], [["Q", "E"], "turn"], [["Click"], "fires"], [["Space"], "jumps"], [["Tab"], "throws"], [["P"], "pauses"], [["Esc"], "steps back"]];
@@ -3280,7 +3280,7 @@
     paintTeams();
     nameShowcase();
     // X is the mouse-look switch here, never a descent.
-    controls = controlsMod.create({ move: document.getElementById("joy-move"), boost: hud.el.act, onAction: act, pressActions: true, thumbs: true, canDescend: () => false });
+    controls = controlsMod.create({ move: document.getElementById("joy-move"), runs: true, boost: hud.el.act, onAction: act, pressActions: true, thumbs: true, canDescend: () => false });
     blockScene.agentControls = controls;
     Object.assign(hooks, {
       onHover: (hit, p) => {

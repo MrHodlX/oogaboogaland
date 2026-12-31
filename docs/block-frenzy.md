@@ -374,7 +374,7 @@ page-wide mute (`sound.js`: Menu → Sound and M when voice is off). Keys only B
 
 R fires the grappling hook at the crosshair (or lets it go), when you have one; the Ooga AK reloads itself when its magazine runs dry, and no other tool reloads.
 
-Touch: the left stick moves, a drag turns, Jump and Fire buttons, a tool bar (its Ride button uses a
+Touch: the left stick moves (pushed past its ring, it sprints), a drag turns, Jump and Fire buttons, a tool bar (its Ride button uses a
 zipline or catapult) and a View button; a tap on your tally under the map shows everyone's; Main menu goes back to the board. A gamepad drives the sticks and
 A jumps, through the shared controls.
 

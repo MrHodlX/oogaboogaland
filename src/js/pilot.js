@@ -2772,7 +2772,7 @@
       return player() ? crew.playerAction() : !!ctx.onFreeAction && ctx.onFreeAction();
     };
     // Held it climbs, clicked it acts; both mouse buttons on the canvas walk
-    const controls = createControls({ move: document.getElementById("joy-move"), boost: hud.el.act, chord: canvas, onAction: action, pressActions: true, tabNavigation: true, thumbs: true, shooter: () => petCamera() ? false : externalCombat ? externalCombat() : armed(), canDescend: () => !!fly });
+    const controls = createControls({ move: document.getElementById("joy-move"), runs: true, boost: hud.el.act, chord: canvas, onAction: action, pressActions: true, tabNavigation: true, thumbs: true, shooter: () => petCamera() ? false : externalCombat ? externalCombat() : armed(), canDescend: () => !!fly });
     window.addEventListener("keydown", aimKey, true);
     // Shoulder is a stop for the whole gesture, including momentum. Input's
     // wheel/pinch id is authoritative; callers without one use a quiet gap or reversal.
@@ -4483,7 +4483,7 @@
       }
       if (looking()) rows.push(H.row(touch ? [] : BL.controls.shortcutKeys("escape"), "Back to your Ooga (or just move)", touch ? "Left stick" : ""));
       if (cave) {
-        if (!touch) rows.push(H.row(["shiftleft"], "Run"));
+        rows.push(H.row(touch ? [] : ["shiftleft"], "Run", touch ? "Left stick, past its ring" : ""));
         rows.push(H.row(touch ? [] : [" "], hud.el.act.textContent.trim() || "Jump / use nearby object", touch ? "Action button" : ""));
         if (!firstOnly && !ctx.combatOnly?.() && (weaponViewReady(cave) || seatCombatReady(cave))) add("view", "Toggle view control", "View button");
         if (!touch && !firstOnly && armed()) rows.push(H.row([], "Zoom / aim", "Hold right mouse click"));

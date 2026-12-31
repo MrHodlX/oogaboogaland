@@ -907,7 +907,7 @@
     hud.setAreaLabel("THE OOGA DEEP");
     hooks = {};
     input = interactMod.create({ canvas: ctx.canvas, renderer, camera, hooks });
-    controls = controlsMod.create({ move: document.getElementById("joy-move"), look: document.getElementById("joy-look"), boost: hud.el.act, chord: ctx.canvas });
+    controls = controlsMod.create({ move: document.getElementById("joy-move"), runs: true, look: document.getElementById("joy-look"), boost: hud.el.act, chord: ctx.canvas });
     addChild(root, createNode({ geometry: DM.seabed() }), createNode({ geometry: DM.pebbles() }),
       createNode({ geometry: DM.pole(), position: { x: STONE.x + 7.5, y: floorAt(STONE.x + 7.5, STONE.z + 4) + 0.05, z: STONE.z + 4 }, rotation: { x: 0, y: 0.5, z: 0 } }), createNode({ geometry: DM.surface(), position: { x: 0, y: LAYOUT.surface, z: 0 } }));
     stoneNode = createNode({ geometry: DM.raiStone(), position: { x: STONE.x, y: STONE.y, z: STONE.z } });
@@ -1075,7 +1075,7 @@
         H.row(BL.controls.keysFor("forward", "back"), "Swim along the view"),
         H.row(BL.controls.keysFor("left", "right"), "Swim across"),
         H.row(touch ? [] : [" ", "x"], "Up and down", "Hold ▲ or ▼"),
-        H.row(touch ? [] : ["Shift"], "Swim faster"),
+        H.row(touch ? [] : ["Shift"], "Swim faster", touch ? "Left stick, past its ring" : ""),
         H.row([], "Look around", "Drag"),
         H.row(touch ? [] : ["1", "7"], `Ring a money, in the ${DM.NAME}`, "Swim into a pool, or tap it"),
         H.row(touch ? [] : ["8"], "Pull the Printer's lever", "Tap it"),
