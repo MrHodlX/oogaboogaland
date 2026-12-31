@@ -627,9 +627,9 @@ allowed variations. Check all previews because variations inherit from Home.
 The tool validates the whole proposal and writes only to a new directory.
 It cannot check a reservation, see private placements or switch a live room.
 
-For a standalone `room-data.json` variation, follow the
+For standalone artwork variations, follow the
 [offline interior review](personal-room-format.md#check-a-migration-offline).
-The pilot is off by default. A preset edit keeps referenced artwork intact.
+A preset edit keeps both referenced artwork files intact.
 When staging a complete room file, put its artwork beside the input file.
 
 For architecture changes or a complete file from your own local builder,
@@ -641,7 +641,8 @@ node scripts/personal-ooga.mjs room "$checkout" "$layout" untracked/room-update
 
 Use a new output directory outside the personal checkout. Review the
 proposed `ooga.json` and `main-room/room.json` together with
-`main-room/room-data.json` if referenced. Keep all other files in the checkout. The input is a
+any referenced `main-room/room-data.json` and `main-room/room-data-2.json`.
+Keep all other files in the checkout. The input is a
 complete room file. When editing one design, start with the current file and
 preserve the other variations. Named [layouts](#bedroom-editor) keep just
 their overrides so they can inherit later changes to Home. The hosted
@@ -1396,9 +1397,10 @@ becomes the ordinary claim at sign-in. The original door is not a second
 home. Once no longer claimed, it becomes an ordinary open bedroom.
 
 The original design and repository Home are separate choices. Owners can
-rename and select the protected original but cannot delete it or replace it
-with repository artwork. If slots are full, **Manage** lets the owner free
-a slot before adding the original. These builds follow the owner and fit the
+rename and select the protected original but cannot delete it. To keep two
+custom interiors, switch away from the original first. The inactive original
+keeps its name and reappears as soon as a slot is free. **Manage** lets the
+owner free a slot without overwriting a private copy. These builds follow the owner and fit the
 destination; the next owner of a door does not inherit them.
 
 On WebGL, **Edit room** and **Preview my room here** show the selected
@@ -1409,11 +1411,11 @@ caption identifies the standard room shown instead. Switching designs or
 restoring a layout sends everyone in the room back to the hall.
 
 On a Worker with [personal interior publication](personal-room-format.md#publication-pilot)
-enabled, one variation can reference validated artwork on any existing personal
-claim. Publish both files to your own Ooga repo and choose the new design in My
-Room. Subsequent valid pushes update the selected artwork through the normal
-room feed; no upstream pull request is needed. Leave that reference out on an
-older or disabled Worker. The following rules describe the standard preset variations.
+enabled, either or both variations can reference separate validated artwork
+files. Existing single-file designs keep working. Publish the files together
+in your own Ooga repo and select one in **My Room**. Only the active design
+appears in the room feed. Updates need no upstream pull request. Check the
+Worker supports the second file before adding it. The following rules describe the standard preset variations.
 
 With the editor enabled, a format 1 preset can add a `layouts` array of
 up to two named variations in the same 2 KiB file. Each entry supplies a

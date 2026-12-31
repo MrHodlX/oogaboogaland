@@ -635,6 +635,52 @@ test("missing room file or repository relink retains an imported original", asyn
   assert.ok(await editLayout(DB,id,{action:"select",room,index:after.active,version:after.version}));
 });
 
+test("rule: HQ 4 keeps Home and its protected original through two designs, a relink and withdrawal", async t => {
+  const { detachArt, provision } = await import("../src/bedroom-layouts.js");
+  const DB = memoryD1(new URL("../migrations/", import.meta.url));
+  t.after(() => DB.raw.close());
+  const id = 289396684, room = "0,-7,23.25", home = { format: 1, room };
+  DB.raw.exec(`INSERT INTO players(id,login,created_at,last_login_at) VALUES(${id},'Cabin',1,1),(2,'Guest',1,1);
+    UPDATE character_repos SET repo_id=101 WHERE player_id=${id};
+    INSERT INTO bedroom_guests VALUES(${id},2)`);
+  const library = () => ownerLayouts(DB, id, true);
+  const edit = async (action, index, name) => editLayout(DB, id, { action, index, room, version: (await library()).version, name }, false, true);
+  const pair = ["Cabin", "Living"].map((name, i) => ({ name, repository: name, file: i ? "room-data-2.json" : "room-data.json",
+    base: { format: 1, room: null, interior: String(i).repeat(64) }, placements: {}, art: name }));
+  const publish = async (slots, repo = 101) => DB.batch(await publication(DB, id, repo, room, home, null, slots));
+  assert.ok(await edit("select", 1));
+  assert.ok(await edit("rename", 1, "Original"));
+  await publish(pair);
+  const active = await library();
+  assert.equal(active.slots[active.active].base.builtIn, "bedroom");
+  assert.ok(await edit("select", 2));
+  await publish(pair);
+  const full = await library();
+  assert.deepEqual(full.slots.map(s => s.name), ["Home", "Living", "Cabin"]);
+  assert.equal(full.active, 2);
+  assert.equal(await edit("delete", 0), null);
+  assert.equal(await edit("rename", 2, "Original"), null);
+  await publish([pair[0]]);
+  const back = await library();
+  assert.equal(back.slots[back.active].name, "Cabin");
+  assert.equal(back.slots[2].name, "Original");
+  assert.equal(back.slots[2].base.builtIn, "bedroom");
+  assert.equal(await edit("delete", 2), null);
+  assert.ok(await edit("select", 2));
+  await DB.batch([DB.prepare("UPDATE character_repos SET repo_id=102, sync_id='new' WHERE player_id=?").bind(id),
+    ...publishRoom(DB, id, 102, home, undefined, "new"),
+    ...detachArt(DB, "SELECT ?", id), ...provision(DB, id, 102, home, pair, "new")]);
+  const linked = await library();
+  assert.ok(linked.retained);
+  assert.deepEqual(linked.slots.map(s => s.name), ["Home", "Living", "Cabin"]);
+  assert.ok(await edit("select", 2));
+  await publish([], 102);
+  const restored = await library();
+  assert.deepEqual(restored.slots.map(s => s.name), ["Home", "Original"]);
+  assert.equal(restored.active, 0);
+  assert.equal(DB.raw.prepare("SELECT guest FROM bedroom_guests WHERE owner = ?").get(id).guest, 2);
+});
+
 test("withdrawal deletes original owner's stored room rollback and retains ordinary source", async t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
   t.after(() => DB.raw.close());

@@ -17,7 +17,7 @@ import offlineSources from "../src/characters-baked/sources.json" with { type: "
 import { checkCharacter, digestOf } from "../worker/src/character-repos.js";
 import { MANIFEST_BYTES, characterPath, parseManifest } from "../worker/src/ooga-manifest.js";
 import { MAIN_ROOM_BYTES, MAIN_ROOM_PATH } from "../worker/src/main-room.js";
-import { parseDesigns } from "../worker/src/bedroom-layouts.js";
+import { ART_FILES, parseDesigns } from "../worker/src/bedroom-layouts.js";
 import { LOGIN } from "../worker/src/contributor-policy.js";
 import rows from "../worker/src/characters.gen.json" with { type: "json" };
 
@@ -700,8 +700,6 @@ export const auditRows = async dir => {
 
 // Keep overrides and effective settings from the same bounded read.
 // A checkout cannot tell us who holds a door or which layout is active.
-const ART_PATH = "main-room/room-data.json";
-const interior = designs => designs.alternatives.find(slot => slot.base.interior);
 const artwork = path => {
   const { MAX_ART, publication } = globalThis.BL.roomData;
   const bytes = read(path, MAX_ART, null);
@@ -714,14 +712,15 @@ const attach = (slot, asset) => {
 };
 const readDesigns = repo => {
   const text = read(join(repo, MAIN_ROOM_PATH), MAIN_ROOM_BYTES);
-  const designs = parseDesigns(text, true), slot = interior(designs);
-  let asset;
-  if (slot) {
-    if (!existingFile(repo, ART_PATH)) throw new Error("Missing " + ART_PATH);
-    asset = artwork(join(repo, ART_PATH));
+  const designs = parseDesigns(text, true), assets = new Map();
+  for (const slot of designs.alternatives) if (slot.file) {
+    const path = "main-room/" + slot.file;
+    if (!existingFile(repo, path)) throw new Error("Missing " + path);
+    const asset = artwork(join(repo, path));
+    assets.set(slot.file, asset);
     attach(slot, asset);
   }
-  return { designs, file: JSON.parse(text), asset };
+  return { designs, file: JSON.parse(text), assets };
 };
 export const roomSource = repo => {
   const manifest = checkout(repo);
@@ -733,12 +732,12 @@ export const verifyRoom = repo => roomSource(repo).designs;
 
 // Keep the exact artwork bytes in the overlay. Only the canonical digest
 // belongs in a resolved design. Neither goes into the owner's room.json.
-const stageDesigns = (out, manifest, input, asset, designs = parseDesigns(input, !!asset)) => {
-  const slot = interior(designs);
+const stageDesigns = (out, manifest, input, assets, designs = parseDesigns(input, true)) => {
   const files = [[MAIN_ROOM_PATH, input]];
-  if (slot) {
+  for (const slot of designs.alternatives) if (slot.file) {
+    const asset = assets.get(slot.file);
     attach(slot, asset);
-    files.push([ART_PATH, asset.bytes]);
+    files.push(["main-room/" + slot.file, asset.bytes]);
   }
   stage(out, { ...manifest, mainRoom: true }, files);
   return designs;
@@ -752,20 +751,25 @@ export const stageRoom = (repo, layout, out) => {
   const input = read(layout, MAIN_ROOM_BYTES);
   const designs = parseDesigns(input, true);
   outside(repo, out);
-  return stageDesigns(out, manifest, input, interior(designs) && artwork(join(dirname(layout), "room-data.json")), designs);
+  const assets = new Map();
+  for (const slot of designs.alternatives) if (slot.file)
+    assets.set(slot.file, artwork(join(dirname(layout), slot.file)));
+  return stageDesigns(out, manifest, input, assets, designs);
 };
 
 // A proposal for an established Home only. Never replace an existing
 // variation or an owner's unreferenced file during an import.
 export const addInterior = (repo, name, path, out) => {
   outside(repo, out);
-  const { manifest, file, asset } = roomSource(repo);
-  if (asset) throw new Error("Review the existing interior before adding another");
-  const art = artwork(path);
-  if (existingFile(repo, ART_PATH) && !art.bytes.equals(read(join(repo, ART_PATH), globalThis.BL.roomData.MAX_ART, null)))
-    throw new Error("Review the existing " + ART_PATH + " before replacing it");
-  (file.layouts ||= []).push({ name, interior: "room-data.json" });
-  return stageDesigns(out, manifest, roomText(file), art);
+  const { manifest, file, assets } = roomSource(repo);
+  const interior = ART_FILES.find(file => !assets.has(file));
+  if (!interior || file.layouts?.length === 2) throw new Error("Review the existing interiors and layouts before adding another");
+  const art = artwork(path), target = "main-room/" + interior;
+  if (existingFile(repo, target) && !art.bytes.equals(read(join(repo, target), globalThis.BL.roomData.MAX_ART, null)))
+    throw new Error("Review the existing " + target + " before replacing it");
+  (file.layouts ||= []).push({ name, interior });
+  assets.set(interior, art);
+  return stageDesigns(out, manifest, roomText(file), assets);
 };
 
 // Edit only the owner's declared overrides. Resolved layouts include inherited
@@ -774,7 +778,7 @@ export const designRoom = (repo, room, out, ...options) => {
   if (!out) throw new Error("Expected room-design <checkout | --new> <door> <new-dir> [key=value ...]");
   const fresh = repo === "--new";
   const manifest = fresh ? { standard: 2, characters: [] } : checkout(repo);
-  let file = { format: 1, room }, asset;
+  let file = { format: 1, room }, assets;
   if (!fresh) {
     outside(repo, out);
     if (existingFile(repo, MAIN_ROOM_PATH)) {
@@ -783,7 +787,7 @@ export const designRoom = (repo, room, out, ...options) => {
       if (source.designs.primary.room !== room)
         throw new Error("Door differs. Confirm any move in My Room and review the file before editing");
       file = source.file;
-      asset = source.asset;
+      assets = source.assets;
     } else if (manifest.mainRoom) throw new Error("Missing " + MAIN_ROOM_PATH);
   }
   const changes = {};
@@ -809,7 +813,7 @@ export const designRoom = (repo, room, out, ...options) => {
     Object.assign(target, { palette: "cedar", lighting: "amber", furniture: "writing-desk", art: "none",
       rug: "diamond", shelf: ["none", "none", "none"], welcome: "Welcome" });
   Object.assign(target, settings);
-  return stageDesigns(out, manifest, roomText(file), asset);
+  return stageDesigns(out, manifest, roomText(file), assets);
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -820,7 +824,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { primary, alternatives } = command === "room-interior" ? addInterior(...args) : command === "room-design" ? designRoom(...args) :
       args.length === 1 ? verifyRoom(args[0]) : stageRoom(...args);
     console.log(JSON.stringify({ room: primary.room, layouts: ["Home", ...alternatives.map(slot => slot.name)] }));
-    if (alternatives.some(slot => slot.art)) console.log("Interior pilot only. Keep this proposal offline until enabled and approved.");
+    if (alternatives.some(slot => slot.art)) console.log("Check that the island supports these artwork files before publishing.");
     console.log("Local file check only. Confirm the current door and active design on the island.");
   }
   else if ((command === "upgrade" || command === "verify-upgrade") && args.length === 3)
