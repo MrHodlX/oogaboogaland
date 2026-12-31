@@ -180,8 +180,13 @@
     };
     const route = (id, place) => {
       if (!visit || dispatching) return false;
-      if (phase === "return" || phase === "shrinking" || phase === "leaving") return true;
-      visit.exit = id === "arcade" || id === visit.home ? null : { id, place };
+      const exit = id === "arcade" || id === visit.home ? null : { id, place };
+      // Already on the way out: a second Back, or a pick on the map, is where the visitor goes once the camera is back.
+      if (phase === "return" || phase === "shrinking" || phase === "leaving") {
+        if (exit) visit.exit = exit;
+        return true;
+      }
+      visit.exit = exit;
       if (phase === "approach") {
         visit.returnView = visit.from; visit.close = copy(visit.camera); setPhase("return"); return true;
       }

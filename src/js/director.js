@@ -89,7 +89,7 @@
       padSettings.open({ setup: true });
     } else if (what === "disconnected") {
       const pause = gamepad.CONTEXTS[gamepad.context]?.pauseKey;
-      if (pause && active && !transition) gamepad.tap(pause);
+      if (pause && active && !active.paused && !transition) gamepad.tap(pause); // the key toggles
       hud.toast("Controller disconnected");
     }
   });

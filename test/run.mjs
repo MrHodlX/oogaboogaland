@@ -22426,6 +22426,37 @@ const donationClientChecks = async () => {
       waiting && steps.join(",") === "lab,hub" && !pushes && routeHistory.state === home, JSON.stringify({ steps, pushes }));
     historyRouter.dispose();
   }
+  // Regression: a second Back while the camera pulled out of a cabinet moved the address home and left the visitor in the hall.
+  {
+    const listeners = new Map(), entries = [{ state: null }], element = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {},
+      setAttribute() {}, addEventListener() {}, append() {}, prepend() {}, remove() {}, getContext: () => new Proxy({}, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => (t[k] = v, true) }), parentElement: null });
+    let at = 0, active, trip = null, view = null;
+    const history = { get state() { return entries[at].state; }, replaceState(state) { entries[at] = { state }; }, pushState(state) { entries.length = ++at; entries.push({ state }); } };
+    const window = { BL: {}, addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener() {}, matchMedia: () => ({ matches: false }) }, B = window.BL;
+    const page = { window, location: new URL("https://example.org/"), history, URLSearchParams, innerWidth: 1280, innerHeight: 800, document: { title: "", body: element(), getElementById: element, createElement: element, querySelector: () => null } };
+    for (const name of ["routes", "router", "arcade-view"]) runInNewContext(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), page);
+    Object.assign(B, { arcadeModels: { SCREEN: { x: 0, y: 1, z: 0, w: 1, h: 0.75, lean: 0 }, cabinet: () => ({ cabinetForeground: { verts: [], faces: [] } }) }, highscoreRules: { cabinets: [] }, arcadePopular: { count() {} },
+      cloudHopper: { LIFT_SECONDS: 1 }, hud: { toast() {} }, net: { state: {}, subscribe: () => () => {}, leaveCabinet() {} } });
+    const place = id => ({ id, stay() {}, camera: { position: { x: 0, y: 1, z: 5 }, target: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 1, z: 0 }, fov: 1 } });
+    const scenes = { hub: place("hub"), arcade: place("arcade"), drop: place("drop") };
+    // The director's part: the cabinet hears of a trip first, one trip runs at a time, and the router settles on arrival.
+    const go = (id, to = null) => { if (view?.route(id, to)) return true; if (trip) return false; trip = { id, to, left: 10 }; return true; };
+    const popped = B.router.create(scenes, B.routes, go);
+    view = B.arcadeView.create({ canvas: element(), renderer: { resize() {}, project: () => ({ x: 1, y: 1 }) }, go });
+    let menu = true;
+    const run = seconds => { for (let i = 0; i < seconds * 60; i++) {
+      if (trip && !--trip.left) { const { id, to } = trip; active = scenes[id]; view.arrived(active); popped.arrive(id, to, false); trip = null; popped.settled(); }
+      view.update(1 / 60, active, menu, !!trip); view.afterDraw();
+    } };
+    const back = () => { at--; listeners.get("popstate")({ state: history.state }); };
+    const visit = (gap) => { menu = true; view.begin("drop", { x: 0, y: 0, z: 0, turn: 0, index: 0 }, active.camera, null); run(2); menu = false; run(2);
+      const playing = active.id; back(); run(gap); const first = active.id; back(); run(10); return `${playing},${first},${active.id},${history.state.scene}`; };
+    active = scenes.hub; popped.arrive("hub", null, true); go("arcade"); run(1);
+    const quick = visit(0.3); go("arcade"); run(1);
+    const slow = visit(10);
+    record("router: a second Back while the camera leaves a cabinet goes on to the island, as one pressed after it does", quick === "drop,drop,hub,hub" && slow === "drop,arcade,hub,hub", JSON.stringify({ quick, slow }));
+    popped.dispose();
+  }
 };
 const wallPerformance = async (b) => {
   await b.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 2, mobile: false });
@@ -27034,6 +27065,15 @@ const mineControls = { name: "mine controls", why: "regression: steering keys ca
   record("mine controls: Space leaves the intro alone and Enter starts the run; W walks away from the camera, S toward it, A and D left and right on screen, and Q and E turn the view left and right", spaced.phase === "intro" && spaced.time === 0 && started.phase === "run" && walk.w.away > 1 && walk.s.away < -1 && walk.a.px < -50 && walk.d.px > 50 && walk.q > 50 && walk.e < -50, JSON.stringify({ spaced, started, walk }));
   const pause = await b.evaluate(`(() => { const B = window.__ooga, s = B.mine.state, key = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "p" })); let t = s.time; B.advance(1); const running = s.time - t; key(); t = s.time; B.advance(2); const frozen = s.time - t, shown = document.getElementById("mine-pause-btn").getAttribute("aria-pressed"); key(); t = s.time; B.advance(1); return { running, frozen, shown, resumed: s.time - t }; })()`);
   record("mine controls: P pauses the operation with its button pressed, and P again runs it on", pause.running > 0 && pause.frozen === 0 && pause.shown === "true" && pause.resumed > 0, JSON.stringify(pause));
+  // Regression: a lost controller pressed the pause key, which toggles, so it ran a paused operation on.
+  const lost = await b.evaluate(`(() => { const B = window.__ooga, s = B.mine.state, own = Object.getOwnPropertyDescriptor(navigator, "getGamepads"), out = [];
+    const pad = { index: 0, id: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)", connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+    const event = type => { const e = new Event(type); Object.defineProperty(e, "gamepad", { value: pad }); window.dispatchEvent(e); };
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
+    for (let i = 0; i < 2; i++) { pad.connected = true; event("gamepadconnected"); BL.gamepad.poll(); const on = BL.gamepad.state.connected; pad.connected = false; event("gamepaddisconnected"); BL.gamepad.poll(); out.push(on && s.paused); }
+    if (own) Object.defineProperty(navigator, "getGamepads", own); else delete navigator.getGamepads;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "p" })); return { out, after: s.paused }; })()`);
+  record("mine controls: losing the controller pauses a running operation and leaves a paused one paused", lost.out.join() === "true,true" && !lost.after, JSON.stringify(lost));
   const ladder = await b.evaluate(`(() => { const B = window.__ooga, M = B.mine, s = M.state; M.setBananas(1e5); M.buy("m1", -1); M.select("unit", Array.from(s.unit).findIndex((v) => v > 0)); B.advance(0.6); const card = () => !document.getElementById("mine-card").hidden, opened = card(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); B.advance(0.6); const first = { card: card(), paused: s.paused }; window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return { opened, first, second: { paused: s.paused, scene: B.scene } }; })()`);
   await b.key("Escape");
   await untilPage(b, 'B.scene === "hub" && !B.transitioning', 15000);

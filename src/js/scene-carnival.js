@@ -1432,6 +1432,7 @@
         return { title: play.name, rows };
       },
       controlsHelpHold() { held.left = held.right = held.up = held.down = false; aim.hold = aim.steps = aim.y = aim.stepsY = 0; },
+      get paused() { return phase === "pause"; },
       get inMotion() { return phase === "play" || phase === "count"; }
     });
   }

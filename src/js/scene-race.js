@@ -944,6 +944,7 @@
   const raceScene = BL.deferred.scene("race", {
     id: "race", padContext: "race", renderOpts: null, root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
     enter, update, overlay, onDonation, onKey, leave, stats, liveGeometry,
+    get paused() { return phase === "paused"; },
     get inMotion() {
       return phase === "countdown" || phase === "racing" || fx.inMotion;
     }
