@@ -630,6 +630,14 @@ test("regression: every home and venue shows the hosted chats, and only those re
     { host: "gh:1", key: "show", linked, paused: [], removed, startedAt: Date.now() });
   publish(true);
   await w.settle();
+  assert.equal(b.heard("links").at(-1).invites, undefined, "a remote host needs a verified pause flag");
+  const home = b.room();
+  Object.assign(w.env, { SITE_VOICE: "0", SITE_ROSTER_ENABLED: "1", ROSTER: { getByName: () => ({ changed: async () => {} }) } });
+  home.roster = protocol.roomRoster(home);
+  const flags = paused => home.roster.apply({ full: true, revision: 1, changes: [{ id: 1 }, { id: 2 }], paused });
+  flags([1]);
+  assert.equal(b.heard("links").at(-1).invites, undefined, "a pause crosses homes without an audio route");
+  flags([]);
   assert.equal(b.heard("links").at(-1).invites[0].id, chat);
   assert.ok(!v.heard("links").some(m => m.invites));
   // A new socket can bring a pause while a home still has an invitation from before it arrived.

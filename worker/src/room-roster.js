@@ -20,8 +20,11 @@ export function rosterSources(env) {
   return names.concat(destinations.filter(([flag]) => env[flag] === "1").map(([, name]) => name));
 }
 const TRANSFER_MS = 3000, RESYNC_MS = 2000;
+// The split profiles carry private link pauses even with local-only audio.
+export const rosterPauses = env => env.SITE_VOICE === "1" || multiplayerRuntime(env) &&
+  (env.MOVEMENT_HOST === "partitioned" || env.MOVEMENT_HOST === "drain");
 const rowOf = (p, env) => ({ id: p.id, display: p.display || p.login, zone: zoneOf(p), since: p.joinedAt, held: !!p.held,
-  ...(env.SITE_VOICE === "1" ? { paused: !!p.linksPaused } : {}) });
+  ...(rosterPauses(env) ? { paused: !!p.linksPaused } : {}) });
 
 // A lost reply must not block subsequent batches. This bounds the wait only.
 // The receiver still fences late deliveries by its wake identity and the directory's batch number.
@@ -125,7 +128,7 @@ export function roomRoster(room, clock = Date.now) {
     // The directory's own retries end. A Room that has still heard nothing asks again at each sweep.
     check() { if (!current && room.players.size) changed(); },
     voices: () => routes,
-    linkPaused: id => room.env.SITE_VOICE === "1" && current?.has(id) ? paused.has(id) || routes.get(id)?.paused === true : undefined,
+    linkPaused: id => rosterPauses(room.env) && current?.has(id) ? paused.has(id) || routes.get(id)?.paused === true : undefined,
     async linkPauses() {
       try { return await rosterReply(room.env.ROSTER.getByName(ROSTER_NAME).linkPauses()); }
       catch { return null; }

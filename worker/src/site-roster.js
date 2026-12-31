@@ -3,7 +3,7 @@
 import { multiplayerRuntime } from "./multiplayer-runtime.js";
 import { DurableObject } from "cloudflare:workers";
 import { Directory } from "./site-directory.js";
-import { rosterEnabled, rosterSources, rosterReply } from "./room-roster.js";
+import { rosterEnabled, rosterSources, rosterReply, rosterPauses } from "./room-roster.js";
 
 const BATCH_MS = 500, RANGE = 100000000;
 export class SiteRoster extends DurableObject {
@@ -35,7 +35,7 @@ export class SiteRoster extends DurableObject {
   // The island's host controls can read the same private pause flags even when
   // no socket is there. The directory learns neither the host nor their partners.
   async linkPauses() {
-    if (!this.directory || !multiplayerRuntime(this.env) || this.env.SITE_VOICE !== "1") return null;
+    if (!this.directory || !multiplayerRuntime(this.env) || !rosterPauses(this.env)) return null;
     if (!this.directory.lastBatch && !await this.schedule(true)) return null;
     const pauses = new Map();
     for (const [id, p] of this.directory.rows) {

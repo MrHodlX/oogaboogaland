@@ -176,12 +176,16 @@ the default for new links and clear individual host choices. Personal pauses and
 cannot verify a partner’s pause, the panel shows **Link status unknown**. While voice spans homes,
 a roster outage withholds remote invitations. Travel or a private room can omit a voice route
 from a working roster without interrupting invitations. Personal pauses still apply in both places.
-When the site voice bridge is off the island and aquarium check host pauses directly. Removed players
+With local voice on numbered homes, the host’s current home or venue owns the links shown in
+the panel. The casino and aquarium share the island’s links. An unverified remote host cannot
+send invitations. With local voice and a single island the two Rooms check host pauses directly.
+Removed players
 receive no invitations until a moderator allows them back. A pause withdraws invitations, keeps current participants in the
 chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera
 pause keeps the same broadcast. Stopping the stream or changing host ends the temporary choices.
 A new host starts with invitations enabled. Chat removals stay in effect across a handover.
 
+A live broadcast already playing during an upgrade gets its stream controls when the chat wakes.
 A tab loaded before live switching became available can keep playing voice when the host starts
 streaming. If **Watch gameplay** is missing, reload that tab to get the updated controls.
 

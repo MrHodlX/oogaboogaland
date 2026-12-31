@@ -39,6 +39,15 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
     if (source && !host(aud.model.conns.get(source.key))) return stop();
     for (const [key, peer] of peers) if (!aud.model.conns.has(key) || peer.until <= now) drop(key);
   };
+  // A camera pause or reconnect keeps the same key. An on-air publisher from
+  // before stream controls existed gets its first record on upgrade.
+  const ensureStream = id => {
+    if (aud.chat.stream) return false;
+    aud.chat.stream = { host: id, key: crypto.randomUUID(), linked: aud.chat.pauseLinksFor !== id, paused: [] };
+    aud.background(storage.put("chat", aud.chat));
+    aud.tellYouId(id);
+    return true;
+  };
   const restore = async () => {
     const data = await storage.get("gameplay");
     if (!data) return;
@@ -49,7 +58,10 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
       if (peer.publisher) source = peer;
     }
     if (aud.chat?.zone !== "live" || !source) stop();
-    else sweep(Date.now());
+    else {
+      sweep(Date.now());
+      if (source?.state === "playing" && phase === "live" && ensureStream(aud.roles.host)) aud.reportMembers(true);
+    }
   };
   const request = async (c, body) => {
     const { action, token } = body, key = c.connId;
@@ -137,12 +149,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
         peer.state = "playing";
         if (peer === source) {
           phase = "live";
-          // A camera pause or reconnect is still the same broadcast.
-          if (!aud.chat.stream) {
-            aud.chat.stream = { host: c.id, key: crypto.randomUUID(), linked: aud.chat.pauseLinksFor !== c.id, paused: [] };
-            aud.background(storage.put("chat", aud.chat));
-            aud.tellYouId(c.id);
-          }
+          ensureStream(c.id);
         }
         changed();
         return reply();

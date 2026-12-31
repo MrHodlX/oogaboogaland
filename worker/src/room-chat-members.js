@@ -116,7 +116,10 @@ export const chatMembersRoom = {
       const invite = { id, title, host: s.host, key: s.key };
       const host = Number(s.host.slice(3)), allowed = new Set();
       masks.set(host, allowed);
-      const silent = quiet(host) || s.removed === null || (!room.players.has(host) && room.shared?.hostPaused?.(host));
+      // With local-only voice no route can stand in for a private pause flag.
+      const unverified = !room.players.has(host) && (room.partitionedIsland && room.env.SITE_VOICE !== "1"
+        ? room.roster?.linkPaused(host) !== false : room.shared?.hostPaused?.(host));
+      const silent = quiet(host) || s.removed === null || unverified;
       for (const other of room.links.get(host) || []) {
         if (!room.links.get(other)?.has(host) || !chatMembersRoom.allows(s, "gh:" + other)) continue;
         allowed.add(other);

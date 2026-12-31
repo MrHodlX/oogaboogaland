@@ -54,8 +54,10 @@ occupied Rooms. The roster receives no partner IDs. An empty canonical island ca
 directory’s current pause flags for a host’s private Links panel. Only the island matches
 those flags to saved links. A roster outage withholds remote invitations until the roster
 returns. A private pause flag stays with the account during a crossing or a visit to a private
-room even though neither has a public audio route. When the site voice bridge is off, the island
-and aquarium check each other’s current stream host pauses directly. The island resends current
+room even though neither has a public audio route. Numbered homes also carry those flags
+with local-only voice. A remote host needs a verified status before an invitation can appear.
+Without numbered homes or the site voice bridge, the island and aquarium check each other’s
+current stream host pauses directly. The island resends current
 link state to its restored players after loading its chat records. An aquarium, home or other
 venue resends it after its first successful chat sync. A list with no invitations clears old cards.
 

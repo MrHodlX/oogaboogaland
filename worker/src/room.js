@@ -1414,7 +1414,7 @@ export class Room extends DurableObject {
   // The editor and furniture hosts use these on the island binding only.
   bedroomVoiceChanged(synced = false) {
     if (!synced) {
-      if (this.env.SITE_VOICE === "1") this.roster?.changed();
+      if (this.partitionedIsland || this.env.SITE_VOICE === "1") this.roster?.changed();
       if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     }
     audienceRoom.world(this);
@@ -3340,7 +3340,7 @@ export class Room extends DurableObject {
   async streamPartners(host) {
     // With numbered homes the island owns the links but has no players or route feed.
     // Read the shared pause flags before checking which partners are still mutual.
-    const pauses = !this.players.size && this.env.SITE_VOICE === "1" ? await this.roster?.linkPauses() : null;
+    const pauses = !this.players.size && (this.partitionedIsland || this.env.SITE_VOICE === "1") ? await this.roster?.linkPauses() : null;
     const partners = new Map(), routes = this.roster?.voices?.();
     for (const id of linkView(this.links, host).linked) {
       const p = this.players.get(id);
@@ -3604,10 +3604,10 @@ export class Room extends DurableObject {
   }
   siteVoiceSummary(p) { return this.siteBridge()?.summary(p); }
   siteVoiceChanged() {
+    // Private pause updates also reach numbered homes with local-only voice.
+    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     const bridge = this.siteBridge();
     if (!bridge) return;
-    // A personal pause on another home also changes private stream invitations.
-    if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
     // A private route can change while both outside players stay put.
     for (const p of this.players.values()) if (!p.held && this.links.has(p.id)) {
       if (this.bedrooms) this.bedrooms.publish(p);

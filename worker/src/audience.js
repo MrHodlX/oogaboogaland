@@ -20,6 +20,7 @@
 // tabs, 4400 an unreadable frame. The Room relays the same roster to the island's panel in its own shape (room-audience.js).
 
 import { multiplayerRuntime } from "./multiplayer-runtime.js";
+import { accountRoom, splitIsland } from "./socket-home.js";
 import { createGameplay } from "./chat-gameplay.js";
 import { DurableObject } from "cloudflare:workers";
 import { appRow, createAudience, DEFAULT_LIMITS, FANOUT_DEFAULT, ID, isZone, ZONES, zoneReactHz } from "./audience-model.js";
@@ -931,9 +932,19 @@ export class Audience extends DurableObject {
     const key = this.chat.stream.key;
     const write = msg.on !== undefined || msg.id !== undefined;
     if (msg.key !== key || write && (typeof msg.on !== "boolean" || typeof msg.id !== "string")) return { ok: false, code: "malformed" };
+    const host = Number(c.id.slice(3));
     let partners;
-    try { partners = await this.env.ROOM.getByName("island").streamPartners(Number(c.id.slice(3))); }
-    catch { return { ok: false, code: "unavailable" }; }
+    try {
+      // Without the site bridge each home owns its own asks. Only the casino
+      // and aquarium use the island's shared graph in that profile.
+      let owner = "island";
+      if (splitIsland(this.env) && this.env.SITE_VOICE !== "1") {
+        owner = await accountRoom(this.env, host);
+        if (!owner) return { ok: false, code: "unavailable" };
+        if (owner === "emberden-aquarium" || owner === "emberden-casino") owner = "island";
+      }
+      partners = await this.env.ROOM.getByName(owner).streamPartners(host);
+    } catch { return { ok: false, code: "unavailable" }; }
     if (!own() || this.chat.stream.key !== key) return { ok: false, code: "not_host" };
     let s = this.chat.stream;
     if (write) {

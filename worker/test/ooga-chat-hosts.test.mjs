@@ -1562,6 +1562,7 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   roster(4, []);
   assert.equal(packet().invites[0].key, stream.key);
   delete room.env.SITE_VOICE;
+  room.env.MOVEMENT_HOST = "off";
   assert.equal((await room.streamPartners(2))[0].quiet, null, "roster presence alone does not prove a partner resumed");
   delete room.siteBridge;
   delete room.roster;
@@ -1713,9 +1714,19 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
     assert.ok((await call(p, "answer")).ok);
     assert.ok((await call(p, "ready")).ok);
   }
+  // A broadcast opened before link controls has playing peers but no stream record.
+  delete a.chat.stream;
+  await a.ctx.storage.put("chat", a.chat);
   a.gameplay = createGameplay(a, sfu);
   await a.gameplay.restore();
   assert.equal(a.gameplay.info().full, true);
+  assert.equal(a.summaryOf().publisher, "gh:1");
+  const restored = (await a.ctx.storage.get("chat")).stream;
+  assert.equal(restored.linked, true);
+  assert.equal(you(app).streamKey, restored.key);
+  a.gameplay = createGameplay(a, sfu);
+  await a.gameplay.restore();
+  assert.equal(a.summaryOf().stream.key, restored.key, "another wake keeps the broadcast and its settings");
   assert.ok((await call(viewers[0], "close")).ok);
   assert.ok((await call(viewers[25], "watch", { mbps: null })).ok);
   a.gameplay.sweep(now + 31000);
@@ -1743,9 +1754,12 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().stream.linked, true);
   assert.equal(you(app).streamKey, key);
   const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
-  let lastStream;
-  w.env.ROOM = { getByName: () => ({
-    streamPartners: async n => n === 1 ? [{ id: "gh:2", display: "Bea" }, { id: "gh:4", display: "Dot", quiet: true }] : [],
+  let lastStream, graph;
+  w.env.ROOM = { getByName: name => ({
+    streamPartners: async n => {
+      graph = name;
+      return n === 1 ? [{ id: "gh:2", display: "Bea" }, { id: "gh:4", display: "Dot", quiet: true }] : [];
+    },
     chatMembers: async (...args) => { lastStream = args[7]; return { ok: true }; }, chatVoice: async () => ({ ok: true }) }) };
   const manage = (fields = {}, p = app) => ask(p, { type: "streamLinks", key, ...fields });
   assert.equal(you(other).streamKey, undefined);
@@ -1755,6 +1769,18 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   const partners = (await manage()).streamLinks.partners;
   assert.deepEqual(partners.map(p => p.on), [true, true]);
   assert.equal(partners[1].paused, true, "a partner's own pause is visible separately from the host setting");
+  assert.equal(graph, "island");
+  let source = "island:3";
+  Object.assign(w.env, { MOVEMENT_HOST: "partitioned", SITE_VOICE: "0",
+    MOVEMENT_CONTROL: { command: async q => ({ ok: q.op === "socketLookup" && q.id === 1, home: 3, source }) } });
+  assert.ok((await manage({ id: "gh:2", on: false })).ok);
+  assert.equal(graph, "island:3", "the host's home owns its local links");
+  assert.ok((await manage({ id: "gh:2", on: true })).ok);
+  for (source of ["emberden-casino", "emberden-aquarium"]) {
+    assert.ok((await manage()).ok);
+    assert.equal(graph, "island", "both floors use the island's graph");
+  }
+  w.env.MOVEMENT_HOST = "off";
   // A link never grants a lease or reserves a seat, even to an older client that tries to claim one.
   const listeners = () => {
     for (const id of ["gh:2", "gh:4"]) {

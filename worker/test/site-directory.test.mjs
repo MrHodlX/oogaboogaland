@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { Directory } from "../src/site-directory.js";
 import { multiplayerRuntime } from "../src/multiplayer-runtime.js";
-import { roomRoster, rosterEnabled, rosterSources, rosterReply, SOURCES } from "../src/room-roster.js";
+import { roomRoster, rosterEnabled, rosterSources, rosterReply, rosterPauses, SOURCES } from "../src/room-roster.js";
 import { chatMembersRoom } from "../src/room-chat-members.js";
 import "../../src/js/site-roster.js";
 
@@ -108,6 +108,8 @@ test("contract: every staging partition and casino relay shares one panel withou
   assert.equal(up.roster.voices().has(peer.id), false);
   assert.equal(panel.rows.size, id - 1);
   const heldRevision = up.roster.view().revision;
+  source.env.SITE_VOICE = "0";
+  up.env.SITE_VOICE = "0";
   peer.linksPaused = true;
   await flush(source);
   assert.equal(up.roster.linkPaused(peer.id), true, "a private pause needs no route");
@@ -466,7 +468,7 @@ test("contract: the directory coalesces invalidations, retries missing sources a
   };
   const src = readFileSync(new URL("../src/site-roster.js", import.meta.url), "utf8")
     .replace(/^import .*;$/gm, "").replace("export class SiteRoster", "class SiteRoster") + "\nglobalThis.SiteRoster = SiteRoster;";
-  const context = { Directory, rosterEnabled, rosterSources, rosterReply, multiplayerRuntime, clearTimeout() {}, setTimeout: (fn, delay) => timers.push({ fn, delay }),
+  const context = { Directory, rosterEnabled, rosterSources, rosterReply, rosterPauses, multiplayerRuntime, clearTimeout() {}, setTimeout: (fn, delay) => timers.push({ fn, delay }),
     DurableObject: class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } } };
   runInNewContext(src, context);
   const env = { SITE_ROSTER_ENABLED: "1", ROOM: { getByName: name => name === "island" ? up : down } };
