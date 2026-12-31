@@ -52793,7 +52793,19 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
 for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: kind === "invaders" ? [carnivalPhone(kind), carnivalEnd(kind, "Coconut Invaders"), cardsInReach] : [carnivalPhone(kind)] });
-scene("arcade", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] })] });
+// The prize counter walked up to and opened with the act button, the phone then turned on its side.
+const prizeTouch = { name: "arcade phone prize counter", why: "regression: on a phone on its side the counter's Ooga done was off the bottom of the screen, and JUMP! stood over the panel", run: async (b) => {
+  const tap = async (q) => { const p = await b.evaluate(`(() => { const r = document.querySelector("${q}").getBoundingClientRect(); return { x: r.x + r.width * 0.9, y: r.y + r.height / 2 }; })()`); await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] }); await b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await b.sleep(200); };
+  const look = () => b.evaluate(`(() => { const e = document.querySelector("#prize-panel .prize-close"), r = e.getBoundingClientRect(), clear = [0.05, 0.5, 0.95].every((x) => { const h = document.elementFromPoint(r.x + r.width * x, r.y + r.height / 2); return h === e; });
+    return { open: !document.getElementById("prize-panel").hidden, clear, act: document.getElementById("act").getClientRects().length > 0 }; })()`);
+  await b.evaluate(`(() => { const B = __ooga, at = B.arcade.stations.find((s) => s.kind === "prizes").play, c = B.crew.player; c.root.position.x = at.x; c.root.position.z = at.z; c.root.rotation.y = at.facing ?? 0; B.advance(0.5, 1 / 60); })()`);
+  const before = await look(); await tap("#act"); await b.evaluate("__ooga.advance(0.3, 1 / 60)");
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 568, height: 320, deviceScaleFactor: 2, mobile: true }); await b.sleep(300);
+  const open = await look(); await tap("#prize-panel .prize-close"); await b.evaluate("__ooga.advance(0.2, 1 / 60)"); const after = await look();
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
+  record("arcade phone prize counter: the act button opens it, steps aside while it is open, and comes back when Ooga done closes it", !before.open && before.act && open.open && open.clear && !open.act && !after.open && after.act, JSON.stringify({ before, open, after }));
+} };
+scene("arcade", { query: "character=portlandhodl&pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] }), prizeTouch] });
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
 scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] })] });
