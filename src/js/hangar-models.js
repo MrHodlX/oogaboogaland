@@ -2525,6 +2525,8 @@
   const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const month = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const clock = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  // A day with its time beside it is the visitor's own, as the time is.
+  const dayAndClock = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   const number = (n) => n >= 1000 ? BL.game.formatLarge(n) : String(n);
   const version = (tag) => {
     const m = /^v?(\d+)\.(\d+)/.exec(tag);
@@ -2543,7 +2545,7 @@
   const boardNote = (r) => {
     if (!r) return "No reading yet · couldn't reach GitHub";
     if (r.source === "fetch") return `Static snapshot · fetched at ${clock(r.at)} as you came in, not live`;
-    const st = BL.jetFeed.state, what = r.source === "cache" ? `Reading from ${day(r.at)}, ${clock(r.at)}` : `Snapshot from ${day(r.at)}`;
+    const st = BL.jetFeed.state, what = r.source === "cache" ? `Reading from ${dayAndClock(r.at)}` : `Snapshot from ${day(r.at)}`;
     return `${what} · ${st.loading ? "fetching from GitHub" : st.failed ? "couldn't reach GitHub" : "not live"}`;
   };
 
