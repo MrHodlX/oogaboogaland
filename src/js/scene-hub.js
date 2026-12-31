@@ -14537,6 +14537,7 @@
     get arcadeSetup() { return cloudHopper?.phase === "ready" ? "cloud-hopper" : null; },
     arcadeEnd() { cloudHopper.exit(); },
     get arcadeScore() { return cloudHopper.time; },
+    drawArcade(ctx) { BL.arcadeStage.hopper(ctx, cloudHopper); },
     get arcadeYard() { return arcadeMouth?.entrance.entries; },
     get cabinetMenu() { return cloudHopper && cloudHopper.phase === "intro"; },
     id: "hub", enter, enterSteps, update, overlay, onDonation, onKey,

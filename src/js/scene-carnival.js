@@ -1691,7 +1691,7 @@
       get arcadeSlot() { return slot; },
       get arcadeScore() { return play.status.score; },
       get arcadeExhibit() { return play.exhibit; },
-      get arcadeScreen() { return retro ? BL.retroGames.kit.screen().canvas : null; },
+      drawArcade(ctx) { ctx.drawImage(BL.retroGames.kit.screen().canvas, 0, 0, 320, 240); },
       id, padContext: "arcade", voiceZone: "arcade.hall", prepare: () => { const loading = BL.deferred.load("arcade"); return loading ? loading.then(() => null) : null; }, enter: (ctx) => enter(ctx, id), update, overlay, onDonation, onKey, renderOpts: RENDER_OPTS,
       leave: leaveScene, stats, liveGeometry, root: null, camera: null, input: null, debug: null, agent: null, agentView: null, agentControls: null, agentHandoff: null,
       wayOut(banner) {

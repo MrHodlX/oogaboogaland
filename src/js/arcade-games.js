@@ -40,9 +40,8 @@
     addChild(node, ...cells);
     if (header) addChild(node, createNode({ position: { x: 0, y: 0, z: 0.05 }, geometry: AM.bulbFrame(b.w + 0.1, b.h + 0.1), sightHidden: true }));
     addChild(parent, node);
-    let shown = 0;
-    const show = (value) => {
-      shown = value;
+    let shown = 0, watching = false;
+    const paint = (value) => {
       let v = Math.max(0, Math.floor(value));
       for (let i = cells.length - 1; i >= 0; i--) {
         cells[i].visible = i === cells.length - 1 || v > 0;
@@ -50,7 +49,14 @@
         v = Math.floor(v / 10);
       }
     };
-    return { node, show, get value() { return shown; } };
+    // Remote digits are temporary. Preserve the hall's latest record even
+    // when the score feed updates it in the middle of a live game.
+    return {
+      node, get value() { return shown; },
+      show(value) { shown = value; if (!watching) paint(value); },
+      present(value) { watching = true; paint(value); },
+      release() { watching = false; paint(shown); }
+    };
   };
   // Only the named moving pieces and digits of this machine travel with its picture.
   // All transforms are relative to the machine. Never traverse the scene (which can include players),
@@ -73,8 +79,11 @@
       return a;
     };
     const read = a => {
-      let k = 0;
-      for (let i = 0; i < boards.length; i++) boards[i].show(a[k++]);
+      for (let i = 0; i < boards.length; i++) {
+        if (a === idle) boards[i].release();
+        else boards[i].present(a[i]);
+      }
+      let k = boards.length;
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], p = n.position, r = n.rotation, s = n.scale, face = a[k++];
         n.visible = face > 0;
@@ -904,9 +913,14 @@
           if (swing !== 2) { place(bob, BOB.x, BOB.y - 0.1, W.z); bob.rotation.z = a; }
           else {
             fallT += dt;
-            place(bob, FALL.x, FALL.y - 0.1 - 4.9 * fallT * fallT, W.z + fallT * 0.8);
-            bob.rotation.x = -fallT * 7;
-            if (fallT > 0.9) bob.visible = false;
+            // The empty vine keeps swinging. Leave the nut at its last
+            // visible pose once it drops below the floor.
+            const y = FALL.y - 0.1 - 4.9 * fallT * fallT;
+            if (y < 0 || fallT > 0.9) bob.visible = false;
+            else {
+              place(bob, FALL.x, y, W.z + fallT * 0.8);
+              bob.rotation.x = -fallT * 7;
+            }
           }
         }
         // The throws in the air: a hit stops at its coconut, a miss flies on into the screen.

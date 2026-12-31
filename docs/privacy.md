@@ -602,6 +602,10 @@ A visitor sends the server the run numbers needed to draw nearby machines.
 The player gets a count of these subscriptions. The guide shares no viewer list.
 
 Only video cabinets send reduced images of their playfield and the current score.
+Retro cabinets use the game's pixel surface. Stage cabinets draw the run's
+pieces from game state. The scene canvas and the player's view stay local.
+The page chooses machines by distance and direction. The relay checks
+subscriptions but does not verify the visitor's position.
 Physical machines send bounded counters and positions of selected game pieces
 relative to the machine, or the wheel angle. They include a game action and its
 age or the rider's joint angles so visitors see the playing Ooga move.

@@ -58,15 +58,17 @@ const create = () => {
   const shows = new Map();
   let serial = 0;
   const glass = (id, runs, now) => {
-    let changed = false;
+    // A visitor turning around changes only the affected players' counts.
+    // The public list stays the same, even when a whole row comes into view.
+    let recipients = null;
     for (const s of shows.values()) {
       const wants = !!s.feed && id !== s.id && s.until > now && runs.includes(s.run);
       if (wants === s.glass.has(id)) continue;
       if (wants) s.glass.add(id);
       else s.glass.delete(id);
-      changed = true;
+      (recipients ||= []).push(s.id);
     }
-    return changed;
+    return recipients && { recipients };
   };
   const message = (p, m, now) => {
     if (m.t === "glass") return glass(p.id, m.runs, now);
@@ -93,7 +95,7 @@ const create = () => {
   };
   return {
     join: () => false,
-    leave(p) { const removed = glass(p.id, [], 0); return shows.delete(p.id) || removed; },
+    leave(p) { const removed = glass(p.id, [], 0); return shows.delete(p.id) || !!removed; },
     message, stateFor,
     running: () => shows.size > 0,
     step(now) {

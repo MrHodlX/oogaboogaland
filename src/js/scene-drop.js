@@ -1132,6 +1132,7 @@
     get arcadeSetup() { return phase === "board" ? "drop" : null; },
     arcadeEnd() { go(home); },
     get arcadeScore() { return score; },
+    drawArcade(ctx) { BL.arcadeStage.drop(ctx, diver.state, phase, rings, ringIndex, landingSpot, score); },
     id: "drop", padContext: "drop", renderOpts: RENDER_OPTS, root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
     // The bare island is the cold visit's largest build, sliced behind the black hold; enter then adopts the completed,
     // scene-owned cache entry.

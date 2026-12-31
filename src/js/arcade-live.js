@@ -211,17 +211,21 @@
     }
     reader.readAsArrayBuffer(blob);
   };
-  const capture = (source, points) => {
+  const capture = active => {
     if (!paint) {
       paint = document.createElement("canvas").getContext("2d", { alpha: false });
       reader = new FileReader(); reader.onloadend = deliver;
     }
-    const scale = density * Math.min(480 / Math.max(source.width, source.height), 360 / Math.min(source.width, source.height),
-      Math.sqrt(129600 / (source.width * source.height)));
-    const w = Math.max(1, Math.floor(source.width * scale)), h = Math.max(1, Math.floor(source.height * scale));
+    // Only a game's own cabinet drawing can reach the encoder. The director
+    // never hands us its scene canvas, camera, overlay or DOM.
+    const w = Math.floor(320 * density), h = Math.floor(240 * density), points = active.arcadeScore;
     if (paint.canvas.width !== w || paint.canvas.height !== h) { paint.canvas.width = w; paint.canvas.height = h; }
-    paint.imageSmoothingEnabled = source.width > w;
-    paint.drawImage(source, 0, 0, w, h);
+    paint.save();
+    paint.setTransform(w / 320, 0, 0, h / 240, 0, 0);
+    paint.clearRect(0, 0, 320, 240);
+    paint.imageSmoothingEnabled = false;
+    active.drawArcade(paint);
+    paint.restore();
     sample.run = mine.run;
     sample.score = Number.isFinite(points) && points >= 0 && points <= 1e10 ? Math.round(points) : -1;
     pending = sending = sample;
@@ -239,7 +243,7 @@
     stop();
     scene = game = target = null;
   };
-  const frame = (active, canvas, state, drawn, now, intro) => {
+  const frame = (active, state, drawn, now, intro) => {
     scene = active; game = state;
     const online = BL.gameNet.offers(program.kind);
     if (offered !== online) { offered = online; document.body.toggleAttribute("data-arcade-live", offered); }
@@ -273,7 +277,7 @@
       motion.run = mine.run;
       motion.pieces = active.arcadeExhibit.capture();
       link.send(motion);
-    } else if (feed === "picture") capture(active.arcadeScreen || canvas, active.arcadeScore);
+    } else if (feed === "picture") capture(active);
   };
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { glass.clear(link); stop(); }

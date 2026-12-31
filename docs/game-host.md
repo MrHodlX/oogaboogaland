@@ -24,9 +24,11 @@ authority over cabinet ownership, game simulation, tickets, prizes or high score
 announce a listed game and slot with `play`, renew the lease while playing, and send `stop`
 on departure. The host supplies the account, display name and run number.
 
-A visitor's `glass` message replaces the set of nearby machines they can see, up to four
-distinct runs. The player receives a count of subscriptions. Only video cabinets send
-`picture` messages. The host checks the baseline JPEG envelope, size and score.
+A visitor's `glass` message replaces their subscriptions, up to four distinct runs.
+The page selects nearby visible machines. The host has no proximity check.
+The player receives a count of subscriptions. Only video cabinets send
+`picture` messages, drawn from retro game pixels or stage game state.
+The host checks the baseline JPEG envelope, size and score.
 Physical machines send `pieces` with bounded integers for the counters and moving
 parts or the wheel angle. An action and its age drive the nearby player's gesture.
 Beast Ride sends the rider's joint angles instead. Each machine checks the shape
@@ -123,7 +125,9 @@ A kind, in `games.js`:
   sets the alarm for it as the last page leaves (and as a restarted object finds nobody), steps the game when it fires,
   writes its record and sets the next, until `wakeAt` gives 0. The ghost hunt and the island's world have none.
 - **Private state.** A kind with `stateFor(p, now)` gives each socket its own state instead of one `state()` for
-  every page, at the welcome, on a change and every `stateEvery` ticks alike.
+  every page, at the welcome, on a change and every `stateEvery` ticks alike. When only private fields change,
+  `message` can return `{ recipients }` to send the immediate update just to those player IDs. The arcade uses
+  this for subscription counts. Regular snapshots still reach everyone.
 - **Watchers.** A watcher's socket gets a negative id of its own (never an account's) and no replacing. Watchers have
   their own cap, `limits.watchers`, inside `limits.sockets`; the rest is kept for signed-in players, and a player who
   arrives at a full instance takes the oldest watcher's place (that watcher is kicked `full`), so watchers never lock

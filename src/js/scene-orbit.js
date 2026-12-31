@@ -2198,6 +2198,7 @@
     get arcadeSetup() { return phase === "build" ? "orbit" : null; },
     arcadeEnd() { go(home); },
     get arcadeScore() { return flight.state.maxAlt; },
+    drawArcade(ctx) { BL.arcadeStage.orbit(ctx, flight.state, phase, gates[gate], hits, CY); },
     id: "orbit", padContext: "orbit", renderOpts: RENDER_OPTS, root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
     overIsland: true, buildSteps: () => terrain.islandSteps(BL.caves.islandOptions()),
     enter, update, overlay, onDonation, onKey, leave, stats, liveGeometry,

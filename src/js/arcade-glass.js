@@ -111,6 +111,7 @@
       let keep = false;
       for (let j = 0; j < used; j++) {
         const e = choices[j];
+        if (!e) continue;
         if ((e.exhibit || e.screen) === c.mount && e.show.run === c.run && e.show.id === c.player) { keep = true; choices[j] = null; break; }
       }
       if (!keep) { drop(c); changed = true; }

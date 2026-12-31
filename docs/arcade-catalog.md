@@ -217,6 +217,8 @@ At a retro cabinet the game fills the glass between the machine's side lights. T
 
 A signed-in visitor can walk past a working cabinet and see play on its glass. At midway games the counters and moving parts follow the live run. The Ooga at the machine moves with each shot, throw or press. On Beast Ride the rider leans with the saddle. The wheel follows the live spin. Air Hockey uses its shared match. **Find** marks the machine and leaves the visitor in control of their own view. See [live viewing](auth-and-presence.md#arcade-live-viewing) and [privacy](privacy.md#ooga-arcade-live-play).
 
+Retro cabinets show the live pixels from the game. On the stage, Cloud Hopper glass follows the jumper across the clouds, Drop looks down through the rings, Orbit plots the rocket’s flight and Mine shows the player’s chamber and working rigs. These views follow the run without sharing the player’s camera.
+
 ## Playing the games
 
 The machine list in **Games** groups the playable games by location. Rally is under repair.

@@ -2410,6 +2410,10 @@
     arcadeEnd() { go(home); },
     arcadeEndNote: "Your mine will be saved. Come back to resume this shift.",
     get arcadeScore() { return s.minedSats; },
+    drawArcade(ctx) {
+      const p = crew.crew[crew.driven].node.position;
+      BL.arcadeStage.mine(ctx, s, L, p, chamberAt(p.z), unitSpot, liveUnit);
+    },
     get cabinetMenu() { return phase === "intro"; },
     id: "mine", padContext: "mine", enter, update, overlay, onDonation, onKey, renderOpts: RENDER_OPTS,
     leave, stats, liveGeometry,

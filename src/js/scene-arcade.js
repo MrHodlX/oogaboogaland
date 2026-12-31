@@ -2950,8 +2950,8 @@
     get arcadeExhibit() { return this.arcadeShow === "wheel" ? spin.exhibit : null; },
     get arcadeScore() { return !armed && spin.hold > 0 ? spin.value : -1; },
     id: "arcade", buildSteps: () => AM.buildSteps(), enter, enterSteps, update, overlay, onDonation, onKey, renderOpts: RENDER_OPTS, stay, leave, stats, liveGeometry,
-    // The address followed the visitor between the hall and the arena (destinationr.js `follow`).
-    destinationd(place) { spotPlace = place === ARENA_PLACE ? ARENA_PLACE : ""; },
+    // The address followed the visitor between the hall and the arena (router.js `follow`).
+    routed(place) { spotPlace = place === ARENA_PLACE ? ARENA_PLACE : ""; },
     root: null, camera: null, input: null, debug: null, agent: null, agentView: null, agentControls: null, agentHandoff: null,
     get walkingToHub() { return doorWalk?.phase === "opening" || doorWalk?.phase === "walking"; },
     get inMotion() {

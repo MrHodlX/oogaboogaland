@@ -35426,6 +35426,41 @@ const arcadeSocialPanels = async (b, label) => {
   record(label+": Menu opens Online Oogas during gameplay to mute a nearby player without replacing saved panels",initial.folded&&initial.visible&&initial.hit&&button?.hit&&result.muted&&result.closed&&result.saved,JSON.stringify({initial,button,result}));
 };
 const arcadeMachine = { name: "arcade machine", why: "rule: Space at a carnival machine opens its game, and leaving the game brings the same Ooga back to that machine", run: async (b) => {
+  // Two busy machines in view across repeated scans. Keep following a real
+  // Coconut Toss rack through its bonus and a record arriving during play.
+  const live = await b.evaluate(`(() => {
+    const glass=BL.arcadeGlass, host=()=>({node:BL.scene.createNode(),best:4,burst(){},onEnd(){}});
+    const player=BL.arcadeGames.coconutShy(host()), local=host(), watched=BL.arcadeGames.coconutShy(local);
+    const runs=[{id:981,run:51,slot:0,game:"shy"},{id:982,run:52,slot:0,game:"hoops"}];
+    const exhibits=[watched.exhibit, {player:0,release(){}}], changes=[];
+    const hall={camera:{position:{x:0,y:1,z:3},target:{x:0,z:0}},
+      arcadeDisplays:runs.map((r,i)=>({at:{x:i,z:0},game:r.game,index:0,exhibit:exhibits[i]}))};
+    const link={state:"live",send(m){changes.push(m.runs.slice())}}, now=performance.now();
+    try {
+      glass.update(hall,runs,link,now);
+      glass.update(hall,runs,link,now+310);
+      player.start();
+      const tick=n=>{for(let i=0;i<n;i++)player.update(1/60);};
+      for(const x of [-1.2,0,1.2]) {
+        player.adjust(-2); player.adjust(1+x/1.5); player.act(); tick(32);
+      }
+      tick(35);
+      let bonus=false;
+      for(let i=0;i<240&&!bonus;i++){
+        tick(1);
+        player.guide(label=>{bonus=label==="Bonus in sight";});
+      }
+      if(bonus)player.act();
+      tick(180);
+      glass.picture(981,{run:51,pieces:player.exhibit.capture()});
+      const shown=watched.exhibit.live;
+      local.best=37; watched.stop();
+      glass.update(hall,runs.slice(1),link,now+620);
+      return {bonus,shown,best:watched.exhibit.capture()[0],released:!watched.exhibit.live,changes,other:exhibits[1].player};
+    } finally {glass.clear();}
+  })()`);
+  record("arcade machine: two live games survive a rescan, a dropped bonus stays watchable and leaving restores the latest record",
+    live.bonus && live.shown && live.best===37 && live.released && live.other===982 && JSON.stringify(live.changes)==="[[51,52],[52]]",JSON.stringify(live));
   // Every machine and cabinet uses the same grounded, forward-facing Space gate, on both floors.
   const eligibility = await b.evaluate(`(() => {
     const B=__ooga,a=B.pilot.player,A=B.arcade,rows=[];
@@ -44343,6 +44378,17 @@ scene("bifrost", { label: "poker round trip", query: "character=portlandhodl", s
 scene("bifrost", { label: "secret cold storage way", url: hubPage(src, "character=portlandhodl&jetpack=1"), steps: [secretColdStorage] });
 scene("bifrost", { label: "canvas2d", url: hubPage(src, "canvas2d=1"), steps: [bifrostCanvas] });
 // Exercise the real Cloud Hopper controls between measured frames, including result-card starts.
+const stageFeed = async (b, id) => {
+  const result = await b.evaluate(`(() => {
+    const scene=BL.scenes[${JSON.stringify(id==="cloud-hopper"?"hub":id)}], surface=document.createElement("canvas");
+    surface.width=320;surface.height=240;
+    const ctx=surface.getContext("2d");
+    ctx.drawImage=()=>{throw Error("Stage cabinet sampled an image or player canvas");};
+    scene.drawArcade(ctx);
+    return scene.arcadeShow;
+  })()`);
+  record(`cabinet ${id}: active play draws on isolated glass without sampling the player's view`,result===id, String(result));
+};
 const cloudCabinetJourney = async (b, dir, shape) => {
   await b.evaluate(`window.__cabinetRaf = requestAnimationFrame; window.requestAnimationFrame = () => 0`);
   await b.sleep(50); // Let the already queued frame finish; advance now owns the displayed frames.
@@ -44372,12 +44418,17 @@ const cloudCabinetJourney = async (b, dir, shape) => {
     await b.evaluate(`window.requestAnimationFrame=window.__cabinetRaf;document.dispatchEvent(new Event('visibilitychange'))`);
     await arcadeSocialPanels(b, `cabinet cloud-hopper ${shape}`);
     await b.evaluate(`window.requestAnimationFrame=()=>0`); await b.sleep(50);
-    const finish = async won => b.evaluate(`(() => { const B=__ooga,H=BL.scenes.hub.debug.cloudHopper,a=H.actor;
-      a.hop=.1;a.hopV=1;H.postUpdate();
-      ${won ? "B.setPileLevel(0); B.advance(.1,1/60); Object.assign(a.root.position,{x:0,y:B.altar.height+.23+a.baseY,z:0});a.hop=a.hopV=0;" : "a.root.position.y=-1000;a.hopV=-20;"}
-      H.postUpdate(); B.advance(1/60,1/60);
-    })()`);
     const rides = [];
+    const finish = async won => {
+      await b.evaluate(`(() => { const H=BL.scenes.hub.debug.cloudHopper;
+        H.actor.hop=.1;H.actor.hopV=1;H.postUpdate();
+      })()`);
+      if (shape==="desktop" && !rides.length) await stageFeed(b,"cloud-hopper");
+      await b.evaluate(`(() => { const B=__ooga,H=BL.scenes.hub.debug.cloudHopper,a=H.actor;
+        ${won ? "B.setPileLevel(0); B.advance(.1,1/60); Object.assign(a.root.position,{x:0,y:B.altar.height+.23+a.baseY,z:0});a.hop=a.hopV=0;" : "a.root.position.y=-1000;a.hopV=-20;"}
+        H.postUpdate(); B.advance(1/60,1/60);
+      })()`);
+    };
     for (const [label, won, action] of [['death',false,'Play again'],['complete',true,'Replay'],['levels',true,'Play level 2']]) {
       await finish(won); const result = await shot(label);
       if(label==='levels') {
@@ -44478,6 +44529,12 @@ const cabinetVisit = id => ({ name: `cabinet ${id}`, why: "rule: each cabinet co
   if (id !== "cloud-hopper") {
     await arcadeSocialPanels(b, `cabinet ${id} ${shape}`);
     await b.screenshot(join(dir, `${id}-${shape}-play.png`));
+    if (shape==="desktop" && ["drop","orbit","mine"].includes(id)) {
+      // A cabinet can expand into the roof or builder before a run starts.
+      if (id==="drop") await b.evaluate(`__ooga.drop.jumpNow()`);
+      if (id==="orbit") await b.evaluate(`__ooga.orbit.launch()`);
+      await stageFeed(b,id);
+    }
     await b.evaluate(`__ooga.go('arcade')`);
   }
   const returned = await untilPage(b, `B.scene === 'arcade' && !B.transitioning`, 30000);

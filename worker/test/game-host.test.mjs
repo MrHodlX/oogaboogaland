@@ -228,8 +228,10 @@ test("contract: a live arcade picture goes only to nearby cabinets and physical 
   const run = state(b).list[0].run;
   assert.equal(state(b).list[0].name, "p1");
   assert.equal(arcadeLive.parse({ t: "watch", id: 1, run }), null);
+  const before = states(c).length;
   await h.send(b, { t: "glass", runs: [run] });
   assert.equal(state(a).screens, 1);
+  assert.equal(states(c).length, before, "only the player whose viewer count changed gets a new state");
   // One grey pixel, one quantization table, a zero DC and end of block for each component.
   const data = Buffer.from([255,216, 255,219,0,67,0, ...Array(64).fill(1),
     255,192,0,17,8,0,1,0,1,3,1,17,0,2,17,0,3,17,0,
@@ -244,6 +246,7 @@ test("contract: a live arcade picture goes only to nearby cabinets and physical 
   h.run(150);
   await h.send(b, { t: "glass", runs: [] });
   assert.equal(state(a).screens, 0);
+  assert.equal(states(c).length, before);
   assert.equal(h.stored.size, 0);
   await h.send(a, { t: "stop" });
   await h.send(a, { t: "play", game: "hoops", slot: 1 });

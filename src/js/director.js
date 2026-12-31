@@ -966,7 +966,7 @@
     active.input.update();
     active.overlay(sceneDt);
     if (!transition && firstPlayable) BL.gameplayCapture.frame(active, sceneCanvas, drawn);
-    if (!transition && firstPlayable) BL.arcadeLive.frame(active, sceneCanvas, game, drawn, now, openIntro());
+    if (!transition && firstPlayable) BL.arcadeLive.frame(active, game, drawn, now, openIntro());
     cabinetView.afterDraw();
     if (fade > 0 || transition && transition.instant && !transition.ready) drawFade();
   };
