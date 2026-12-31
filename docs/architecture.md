@@ -2,6 +2,8 @@
 
 <!-- Moved out of AGENTS.md word for word to keep that file inside agents' instruction budgets. -->
 
+This page covers the game's own code. For the servers behind the signed-in site, see [OBL Architecture](obl-architecture.md).
+
 ## Modules and load order
 
 Classic scripts, each an IIFE with `"use strict"`, sharing `window.BL`. A file exposes `BL.<name>` after its file name (`gl-renderer.js` is `BL.glRenderer`), a scene registers on `BL.scenes.<id>`, and `director.js` exposes `window.__ooga` under debug only. The `<script>` tags in `src/index.html` are the dependency and build order: a new module goes after everything it uses, and `director.js` loads last.
