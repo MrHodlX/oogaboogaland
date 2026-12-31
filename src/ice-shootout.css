@@ -1,0 +1,673 @@
+.ice-shootout[open] {
+  --ice-paper: #fff8e9;
+  --ice-black: #090f16;
+  --ice-red: #c83227;
+  --ice-amber: #f5b52b;
+  --ice-divider: #fff8e94d;
+  --ice-left: max(14px, calc(env(safe-area-inset-left, 0px) + 8px));
+  --ice-right: max(14px, calc(env(safe-area-inset-right, 0px) + 8px));
+  --ice-top: max(14px, calc(env(safe-area-inset-top, 0px) + 8px));
+  --ice-bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+  --ice-width: clamp(280px, 24vw, 480px);
+  --ice-unit: clamp(12px, 1.04vw, 20px);
+  --ice-row: calc(var(--ice-unit) * 2.22);
+  --ice-subrow: calc(var(--ice-unit) * 1.76);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ice-paper);
+  font-family: "Arial Narrow", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  font-size: var(--ice-unit);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-kerning: normal;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.ice-shootout::backdrop {
+  background: transparent;
+}
+
+/* The rest of the page's controls step aside while he is on the ice. */
+body:has(> .ice-shootout[open]) .stage > :not(#scene, .vignette) {
+  visibility: hidden;
+}
+
+.ice-shootout:focus,
+.ice-surface:focus {
+  outline: none;
+}
+
+.ice-shootout [hidden] {
+  display: none !important;
+}
+
+.ice-shootout *,
+.ice-shootout *::before,
+.ice-shootout *::after {
+  box-sizing: border-box;
+}
+
+.ice-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.ice-shootout[data-stage="suit"] .ice-surface,
+.ice-shootout[data-stage="replay"] .ice-surface {
+  cursor: pointer;
+}
+
+.ice-bug,
+.ice-call,
+.ice-help,
+.ice-aim {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ice-bug {
+  top: var(--ice-top);
+  left: var(--ice-left);
+  width: var(--ice-width);
+  background: var(--ice-black);
+  color: var(--ice-paper);
+  border: 1px solid #fff8e933;
+  overflow: hidden;
+}
+
+.ice-row {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: 36% 35% 29%;
+  height: var(--ice-row);
+  white-space: nowrap;
+}
+
+.ice-row > * {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ice-row > * + * {
+  border-left: 1px solid var(--ice-divider);
+}
+
+.ice-team {
+  gap: .43em;
+  color: var(--ice-paper);
+  background: var(--ice-red);
+  padding-inline: .3em;
+}
+
+.ice-number {
+  font-size: 1.26em;
+  font-weight: 900;
+  letter-spacing: -.045em;
+}
+
+.ice-name {
+  font-size: .99em;
+  font-weight: 900;
+  letter-spacing: .025em;
+}
+
+.ice-cell {
+  gap: .43em;
+  padding-inline: .24em;
+}
+
+.ice-label {
+  font-size: .73em;
+  letter-spacing: .055em;
+  font-weight: 750;
+}
+
+.ice-value {
+  font-size: 1.25em;
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+
+.ice-clock {
+  font-size: 1.3em;
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+
+.ice-clock.ice-urgent {
+  color: var(--ice-amber);
+}
+
+.ice-secondary {
+  height: var(--ice-subrow);
+  border-top: 1px solid var(--ice-divider);
+  background: #111a24;
+}
+
+.ice-secondary .ice-cell {
+  gap: .5em;
+}
+
+.ice-secondary .ice-label {
+  color: #dedfdc;
+  font-size: .71em;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.ice-secondary .ice-value {
+  font-size: .99em;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.ice-call {
+  top: calc(var(--ice-top) + var(--ice-row) + var(--ice-subrow) + 6px);
+  left: var(--ice-left);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 1.85em;
+  margin: 0;
+  padding: .32em .9em .35em;
+  background: var(--ice-black);
+  border-left: .32em solid var(--ice-paper);
+  color: var(--ice-paper);
+  font-size: 1.04em;
+  font-weight: 900;
+  letter-spacing: .105em;
+  white-space: nowrap;
+}
+
+.ice-call:empty {
+  display: none;
+}
+
+.ice-call[data-kind="move"] {
+  border-left-color: var(--ice-red);
+  animation: ice-call-in 125ms ease-out both;
+}
+
+.ice-call[data-kind="save"] {
+  animation: ice-call-in 125ms ease-out both;
+}
+
+.ice-call[data-kind="goal"] {
+  width: var(--ice-width);
+  min-height: 1.76em;
+  justify-content: center;
+  padding: .26em .8em .3em;
+  border-left: 0;
+  border-bottom: 2px solid var(--ice-paper);
+  color: var(--ice-paper);
+  background: var(--ice-red);
+  font-size: 1.55em;
+  font-weight: 950;
+  letter-spacing: .19em;
+  animation: ice-goal-in 180ms cubic-bezier(.18, .77, .2, 1) both;
+}
+
+.ice-call[data-kind="replay"] {
+  gap: .55em;
+  border-left: 0;
+  background: #090f16f5;
+  font-size: .83em;
+  letter-spacing: .12em;
+}
+
+.ice-call[data-kind="replay"]::before {
+  content: "";
+  display: block;
+  width: .71em;
+  height: .71em;
+  background: var(--ice-red);
+}
+
+.ice-aim {
+  z-index: 1;
+  width: clamp(31px, 3.1vw, 49px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+}
+
+.ice-aim svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: butt;
+}
+
+.ice-ring-edge {
+  stroke: #09121cba;
+  stroke-width: 3.8;
+}
+
+.ice-ring {
+  stroke: var(--ice-paper);
+  stroke-width: 1.7;
+}
+
+.ice-ticks {
+  stroke: var(--ice-paper);
+  stroke-width: 2.1;
+}
+
+.ice-charge {
+  stroke: var(--ice-amber);
+  stroke-width: 3.5;
+}
+
+.ice-help {
+  bottom: var(--ice-bottom);
+  left: 50%;
+  max-width: calc(100% - var(--ice-left) - var(--ice-right));
+  width: max-content;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: .65em 1em;
+  color: var(--ice-paper);
+  background: #090f16dc;
+  font-size: clamp(12px, .93vw, 17px);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 1;
+  transition: opacity 320ms ease-out;
+}
+
+.ice-help.ice-faded {
+  opacity: 0;
+}
+
+.ice-leave {
+  position: absolute;
+  z-index: 3;
+  top: var(--ice-top);
+  right: var(--ice-right);
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .7em;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 15px;
+  border: 1px solid #fff8e963;
+  border-radius: 0;
+  background: #090f16e8;
+  color: var(--ice-paper);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: clamp(12px, .83vw, 16px);
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ice-exit-icon {
+  font-family: system-ui, sans-serif;
+  font-size: 1.5em;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ice-leave:focus-visible {
+  outline: 2px solid var(--ice-paper);
+  outline-offset: 3px;
+}
+
+.ice-leave:active {
+  background: #501e26;
+}
+
+/* While he gears up: which stick, and what each control does on this device. */
+.ice-card {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: var(--ice-bottom);
+  display: none;
+  width: min(620px, calc(100% - var(--ice-left) - var(--ice-right)));
+  padding: 12px 14px 13px;
+  transform: translateX(-50%);
+  background: #090f16e8;
+  border-top: 3px solid var(--ice-red);
+  pointer-events: none;
+}
+
+.ice-shootout[data-stage="suit"] .ice-card {
+  display: block;
+}
+
+.ice-ask {
+  margin: 0 0 9px;
+  font-size: clamp(13px, 1.05vw, 18px);
+  font-weight: 800;
+  text-align: center;
+}
+
+.ice-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ice-hand {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  min-height: 52px;
+  align-content: center;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid #fff8e94d;
+  border-radius: 0;
+  background: #16212d;
+  color: var(--ice-paper);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.ice-hand b {
+  font-size: clamp(16px, 1.3vw, 22px);
+  font-weight: 900;
+}
+
+.ice-hand span {
+  font-size: clamp(11px, .82vw, 14px);
+  font-weight: 600;
+  color: #dedfdc;
+}
+
+.ice-hand-left {
+  text-align: left;
+}
+
+.ice-hand-right {
+  text-align: right;
+}
+
+.ice-hand[aria-pressed="true"] {
+  border-color: var(--ice-paper);
+  background: var(--ice-red);
+}
+
+.ice-hand[aria-pressed="true"] span {
+  color: var(--ice-paper);
+}
+
+.ice-moves {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 14px;
+  margin: 11px 0 0;
+}
+
+.ice-moves > div {
+  min-width: 0;
+}
+
+.ice-moves dt {
+  font-size: clamp(11px, .85vw, 14px);
+  font-weight: 800;
+}
+
+.ice-moves dd {
+  margin: 3px 0 0;
+  font-size: clamp(11px, .82vw, 14px);
+  font-weight: 500;
+  color: #c9ced2;
+}
+
+/* Which way he shoots, under the way out. */
+.ice-turn {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--ice-top) + 50px);
+  right: var(--ice-right);
+  min-width: 44px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #fff8e93d;
+  border-radius: 0;
+  background: #090f16c9;
+  color: var(--ice-paper);
+  font: inherit;
+  font-size: clamp(11px, .8vw, 15px);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ice-view {
+  top: calc(var(--ice-top) + 94px);
+}
+
+.ice-shootout[data-stage="suit"] .ice-turn {
+  display: none;
+}
+
+.ice-turn:focus-visible,
+.ice-hand:focus-visible {
+  outline: 2px solid var(--ice-paper);
+  outline-offset: 2px;
+}
+
+/* A thumb's stick: faint where it rests, clear under the thumb. */
+.ice-stick {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
+  border: 2px solid #fff8e959;
+  border-radius: 50%;
+  background: #090f1626;
+  opacity: .5;
+  pointer-events: none;
+}
+
+.ice-stick i {
+  position: absolute;
+  inset: 29px;
+  border-radius: 50%;
+  background: #fff8e94d;
+}
+
+.ice-stick-live {
+  opacity: 1;
+}
+
+.ice-stick-live i {
+  background: #fff8e9b3;
+}
+
+.ice-shootout[data-device="touch"][data-stage="play"] .ice-stick {
+  display: block;
+}
+
+.ice-stick-left {
+  left: calc(var(--ice-left) + 74px);
+  top: calc(100% - var(--ice-bottom) - 104px);
+}
+
+.ice-stick-right {
+  left: calc(100% - var(--ice-right) - 74px);
+  top: calc(100% - var(--ice-bottom) - 104px);
+}
+
+.ice-shootout[data-device="touch"] .ice-help {
+  bottom: calc(var(--ice-bottom) + 170px);
+}
+
+@media (hover: hover) {
+  .ice-turn:hover,
+  .ice-hand:not([aria-pressed="true"]):hover {
+    background: #202d3b;
+    border-color: var(--ice-paper);
+  }
+
+  .ice-leave:hover {
+    background: #202d3b;
+    border-color: var(--ice-paper);
+  }
+}
+
+@media (max-width: 760px), (max-height: 470px) {
+  .ice-shootout[open] {
+    --ice-left: max(9px, calc(env(safe-area-inset-left, 0px) + 6px));
+    --ice-right: max(9px, calc(env(safe-area-inset-right, 0px) + 6px));
+    --ice-top: max(9px, calc(env(safe-area-inset-top, 0px) + 6px));
+    --ice-bottom: max(9px, calc(env(safe-area-inset-bottom, 0px) + 6px));
+    --ice-width: min(258px, calc(100vw - var(--ice-left) - var(--ice-right) - 54px));
+    --ice-unit: 11.5px;
+    --ice-row: 25px;
+    --ice-subrow: 21px;
+  }
+
+  .ice-leave {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  .ice-exit-label {
+    display: none;
+  }
+
+  .ice-exit-icon {
+    font-size: 25px;
+  }
+
+  .ice-card {
+    padding: 9px 10px 10px;
+  }
+
+  .ice-moves {
+    gap: 6px 9px;
+    margin-top: 9px;
+  }
+
+  .ice-turn {
+    padding: 0 8px;
+  }
+
+  .ice-help {
+    padding: .65em .8em;
+    font-size: 11px;
+    letter-spacing: -.015em;
+  }
+
+  .ice-aim {
+    width: 32px;
+  }
+
+  .ice-call {
+    top: calc(var(--ice-top) + var(--ice-row) + var(--ice-subrow) + 5px);
+  }
+}
+
+@media (max-width: 390px) {
+  .ice-shootout[open] {
+    --ice-width: min(246px, calc(100vw - var(--ice-left) - var(--ice-right) - 52px));
+    --ice-unit: 11px;
+  }
+
+  .ice-cell {
+    gap: .32em;
+  }
+
+  .ice-secondary .ice-cell {
+    gap: .36em;
+  }
+
+  .ice-label,
+  .ice-secondary .ice-label {
+    font-size: .75em;
+    letter-spacing: .015em;
+  }
+
+  .ice-help {
+    font-size: 10.5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 470px) {
+  .ice-moves {
+    grid-template-columns: repeat(6, auto);
+    gap: 6px 12px;
+    margin-top: 8px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 400px) {
+  .ice-shootout[open] {
+    --ice-width: 230px;
+    --ice-unit: 10.8px;
+    --ice-row: 23px;
+    --ice-subrow: 19px;
+  }
+
+  .ice-aim {
+    width: 29px;
+  }
+
+  .ice-hand {
+    min-height: 44px;
+  }
+
+  .ice-shootout[data-device="touch"] .ice-help {
+    bottom: var(--ice-bottom);
+  }
+
+  .ice-help {
+    padding-block: .5em;
+  }
+}
+
+@keyframes ice-call-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ice-goal-in {
+  from { opacity: 0; transform: translateX(-18%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ice-shootout .ice-call,
+  .ice-shootout .ice-help {
+    animation: none;
+    transition: none;
+  }
+}

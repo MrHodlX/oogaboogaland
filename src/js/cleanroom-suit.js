@@ -94,15 +94,15 @@
     g.faces = out;
   };
   // A body's own mesh painted as the suit: a copy, so the body keeps its own.
-  const twinOf = (source, region, foot, tall, upright) => {
+  const twinOf = (source, region, foot, tall, upright, kit) => {
     // (its own normals, where it has them, grow with the points its bands' edges are cut at)
     const g = BL.models.merge(source), normals = source.normals ? Array.from(source.normals) : null;
     // Read the cuts on a seated leg from its upright pose. Only the copy grows at a cut.
     const ref = upright ? Array.from(upright) : g.verts;
-    const b = boundsOf(source), rule = RULES[region];
+    const b = boundsOf(source), rule = (kit?.rules || RULES)[region];
     const y0 = foot === undefined ? b.min[1] : foot, h = Math.max(1e-6, foot === undefined ? b.max[1] - b.min[1] : tall), cz = (b.min[2] + b.max[2]) / 2;
     const rise = LEAN[region] || 0;
-    for (const t of CUTS[region]) slice(g, y0 + h * t, normals, rise, cz, ref);
+    for (const t of (kit?.cuts || CUTS)[region]) slice(g, y0 + h * t, normals, rise, cz, ref);
     const v = g.verts;
     for (const face of g.faces) {
       let y = 0, z = 0;
@@ -114,7 +114,7 @@
     }
     g.lines.length = 0;
     g.smooth = source.smooth;
-    if (region === "torso") trim(g, b.max[1]);
+    if (region === "torso" && !kit) trim(g, b.max[1]);
     if (normals) {
       while (normals.length < g.verts.length) normals.push(0);
       g.normals = normals;
@@ -285,7 +285,9 @@
       p.z + min[2] * s.z > 0.12 * h && (max[2] - min[2]) * s.z > 0.16 * h && glowing(node.geometry);
   };
 
-  const create = ({ renderer }) => {
+  // `kit` is another outfit's colours (`rules`, `cuts`) in place of the suit's, with no zipper, badge or visor; `keep(node)`
+  // names what its owner hangs on the body.
+  const create = ({ renderer, kit = null }) => {
     const worn = new Map(), twins = new Map(), visors = new Map(), suited = new Set(), painted = [], was = [], stripped = [];
     let disposed = false, coveralls = 0;
     const twin = (source, region, foot, tall, upright) => {
@@ -293,7 +295,7 @@
       if (!byRegion) twins.set(source, byRegion = {});
       let g = byRegion[region];
       if (!g) {
-        g = byRegion[region] = region === "shell" ? whiteShell(source) : twinOf(source, region, foot, tall, upright);
+        g = byRegion[region] = region === "shell" ? whiteShell(source) : twinOf(source, region, foot, tall, upright, kit);
         if (region === "torso") coveralls++;
         suited.add(g);
       }
@@ -311,6 +313,11 @@
       suit.last = head.children.at(-1);
       suit.count = head.children.length;
       suit.shells = [];
+      if (kit) {
+        for (const child of head.children) if (hood || child !== suit.hat && !nativeHat?.includes(child)) suit.body.add(child);
+        suit.open = cave.headOpen; suit.closed = cave.headClosed; suit.covered = true;
+        return;
+      }
       for (const child of head.children) {
         if (!child.visible || child === suit.glass || child === suit.frame || child === face || mouthProp(child, h)) continue;
         if (child === suit.hat || nativeHat?.includes(child)) {
@@ -433,7 +440,7 @@
       const children = node.children;
       for (let i = 0; i < children.length; i++) {
         const child = children[i];
-        if (!child.visible || child.seatSupport || suit.body.has(child) || child === suit.glass || child === suit.frame) continue;
+        if (!child.visible || child.seatSupport || kit?.keep(child) || suit.body.has(child) || child === suit.glass || child === suit.frame) continue;
         hide(child);
       }
     };
