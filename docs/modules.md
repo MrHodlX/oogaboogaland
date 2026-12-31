@@ -99,7 +99,8 @@ and the tag workflow template in `scripts/native-owner/release.yml` to a private
 from an agreed OBL commit. It never initializes or publishes a repository.
 `scripts/native-land-intake.mjs` uses the shared Lands App reader to check the invited repository
 against the starter before the first release. The release desk records that commit and requires
-it for the first tag. Later releases still need review. Selection stays manual.
+it for the first tag. The desk can write a private patch for the latest pending owner release.
+Manual selection checks the reviewed OBL commit and retains it for Worker plans and rollback.
 `scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
 `scripts/native-land-host.mjs` prepares a local private game Worker from trusted OBL code.
 `scripts/native-land-plan.mjs` ties that build to a reviewed source selection and verifies the retained

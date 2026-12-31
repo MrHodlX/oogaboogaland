@@ -191,12 +191,54 @@ approved release. Treat the preview as untrusted text. Never run it or serve the
 Review the entire diff, including compatibility with older clients and saves.
 
 Repeated scans return the same ID. A selected release is `current`. A release whose selection
-is stale, including one rolled back, stays `held` until a new version arrives. Only after
-review use the [local selection and rollback commands](#rehearse-a-code-release) below.
+is stale, including one rolled back, stays `held` until a new version arrives.
 Scanning never selects, deploys or changes game data. Starting a fresh review directory
 requires checking the baseline and invitations again.
 
+### Review an owner update
+
+Keep the intake checkout at its approved revision. From there, use the latest pending ID
+for that land. This command leaves the checkout and selection alone.
+
+```sh
+tool=scripts/native-land-release.mjs
+node "$tool" patch "$land" "$desk" "$id"
+```
+
+Check the returned owner commit and baseline against the release and your own records.
+Each patch compares the complete candidate to the original OBL baseline. Compare the preview
+to the active version too, especially for reversions. A null `patch` means the candidate
+matches the baseline. For that case, including the first release, use the baseline itself
+as `approved_core` after review.
+
+Otherwise inspect the private patch as untrusted text. Set `patch` to its absolute path and
+check its SHA-256 against the result. Use a clean, separate local worktree of the same OBL
+repository at the returned baseline. Set `review` to that worktree's path.
+
+```sh
+git -C "$review" apply --check --index "$patch"
+git -C "$review" apply --index "$patch"
+git -C "$review" diff --cached --no-ext-diff --no-textconv
+```
+
+Never execute unreviewed code. After approval, make one local commit directly on the baseline
+with just the reviewed changes. Keep that branch private and available for verification and
+rollback. Use the full commit SHA as `approved_core`. From the intake checkout, select explicitly.
+
+```sh
+node "$tool" select "$land" "$desk" "$id" "$approved_core"
+```
+
+Selection checks the committed bytes against the package and rejects changes outside the
+land, a different parent or a superseded candidate. A failed check leaves the prior selection
+intact. Keep both IDs for the Worker plan. To reverse a selection, use the [rollback command](#rehearse-a-code-release)
+with the current revision. A review directory from before this check has no recorded approval
+for its old owner selections. Keep it for reference and repeat onboarding in a fresh directory.
+
 ## Rehearse a code release
+
+This local Git rehearsal uses a separate directory without owner intake. Its shorter
+`select` command applies only there. For App releases use [owner review](#review-an-owner-update).
 
 Use a trusted, fixed OBL checkout and a separate private directory for the rehearsal. The tool reads
 the OBL baseline from committed `HEAD`. It takes the land files from the source revision you specify,
@@ -255,16 +297,15 @@ opens the save stores.
 The [offline plan](https://github.com/OogaBoogaX/oogaboogaland/issues/2154#issuecomment-8259615442)
 connects one selected source package to the private Worker template. Keep the release desk's OBL
 checkout at its original baseline. Use trusted local tooling and the locked Worker development tools.
-Choose the full OBL commit separately from the land owner's commit. For the first matching export
-this can be the baseline itself. For an update, review the corresponding OBL changes on a separate
-local branch and supply that commit without switching the desk's checkout.
+Choose the full OBL commit separately from the land owner's commit. For owner releases, use the
+exact `approved_core` recorded at selection, including when verifying the previous plan. For the
+local rehearsal, supply the matching trusted OBL commit without switching the desk's checkout.
 
-After selecting the package, use its `active` ID from `status` as `reviewed_id`. The example uses the
-baseline. Repeat with the other land and its own IDs.
+After selecting the package, use its `active` ID from `status` as `reviewed_id`.
+Repeat with the other land and its own IDs.
 
 ```sh
 plan=scripts/native-land-plan.mjs
-approved_core=$(git rev-parse HEAD)
 node "$plan" prepare "$land" "$desk" "$reviewed_id" "$approved_core"
 ```
 
@@ -356,13 +397,13 @@ during a move, staging parity and any change in ownership or hosting all need se
 
 Use this [offline rehearsal](https://github.com/OogaBoogaX/oogaboogaland/issues/2168#issuecomment-8262330069) to check
 a move to a separate store. The compatibility check above changes code on a single store.
-Keep the selected plan ID from preparation and choose the full trusted OBL commit representing
-the Core game that would hand off and take back these saves. The command runs that commit's
+Keep the selected plan ID from preparation. Set `transfer_core` separately to the full trusted
+OBL commit representing the Core game that would hand off and take back these saves. The command runs that commit's
 character generator and builds its GameHost and game registry locally. Never take this commit
 from an incoming package. Use the locked Worker tools and repeat for each land.
 
 ```sh
-node "$plan" transfer "$land" "$desk" "$plan_id" "$approved_core"
+node "$plan" transfer "$land" "$desk" "$plan_id" "$transfer_core"
 ```
 
 The operator uses the same backup and transfer steps above, with a separate disposable local

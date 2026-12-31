@@ -299,6 +299,9 @@ test("contract: owner exports package stable releases for separate review withou
     owner.git("init", "--quiet", "--template=", "--initial-branch=rock");
     owner.commit();
     const first = published(owner, repo, "v1.9.0");
+    owner.write("README.md", "Release notes\n");
+    owner.commit();
+    const notes = published(owner, repo, "v1.9.1");
     owner.write(scene, 'throw Error("Review only · never execute");\n');
     assert.throws(() => owner.node("package.mjs", "pack"), /Commit the manifest/);
     owner.commit();
@@ -321,10 +324,16 @@ test("contract: owner exports package stable releases for separate review withou
     assert.deepEqual(await scan(first), initial);
     assert.equal(desk(land).status().active, null);
     await assert.rejects(scan({ ...first, file: { id: 51 } }), /Published tag/);
-    const state = desk(land).select(initial.id);
+    assert.equal(desk(land).patch(initial.id).patch, null);
+    assert.throws(() => desk(land).select(initial.id), /full reviewed commit/);
+    const state = desk(land).select(initial.id, start);
     assert.equal((await scan(first)).status, "current");
     assert.equal(desk(land).review(state.active, start).owner, first.commit);
+    const superseded = await scan(notes);
+    assert.equal(desk(land).patch(superseded.id).patch, null);
     const next = await scan(second);
+    assert.throws(() => desk(land).patch(superseded.id), /Stale owner candidate/);
+    assert.throws(() => desk(land).select(superseded.id, start), /Stale owner candidate/);
     assert.deepEqual(next.changes, [scene]);
     assert.equal(next.status, "pending");
     assert.deepEqual(desk(land).status(), state);
@@ -332,7 +341,38 @@ test("contract: owner exports package stable releases for separate review withou
     assert.equal(preview.commit, second.commit);
     assert.deepEqual(readFileSync(join(preview.directory, scene)), readFileSync(join(owner.dir, scene)));
     await assert.rejects(scan(first), /newer stable/);
-    ready[land] = { next, second };
+    const review = desk(land).patch(next.id);
+    assert.equal(review.baseline, start);
+    assert.equal(review.owner, second.commit);
+    assert.deepEqual(review.changes, [scene]);
+    assert.equal(desk(land).patch(next.id).patch.sha256, review.patch.sha256);
+    assert.equal(core.git("status", "--porcelain"), "");
+    const worktree = name => {
+      const local = checkout(join(dir, land + "-" + name));
+      core.git("worktree", "add", "--quiet", "--detach", local.dir, start);
+      return local;
+    };
+    const changed = worktree("changed");
+    const altered = join(dir, land + ".patch");
+    writeFileSync(altered, readFileSync(review.patch.path, "utf8").replace("Review only", "Edited text"));
+    changed.git("apply", altered);
+    const wrong = changed.commit();
+    assert.throws(() => desk(land).select(next.id, wrong), /differs from reviewed/);
+    changed.write(scene, readFileSync(join(owner.dir, scene)));
+    const nested = changed.commit();
+    assert.throws(() => desk(land).select(next.id, nested), /directly on the OBL baseline/);
+    const mixed = worktree("mixed");
+    mixed.git("apply", review.patch.path);
+    mixed.write("other.js", "// Not part of this game\n");
+    const extra = mixed.commit();
+    assert.throws(() => desk(land).select(next.id, extra), /only land changes/);
+    assert.deepEqual(desk(land).status(), state);
+    const local = worktree("reviewed");
+    local.git("apply", "--check", review.patch.path);
+    local.git("apply", "--index", review.patch.path);
+    const approved = local.commit();
+    assert.deepEqual(readFileSync(join(local.dir, scene)), readFileSync(join(owner.dir, scene)));
+    ready[land] = { next, second, approved, extra };
   }
   // One invalid invitation leaves the other scan and both selections intact.
   invite("valhodl", "wrong/fixture");
@@ -340,10 +380,24 @@ test("contract: owner exports package stable releases for separate review withou
   assert.equal(both[0].status, "blocked");
   assert.deepEqual(both[1], ready.dsb.next);
   invite("valhodl", ready.valhodl.second.repository);
-  for (const [land, { next, second }] of Object.entries(ready)) {
+  for (const [land, { next, second, approved, extra }] of Object.entries(ready)) {
     const other = desk(land === "valhodl" ? "dsb" : "valhodl").status();
-    const switched = desk(land).select(next.id);
+    const switched = desk(land).select(next.id, approved);
+    assert.deepEqual(desk(land).select(next.id, approved), switched);
+    assert.equal(desk(land).review(next.id, approved).owner, second.commit);
+    assert.throws(() => desk(land).review(next.id, extra), /approved owner review/);
+    assert.throws(() => desk(land).select(next.id, extra), /approved owner review/);
+    assert.equal(desk(land).review(switched.previous, start, true).core, start);
+    const previousReview = sha => editStore(dir, land, db =>
+      db.prepare("UPDATE reviews SET core=? WHERE id=?").run(sha, switched.previous));
+    previousReview(approved);
+    assert.throws(() => desk(land).rollback(switched.revision), /differs from reviewed/);
+    assert.deepEqual(desk(land).status(), switched);
+    previousReview(start);
     const restored = desk(land).rollback(switched.revision);
+    assert.equal(desk(land).review(restored.active, start).core, start);
+    assert.throws(() => desk(land).select(next.id, approved), /Stale/);
+    assert.throws(() => desk(land).patch(next.id), /Stale/);
     assert.equal((await scanOwner(dir, land, offline(second))).status, "held");
     assert.deepEqual(desk(land).status(), restored);
     assert.deepEqual(desk(other.land).status(), other);

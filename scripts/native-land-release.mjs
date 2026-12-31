@@ -1,8 +1,8 @@
 // Offline native source releases. Keep the operator's reviewed commit separate
 // from the incoming archive. No package code, checkout hooks or deploys run here.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
@@ -143,6 +143,33 @@ function encoded(land, commit, files) {
   return raw;
 }
 
+// Diff only known paths in a private directory. Keep Git out of the
+// surrounding checkout and never use its index, filters or diff drivers.
+function reviewPatch(dir, changes, original, files) {
+  if (!changes.length) return null;
+  const cwd = mkdtempSync(join(realpathSync(dir), "review-"));
+  try {
+    for (const [side, contents] of [["a", original], ["b", files]]) {
+      for (const path of changes) {
+        const file = join(cwd, side, path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, contents[path], { flag: "wx", mode: 0o600 });
+      }
+    }
+    const result = spawnSync("git", ["diff", "--no-index", "--no-prefix", "--binary", "--no-renames",
+      "--no-textconv", "--no-ext-diff", "--no-color", "--", "a", "b"], { cwd, maxBuffer: limit * 4,
+      env: { PATH: process.env.PATH, GIT_CEILING_DIRECTORIES: dirname(cwd), GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null", GIT_ALLOW_PROTOCOL: "" } });
+    // --no-index exits 1 for a difference. Never publish partial output.
+    check(!result.error && result.status === 1 && !result.stderr.length && result.stdout.length, "Cannot prepare review patch");
+    const path = join(cwd, "update.patch");
+    writeFileSync(path, result.stdout, { flag: "wx", mode: 0o600 });
+    return { path, sha256: digest(result.stdout) };
+  } finally {
+    for (const side of ["a", "b"]) rmSync(join(cwd, side), { recursive: true, force: true });
+  }
+}
+
 // Both tags have passed the stable release check.
 function newer(tag, prior) {
   const a = tag.slice(1).split("."), b = prior.slice(1).split(".");
@@ -169,6 +196,8 @@ export function releaseDesk(land, dir, core = root) {
     try {
       db.exec("BEGIN IMMEDIATE");
       db.exec("CREATE TABLE IF NOT EXISTS packages (id TEXT PRIMARY KEY, revision TEXT NOT NULL, data BLOB NOT NULL) STRICT");
+      db.exec("CREATE TABLE IF NOT EXISTS incoming (tag TEXT PRIMARY KEY, receipt TEXT NOT NULL, id TEXT NOT NULL) STRICT");
+      db.exec("CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, baseline TEXT NOT NULL, core TEXT NOT NULL) STRICT");
       db.exec("CREATE TABLE IF NOT EXISTS selection (id INTEGER PRIMARY KEY CHECK(id=1), " +
         "land TEXT NOT NULL, base TEXT NOT NULL, revision TEXT NOT NULL, active TEXT, previous TEXT) STRICT");
       db.prepare("INSERT OR IGNORE INTO selection VALUES(1, ?, ?, 'initial', NULL, NULL)").run(land, base);
@@ -193,7 +222,6 @@ export function releaseDesk(land, dir, core = root) {
   }
   function starter(db, pin, commit) {
     db.exec("CREATE TABLE IF NOT EXISTS starter (id INTEGER PRIMARY KEY CHECK(id=1), proof TEXT NOT NULL) STRICT");
-    db.exec("CREATE TABLE IF NOT EXISTS incoming (tag TEXT PRIMARY KEY, receipt TEXT NOT NULL, id TEXT NOT NULL) STRICT");
     // Keep the original decision on a retry. A different baseline needs a fresh desk.
     if (commit) {
       const first = db.prepare("SELECT receipt FROM incoming ORDER BY rowid LIMIT 1").get();
@@ -210,6 +238,38 @@ export function releaseDesk(land, dir, core = root) {
       isDeepStrictEqual(proof.pin, pin) && (!commit || proof.commit === commit),
       "Different verified starter, invitation or OBL commit");
     return proof.commit;
+  }
+  function pendingOwner(db, state, id, row) {
+    const last = db.prepare("SELECT id, receipt FROM incoming ORDER BY rowid DESC LIMIT 1").get();
+    if (!last) return false;
+    check(last.id === id && row.revision === state.revision, "Stale owner candidate");
+    const incoming = JSON.parse(last.receipt);
+    starter(db, incoming.pin);
+    check(digest(row.data) === incoming.sha256 && git(["rev-parse", "HEAD"]).toString().trim() === head,
+      "Owner release or baseline changed");
+    return true;
+  }
+  function matchSource(id, data, commit, exact) {
+    reviewedCommit(git, commit);
+    const index = git(["cat-file", "blob", commit + ":src/index.html"]).toString();
+    check(pathsFor(land, index).join() === paths.join(), "Review changed OBL source list");
+    const raw = gunzipSync(data, { maxOutputLength: limit }), owner = JSON.parse(raw).commit;
+    check(/^[0-9a-f]{40}$/.test(owner) && raw.equals(encoded(land, owner, sources(git, commit, paths))),
+      "Selection differs from reviewed OBL source");
+    if (exact && commit !== head) {
+      check(git(["show", "-s", "--format=%P", commit]).toString().trim() === head,
+        "Review one commit directly on the OBL baseline");
+      const changed = git(["diff-tree", "--no-commit-id", "--no-renames", "--ignore-submodules=none",
+        "-r", "-z", "--name-only", head, commit, "--"]).toString().split("\0").filter(Boolean);
+      check(changed.length && changed.every(path => paths.includes(path)), "Expected only land changes");
+    }
+    return { land, source: id, owner, core: commit };
+  }
+  function approval(db, id) {
+    const row = db.prepare("SELECT baseline, core FROM reviews WHERE id=?").get(id);
+    if (!row && !db.prepare("SELECT 1 FROM incoming WHERE id=?").get(id)) return null;
+    check(row?.baseline === head && row.core, "Missing owner review or different baseline");
+    return row.core;
   }
   function stage(commit, data, files, incoming, revision) {
     const changes = paths.filter(path => files[path] !== original[path]);
@@ -306,29 +366,42 @@ export function releaseDesk(land, dir, core = root) {
       return { land, id, commit, directory, sha256: digest(data) };
     },
     status: () => transaction((db, state) => state),
-    review(id, commit, previous = false) {
+    patch(id) {
       const data = transaction((db, state) => {
-        check(id && id === (previous ? state.previous : state.active), "Stale release selection");
-        return stored(db, id).data;
+        const row = stored(db, id);
+        check(pendingOwner(db, state, id, row), "Expected a verified owner release");
+        return row.data;
       });
-      reviewedCommit(git, commit);
-      const index = git(["cat-file", "blob", commit + ":src/index.html"]).toString();
-      check(pathsFor(land, index).join() === paths.join(), "Review changed OBL source list");
-      const raw = gunzipSync(data, { maxOutputLength: limit }), owner = JSON.parse(raw).commit;
-      check(/^[0-9a-f]{40}$/.test(owner) && raw.equals(encoded(land, owner, sources(git, commit, paths))),
-        "Selection differs from reviewed OBL source");
-      return { land, source: id, owner, core: commit };
+      const { commit, files } = JSON.parse(gunzipSync(data, { maxOutputLength: limit }));
+      const changes = paths.filter(path => original[path] !== files[path]);
+      return { land, id, owner: commit, baseline: head, changes, patch: reviewPatch(dir, changes, original, files) };
     },
-    select: id => transaction((db, state) => {
+    review(id, commit, previous = false) {
+      return transaction((db, state) => {
+        check(id && id === (previous ? state.previous : state.active), "Stale release selection");
+        const approved = approval(db, id);
+        check(!approved || approved === commit, "Expected the approved owner review commit");
+        return matchSource(id, stored(db, id).data, commit, !!approved);
+      });
+    },
+    select: (id, commit) => transaction((db, state) => {
       const next = stored(db, id);
-      if (state.active === id) return state;
+      if (state.active === id) {
+        check(approval(db, id) === (commit ?? null), "Expected the approved owner review commit");
+        return state;
+      }
       check(next.revision === state.revision, "Stale selection");
+      if (pendingOwner(db, state, id, next)) {
+        matchSource(id, next.data, commit, true);
+        db.prepare("INSERT INTO reviews VALUES(?, ?, ?)").run(id, head, commit);
+      } else check(commit === undefined, "Expected a verified owner release");
       if (state.active) stored(db, state.active);
       return switchTo(db, id, state.active);
     }),
     rollback: revision => transaction((db, state) => {
       check(state.previous && state.revision === revision, "No matching rollback");
-      stored(db, state.previous);
+      const previous = stored(db, state.previous), approved = approval(db, state.previous);
+      if (approved) matchSource(state.previous, previous.data, approved, true);
       return switchTo(db, state.previous, null);
     }),
     copy() {
@@ -345,8 +418,8 @@ export function releaseDesk(land, dir, core = root) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, land, dir, ...args] = process.argv.slice(2);
-  const counts = { pack: 2, stage: 3, preview: 1, status: 0, select: 1, rollback: 1, copy: 0 };
-  check(dir && Object.hasOwn(counts, action) && args.length === counts[action],
-    "Use <pack|stage|preview|status|select|rollback|copy> <valhodl|dsb> <private directory> [arguments]");
+  const counts = { pack: 2, stage: 3, preview: 1, patch: 1, status: 0, select: 1, rollback: 1, copy: 0 };
+  check(dir && Object.hasOwn(counts, action) && (args.length === counts[action] || action === "select" && args.length === 2),
+    "Use <pack|stage|preview|patch|status|select|rollback|copy> <valhodl|dsb> <private directory> [arguments]");
   console.log(JSON.stringify(releaseDesk(land, dir)[action](...args), null, 2));
 }
