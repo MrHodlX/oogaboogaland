@@ -8,6 +8,10 @@
   const DOUBLE_MS = 380;
   const DOUBLE_PX = 24;
   const WHEEL_GAP_MS = 220;
+  // A second finger down this soon after the first is a pinch, not the other thumb.
+  const TOGETHER_MS = 150;
+  // How much faster a slow and a quick thumb turn the view of an Ooga driven by touch.
+  const LOOK_SLOW = 1.5, LOOK_FAST = 2.4;
   const create = ({ canvas, renderer, camera, hooks = {}, preciseHover = false }) => {
     const targets = [];
     const weaponTargets = BL.weaponTargets.create(targets);
@@ -212,10 +216,35 @@
       canvas.style.cursor = "grabbing";
       return true;
     };
+    // Turns the view by a finger's travel. While an Ooga is driven by touch it turns faster, the faster the finger goes
+    // (`BL.interact.lookGain`, for the pilot's angles; a pointer moved on the ground keeps to the finger).
+    // A drag that began on a button comes here too, from controls.js.
+    let lookAt = 0;
+    const orbitBy = (e, dx, dy) => {
+      if (e.pointerType === "touch" && BL.controls.driving()) {
+        const speed = Math.hypot(dx, dy) / Math.max(4, e.timeStamp - lookAt);
+        BL.interact.lookGain = LOOK_SLOW + (LOOK_FAST - LOOK_SLOW) * BL.math.clamp((speed - 0.25) / 1.25, 0, 1);
+        lookAt = e.timeStamp;
+        BL.controls.markLook(e.clientX, e.clientY);
+      }
+      call("onOrbit", dx, dy);
+      BL.interact.lookGain = 1;
+    };
     const onPointerDown = (e) => {
       const tracked = pointers.get(e.pointerId);
       if (tracked && tracked.pointerType !== e.pointerType) return;
       const p = local(e);
+      // Two fingers that come down together pinch. Otherwise one in the move stick's corner takes the stick, whatever
+      // the other thumb is doing, and is still a tap on the world if it lifts where it came down.
+      if (e.pointerType === "touch") {
+        const first = BL.controls.unland(e);
+        if (first) {
+          pointers.set(first.pointerId, local(first));
+          canvas.setPointerCapture(first.pointerId);
+        } else if (!(gesture && gesture.mode === "pending" && e.timeStamp - gesture.at < TOGETHER_MS
+          && Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) < Math.max(canvas.clientWidth, canvas.clientHeight) / 2)
+          && BL.controls.land(e, (up) => { if (up) tap(pick(p.x, p.y), p, up.timeStamp); })) return;
+      }
       pointers.set(e.pointerId, p);
       if (document.pointerLockElement !== canvas) {
         // A cancelled or synthetic pointer may no longer exist in the browser.
@@ -277,7 +306,7 @@
         return;
       }
       if (gesture.pointerId !== e.pointerId) return;
-      const dx = p.x - gesture.last.x, dy = p.y - gesture.last.y;
+      let dx = p.x - gesture.last.x, dy = p.y - gesture.last.y;
       gesture.last = p;
       if (gesture.mode === "pending") {
         const far = Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > TAP_PX;
@@ -285,13 +314,31 @@
           gesture.moved = true;
           clearLongPress();
           gesture.mode = "orbit";
+          // A thumb's first travel counts: what told a drag from a tap turns the view as well.
+          if (e.pointerType === "touch") { lookAt = gesture.at; dx = p.x - gesture.start.x; dy = p.y - gesture.start.y; }
         }
       }
       if (gesture.mode === "orbit" || gesture.mode === "chord") {
-        call("onOrbit", dx, dy);
+        orbitBy(e, dx, dy);
         canvas.style.cursor = "grabbing";
       } else if (gesture.mode === "grab") {
         call("onGrabMove", gesture.hit, p);
+      }
+    };
+    // Input timestamps keep a quick tap quick even when a frame delays its handlers.
+    const tap = (hit, p, now) => {
+      if (now - lastTap.at < DOUBLE_MS && sameTarget(hit) && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < DOUBLE_PX) {
+        lastTap.at = -Infinity;
+        lastTap.node = null;
+        lastTap.owner = null;
+        call("onDoubleTap", hit, p);
+      } else {
+        lastTap.at = now;
+        lastTap.node = hit ? hit.node : null;
+        lastTap.owner = hit ? hit.owner : null;
+        lastTap.x = p.x;
+        lastTap.y = p.y;
+        call("onTap", hit, p);
       }
     };
     const endGesture = (e, cancelled) => {
@@ -310,28 +357,14 @@
       if (gesture.pointerId !== e.pointerId) return;
       const g = gesture;
       gesture = null;
+      if (g.mode === "orbit" && e.pointerType === "touch") BL.controls.markLook();
       canvas.style.cursor = "grab";
       hoverDirty = true;
       if (g.mode === "grab") {
         const dropHit = cancelled ? null : pick(p.x, p.y);
         call("onGrabEnd", g.hit, p, dropHit && dropHit.node !== g.hit.node ? dropHit : null, cancelled);
       } else if (g.mode === "pending" && !cancelled && e.timeStamp - g.at < TAP_MS) {
-        const node = g.hit ? g.hit.node : null;
-        // Input timestamps keep a quick tap quick even when a frame delays its handlers.
-        const now = e.timeStamp;
-        if (now - lastTap.at < DOUBLE_MS && sameTarget(g.hit) && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < DOUBLE_PX) {
-          lastTap.at = -Infinity;
-          lastTap.node = null;
-          lastTap.owner = null;
-          call("onDoubleTap", g.hit, p);
-        } else {
-          lastTap.at = now;
-          lastTap.node = node;
-          lastTap.owner = g.hit ? g.hit.owner : null;
-          lastTap.x = p.x;
-          lastTap.y = p.y;
-          call("onTap", g.hit, p);
-        }
+        tap(g.hit, p, e.timeStamp);
       }
     };
     const onPointerUp = (e) => endGesture(e, false);
@@ -390,6 +423,7 @@
     const reset = (preserveZoom = false) => {
       clearLongPress();
       if (gesture && gesture.mode === "grab") call("onGrabEnd", gesture.hit, gesture.last, null, true);
+      if (gesture && gesture.mode === "orbit") BL.controls.markLook();
       if (preserveZoom !== true || !gesture || gesture.mode !== "pinch") {
         gesture = null;
         for (const pointerId of pointers.keys()) if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
@@ -430,7 +464,7 @@
     };
     const dispose = () => { suspend(); targets.length = 0; };
     return {
-      add, remove, pick, aimPoint, weaponTargets, groundPoint, update, reset, suspend, resume, dispose, get targetCount() {
+      add, remove, orbitBy, pick, aimPoint, weaponTargets, groundPoint, update, reset, suspend, resume, dispose, get targetCount() {
         return suspended ? 0 : targets.length;
       },
       // A drag is still held, even if it has paused.
@@ -439,5 +473,5 @@
       }
     };
   };
-  BL.interact = { create, DOUBLE_MS };
+  BL.interact = { create, DOUBLE_MS, lookGain: 1 };
 })();

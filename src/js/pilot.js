@@ -1576,23 +1576,32 @@
       else if (e.buttons & ~2 || e.button >= 0 && e.button !== 2
         || e.target !== canvas && e.button === 2 && (e.type === "pointerdown" || e.type === "pointermove" && (e.buttons & 2))) clearRightGesture();
     };
+    const turnPet = (dx, dy) => {
+      if (!petView.third) petView.turn(-dx * .004, -dy * .004);
+      else {
+        orbit.tYaw -= dx * 4e-3;
+        orbit.tPitch = clamp(orbit.tPitch + dy * 3.5e-3, TRAILING_PITCH[0], TRAILING_PITCH[1]);
+      }
+    };
     const aimPointer = (e) => {
       // interact.js hears nothing while the pet view takes the pointers, so it first lets go of the fingers it holds:
       // one lifted unheard would make the next single finger a pinch.
       const takes = petCamera() && !menuOpen && active;
       if (takes && !petTook) input.reset();
       petTook = takes;
+      // A pet is steered by the same stick, from the same corner of the view as interact.js gives it on foot.
+      if (takes && e.type === "pointerdown" && e.pointerType === "touch") {
+        const first = BL.controls.unland(e);
+        if (first) { canvas.setPointerCapture(first.pointerId); petFingerA.id = first.pointerId; petFingerA.x = first.clientX; petFingerA.y = first.clientY; }
+        else if (BL.controls.land(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      }
       // Fingers are tracked with the menu open too, so one lifted under it frees its slot.
       const pinching = petCamera() && active && e.pointerType !== "mouse" && petPinch(e);
       if (takes) {
         if (!pinching && e.type === "pointermove" && (e.buttons || document.pointerLockElement === canvas)) {
           // A finger's own travel: a touch screen's browser may report none.
-          const finger = e.pointerType !== "mouse", dx = finger ? petDragX : e.movementX, dy = finger ? petDragY : e.movementY;
-          if (!petView.third) petView.turn(-dx * .004, -dy * .004);
-          else {
-            orbit.tYaw -= dx * 4e-3;
-            orbit.tPitch = clamp(orbit.tPitch + dy * 3.5e-3, TRAILING_PITCH[0], TRAILING_PITCH[1]);
-          }
+          const finger = e.pointerType !== "mouse";
+          turnPet(finger ? petDragX : e.movementX, finger ? petDragY : e.movementY);
         }
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
@@ -2780,7 +2789,7 @@
       return player() ? crew.playerAction() : !!ctx.onFreeAction && ctx.onFreeAction();
     };
     // Held it climbs, clicked it acts; both mouse buttons on the canvas walk
-    const controls = createControls({ move: document.getElementById("joy-move"), runs: true, boost: hud.el.act, chord: canvas, onAction: action, pressActions: true, tabNavigation: true, thumbs: true, shooter: () => petCamera() ? false : externalCombat ? externalCombat() : armed(), canDescend: () => !!fly });
+    const controls = createControls({ move: document.getElementById("joy-move"), runs: true, boost: hud.el.act, chord: canvas, onAction: action, onDrag: (e, dx, dy) => { if (active && !menuOpen && !externalControl) input.orbitBy(e, dx, dy); }, pressActions: true, tabNavigation: true, thumbs: true, shooter: () => petCamera() ? false : externalCombat ? externalCombat() : armed(), canDescend: () => !!fly });
     window.addEventListener("keydown", aimKey, true);
     // Shoulder is a stop for the whole gesture, including momentum. Input's
     // wheel/pinch id is authoritative; callers without one use a quiet gap or reversal.
@@ -2819,6 +2828,9 @@
         if (dx || dy) resumePose();
         if ((dx || dy) && hud.fadeDetachedName) hud.fadeDetachedName();
         if (birdsEye()) { moveOverheadPointer(dx, dy); return; }
+        // Only a thumb on a button brings a pet's view here (interact.js): the canvas's own drags are `aimPointer`'s.
+        if (petCamera()) { turnPet(dx, dy); return; }
+        dx *= BL.interact.lookGain; dy *= BL.interact.lookGain;
         const cave = player();
         if (syncLyingView(cave)) {
           if (dx || dy) releaseCursorAim();
