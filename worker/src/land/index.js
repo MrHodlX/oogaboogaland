@@ -1,17 +1,19 @@
-// Breakwater staging only. This Worker has no account database or sign-in
+// Invited Breakwater visits. This Worker has no account database or sign-in
 // credentials. The only public response is the reviewed, isolated game.
 import { DurableObject } from "cloudflare:workers";
 import { randomToken, sha256Hex } from "../crypto.js";
 import { Roster } from "./room.js";
-import { bytes, origin, parent, partName, partSize, policy, release } from "./release.js";
+import { breakwaterRelease, partName, partSize } from "./release.js";
 
 const deny = status => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
-const open = env => env.OPEN === "1" && env.RELEASE === release &&
+const open = env => env.OPEN === "1" && !!env.RELEASE && env.RELEASE === breakwaterRelease(env.ENVIRONMENT)?.release &&
   Number.isSafeInteger(Number(env.UNTIL)) && Date.now() < Number(env.UNTIL) * 1000;
 
 // Pull one part at a time so a slow client never buffers the entire coast
 // on the Worker. The release and its assets deploy as a single version.
-function coast(env) {
+function coast(env, profile, scenery) {
+  const { origin } = profile, bytes = scenery ? profile.sceneryBytes : profile.bytes;
+  const digest = scenery ? profile.scenery : profile.release;
   let offset = 0, reader, remaining, cancelled = false;
   return new ReadableStream({
     async pull(controller) {
@@ -19,7 +21,7 @@ function coast(env) {
       for (;;) {
         if (!reader) {
           if (offset >= bytes) return controller.close();
-          const part = await env.PACKAGE.fetch(origin + "/" + partName(offset));
+          const part = await env.PACKAGE.fetch(origin + "/" + partName(offset, digest));
           if (cancelled) return part.body?.cancel();
           if (part.status !== 200) throw Error("Missing part");
           remaining = Math.min(partSize, bytes - offset);
@@ -47,20 +49,25 @@ export class BreakwaterRoom extends DurableObject {
     super(ctx, env);
     this.room = new Roster();
   }
+  async ready(release, until) {
+    return open(this.env) && this.env.RELEASE === release && Number(this.env.UNTIL) === until;
+  }
   async frame(release, until) {
-    if (!open(this.env) || this.env.RELEASE !== release || Number(this.env.UNTIL) !== until) return null;
+    if (!await this.ready(release, until)) return null;
     const pass = randomToken(), hash = await sha256Hex(pass);
-    // Keep at most two outstanding passes. The staging rate limiter
-    // and the platform's resource policy still apply.
+    const scenery = breakwaterRelease(this.env.ENVIRONMENT).scenery ? randomToken() : null;
+    const assets = scenery && await sha256Hex(scenery);
+    // At most two outstanding visits. Each grant buys one frame and,
+    // for a split package, a separate chamber-only scenery response.
     return this.ctx.storage.transaction(async tx => {
       let state = await tx.get("window");
       if (state?.until !== until) state = { until, pending: [] };
       state.pending = state.pending.filter(p => p.expires > Date.now());
       if (state.pending.length >= 2) return null;
-      state.pending.push({ hash, release, expires: Date.now() + 30000 });
+      state.pending.push({ hash, assets, release, expires: Date.now() + 30000 });
       await tx.put("window", state);
       await tx.setAlarm(Math.max(...state.pending.map(p => p.expires)));
-      return pass;
+      return scenery ? { pass, scenery } : pass;
     });
   }
   async alarm() {
@@ -69,15 +76,18 @@ export class BreakwaterRoom extends DurableObject {
       if (state && state.pending.every(p => p.expires <= Date.now())) await tx.delete("window");
     });
   }
-  async consume(pass) {
+  async consume(pass, scenery = false) {
     if (!open(this.env)) return false;
     const hash = await sha256Hex(pass);
     return this.ctx.storage.transaction(async tx => {
       const state = await tx.get("window");
       if (state?.until !== Number(this.env.UNTIL)) return false;
-      const index = state.pending.findIndex(p => p.hash === hash && p.release === this.env.RELEASE && p.expires > Date.now());
+      const key = scenery ? "assets" : "hash";
+      const index = state.pending.findIndex(p => p[key] === hash && p.release === this.env.RELEASE && p.expires > Date.now());
       if (index < 0) return false;
-      state.pending.splice(index, 1);
+      const visit = state.pending[index];
+      visit[key] = null;
+      if (!visit.hash && !visit.assets) state.pending.splice(index, 1);
       if (state.pending.length) await tx.put("window", state);
       else await tx.delete("window");
       return true;
@@ -97,7 +107,7 @@ export class BreakwaterRoom extends DurableObject {
       handle: h.get("x-land-handle"), digest: h.get("x-land-digest") || null };
     who.look = await this.refresh(who);
     if (!who.look || !open(this.env)) return deny(403);
-    // A short staging visit deliberately ends on service restart. Re-entry
+    // An invited visit deliberately ends on service restart. Re-entry
     // requires a fresh grant, and no player or pose is written to storage.
     const [client, ws] = Object.values(new WebSocketPair());
     ws.accept();
@@ -132,16 +142,25 @@ export class BreakwaterRoom extends DurableObject {
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (!open(env) || url.origin !== origin || request.method !== "GET" || url.search ||
-        request.headers.get("sec-fetch-dest") !== "iframe" || request.headers.has("cookie") ||
-        request.headers.has("authorization") || !/^\/frame\/[A-Za-z0-9_-]{43}$/.test(url.pathname)) return deny(404);
+    const url = new URL(request.url), profile = breakwaterRelease(env.ENVIRONMENT);
+    const scenery = url.pathname.startsWith("/scenery/");
+    const headers = request.headers;
+    if (!open(env) || url.origin !== profile.origin || request.method !== "GET" || url.search ||
+        headers.has("cookie") || headers.has("authorization") ||
+        !/^\/(frame|scenery)\/[A-Za-z0-9_-]{43}$/.test(url.pathname)) return deny(404);
+    if (scenery ? !profile.scenery || headers.get("origin") !== profile.parent || headers.get("sec-fetch-dest") !== "empty" :
+        headers.get("sec-fetch-dest") !== "iframe") return deny(404);
     try {
-      if (!await env.ROOM.getByName("breakwater").consume(url.pathname.slice(7))) return deny(403);
-      return new Response(coast(env), { headers: {
+      const pass = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
+      if (!await env.ROOM.getByName("breakwater").consume(pass, scenery)) return deny(403);
+      if (scenery) return new Response(coast(env, profile, true), { headers: {
+        "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        "Access-Control-Allow-Origin": profile.parent, "Vary": "Origin"
+      } });
+      return new Response(coast(env, profile, false), { headers: {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff", "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), fullscreen=()",
-        "Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock; frame-ancestors " + parent + "; " + policy
+        "Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock; frame-ancestors " + profile.parent + "; " + profile.policy
       } });
     } catch { return deny(503); }
   }

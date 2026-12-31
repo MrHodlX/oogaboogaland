@@ -85,10 +85,11 @@ if (previewLaptop || process.argv.includes("--worker-page"))
 // /favicon.ico made from them and the existing Apple touch icon kept with its legacy alias (scripts/distribution-icons.mjs).
 shell = stageIcons(shell, out);
 if (process.argv.includes("--worker-page")) {
-  // These two resources are loaded only by the invited staging route.
+  // These two resources are loaded only by the invited Breakwater route.
   const visit = readFileSync(join(root, "worker/src/land/land-visit.js"), "utf8");
   const wire = readFileSync(join(root, "worker/src/land/wire.js"), "utf8").replaceAll("export function ", "function ");
-  writeFileSync(join(out, "land-visit.js"), visit.replace("/* LAND_WIRE */", () => wire));
+  writeFileSync(join(out, "land-visit.js"), visit.replace("/* LAND_WIRE */", () => wire + "\n" +
+    readFileSync(join(root, "worker/src/land/peer.js"), "utf8")));
   copyFileSync(join(root, "worker/src/land/land-visit.css"), join(out, "land-visit.css"));
   const tag = '<html lang="en">';
   if (!shell.includes(tag)) throw new Error("oogaboogaland.html: expected <html lang=\"en\">");

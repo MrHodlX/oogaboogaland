@@ -1,4 +1,4 @@
-# Breakwater staging pilot
+# Breakwater pilot
 
 [Scope and approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107) cover one reviewed SDK destination. [The staging decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237599134) keeps a second seat closed. Use two synthetic accounts locally. The existing Cloudflare account limits apply. There is no separate spend cap, public listing, voice, livestreaming, duels or payment service in this pilot.
 
@@ -21,6 +21,56 @@ addition to the sandbox. Successful joins reset the reconnect budget.
 1. Check the [shared staging procedure](pull-requests.md#after-the-merge) and the [current multiplayer profile](multiplayer-rollout.md). Confirm the reviewed revision, origin pair and account. Dispatch **Deploy OBL staging** on the reviewed `rock` with both optional inputs off. This applies the additive grant migration and publishes the private `LandSessions` entrypoint before the isolated Worker needs it. Verify ordinary play and a closed pilot first.
 2. For an approved visit, w-s-bitcoin dispatches the same workflow on that same `rock` with only **breakwater** selected. The workflow requires the normal multiplayer configuration, the initiating owner and the same triggering account. It adds only that account's GitHub ID to the generated invitation. Verify the release and UTC expiry in the run log. The isolated Worker gets its own assets, one room class and a narrow session lookup. All account storage and sign-in stay on the island. No new secret is needed.
 3. Open [the visit](https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev/x/breakwater). Verify decline, solo entry and opt-in shared entry, one occupant, appearance, movement, bell, return, re-entry and the ordinary island. Check desktop and phone layouts. A missing deployment, changed body or lost room should bring the visitor back. Check closure with an active shared visit. Keep production and the existing native lands unchanged.
-4. To stop early, dispatch the ordinary staging workflow at the reviewed revision with the pilot off. This removes admission and disables room refresh. A shared session ends at its next failed refresh. An already issued frame pass lasts at most 30 seconds. A loaded solo frame can run locally until return or the original window ends. The default visit window is one hour. To roll back the land, keep it off until an earlier reviewed pin is approved and reinstalled. Retain the additive table and all player saves.
+4. To stop early, dispatch the ordinary staging workflow at the reviewed revision with the pilot off. This removes admission and disables room refresh. A shared session ends at its next failed refresh. An already issued frame pass lasts at most 30 seconds. The chamber rechecks solo and shared visits, including during loading. Revocation returns the visitor on the next check. Two successive service failures also end the visit. The default visit window is one hour. To roll back the land, keep it off until an earlier reviewed pin is approved and reinstalled. Retain the additive table and all player saves.
 
 Record the workflow URLs, revision, frame digest, checks and any gaps on the pilot issue before requesting a wider release. See [privacy](privacy.md#breakwater-staging) for the exact data flow.
+
+## Production candidate
+
+The [hosting decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8243838264)
+covers preparing and reviewing this candidate. The production workflow does not publish or open
+this land. Keep the second seat closed outside local fixtures. Deployment, production admission
+and public directory placement require separate approval.
+
+Use a fresh build directory for each mode. Start with the normal multiplayer preparation for the
+reviewed revision and environment. Keep its existing island capacity, destinations and voice settings.
+The generator checks the repository, branch, actor and triggering actor. It writes configuration and
+immutable parts locally and never deploys them. The input is the same pinned archive as staging.
+
+| Preparation | Result |
+| --- | --- |
+| `node scripts/stage-breakwater.mjs <archive>` | Existing staging visit for the initiating owner |
+| `node scripts/stage-breakwater.mjs <archive> --production-closed` | Separate production service with admission off |
+| `node scripts/stage-breakwater.mjs <archive> --production-invite` | Time-limited production candidate for the initiating owner only |
+
+The island, land and emergency-stop configurations are `.breakwater-island.json`,
+`.breakwater-land.json` and `.breakwater-stop.json`. Treat them as private operator artifacts.
+For a local rehearsal use disposable account fixtures and run Wrangler with `--dry-run` for each
+configuration. Confirm the target account, domain, service name, class, rate limiter, window and
+release before considering deployment. Ordinary production keeps its current routes and bindings.
+
+### Asset delivery
+
+The packaging step verifies the archive and original frame before separating its scenery into
+binary parts. Both payloads have reviewed digests in `worker/src/land/release.js`. The frame pins
+the production parent, bootstrap, game code and styles. It still forbids outbound connections.
+The chamber fetches the scenery with a separate single-use pass, without cookies or a referrer.
+It forwards one chunk at a time over a private port. The bootstrap checks the size and digest of
+each asset before launching the original game. A bad or missing asset cancels entry.
+
+### Monitor, stop and recover
+
+The chamber posts to `/api/land-travel/check` while the visit is open. The island checks the current
+session and appearance, then privately confirms the room's release and expiry. The response exposes
+no roster. A closed window, expired session or withdrawn invitation returns the visitor to ₿IFRÖST.
+Two consecutive failed service checks also end a visit. A room disconnect uses fresh admission on
+reconnect. A failed remote body download shows the fallback and retries with backoff. Departure or
+a changed revision cancels the pending download.
+
+After separate approval, install the closed service first. Verify rejection before opening one seat.
+Watch the admission, transfer and session checks, Worker errors and room disconnects. Keep request URL
+logging disabled. The stop configuration closes only the land, using the same room namespace.
+Verify failed admission and return to the chamber, then remove the island invitation. Keep the
+reviewed pair of Worker versions and asset digests. For recovery, restore a known matching pair
+closed, verify both payloads, then prepare a fresh window. A changed release pin requires a matching
+island update. Keep grants, stale windows and player saves out of the rollback artifacts.

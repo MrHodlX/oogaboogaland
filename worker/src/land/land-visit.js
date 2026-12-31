@@ -1,12 +1,13 @@
-// Only the staging Worker includes this parser-blocking script, before the
+// Only the invited route includes this parser-blocking script, before the
 // ordinary page boots. Let the route, assets and renderer start in ₿IFRÖST.
 (() => {
   "use strict";
   /* LAND_WIRE */
   const release = document.currentScript.dataset;
   const until = Number(release.until) * 1000;
-  const path = "/x/breakwater", origin = "https://breakwater-staging.wickedsmartbitcoin.workers.dev";
-  if (location.pathname !== path || !/^[a-f0-9]{64}$/.test(release.release) || !Number.isSafeInteger(until)) return;
+  const path = "/x/breakwater", origin = release.origin;
+  const sceneryBytes = Number(release.scenery);
+  if (!origin || location.pathname !== path || !/^[a-f0-9]{64}$/.test(release.release) || !Number.isSafeInteger(until)) return;
   const destination = { id: "breakwater", path, origin, file: "land-breakwater-" + release.release + ".html" };
   history.replaceState(history.state, "", "/bifrost");
 
@@ -36,7 +37,7 @@
   function visit(BL, pilot) {
     const handle = pilot?.player?.traits.name, account = BL.net.state.me?.id;
     if (!account || !handle || BL.net.ownCharacter()?.handle !== handle || Date.now() >= until) {
-      BL.hud.toast("Open Breakwater with your own Ooga during the test window.");
+      BL.hud.toast("Open Breakwater with your own Ooga during the invitation window.");
       return;
     }
     history.replaceState(history.state, "", path);
@@ -50,7 +51,7 @@
     const cancel = element(head, "button", "", "×", "modal-close");
     cancel.setAttribute("aria-label", "Cancel visit");
     const slab = element(consent, "div", "", "", "slab");
-    element(slab, "p", "", "A private staging pilot by w-s-bitcoin. Explore the coast, ring the pier bell and fly to the islands.");
+    element(slab, "p", "", "A private visit by w-s-bitcoin. Explore the coast, ring the pier bell and fly to the islands.");
     element(slab, "p", "", "Share your public Ooga, name, gear, active pet and a temporary visitor ID with Breakwater. Your look updates as you play.");
     const choice = element(slab, "label", "land-sharing");
     const shared = element(choice, "input", "land-shared");
@@ -132,8 +133,8 @@
       try {
         const body = bodyOf(BL, handle);
         const proof = await grant("request", body.digest);
-        const { pass, ...arrival } = await post("exchange", proof);
-        if (!active() || !/^[\w-]{43}$/.test(pass) || arrival.mode !== "account" || arrival.handle !== handle ||
+        const { pass, scenery, ...arrival } = await post("exchange", proof);
+        if (!active() || (sceneryBytes && !/^[\w-]{43}$/.test(scenery)) || !/^[\w-]{43}$/.test(pass) || arrival.mode !== "account" || arrival.handle !== handle ||
             arrival.id !== destination.id || arrival.revision !== body.digest) return failed();
         clearTimeout(timer);
         timer = setTimeout(failed, 180000);
@@ -150,8 +151,35 @@
         frame.src = origin + "/frame/" + pass;
         dialog.prepend(frame);
         dialog.showModal();
+        // Redeem both short-lived passes now. A slow frame load must not
+        // exhaust the scenery pass before the bootstrap can open its port.
+        const assets = sceneryBytes && fetch(origin + "/scenery/" + scenery, {
+          credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal
+        }).catch(failed);
+        // Stop even a solo game when its session or invitation is withdrawn.
+        // Heartbeats never count as player input. Allow one transient outage.
+        let checkTimer, misses = 0, transferring = false;
+        const check = async () => {
+          if (!active()) return failed();
+          try {
+            await post("check", { revision: body.digest }, AbortSignal.any([signal, AbortSignal.timeout(8000)]));
+            misses = 0;
+          } catch (err) {
+            if (signal.aborted) return;
+            if ([401, 403, 404].includes(err.status) || ++misses > 1) return failed();
+          }
+          if (!signal.aborted) checkTimer = setTimeout(check, 15000);
+        };
+        checkTimer = setTimeout(check, 15000);
+        signal.addEventListener("abort", () => clearTimeout(checkTimer), { once: true });
         window.addEventListener("message", e => {
-          if (port || e.source !== frame.contentWindow || e.origin !== "null" || e.data !== "ooga.land.1" || e.ports.length !== 1) return;
+          if (port || e.source !== frame.contentWindow || e.origin !== "null" || e.ports.length !== 1) return;
+          if (e.data === "ooga.scenery.1" && sceneryBytes && !transferring) {
+            transferring = true;
+            sendScenery(e.ports[0], assets, signal, failed).catch(failed);
+            return;
+          }
+          if (e.data !== "ooga.land.1") return;
           port = e.ports[0];
           const entry = { arrival, view, held: pilot.player.weapon.parked?.held, width: innerWidth, height: innerHeight };
           function update() {
@@ -227,6 +255,35 @@
     };
   }
 
+  // The sandbox never sees the scenery ticket or gains network access.
+  // Transfer one chunk per acknowledgement, with a hard release size bound.
+  async function sendScenery(port, assets, signal, failed) {
+    signal.addEventListener("abort", () => port.close(), { once: true });
+    const response = await assets;
+    if (signal.aborted) return;
+    if (!response.ok || !response.body) return failed();
+    const reader = response.body.getReader();
+    let remaining = sceneryBytes, busy = false;
+    async function next() {
+      if (busy || signal.aborted) return;
+      busy = true;
+      const { done, value } = await reader.read();
+      if (signal.aborted) return;
+      if (done) {
+        if (remaining) return failed();
+        port.postMessage(null);
+        port.close();
+        return;
+      }
+      remaining -= value.byteLength;
+      if (remaining < 0) return failed();
+      port.postMessage(value, [value.buffer]);
+      busy = false;
+    }
+    port.onmessage = e => e.data === "next" ? next().catch(failed) : failed();
+    await next();
+  }
+
   // The trusted chamber owns the choice and both requests. The game does not
   // exist yet and never receives the verifier or the one-time code.
   function landTravelClient(destination,prefix,credentials,controller) {
@@ -275,7 +332,7 @@
   // the websocket and the bounded retry schedule.
   function join(BL, handle, port, grant, failed) {
     let stopped = false, ws, controller, timer, beat, tries = 0, self, next = 0, last = 0;
-    let peer, profile, pulse = 0;
+    let peer, pulse = 0;
     const send = message => {
       if (self && ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 8192) ws.send(JSON.stringify(message));
     };
@@ -287,7 +344,8 @@
         ws.onmessage = ws.onclose = null;
         ws.close();
       }
-      self = peer = profile = ws = null;
+      peer?.body?.controller.abort();
+      self = peer = ws = null;
     }
     function retry() {
       clear();
@@ -295,18 +353,6 @@
       if (++tries > 4) return failed();
       port.postMessage({ op: "room", status: "reconnecting", players: [] });
       timer = setTimeout(connect, (500 + Math.random() * 1000) * 2 ** tries);
-    }
-    async function publish(msg, signal) {
-      if (!peer || msg.id !== peer.id || BL.characters.visibility?.blocked(peer.handle)) return;
-      const owner = peer;
-      const latest = profile = msg;
-      let bytes;
-      try {
-        if (msg.digest && !owner.loaded) bytes = await readBody(owner.handle, msg.digest, signal);
-      } catch { bytes = null; }
-      if (signal.aborted || peer !== owner || profile !== latest) return;
-      owner.loaded = true;
-      port.postMessage({ op: "peer", id: msg.id, appearance: msg.appearance, digest: msg.digest, bytes });
     }
     async function connect() {
       if (stopped) return;
@@ -335,7 +381,10 @@
                 !msg.players.some(p => p.id === msg.self && p.handle === handle)) return failed();
             const players = msg.players.filter(p => p.id === msg.self || !BL.characters.visibility?.blocked(p.handle));
             const other = players.find(p => p.id !== msg.self);
-            if (peer?.id !== other?.id) peer = other;
+            if (peer?.id !== other?.id || peer?.handle !== other?.handle) {
+              peer?.body?.controller.abort();
+              peer = other && { id: other.id, handle: other.handle };
+            }
             if (!self) {
               clearTimeout(timer);
               tries = 0;
@@ -347,7 +396,7 @@
             self = msg.self;
             port.postMessage({ op: "room", status: "joined", self, players, slot: msg.slot, flags: msg.flags });
           } else if (peer && msg?.id === peer.id) {
-            if (msg.type === "profile") publish(msg, signal);
+            if (msg.type === "profile") landPeerProfile(BL, port, peer, msg, "/api/characters/published/json/");
             if (msg.type === "pose") port.postMessage({ op: "pose", id: peer.id, data: msg.data });
             if (msg.type === "pulse") port.postMessage({ op: "pulse", id: peer.id, key: msg.key, value: msg.value });
           }
@@ -377,22 +426,6 @@
         return true;
       }
     };
-
-    async function readBody(handle,hash,signal) {
-      if (typeof hash!=="string" || !/^[0-9a-f]{64}$/.test(hash)) return null;
-      const reader=BL.characterBaked, baked=BL.characters.get(handle)?.baked;
-      let text=baked && JSON.stringify(baked);
-      if (!text || BL.lifehash.hash(text)!==hash) {
-        const path="/api/characters/published/json/";
-        const response=await fetch(path+hash,{signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),
-          credentials:"same-origin",redirect:"error",headers:{accept:"application/json"}});
-        if (!response.ok) return null;
-        text=await reader.readText(response,reader.LIMITS.bytes);
-      }
-      const body=JSON.parse(text);
-      if (body.character?.handle!==handle || reader.validate(body) || BL.lifehash.hash(JSON.stringify(body))!==hash) return null;
-      return new TextEncoder().encode(text);
-    }
   }
 
   const BL = window.BL = window.BL || {};

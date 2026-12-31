@@ -3,29 +3,41 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { compileFunction } from "node:vm";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { routeFixture } from "./routes.mjs";
 import { randomToken } from "../src/crypto.js";
 import { appearances } from "../src/appearance-revisions.js";
+import { staging, production, partSize, partName } from "../src/land/release.js";
 import { Roster } from "../src/land/room.js";
 
-const origin = "https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev";
-const release = "c".repeat(64);
-const coast = { id: "breakwater", origin: "https://breakwater-staging.wickedsmartbitcoin.workers.dev",
-  file: "land-breakwater-" + release + ".html", path: "/x/breakwater" };
-const verifier = randomToken(), challenge = createHash("sha256").update(verifier).digest("base64url");
+for (const target of [staging, production]) {
+  test("contract: invited Breakwater " + target.environment + " binds the frame and room to its approved session and appearance",
+    t => visitLand(t, target));
+  test("contract: only a current single-use pass streams the isolated " + target.environment + " release",
+    () => streamRelease(target));
+}
 
-test("contract: an authenticated visit belongs to one session, one visible character and one reviewed release", async t => {
+async function visitLand(t, target) {
+  const { parent: origin, release, environment } = target;
+  const coast = { id: "breakwater", origin: target.origin,
+    file: "land-breakwater-" + release + ".html", path: "/x/breakwater" };
+  const verifier = randomToken(), challenge = createHash("sha256").update(verifier).digest("base64url");
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
   t.after(() => DB.raw.close());
-  const env = { DB, SITE_ORIGIN: origin, GITHUB_CLIENT_ID: "local", LAND_TRAVEL: "1",
+  const env = { DB, ENVIRONMENT: environment, SITE_ORIGIN: origin, GITHUB_CLIENT_ID: "local", LAND_TRAVEL: "1",
     BREAKWATER_PILOT: { digest: release, until: Math.floor(Date.now() / 1000) + 3600, players: [123] },
     LAND_TRAVEL_LIMITER: { limit: async () => ({ success: true }) } };
-  let forwarded;
-  env.LAND_BREAKWATER_ROOM = { getByName: key => ({ frame: () => randomToken(), fetch: (url, init) => {
-    forwarded = { key, headers: new Headers(init.headers) };
-    return new Response("joined");
-  } }) };
+  let forwarded, online = true;
+  env.LAND_BREAKWATER_ROOM = { getByName: key => ({
+    ready: (version, until) => online && version === release && until === env.BREAKWATER_PILOT.until,
+    frame: () => target.scenery ? { pass: randomToken(), scenery: randomToken() } : randomToken(),
+    fetch: (url, init) => {
+      forwarded = { key, headers: new Headers(init.headers) };
+      return new Response("joined");
+    }
+  }) };
   const profile = { login: "ooga-dev", id: 123, type: "User" };
   const { worker, LandSessions } = routeFixture({ fetcher: async url => {
     if (url === "https://github.com/login/oauth/access_token") return Response.json({ access_token: "fixture" });
@@ -52,6 +64,8 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   const page = await invited.text();
   assert.ok(page.includes("frame-src " + coast.origin) && page.includes(release));
   assert.ok(page.includes('data-appearance="default"'));
+  assert.ok(page.includes('data-origin="' + coast.origin + '"'));
+  assert.ok(page.includes('data-scenery="' + (target.sceneryBytes || 0) + '"'));
   assert.ok(!page.includes("players") && !page.includes(profile.login));
   const me = await (await request("/api/me", { headers: { cookie } })).json();
   assert.equal(me.character.handle, profile.login);
@@ -70,7 +84,10 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   assert.equal((await ask()).status, 404);
   env.LAND_TRAVEL = "1";
   const config = env.BREAKWATER_PILOT;
-  for (const patch of [{ players: [] }, { players: [1, 2, 3] }, { until: 1 }, { digest: "unknown" }]) {
+  delete env.BREAKWATER_PILOT;
+  assert.equal((await ask()).status, 404);
+  assert.equal((await request(coast.path, { headers: { cookie } })).status, 404);
+  for (const patch of [{ players: [] }, { players: [123, 124] }, { players: [1, 2, 3] }, { until: 1 }, { digest: "unknown" }]) {
     env.BREAKWATER_PILOT = { ...config, ...patch };
     assert.equal((await ask()).status, 404);
   }
@@ -78,9 +95,22 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   assert.equal((await ask()).status, 403);
   assert.equal((await request(coast.path, { headers: { cookie } })).status, 403);
   env.BREAKWATER_PILOT = config;
-  env.SITE_ORIGIN = "https://oogabooga.land";
+  env.ENVIRONMENT = target === production ? "staging" : "production";
+  assert.equal((await ask()).status, 404);
+  env.ENVIRONMENT = environment;
+  env.SITE_ORIGIN = target === production ? staging.parent : production.parent;
   assert.equal((await ask()).status, 404);
   env.SITE_ORIGIN = origin;
+  const check = () => post("check", { ...coast, revision: null });
+  const active = await check();
+  assert.equal(active.status, 200);
+  assert.deepEqual(await active.json(), { active: true });
+  online = false;
+  assert.equal((await check()).status, 503);
+  online = true;
+  env.BREAKWATER_PILOT = { ...config, digest: target === production ? staging.release : production.release };
+  assert.equal((await check()).status, 404);
+  env.BREAKWATER_PILOT = config;
   const limiter = env.LAND_TRAVEL_LIMITER;
   env.LAND_TRAVEL_LIMITER = null;
   assert.equal((await ask()).status, 503);
@@ -99,10 +129,11 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   const results = await Promise.all([visit(code), visit(code)]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 403]);
   const arrival = await results.find(r => r.ok).json();
+  assert.equal(!!arrival.scenery, !!target.scenery);
   assert.match(arrival.subject, /^[\w-]{43}$/);
   assert.match(arrival.pass, /^[\w-]{43}$/);
   assert.deepEqual(arrival, { mode: "account", id: coast.id, handle: me.character.handle, revision: null,
-    subject: arrival.subject, pass: arrival.pass });
+    subject: arrival.subject, pass: arrival.pass, ...(target.scenery ? { scenery: arrival.scenery } : {}) });
   const expired = await issue();
   DB.raw.exec("UPDATE land_travel_grants SET expires_at = unixepoch()");
   assert.equal((await visit(expired)).status, 403);
@@ -140,6 +171,8 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   env.LAND_BREAKWATER_ROOM = rooms;
   const suspended = await issue();
   DB.raw.prepare("UPDATE players SET banned_at = unixepoch() WHERE id = ?").run(profile.id);
+  assert.equal((await check()).status, 401);
+  assert.equal(await refresh(), null);
   assert.equal((await visit(suspended)).status, 401);
   DB.raw.prepare("UPDATE players SET banned_at = NULL WHERE id = ?").run(profile.id);
 
@@ -149,6 +182,7 @@ test("contract: an authenticated visit belongs to one session, one visible chara
     VALUES (?, ?, ?, 'hero-1', 'revision', x'00', unixepoch())`).run(profile.login, profile.id, digest);
   const hosted = await request(coast.path, { headers: { cookie } });
   assert.ok((await hosted.text()).includes('data-appearance="' + digest + '"'));
+  assert.equal((await check()).status, 403);
   assert.equal((await ask()).status, 403);
   const current = await (await visit(await issue(digest))).json();
   assert.equal(current.revision, digest);
@@ -169,31 +203,36 @@ test("contract: an authenticated visit belongs to one session, one visible chara
   assert.equal((await request("/auth/logout", { method: "POST", headers: { origin, cookie } })).status, 204);
   assert.equal(await refresh(), null);
   assert.equal((await visit(last)).status, 401);
+  assert.equal((await check()).status, 401);
   assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM land_travel_grants").get().n, 0);
-});
+}
 
-test("contract: only a current single-use pass streams a frame from the isolated Worker", async () => {
+async function streamRelease(target) {
+  const { parent: origin, release, environment } = target;
   const { default: service, BreakwaterRoom } = await import("../src/land/index.js");
-  const { release, bytes, partSize, partName } = await import("../src/land/release.js");
+  let { bytes } = target, digest = release;
   const until = Math.floor(Date.now() / 1000) + 300;
   const tx = new Map();
   tx.put = tx.set;
   tx.setAlarm = async at => { tx.alarm = at; };
-  const env = { OPEN: "1", RELEASE: release, UNTIL: String(until) };
+  const env = { ENVIRONMENT: environment, OPEN: "1", RELEASE: release, UNTIL: String(until) };
   const room = new BreakwaterRoom({ storage: { transaction: fn => fn(tx) } }, env);
   env.ROOM = { getByName: () => room };
   let offset = 0;
   const zero = new Uint8Array(partSize);
   env.PACKAGE = { fetch: async url => {
-    assert.equal(url, coast.origin + "/" + partName(offset));
+    assert.equal(url, target.origin + "/" + partName(offset, digest));
     const data = zero.subarray(0, Math.min(bytes - offset, partSize));
     offset += data.length;
     return new Response(new ReadableStream({ start(c) { c.enqueue(data); c.close(); } }));
   } };
-  const get = (path, dest) => service.fetch(new Request(coast.origin + path,
-    { headers: { "sec-fetch-dest": dest } }), env);
+  const get = (path, dest, site = origin) => service.fetch(new Request(target.origin + path,
+    { headers: { "sec-fetch-dest": dest, origin: site } }), env);
   assert.equal(await room.frame(release, until - 1), null);
-  const path = "/frame/" + await room.frame(release, until);
+  const grant = await room.frame(release, until);
+  const path = "/frame/" + (grant.pass || grant);
+  assert.equal(await room.ready(release, until), true);
+  assert.equal(await room.ready(release, until + 1), false);
   assert.ok(tx.alarm);
   assert.equal((await get(path, "document")).status, 404);
   assert.equal((await get("/" + partName(0), "iframe")).status, 404);
@@ -204,10 +243,54 @@ test("contract: only a current single-use pass streams a frame from the isolated
   for await (const chunk of response.body) received += chunk.length;
   assert.equal(received, bytes);
   assert.equal((await get(path, "iframe")).status, 403);
-  const pending = await room.frame(release, until);
+  if (target.scenery) {
+    const assets = "/scenery/" + grant.scenery;
+    assert.equal((await get(assets, "iframe")).status, 404);
+    assert.equal((await get(assets, "empty", staging.parent)).status, 404);
+    assert.equal((await get("/frame/" + grant.scenery, "iframe")).status, 403);
+    offset = 0;
+    digest = target.scenery;
+    bytes = target.sceneryBytes;
+    const response = await get(assets, "empty");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+    let n = 0;
+    for await (const chunk of response.body) n += chunk.length;
+    assert.equal(n, bytes);
+    assert.equal((await get(assets, "empty")).status, 403);
+  }
+  const next = await room.frame(release, until), pending = next.pass || next;
   env.OPEN = "0";
+  assert.equal(await room.ready(release, until), false);
   assert.equal(await room.consume(pending), false);
   assert.equal((await get("/frame/" + pending, "iframe")).status, 404);
+}
+
+test("regression: a failed companion download recovers with the latest gear and stops on departure", async () => {
+  const text = JSON.stringify({ character: { handle: "Apple" } });
+  const hash = value => createHash("sha256").update(value).digest("hex");
+  const BL = { lifehash: { hash }, characters: { get: () => null },
+    characterBaked: { validate: () => null, LIMITS: { bytes: 1024 }, readText: response => response.text() } };
+  const sent = [], port = { postMessage: data => sent.push(data) }, peer = { handle: "Apple" };
+  const profile = { id: 1, digest: hash(text), appearance: { size: 100 } };
+  let retry, attempts = 0;
+  const source = readFileSync(new URL("../src/land/peer.js", import.meta.url), "utf8");
+  const receive = compileFunction(source + "\nreturn landPeerProfile;", ["fetch", "setTimeout", "clearTimeout"])(
+    async () => ++attempts === 2 ? new Response(text) : new Response(null, { status: 503 }),
+    fn => { retry = fn; }, () => { retry = null; });
+  receive(BL, port, peer, profile, "/bodies/");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent[0].bytes, null);
+  receive(BL, port, peer, { ...profile, appearance: { size: 110 } }, "/bodies/");
+  assert.equal(attempts, 1);
+  await retry();
+  assert.equal(new TextDecoder().decode(sent[1].bytes), text);
+  assert.equal(sent[1].appearance.size, 110);
+  receive(BL, port, peer, { ...profile, digest: hash("new revision") }, "/bodies/");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof retry, "function");
+  peer.body.controller.abort();
+  assert.equal(retry, null);
 });
 
 test("contract: two invited Oogas share only public looks, motion and room switches across re-entry", () => {

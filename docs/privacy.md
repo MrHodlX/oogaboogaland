@@ -233,13 +233,18 @@ account ID, session hash, handle and body digest and checks the current look thr
 The other participant can see a temporary room ID, handle, public appearance, movement and actions.
 The room keeps the latest pose and look in memory while connected. Shared switches clear when the room empties.
 Logout, account removal, a ban, loss of the current appearance or closing admission ends room access on recheck.
-Returning closes the port and socket and removes the frame. Solo play can continue offline until return or expiry.
+Returning closes the port and socket and removes the frame. The chamber rechecks access during both solo and shared visits. Losing the session or withdrawing the invitation ends access on recheck. A sustained outage also ends the visit.
 
-The staging D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
+The island D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
 with hashes of the session and code, destination, public appearance revision and expiry. It expires after
 30 seconds. Exchange consumes it, replacement supersedes it, deleting the session cascades and scheduled
-cleanup removes expired rows. The isolated room briefly keeps hashed frame passes with release and expiry
+cleanup removes expired rows. The isolated room briefly keeps hashed frame and scenery passes with release and expiry
 until consumed or cleared by alarm. The pilot writes no movement history, chat, voice or land save.
+
+The disabled production candidate uses the same retention rules. Its isolated host also receives an
+origin header and a second single-use pass for the scenery. Only the chamber holds this pass. No
+credentials or referrer accompany that download. The sandbox receives the asset bytes through a
+separate port before the game starts. Neither pass belongs in request logs.
 
 ## Appearance moderation
 
