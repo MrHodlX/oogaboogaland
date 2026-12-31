@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P07](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P08](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -65,7 +65,8 @@ Enforce existing limits, including one hosted chat per account, until separately
 
 The [server meter](../worker/src/ooga-plus-hosting.js) has a disabled
 [Voice Only pilot](ooga-chat-hosts.md#voice-only-pilot). Only offline fixtures supply
-its sender. P08–P11 cover the other hosts. Keep existing paths unchanged until each
+its sender. The [poker pilot](#private-poker-suites) checks admission. P09–P11
+cover the other hosts. Keep existing paths unchanged until each
 controller has an approved budget, trusted delivery counts and a tested stop mechanism.
 Configure version 1 separately for each action. Supply platform slots and, for media,
 the audience ceiling, monthly milliseconds and outbound bytes, and a per-window byte
@@ -113,6 +114,32 @@ Disable `OOGA_PLUS_USAGE` to hide totals independently of the account panel. Sto
 new admissions before a writer rollback, drain outstanding windows and keep the
 table. A previous Worker can ignore it. Drain metered chats before a rollback to
 a Worker that cannot enforce their limits. No deployment settings change here.
+
+### Private poker suites
+
+The [suite pilot](../worker/src/ooga-plus-suites.js) is off by default. Only local
+fixtures set `OOGA_PLUS_POKER=1`. With it off, the original `TEAM_IDS` grant
+applies. With it on, a current member or an eligible Team player can open a game.
+Neither can bypass a suspension, a locked door or a full table. Membership grants
+no moderation rights, chips, better odds or priority at a chair.
+
+In the Ember Den, enter an unlocked suite, press **Space** at an empty chair and
+choose the table rules. The aquarium and table send a private hint. The table checks
+presence and the authenticated account again before seating the first player and
+before accepting the first rules. A player hosting another suite cannot open a second
+one. A temporary failure leaves setup available for retry. Losing eligibility before
+confirmation gives up the chair. Other players can still join by the usual rules.
+
+Only the initial rules reserve a `suite.host` slot. The number of concurrent admissions
+is capped at the number of suites. Release the reservation after the decision. A lost
+close expires at its deadline. There is no running charge. A host who reconnects,
+hands over a running game or changes its rules needs no new reservation. Expiry cannot
+interrupt play or settlement. The next game requires a fresh decision.
+
+Before activation, rehearse migrations through 0061 and verify the Worker, Room and
+page together on staging. An older page can miss a refusal notice. To roll back,
+disable new pilot admissions and let pending reservations drain. Leave running
+games and balances alone.
 
 ## Plan and payment boundary
 

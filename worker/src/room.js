@@ -31,6 +31,7 @@
 // report, riding snapshots and the sweep; it adds no timer. Off, every call returns at once.
 
 import { BedroomPrivacy } from "./bedroom-privacy.js";
+import * as suiteHosting from "./ooga-plus-suites.js";
 import * as protocol from "./protocol.js";
 import { multiplayerRuntime } from "./multiplayer-runtime.js";
 import { DurableObject } from "cloudflare:workers";
@@ -901,7 +902,8 @@ export class Room extends DurableObject {
 
   // Asked by a suite's table for someone connecting to it: whether they are in the room, in session `generation` (null:
   // an unlocked room's, whichever it is).
-  suitePresent(id,index,generation) {
+  suitePresent(id,index,generation,opening=false) {
+    if(opening && this.suiteViews.some(view=>view && view.index!==index && view.host===id))return false;
     const p=this.players.get(id);
     if(!(p && p.body && !p.held && p.zone==="emberden-aquarium" && p.suite?.index===index &&
       (generation===null || p.suite.generation===generation) && pokerSuites.atSuite(p,p.suite)===index))return false;
@@ -913,8 +915,24 @@ export class Room extends DurableObject {
 
   sendSuite(p,view) {
     const {index,generation,revision,locked,opened}=view;
+    const admitted=view.members.includes(p.id),table=!!(view.host || view.played);
+    let mayHost=pokerSuites.mayHost(this.env,p.id);
+    if(this.env.OOGA_PLUS_POKER==="1"){
+      // Only the admitted visitor needs an empty table's offer. Never wait on it to
+      // open a door or wake a table. Once connected, the table supplies its own hint.
+      if(!admitted && p.suiteOffer?.index===index)p.suiteOffer=null;
+      if(admitted && !table && (p.suiteOffer?.index!==index || p.suiteOffer.generation!==generation)){
+        const offer=p.suiteOffer={index,generation,allowed:false};
+        this.background(suiteHosting.offer(this.env,p.id).then(allowed=>{
+          if(!allowed || p.suiteOffer!==offer || this.players.get(p.id)!==p || p.zone!=="emberden-aquarium")return;
+          offer.allowed=true;
+          this.sendSuite(p,this.suiteViews[index]);
+        }));
+      }
+      mayHost=admitted && p.suiteOffer?.index===index && p.suiteOffer.generation===generation && p.suiteOffer.allowed;
+    }
     this.send(p.ws,{t:"suite",index,generation,revision,locked,opened,host:view.host===p.id,guest:!!view.guests?.includes(p.id),
-      admitted:view.members.includes(p.id),table:!!(view.host || view.played),mayHost:pokerSuites.mayHost(this.env,p.id)});
+      admitted,table,mayHost});
   }
 
   showSuites(p) {

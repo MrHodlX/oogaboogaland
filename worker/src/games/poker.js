@@ -91,7 +91,8 @@
 // whose page has gone AWAY_MS leaves the chair empty. A chair asked for is the only one ever given.
 //
 // Private rooms (`suite`, poker-suites.js): live players only, so no NPC is ever seated. The first to sit hosts only if they
-// may open a game (`mayHost`, poker-hosting.js); until one has, nobody else is given a chair. The host also chooses whether
+// may open a game. GameHost refreshes the private offer and checks the pilot again before accepting the first rules.
+// Until a host sits, nobody else is given a chair. The host also chooses whether
 // the game is public or private (`setup.private`), which the host object reads (`suiteTable`) to lock the room's door. A
 // choice of rules passes only to another who may open a game; once the game is under way, it goes on under whoever sat longest.
 //
@@ -1086,6 +1087,10 @@ const create = (now, env, name = "") => {
     },
     /** A private room's host (-1 for one whose account has gone) and whether its game is private. */
     suiteTable: () => ({ host: setup.host && people.get(setup.host)?.forgotten ? -1 : setup.host, locked: setup.private }),
+    // Only initial setup creates a game. The seat order changes on each new sit and
+    // each pass of the choice, even if it comes back to the same seated player.
+    suiteChoice: id => !setup.awaiting ? null : !setup.opening && setup.host === id && people.get(id).since + 1,
+    suiteOffer(id, allowed) { people.get(id).mayHost = allowed; },
     /** Whether a private room waits on a tournament yet to start, so its host object need not look in often. */
     suiteWaits: () => tourney() && !setup.started,
     suiteSettled: () => !peopleInHand() && !held.size && !debts.size && ![...people.values()].some(q=>q.pending>=0 || seatOf(q)>=0 || q.want),

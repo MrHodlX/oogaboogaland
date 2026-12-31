@@ -17,6 +17,11 @@ import { slots } from "../src/games/slots.js";
 import { rescue } from "../src/games/dsb-rescue.js";
 import { gameName } from "../src/games.js";
 import { mayHost, teamMember } from "../src/poker-hosting.js";
+import * as suiteHosting from "../src/ooga-plus-suites.js";
+import { createHostingMeter } from "../src/ooga-plus-hosting.js";
+import { bindTerm, readCoverage, recordTermEvent } from "../src/ooga-plus.js";
+import { upsertPlayerFromGitHub } from "../src/db.js";
+import { memoryD1 } from "./cloudflare-host.mjs";
 import { createGameSummaries, forgetGameAccounts } from "../src/game-summaries.js";
 import { equipmentAccount, equipmentDatabase } from "./equipment-fixture.mjs";
 import { memoryBank, run } from "../src/games/poker-bank.js";
@@ -76,7 +81,7 @@ const harness = ({ stored = new Map(), puts = [], failing = { put: false }, now 
   const source = readFileSync(new URL("../src/game-host.js", import.meta.url), "utf8")
     .replace(/import\s+[\s\S]*?from\s+"[^"]+";/g, "").replace(/import\s+"[^"]+";/g, "")
     .replace("export class GameHost", "class GameHost") + "\nglobalThis.GameHost = GameHost;";
-  const context = { ...protocol, kindOf, mayHost, BL: globalThis.BL, WebSocketPair, Response, WebSocketRequestResponsePair: class {}, Date: Clock,
+  const context = { ...protocol, kindOf, mayHost, suiteHosting, BL: globalThis.BL, WebSocketPair, Response, WebSocketRequestResponsePair: class {}, Date: Clock,
     DurableObject: class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } },
     Map, Set, Object, JSON, Promise, ArrayBuffer, DataView, Math, String, Number,
     setTimeout: (fn, ms) => { timers.push({ fn, at: clock.now + ms }); return timers.length; }, clearTimeout: () => {} };
@@ -2923,7 +2928,7 @@ test("legacy adoption imports once, and the host creates a single pile for a com
 // or an invitation as that Room makes it, `calls` what reached the table's object for one, `views` each view it took.
 const suiteRoom = (h) => {
   const source = readFileSync(new URL("../src/room.js", import.meta.url), "utf8").replace(/import\s+[\s\S]*?from\s+"[^"]+";/g, "").replace("export class Room", "class Room") + "\nglobalThis.Room = Room;";
-  const context = { ...protocol, DurableObject: class {}, CAST_ROWS: [], Date: class extends Date { static now() { return h.clock.now; } }, Map, Set, Promise, setTimeout, clearTimeout, console };
+  const context = { ...protocol, suiteHosting, DurableObject: class {}, CAST_ROWS: [], Date: class extends Date { static now() { return h.clock.now; } }, Map, Set, Promise, setTimeout, clearTimeout, console };
   runInNewContext(source, context);
   const room = Object.create(context.Room.prototype), calls = [], views = [], down = { on: false };
   const table = { changeSuite: async (...a) => { calls.push(["change", a[3], a[1]]); return structuredClone(await h.host.changeSuite(...a)); }, suiteLeft: async (...a) => { calls.push(["left", a[2], a[1]]); return h.host.suiteLeft(...a); } };
@@ -2935,6 +2940,262 @@ const suiteRoom = (h) => {
     suiteChanged: async (v) => { await told(v); views.push(structuredClone(v)); }, suiteGoverned: rpc("suiteGoverned") }) };
   return { room, calls, views, down, cross: (index, id, op, arg = null, generation = 1) => room.changeSuite(index, id, generation, op, arg) };
 };
+
+// Both doors and tables use the real membership tables. The game still deals with
+// the same in-memory chip bank and clock as the other Ember Den checks.
+const suitePilot = async (t, nearExpiry = false) => {
+  const db = memoryD1(new URL("../migrations/", import.meta.url));
+  t.after(() => db.raw.close());
+  const h = harness({ db, bank: rich(1, 2, 3, 4) }), name = gameName("poker", "suite-p1");
+  t.mock.method(Date, "now", () => h.clock.now);
+  await h.ready();
+  const r = suiteRoom(h);
+  h.host.env.OOGA_PLUS_POKER = "1";
+  Object.assign(r.room.env, { DB: db, OOGA_PLUS_POKER: "1" });
+  for (let id = 1; id <= RULES.SUITE_SEATS + 1; id++)
+    await upsertPlayerFromGitHub(db, { id, login: "p" + id });
+  const term = await bindTerm(db, { playerId: 2, origin: "suite-pilot", source: "payment", offer: "monthly-v1" });
+  const grant = new Date(h.clock.now);
+  if (nearExpiry) grant.setUTCMonth(grant.getUTCMonth() - 1);
+  await recordTermEvent(db, term, "grant", grant.getTime() + (nearExpiry ? 15000 : 0));
+  const enter = async id => {
+    const view = await r.cross(0, id, "enter", null, r.room.suiteViews[0]?.generation || 0);
+    assert.ok(view.ok);
+    return (await h.player(id, name)).ws;
+  };
+  const sit = (ws, seat) => h.send(ws, { t: "sit", seat, plan: "look", mayHost: true, id: 1 });
+  const start = (ws, locked = true) => h.send(ws, { ...keepRules(last(ws).setup), private: locked });
+  const expire = () => recordTermEvent(db, term, "reverse", h.clock.now);
+  return { db, h, r, name, enter, sit, start, expire };
+};
+
+check("contract: a paid suite host can open a private game without becoming Team, then free guests keep the game after lapse", async t => {
+  const { db, h, r, name, enter, sit, expire } = await suitePilot(t);
+  const host = await enter(2), guest = await enter(3);
+  const room = r.room, messages = [];
+  const visitor = { id: 2, ws: {}, body: "ooga", zone: "emberden-aquarium", x: -27, y: -7.8, z: 0,
+    suite: { index: 0, generation: room.suiteViews[0].generation } };
+  room.players.set(2, visitor);
+  room.send = (_, msg) => messages.push(msg);
+  room.sendSuite(visitor, room.suiteViews[0]);
+  await h.settle();
+  assert.equal(messages.at(-1).mayHost, true);
+  assert.equal(messages.at(-1).table, false);
+  const generation = visitor.suite.generation;
+  room.suiteViews[1] = { index: 1, host: 2 };
+  assert.equal(room.suitePresent(2, 0, generation), true);
+  assert.equal(room.suitePresent(2, 0, generation, true), false);
+  room.suiteViews.pop();
+  assert.equal(room.suitePresent(2, 0, generation, true), true);
+  room.players.clear();
+  assert.equal(teamMember(h.host.env, 2), false);
+  assert.equal(last(guest).you.mayHost, false);
+  await sit(guest, 0);
+  assert.equal(last(guest).you.seat, -1);
+  // Walk the hosted page's chair and rules actions through the game socket.
+  let state, pending, received = 0;
+  const window = { BL: { pokerRules: RULES, pokerCarry: CARRY, net: { state: { me: { id: 2 }, games: ["poker"] } },
+    gameNet: { open(kind, venue, opts) {
+      assert.equal(kind, "poker");
+      assert.equal(venue, "suite-p1");
+      state = opts.state;
+      return { id: 2, state: "live", send(m) { pending = h.send(host, m); return true; }, close() {} };
+    } } } };
+  runInNewContext(readFileSync(new URL("../../src/js/poker-live.js", import.meta.url), "utf8"), {
+    window, URLSearchParams, setInterval, clearInterval, location: { search: "" },
+    fetch: async () => ({ ok: true, json: async () => ({ venues: {} }) }),
+  });
+  const notices = [];
+  const live = window.BL.pokerLive.create(() => {}, text => notices.push(text), null, undefined,
+    () => false, () => 0, () => messages.at(-1));
+  t.after(() => live.dispose());
+  const flush = async () => {
+    await pending;
+    while (received < host.sent.length) {
+      const msg = host.sent[received++];
+      if (msg.t === "state") state(msg);
+    }
+  };
+  await live.connect(live.tables.length - 1);
+  assert.equal(live.mayHost, true);
+  live.openRoom(true);
+  await flush();
+  live.action("seat", { seat: 1, plan: "look" });
+  await flush();
+  assert.ok(live.host && live.setup.awaiting);
+  await sit(guest, 0);
+  // A temporary outage leaves the choice open and the notice private.
+  const roomBinding = h.host.env.ROOM;
+  h.host.env.ROOM = { getByName() { throw Error("offline"); } };
+  live.action("setup", { ...live.setup, private: true });
+  await flush();
+  assert.ok(live.setup.awaiting && !live.setup.private);
+  assert.match(notices[0], /Try again/);
+  // The guest saw only the denial for their own earlier attempt at the first chair.
+  assert.deepEqual(guest.sent.filter(m => m.suiteStart).map(m => m.suiteStart), ["denied"]);
+  h.host.env.ROOM = roomBinding;
+  live.action("setup", { ...live.setup, private: true });
+  await flush();
+  assert.equal(live.setup.private, true);
+  assert.equal(notices.length, 1);
+  await h.settle();
+  assert.ok(last(guest).setup.private && !last(guest).setup.awaiting);
+  assert.equal((await r.cross(0, 5, "enter")).ok, false);
+  const row = db.raw.prepare("SELECT * FROM ooga_plus_hosting").get();
+  assert.deepEqual([row.player_id, row.action, row.closed, row.used_ms, row.used_bytes], [2, "suite.host", 1, 0, 0]);
+  assert.doesNotMatch(JSON.stringify([messages, guest.sent, host.sent]), /paidThrough|suite\.host|payment|moderator|request_key|reserved_bytes/);
+  await expire();
+  h.host.webSocketClose(host);
+  const back = (await h.player(2, name)).ws;
+  assert.equal(last(back).you.mayHost, false);
+  assert.equal(last(back).you.seat, 1);
+  await h.send(back, { t: "stand" });
+  await h.settle();
+  assert.ok(last(guest).you.host && last(guest).setup.private);
+  await h.send(guest, { t: "stand" });
+  await h.settle();
+  assert.equal(last(guest).setup.hosted, false);
+  assert.equal(r.room.suiteViews[0].locked, false);
+  assert.equal(h.bank.wallets.get(2).chips, 100000);
+  await sit(back, 1);
+  assert.equal(last(back).you.seat, -1);
+});
+
+check("playthrough: expiry in a suite tournament leaves the winner and the original chip totals intact", async t => {
+  const { h, enter, sit, db } = await suitePilot(t, true);
+  const host = await enter(2), guest = await enter(3);
+  await sit(host, 0);
+  await h.send(host, { ...keepRules(last(host).setup), stack: 1000, start: 0, every: 5, rebuys: false });
+  await h.send(guest, { t: "sit", seat: 1, plan: "post" });
+  await h.settle();
+  h.run(10000);
+  assert.ok(last(host).setup.tourney.started);
+  assert.ok((await readCoverage(db, 2, h.clock.now)).active);
+  h.run(5000);
+  assert.equal((await readCoverage(db, 2, h.clock.now)).active, false);
+  // No metering read or write is needed even if the entire admission table is unavailable.
+  db.raw.exec("DROP TABLE ooga_plus_hosting");
+  for (let i = 0; i < 1200 && !last(host).setup.last; i++) {
+    for (const ws of [host, guest]) {
+      ws.pinged = h.clock.now;
+      const { game } = last(ws), legal = game.legal;
+      if (legal) await h.send(ws, { t: "act", a: legal.max > game.currentBet ? "raise" : "call",
+        n: legal.max, h: game.hand, v: game.version });
+    }
+    h.run(250);
+  }
+  assert.equal(last(host).setup.last?.chips, 2000);
+  assert.equal(last(host).setup.scores.reduce((sum, score) => sum + score.out, 0), 2000);
+  assert.deepEqual([2, 3].map(id => h.bank.wallets.get(id).chips), [100000, 100000]);
+});
+
+check("rule: a stale seat offer, a lapsed setup and a suspended Team member cannot open a suite", async t => {
+  const { db, h, r, enter, sit, start, expire } = await suitePilot(t);
+  const host = await enter(2), team = await enter(1), other = await enter(4);
+  await sit(host, 1);
+  await sit(team, 0);
+  await expire();
+  await start(host);
+  assert.equal(last(host).you.seat, -1);
+  assert.ok(last(team).you.host && last(team).setup.awaiting);
+  db.raw.exec("UPDATE players SET banned_at=1 WHERE id IN (1,4)");
+  await start(team);
+  await sit(other, 1);
+  assert.equal(last(other).you.seat, -1);
+  assert.equal(last(team).setup.hosted, false);
+  assert.equal(r.room.suiteViews[0].locked, false);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM ooga_plus_hosting").get().n, 0);
+});
+
+check("rule: Team uses the same admission slots and full suite as a subscriber, and failed checks leave no game", async t => {
+  const { db, h, enter, sit, start } = await suitePilot(t);
+  const team = await enter(1);
+  await sit(team, 0);
+  const sockets = [];
+  for (let i = 1; i <= RULES.SUITE_SEATS; i++) {
+    const ws = await enter(i + 1);
+    await sit(ws, i < RULES.SUITE_SEATS ? i : -1);
+    sockets.push(ws);
+  }
+  assert.equal(last(sockets.at(-1)).you.seat, -1);
+  const slots = protocol.pokerSuites.SUITE_COUNT, busy = [];
+  const meter = createHostingMeter({ version: 1, limits: { "suite.host": { slots } } });
+  const ctx = { eligible: true, capacity: true, viewers: 0 };
+  for (let id = 3; id < slots + 3; id++) {
+    const env = { DB: db, TEAM_IDS: String(id) };
+    const ticket = await meter.preview(env, { id, action: "suite.host", session: "busy-" + id }, ctx);
+    const slot = await meter.reserve(env, ticket, ctx);
+    assert.equal(slot.state, "reserved");
+    busy.push(slot);
+  }
+  await start(team);
+  assert.ok(last(team).setup.awaiting && !last(team).setup.private);
+  assert.equal(team.sent.at(-1).suiteStart, "retry");
+  assert.ok(!sockets.some(ws => ws.sent.some(m => m.suiteStart)));
+  await meter.close(db, busy[0]);
+  await start(team, false);
+  await h.settle();
+  assert.equal(last(team).setup.awaiting, false);
+  assert.equal(db.raw.prepare("SELECT closed FROM ooga_plus_hosting WHERE player_id=1").get().closed, 1);
+  assert.equal(last(sockets[0]).you.seat, 1);
+});
+
+check("rule: rollback ignores a suite offer retained before the first rules", async t => {
+  const { h, name, enter, sit } = await suitePilot(t);
+  const host = await enter(2);
+  await sit(host, 0);
+  assert.ok(last(host).setup.awaiting && last(host).you.mayHost);
+  const legacy = harness({ stored: h.stored, bank: h.bank, now: h.clock.now });
+  await legacy.ready();
+  suiteRoom(legacy);
+  const back = (await legacy.player(2, name)).ws;
+  assert.equal(last(back).you.mayHost, false);
+  await legacy.send(back, { ...keepRules(last(back).setup), private: true });
+  await legacy.settle();
+  assert.ok(!last(back).setup.hosted && !last(back).setup.private);
+  assert.equal(last(back).you.seat, -1);
+});
+
+check("rule: a delayed suite choice is stale even if the turn to set rules comes back to its sender", async t => {
+  const { h, db, enter, sit, start } = await suitePilot(t);
+  const host = await enter(2), team = await enter(1);
+  await sit(host, 0);
+  await sit(team, 1);
+  await h.settle();
+  const held = Promise.withResolvers(), original = h.host.env.ROOM;
+  h.host.env.ROOM = { getByName: () => ({ suitePresent: () => held.promise }) };
+  const pending = start(host);
+  h.host.env.ROOM = original;
+  const keep = () => { host.pinged = team.pinged = h.clock.now; };
+  h.run(62000, keep);
+  assert.ok(last(team).you.host);
+  h.run(60000, keep);
+  assert.ok(last(host).you.host);
+  held.resolve(true);
+  await pending;
+  assert.ok(last(host).setup.awaiting && !last(host).setup.private);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM ooga_plus_hosting").get().n, 0);
+  await start(host);
+  assert.equal(last(host).setup.private, true);
+});
+
+check("rule: a delayed suite setup cannot lock the door after its host stands or a replacement socket arrives", async t => {
+  const { h, name, enter, sit, start } = await suitePilot(t);
+  const host = await enter(2);
+  await sit(host, 1);
+  const held = Promise.withResolvers(), original = h.host.env.ROOM;
+  h.host.env.ROOM = { getByName: () => ({ suitePresent: () => held.promise }) };
+  const pending = start(host);
+  await h.send(host, { t: "stand" });
+  h.host.env.ROOM = original;
+  const next = (await h.player(2, name)).ws;
+  await sit(next, 1);
+  held.resolve(true);
+  await pending;
+  assert.ok(last(next).setup.awaiting && !last(next).setup.private);
+  await start(next);
+  assert.equal(last(next).setup.private, true);
+});
 
 test("an unlocked suite stays the aquarium room's: its table is untouched until someone opens a game, and takes the door only as a private game locks it", async () => {
   const h = harness({ bank: rich(1, 2, 3) }), name = gameName("poker", "suite-p1");
