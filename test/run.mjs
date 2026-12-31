@@ -52455,7 +52455,19 @@ const hubPackedScenery = { name: "hub packed scenery", why: "regression: some 39
   })()`);
   record("hub packed scenery: the island's large still meshes stand packed from the first frame, but for a few made in idle time, and entering reads none back out as objects", r.packed > 600000 && r.plain < 20000 && r.rebuilt === 0, JSON.stringify(r));
 } };
-scene("hub", { query: "pos=0&character=w-s-bitcoin&tesspopup=1", opts: PHONE_SIZE, steps: [phone("hub", { required: ["#joy-move", "#act", "#rail-menu"], sheet: true }), ghostResultsPhone, hubTourTouch, hubPackedScenery, { name: "hub home screen", why: "rule: an iPhone home-screen web app is named OogaBoogaLand and carries its own icon", run: async (b) => {
+const touchRunGorilla = { name: "touch run gorilla", why: "regression: a driven gorilla ran only while Left Shift was held, so on a phone it could only walk", run: async (b) => {
+  const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const driven = await b.evaluate(`(() => { const B = __ooga; B.clankerPlay.possess(B.clankers.list.find(g => g.active && g.root.visible && !B.clankers.sleeping(g))); B.advance(3, 1 / 60); return B.clankerPlay.active; })()`);
+  const ring = await b.evaluate(`(() => { const r = document.getElementById("joy-move").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; })()`);
+  // Metres a second over a second and a half, sideways so that it stays on the ground it stands on.
+  const go = async (out) => { await touch("touchStart", [{ x: ring.x, y: ring.y, id: 1 }]); await touch("touchMove", [{ x: ring.x + ring.half * out, y: ring.y, id: 1 }]); await b.sleep(80);
+    const r = await b.evaluate(`(() => { const B = __ooga, p = B.clankerPlay.player.root.position; let d = 0; B.advance(0.3, 1 / 60); for (let i = 0; i < 30; i++) { const x = p.x, z = p.z; B.advance(0.05, 1 / 60); d = Math.max(d, Math.hypot(p.x - x, p.z - z) / 0.05); } return +d.toFixed(2); })()`);
+    await touch("touchEnd"); await b.sleep(80); return r; };
+  const out = { driven, walk: await go(0.95), run: await go(1.3) };
+  await b.evaluate("__ooga.clankerPlay.release()");
+  record("touch run gorilla: the thumb pushed past the stick's ring runs the driven gorilla", out.driven && out.walk > 0.5 && out.run > out.walk * 1.5, JSON.stringify(out));
+} };
+scene("hub", { query: "pos=0&character=w-s-bitcoin&tesspopup=1", opts: PHONE_SIZE, steps: [phone("hub", { required: ["#joy-move", "#act", "#rail-menu"], sheet: true }), touchRunGorilla, ghostResultsPhone, hubTourTouch, hubPackedScenery, { name: "hub home screen", why: "rule: an iPhone home-screen web app is named OogaBoogaLand and carries its own icon", run: async (b) => {
   const meta = await b.evaluate(`(() => {
     const title = document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content;
     const capable = document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content;
