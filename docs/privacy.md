@@ -52,7 +52,7 @@ from making it public again.
 
 The [hosting meter](ooga-plus.md#reserving-hosting) currently uses only synthetic
 accounts. D1 keeps the current period, time and outbound byte totals and limits,
-the latest reservation's opaque session and lease references, deadlines, aggregate
+the latest reservation's opaque session, lease and retry references, deadlines, aggregate
 audience size and delivery counters. The next window replaces the previous one.
 Each account has at most one row per action. Deleting the account removes its rows.
 Expired rows grant no capacity and expired periods disappear from the private view.

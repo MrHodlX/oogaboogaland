@@ -75,7 +75,8 @@ keeps its settlement rules.
 1. Authenticate the responsible account, verify context and check the live service's
    capacity. Use a fresh opaque server session for each new start. Keep the account and
    session through reconnects and handovers. After a disconnect obtain a fresh
-   preview and reservation. Old leases cannot close the replacement. Use the same session for voice and its
+   preview and reservation. Retry an admission with its original private ticket. Only a renewal
+   retries with its preceding lease. Neither can pick up a reconnect. Use the same session for voice and its
    gameplay stream. Never accept these inputs from a page. Chat accounts without an
    island player retain their existing path until the bridge integration.
 2. Call `preview` for remaining use, warnings and reset time before starting. Keep
@@ -87,6 +88,8 @@ keeps its settlement rules.
    outgoing bytes across all recipients in the current window. Count overlapping
    viewers once for time. Serialize delivery and renewal in the host service. Stop on a
    refused or uncertain write. Retry the same totals without counting them twice.
+   Mark a final report with `final = true` to close delivery. It has a short arrival grace
+   on the same window only. Nothing delivered beyond the stop time is allowed.
 4. Use the current reservation to renew. The meter rechecks eligibility and space.
    Refresh before the stop time and whenever the audience reservation changes.
    A host that cannot verify a replacement must stop at the current deadline or byte
@@ -96,7 +99,8 @@ keeps its settlement rules.
 
 The [offline cases](../worker/test/ooga-plus-hosting.test.mjs) use synthetic limits.
 Independent grants without paid coverage reset at UTC month boundaries. A change of
-grant during a period carries recorded usage forward. Reservations end by the next
+grant carries recorded usage across overlapping periods, even after the old reset date.
+The private summary uses the same rule. Reservations end by the next
 reset. Show an exhaustion warning when either allowance runs low. There are no
 automatic overage purchases.
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { upsertPlayerFromGitHub, deletePlayer } from "../src/db.js";
-import { bindTerm, recordTermEvent, readHostingUsage } from "../src/ooga-plus.js";
+import { bindTerm, recordTermEvent, readCoverage, readHostingUsage } from "../src/ooga-plus.js";
 const { createHostingMeter } = await import("../src/ooga-plus-hosting.js");
 
 const voice = "chat.host", stream = "stream.host", screen = "screen.host", poker = "suite.host";
@@ -28,7 +28,7 @@ const setup = async (t, rules = limits) => {
     const p = await a.preview(env, k, ctx);
     return p.state === "preview" ? a.reserve(env, p, ctx) : p;
   };
-  return { env, DB, term, a, b, open, set: at => { now = at; }, usage: id => readHostingUsage(DB, id, now) };
+  return { env, DB, term, a, b, open, set: at => { now = at; }, usage: async id => readHostingUsage(DB, id, now, (await readCoverage(DB, id, now)).since) };
 };
 
 test("rule: a single final slot across Workers, duplicate starts, reconnect, transfer and stale disconnect", async t => {
@@ -69,10 +69,23 @@ test("rule: a single final slot across Workers, duplicate starts, reconnect, tra
   const reconnect = await b.preview(env, key(id, voice, first.session), ctx);
   assert.equal(reconnect.ms, snapshot.ms);
   assert.equal(reconnect.bytes, snapshot.bytes);
+  const other = await a.preview(env, key(id, voice, first.session), ctx);
   const resumed = await a.reserve(env, reconnect, ctx);
   assert.equal(resumed.state, "reserved");
   assert.notEqual(resumed.lease, next.lease);
+  assert.deepEqual(await b.reserve(env, reconnect, ctx), resumed);
+  assert.equal((await a.reserve(env, next, ctx)).state, "retry", "a delayed renewal cannot acquire the reconnect");
+  assert.equal((await b.reserve(env, other, ctx)).state, "retry", "a different preview cannot acquire it either");
   assert.equal(await b.close(DB, next), false);
+  set(resumed.stopAt + 1);
+  assert.equal(await a.deliver(DB, next, 10, 30, true), false);
+  assert.equal(await a.deliver(DB, resumed, 30001, 30, true), false);
+  assert.equal(await a.deliver(DB, resumed, 30000, 30, true), true);
+  assert.equal(await b.deliver(DB, resumed, 30000, 30, true), true);
+  assert.equal(await b.deliver(DB, resumed, 30000, 31, true), false);
+  assert.equal((await usage(id))[0].ms, snapshot.ms - 30000);
+  set(resumed.stopAt + 6000);
+  assert.equal(await b.deliver(DB, resumed, 30000, 30, true), false);
   assert.equal(await a.close(DB, resumed), true);
   assert.equal((await open(key(cohost, voice, "new"))).state, "reserved");
 });
@@ -137,6 +150,27 @@ test("rule: concurrent devices cannot reuse time or bytes, including in the last
   assert.equal(await a.close(DB, fresh), true);
   assert.equal((await open(key(981, stream, "new-video"))).state, "exhausted");
   assert.equal((await open(key(981, voice, "separate"))).state, "reserved");
+});
+
+test("regression: exhausted calendar usage survives a gift and the old reset until the gift anniversary", async t => {
+  const { a, DB, open, set, usage } = await setup(t, { [voice]: { ...rule(1), bytes: 100 } });
+  const lease = await open(key(982));
+  set(start + 1000);
+  assert.equal(await a.deliver(DB, lease, 1000, 100), true);
+  assert.equal(await a.close(DB, lease), true);
+  const term = await bindTerm(DB, { playerId: 982, origin: "gift", source: "gift", offer: "annual-v1" });
+  await recordTermEvent(DB, term, "grant", start + 1000);
+  const anniversary = Date.UTC(2028, 1, 29, 12, 0, 1);
+  for (const at of [start + 1000, Date.UTC(2028, 1, 1), anniversary - 1]) {
+    set(at);
+    assert.equal((await open(key(982))).state, "exhausted");
+    const [summary] = await usage(982);
+    assert.equal(summary.bytes, 0);
+    assert.equal(summary.resetAt, anniversary);
+  }
+  set(anniversary);
+  assert.deepEqual(await usage(982), []);
+  assert.equal((await open(key(982))).bytes, 100);
 });
 
 test("contract: action limits, account eligibility and capacity are checked again before admission and renewal", async t => {

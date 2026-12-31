@@ -62,7 +62,7 @@ const plusAccount = async (request, env, url) => {
     const result = { version: 1, id, checkedAt, active, since, paidThrough };
     if (visibility) result.visibility = visibility;
     if (env.OOGA_PLUS_USAGE === "1") {
-      try { result.hosting = await readHostingUsage(env.DB, id, checkedAt); }
+      try { result.hosting = await readHostingUsage(env.DB, id, checkedAt, since); }
       catch { result.hosting = null; }
     }
     return json(result, 200,

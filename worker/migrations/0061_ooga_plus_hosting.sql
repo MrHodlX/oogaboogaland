@@ -11,7 +11,7 @@ CREATE TABLE ooga_plus_hosting (
   used_bytes INTEGER NOT NULL,
   session TEXT NOT NULL,
   lease TEXT NOT NULL UNIQUE,
-  previous TEXT,
+  request_key TEXT NOT NULL,
   started_at INTEGER NOT NULL,
   stop_at INTEGER NOT NULL,
   idle_since INTEGER NOT NULL,

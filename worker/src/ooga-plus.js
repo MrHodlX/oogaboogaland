@@ -69,14 +69,15 @@ export const hostingMonth = (since, now) => {
 };
 
 // The private menu can read a snapshot, never the reservation or its identifiers.
-export const readHostingUsage = async (db, id, now) => {
-  const { results } = await db.prepare(`SELECT action, limit_ms, limit_bytes, used_ms, used_bytes, reset_at,
+export const readHostingUsage = async (db, id, now, since) => {
+  const { start, reset } = hostingMonth(since, now);
+  const { results } = await db.prepare(`SELECT action, limit_ms, limit_bytes, used_ms, used_bytes,
       CASE WHEN closed = 0 AND stop_at > ?2 THEN stop_at END AS stop
-    FROM ooga_plus_hosting WHERE player_id = ?1 AND period_start <= ?2 AND reset_at > ?2
-      AND action <> 'suite.host' ORDER BY action`).bind(id, now).all();
+    FROM ooga_plus_hosting WHERE player_id = ?1 AND period_start <= ?2 AND reset_at > ?3
+      AND action <> 'suite.host' ORDER BY action`).bind(id, now, start).all();
   return results.map(row => {
     const ms = row.limit_ms - row.used_ms, bytes = row.limit_bytes - row.used_bytes;
-    return { action: row.action, ms, bytes, resetAt: row.reset_at, stopAt: row.stop,
+    return { action: row.action, ms, bytes, resetAt: reset, stopAt: row.stop,
       low: ms <= row.limit_ms / 10 || bytes <= row.limit_bytes / 10 };
   });
 };
