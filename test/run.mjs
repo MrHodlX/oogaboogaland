@@ -53429,6 +53429,55 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
   record("timechain keypad phone: in first person every physical key, 1–9, 0, Back, Enter and Directory, is on screen with nothing over it", keys.length === 13 && keys.every((k) => k.on && k.free), JSON.stringify(keys));
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
+// A duel through what the visitor sees of it: another player's card, their challenge, the countdown, lost and challenged again, the first blow's call, the fight, and won.
+const duelPhone = { name: "duel phone", why: "regression: the countdown and FIGHT! lay over both fighters' health, the clock and Yield, VICTORY over the header's buttons and off the top of a phone held sideways, and a player's card over JUMP", run: async (b) => {
+  const bad = [], seen = [], heard = (msg) => `BL.duel.active.debug.heard(${msg})`;
+  await b.evaluate(`(() => { const B = __ooga, N = BL.net, me = B.cavemen.get("portlandhodl"), other = B.cavemen.get("w-s-bitcoin"), p = me.root.position;
+    for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = false;
+    if (document.getElementById("minimap").hidden) document.getElementById("minimap-toggle").click();
+    B.pilot.possess(me); B.advance(0.5, 1 / 60);
+    Object.assign(N.state, { selfId: 1, duel: true }); Object.assign(N.state.self, { x: p.x, y: 0, z: p.z });
+    N.remotes.set(9903, { id: 9903, login: other.traits.name, display: "Maximilian the Bold", body: other.traits.name, bodyKind: "ooga", zone: "outside", x: p.x + 2, y: p.y - me.baseY, z: p.z, yaw: 0, jet: 0, weapon: 0, hp: 100 });
+    B.advance(0.6, 1 / 60); })()`);
+  // FIGHT! may cross the corner map for its single beat; the count may not.
+  // A shown animation stands still at `at` milliseconds while it is measured.
+  const still = (id, at) => `document.getElementById("${id}").getAnimations().forEach((a) => { a.pause(); a.currentTime = ${at}; })`;
+  // The page's clock stands still from a start until the fight, so a count is the same at every size.
+  const start = (id, ahead) => `const now = performance.now(); performance.now = () => now; ` + heard(`{ op: "start", id: ${id}, a: 1, b: 9903, x: BL.net.state.self.x, z: BL.net.state.self.z, at: ${ahead}, now: 0 }`);
+  for (const [when, needs, go, hold = ""] of [
+    ["card", ["duel-target"], "BL.duel.active.select(9903)"],
+    ["challenged", ["duel-invite"], `BL.duel.active.select(0); ${heard('{ op: "challenged", from: 9903 }')}`],
+    ["countdown", ["duel-hud", "yield", "duel-count"], start(5, 2900), still("duel-count", 400)],
+    ["lost", ["duel-result-title", "duel-result-line"], `delete performance.now; ${heard('{ op: "end", id: 5, winner: 9903, reason: "forfeit" }')}`, still("duel-result", 900)],
+    ["lost and challenged", ["duel-invite", "duel-result-title", "duel-result-line"], heard('{ op: "challenged", from: 9903 }'), still("duel-result", 900)],
+    ["first blow", ["duel-hud", "yield", "duel-count"], start(6, 0), still("duel-count", 400)],
+    ["fight", ["duel-hud", "yield"], `delete performance.now; document.getElementById("duel-count").getAnimations().forEach((a) => a.finish()); ${heard('{ op: "hp", id: 6, hp: [62, 41], kind: "shot" }')}`],
+    ["won", ["duel-result-title", "duel-result-line"], heard('{ op: "end", id: 6, winner: 1, reason: "defeat" }'), still("duel-result", 900)],
+    ["over", ["duel-result-title", "duel-result-line"], `${heard('{ op: "start", id: 7, a: 1, b: 9903, x: BL.net.state.self.x, z: BL.net.state.self.z, at: 0, now: 0 }')}; ${heard('{ op: "end", id: 7, reason: "lost" }')}`, still("duel-result", 900)]
+  ]) {
+    await b.evaluate(`(() => { ${go}; __ooga.advance(0.05, 1 / 60); })()`);
+    for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21], [1024, 768], [1280, 800]]) {
+      await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
+      await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+      await b.evaluate("new Promise((done) => { let n = 5; const tick = () => { if (n--) requestAnimationFrame(tick); else done(); }; tick(); })");
+      const at = await b.evaluate(`(() => { ${hold}; const at = {}, add = (name, e) => { if (!e || !e.getClientRects().length || !e.checkVisibility({ visibilityProperty: true })) return;
+          const r = e.getBoundingClientRect(); if (r.width > 1) at[name] = [r.left, r.top, r.right, r.bottom].map(Math.round); };
+        for (const id of ["duel-target", "duel-invite", "duel-hud", "duel-count", "act", "attack-hud", "joy-move", "rail", "weapon-hud", "jetpack-hud", "mode-toggle", "minimap"]) add(id, document.getElementById(id));
+        add("yield", document.querySelector(".duel-yield")); for (const n of ["title", "line"]) add("duel-result-" + n, document.querySelector(".duel-result-" + n));
+        return at; })()`);
+      const names = Object.keys(at), over = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3], wrong = needs.filter((k) => !at[k]).map((k) => `no ${k}`);
+      names.forEach((a, i) => {
+        if (at[a][0] < 0 || at[a][1] < 0 || at[a][2] > w || at[a][3] > h) wrong.push(`${a} off screen`);
+        for (const c of names.slice(i + 1)) if (over(at[a], at[c]) && !(a === "duel-hud" && c === "yield") && !(when === "first blow" && a === "duel-count" && c === "minimap")) wrong.push(`${a} on ${c}${c === "minimap" ? ` ${at[a]} / ${at[c]}` : ""}`);
+      });
+      if (at.yield && w < 1000 && (at.yield[2] - at.yield[0] < 40 || at.yield[3] - at.yield[1] < 40)) wrong.push(`Yield ${at.yield[2] - at.yield[0]}x${at.yield[3] - at.yield[1]}`);
+      if (wrong.length) bad.push(`${when} ${w}x${h} ${wrong.join(", ")}`);
+      seen.push(`${when} ${w}x${h} ${names.map((k) => `${k} ${at[k]}`).join(" ")}`);
+    }
+  }
+  record("duel phone: at every size a player's card, their challenge, the countdown, the fight and its result stand on screen, clear of one another and of every control, with Yield under a thumb", !bad.length, bad.join("; ") || seen.join(" | "));
+} };
+scene("hub", { label: "duel phone", query: "character=portlandhodl&hubcache=keep&pos=0", opts: PHONE_SIZE, steps: [duelPhone] });
 scene("hub", { label: "pet paw phone", query: "character=Bitcoin-Bill&hubcache=keep&pos=0", opts: PHONE_SIZE, steps: [petPawKept] });
 const hockeyOwnEnd = { name: "hockey own end", why: "regression: on an upright phone the hint, the smash meter and the Smash! button lay over the player's own goal and mallet", run: async (b) => {
   if (await b.evaluate("!document.querySelector('[data-intro]:not([hidden])')") === false) await b.key("Enter");

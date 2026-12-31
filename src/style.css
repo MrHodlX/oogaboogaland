@@ -11007,7 +11007,7 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   font-size: 13px;
 }
 .duel-invite { width: min(320px, calc(100vw - 32px)); flex-wrap: wrap; justify-content: center; }
-.duel-hud { flex-direction: column; align-items: stretch; gap: 6px; }
+.duel-hud { position: relative; flex-direction: column; align-items: stretch; gap: 6px; }
 .duel-target[hidden], .duel-invite[hidden], .duel-hud[hidden], .duel-note[hidden] { display: none; }
 .duel-target { flex-direction: row; width: auto; max-height: none; }
 .duel-face { flex: none; width: 36px; height: 36px; }
@@ -11056,6 +11056,13 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
 .duel-button:disabled { opacity: 0.6; cursor: default; }
 .duel-decline, .duel-yield { color: var(--paper); background: var(--stone-lt); }
 .duel-yield { justify-self: end; padding: 3px 10px; background: #b3261e; border-color: #7a1712; font-size: 11px; }
+@media (pointer: coarse) { .duel-yield { min-width: 56px; min-height: 40px; } }
+/* On a short phone held sideways, a player's card and the duel stand between the thumb controls. */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 640px) {
+  .duel-target { width: min(352px, calc(100vw - 244px)); }
+  .duel-hud .duel-bar { width: 90px; }
+  .duel-stack .duel-result { max-width: calc(100vw - 244px); }
+}
 .duel-close {
   width: 28px;
   height: 28px;
@@ -11094,12 +11101,11 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   opacity: 0;
   background: radial-gradient(ellipse at center, rgba(200, 16, 16, 0) 42%, rgba(200, 16, 16, 0.5) 78%, rgba(170, 8, 8, 0.85) 100%);
 }
-/* The count before the first blow and how the duel ended, large over the middle of the view. */
-.duel-count, .duel-result {
-  position: fixed;
+/* The count before the first blow, large under the duel's panel. */
+.duel-count {
+  position: absolute;
   left: 50%;
-  top: 21%;
-  z-index: 31;
+  top: calc(100% + 8px + 0.5em);
   margin: 0;
   pointer-events: none;
   transform: translate(-50%, -50%);
@@ -11112,10 +11118,11 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   color: #ffe27a;
   text-shadow: 0 5px 0 #24100e, -3px 0 0 #24100e, 3px 0 0 #24100e, 0 -3px 0 #24100e, 0 0 26px rgba(0, 0, 0, 0.75);
 }
-.duel-count { font-size: clamp(84px, 20vw, 200px); }
-.duel-count[data-go="true"] { font-size: clamp(56px, 13vw, 140px); color: #ff6a4d; }
-.duel-result { display: grid; justify-items: center; gap: 12px; }
-.duel-result-title { font-size: clamp(46px, 11vw, 128px); letter-spacing: 0.04em; }
+.duel-count { font-size: clamp(60px, min(20vw, 20vh), 200px); }
+.duel-count[data-go="true"] { font-size: clamp(52px, min(13vw, 16vh), 140px); color: #ff6a4d; }
+/* How the duel ended, last in the stack: where the panel was, or under a new challenge. */
+.duel-result { display: grid; justify-items: center; gap: 12px; max-width: 100%; text-align: center; white-space: nowrap; }
+.duel-result-title { font-size: clamp(46px, min(11vw, 17vh), 128px); letter-spacing: 0.04em; }
 .duel-result[data-result="lost"] .duel-result-title { color: #ff5a4d; }
 .duel-result[data-result="draw"] .duel-result-title, .duel-result[data-result="over"] .duel-result-title { color: var(--paper); }
 .duel-result-line {
