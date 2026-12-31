@@ -27,7 +27,7 @@
   // What one cabinet shows: its body, marquee and attract loop.
   const dress = (e, id) => {
     const c = cabinetOf(id), named = gameOf(c);
-    e.game = id; e.cabinet = c; e.frames = framesOf(c); e.shown = -1;
+    e.game = id; e.seat = AC.outdoorSeat(id); e.cabinet = c; e.frames = framesOf(c); e.shown = -1;
     e.body.geometry = AM.cabinetBare(c.index);
     e.screen.visible = !!e.frames;
     if (e.frames) e.screen.geometry = e.frames[0];
@@ -228,8 +228,8 @@
     const prompt = (action, hud, coarse) => {
       if (action.kind === "arcade-cabinet") {
         const e = entries[action.slot], seat = BL.net.cabinetSeats.get(AC.outdoorSeat(e.game)), label = gameOf(e.cabinet).name;
-        hud.hint(seat ? `${label} · ${seat.name} is playing` : `${coarse ? "PLAY" : "Space"}: ${label}`);
-        hud.setAct("PLAY");
+        hud.hint(seat ? `${seat.name} is playing ${label}` : `${coarse ? "PLAY" : "Space"}: ${label}`);
+        hud.setAct(seat ? "IN USE" : "PLAY");
       } else if (action.state === "loading") { hud.hint("Opening Ooga Arcade…"); hud.setAct("WAIT"); }
       else if (action.state === "retry") { hud.hint(coarse ? "The doors stuck. Tap RETRY" : "The doors stuck. Press Space to try again"); hud.setAct("RETRY"); }
       else { hud.hint(coarse ? "Tap ENTER ARCADE to go in" : "Press Space to enter Ooga Arcade"); hud.setAct("ENTER ARCADE"); }
@@ -239,7 +239,10 @@
       const { pilot, world, cabinet, camera, hud } = visit, id = e.game, seat = AC.outdoorSeat(id);
       if (visit.entering() || below(pilot.player)) return;
       const held = BL.net.cabinetSeats.get(seat);
-      if (held && held.player !== BL.net.state.selfId) { hud.toast(`${held.name} is playing · cabinet occupied`); return; }
+      if (held && held.player !== BL.net.state.selfId) {
+        hud.toast(`${held.name} is playing · cabinet occupied`);
+        return;
+      }
       const actor = pilot.player;
       if (!actor) { hud.toast("Choose your Ooga before opening a cabinet"); return; }
       const asked = ++request, at = e.slot;

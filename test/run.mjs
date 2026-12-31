@@ -6101,7 +6101,7 @@ const cloudHopperFailureChecks = async engine => {
     }) },
     cloudHopperHud: { create(options) { callbacks = options; return {
       show(phase, time, scores, latest) { shown = phase; shownScores = scores; shownLatest = latest; },
-      update: noop, setGhost: noop, setHighscores: noop, setHighscoreStatus: noop, setLevels: noop, setRunner: noop, setGuide: noop, setPowers: noop, setGust: noop, setDq: noop, hide: noop, dispose: noop, frameY: 0.4
+      update: noop, courseStatus: noop, setGhost: noop, setHighscores: noop, setHighscoreStatus: noop, setLevels: noop, setRunner: noop, setGuide: noop, setPowers: noop, setGust: noop, setDq: noop, hide: noop, dispose: noop, frameY: 0.4
     }; } } });
   const controllerSource = await readFile(join(root, "src/js/cloud-hopper.js"), "utf8");
   runGame(controllerSource, context);
@@ -12678,9 +12678,10 @@ const gameRulesChecks = async (pokerClub) => {
       && !game.recordArcade("darts", 200, "darts-3") && !game.recordArcade("darts", 200, "hoops-1");
     const reloaded = make(), distinct = reloaded.arcadeBest("darts-1") === 180 && reloaded.arcadeBest("darts-2") === 120;
     const saved = JSON.parse(store.get("oogaboogaland.v1"));
-    Object.assign(saved.arcade.machines, { "darts-1": 541, "darts-3": 100, "hoops-1": -1, "claw-1": "200", "hockey-1": 120 });
+    Object.assign(saved.arcade.machines, { "darts-1": 541, "darts-3": 100, "hoops-1": -1, "claw-1": "200", "hockey-1": 120, "ride-4": 320 });
     store.set("oogaboogaland.v1", JSON.stringify(saved));
-    const checked = make(), clean = Object.keys(checked.state.arcade.machines).length === 1 && checked.arcadeBest("darts-2") === 120
+    const checked = make(), clean = Object.keys(checked.state.arcade.machines).length === 2 && checked.arcadeBest("darts-2") === 120
+      && checked.arcadeBest("ride-4") === 320 && checked.arcadeBest("ride-1") === 0 && !checked.recordArcade("ride", 400, "ride-4")
       && checked.arcadeBest("hockey-1") === 0 && !checked.recordArcade("hockey", 7, "hockey-1");
     record("arcade saves: duplicate machines keep separate bests through reload, never inherit an unattributed legacy aggregate, and reject malformed machine records",
       fresh && first && second && refused && distinct && clean && checked.state.arcade.tickets === 17,
@@ -12690,7 +12691,7 @@ const gameRulesChecks = async (pokerClub) => {
     // The jackpot wheel, from arcade-models.js and its scene half on the builders they load with: the house wins slowly, and every
     // wedge, from a turn at rest and one far round after many spins, stops under the clapper wherever in it the spin
     // aims, after its whole turns and less than one more.
-    for (const name of ["scene", "models", "blaze", "contributor-identities", "activity-repos", "jumbotron-font", "jumbotron", "sign-glyphs", "hub-models", "hockey-wire", "arcade-models", "haunt-models", "ooga-portal-models", "ooga-portal", "arcade-block-watch", "arcade-scene-models", "zipline-models", "zipline"]) runGame(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
+    for (const name of ["scene", "models", "blaze", "contributor-identities", "activity-repos", "jumbotron-font", "jumbotron", "sign-glyphs", "hub-models", "hockey-wire", "arcade-carving", "arcade-models", "haunt-models", "ooga-portal-models", "ooga-portal", "arcade-block-watch", "arcade-program", "arcade-hall-art", "arcade-scene-models", "zipline-models", "zipline"]) runGame(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
     runGame(await readFile(new URL("../src/js/arcade-games.js", import.meta.url), "utf8"), context);
     // The Block Frenzy watch door: signed-in only, it opens Block Frenzy's watch deck, the real portal is crossed from the
     // hall's side within the opening, and the door opens no new way out of the hall.
@@ -12829,7 +12830,10 @@ const gameRulesChecks = async (pokerClub) => {
       return rows.length === expected.length && rows.every(row => expected.includes(row.scoreId));
     });
     record("arcade scores: every carnival and retro machine carries its own permanent registered ID, including duplicates; excluded worlds have no score contract",
-      Object.keys(machines).length === 16 && ids.length === 26 && new Set(ids).size === 26 && registered
+      Object.keys(machines).length === 16 && ids.length === 25 && new Set(ids).size === 25 && registered
+        && L.frames.ride.length === 3 && L.frames.ride.every((r, i) => r.scoreId === "ride-" + (i + 1)
+          && BL.highscoreRules.valid("ride", r.scoreId, 60) && BL.highscoreRules.games.ride.boards.includes(r.scoreId))
+        && BL.highscoreRules.games.ride.boards.includes("ride-4") && !BL.highscoreRules.valid("ride", "ride-4", 60)
         && L.frames.hockey.length === 3 && ["ghost", "poker", "dsb", "hockey"].every(id => BL.highscoreRules.get(id) === null), JSON.stringify({ registered, machines: ids }));
     // Block Frenzy left the stage for its hall: the stage is back to rock's four cabinets on rock's arc and anchors, and
     // Block Frenzy has no cabinet at all.
@@ -22525,7 +22529,7 @@ const donationClientChecks = async () => {
     const window = { BL: {}, addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener() {}, matchMedia: () => ({ matches: false }) }, B = window.BL;
     const page = { window, location: new URL("https://example.org/"), history, URLSearchParams, innerWidth: 1280, innerHeight: 800, document: { title: "", body: element(), getElementById: element, createElement: element, querySelector: () => null } };
     for (const name of ["routes", "router", "arcade-view"]) runInNewContext(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), page);
-    Object.assign(B, { arcadeModels: { SCREEN: { x: 0, y: 1, z: 0, w: 1, h: 0.75, lean: 0 }, cabinet: () => ({ cabinetForeground: { verts: [], faces: [] } }) }, highscoreRules: { cabinets: [] }, arcadePopular: { count() {} },
+    Object.assign(B, { arcadeModels: { CABINETS: [{ retro: -1 }], SCREEN: { x: 0, y: 1, z: 0, w: 1, h: 0.75, lean: 0 }, cabinet: () => ({ cabinetForeground: { verts: [], faces: [] } }) }, highscoreRules: { cabinets: [] }, arcadePopular: { count() {} },
       cloudHopper: { LIFT_SECONDS: 1 }, hud: { toast() {} }, net: { state: {}, subscribe: () => () => {}, leaveCabinet() {} } });
     const place = id => ({ id, stay() {}, camera: { position: { x: 0, y: 1, z: 5 }, target: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 1, z: 0 }, fov: 1 } });
     const scenes = { hub: place("hub"), arcade: place("arcade"), drop: place("drop") };
@@ -35401,7 +35405,7 @@ const arcadeSocialPanels = async (b, label) => {
     const N=BL.net,s=document.getElementById("sheet");
     window.__arcadeSocial={me:N.state.me,room:N.state.room,backend:N.state.backend,saved:localStorage.getItem("oogaboogaland.sheet.v1")};
     N.state.me={id:991,login:"arcade-viewer",display:"Arcade viewer"};N.state.room="live";N.state.backend=true;
-    N.remotes.set(992,{id:992,login:"arcade-neighbor",display:"Arcade neighbor",body:"portlandhodl",zone:"arcade.hall",poseZone:"arcade.hall",x:0,y:0,z:0,voice:true,muted:false});
+    N.remotes.set(992,{id:992,login:"arcade-neighbor",display:"Arcade neighbor",body:"portlandhodl",zone:"arcade.hall",poseZone:"arcade.hall",x:0,y:0,z:0,yaw:0,voice:true,muted:false});
     __ooga.pilot?.freeCursor();window.dispatchEvent(new Event("resize"));
     document.getElementById("rail-menu").click();
     const tab=document.querySelector('[data-panel-name="players"]');
@@ -35422,6 +35426,41 @@ const arcadeSocialPanels = async (b, label) => {
   record(label+": Menu opens Online Oogas during gameplay to mute a nearby player without replacing saved panels",initial.folded&&initial.visible&&initial.hit&&button?.hit&&result.muted&&result.closed&&result.saved,JSON.stringify({initial,button,result}));
 };
 const arcadeMachine = { name: "arcade machine", why: "rule: Space at a carnival machine opens its game, and leaving the game brings the same Ooga back to that machine", run: async (b) => {
+  // Two busy machines in view across repeated scans. Keep following a real
+  // Coconut Toss rack through its bonus and a record arriving during play.
+  const live = await b.evaluate(`(() => {
+    const glass=BL.arcadeGlass, host=()=>({node:BL.scene.createNode(),best:4,burst(){},onEnd(){}});
+    const player=BL.arcadeGames.coconutShy(host()), local=host(), watched=BL.arcadeGames.coconutShy(local);
+    const runs=[{id:981,run:51,slot:0,game:"shy"},{id:982,run:52,slot:0,game:"hoops"}];
+    const exhibits=[watched.exhibit, {player:0,release(){}}], changes=[];
+    const hall={camera:{position:{x:0,y:1,z:3},target:{x:0,z:0}},
+      arcadeDisplays:runs.map((r,i)=>({at:{x:i,z:0},game:r.game,index:0,exhibit:exhibits[i]}))};
+    const link={state:"live",send(m){changes.push(m.runs.slice())}}, now=performance.now();
+    try {
+      glass.update(hall,runs,link,now);
+      glass.update(hall,runs,link,now+310);
+      player.start();
+      const tick=n=>{for(let i=0;i<n;i++)player.update(1/60);};
+      for(const x of [-1.2,0,1.2]) {
+        player.adjust(-2); player.adjust(1+x/1.5); player.act(); tick(32);
+      }
+      tick(35);
+      let bonus=false;
+      for(let i=0;i<240&&!bonus;i++){
+        tick(1);
+        player.guide(label=>{bonus=label==="Bonus in sight";});
+      }
+      if(bonus)player.act();
+      tick(180);
+      glass.picture(981,{run:51,pieces:player.exhibit.capture()});
+      const shown=watched.exhibit.live;
+      local.best=37; watched.stop();
+      glass.update(hall,runs.slice(1),link,now+620);
+      return {bonus,shown,best:watched.exhibit.capture()[0],released:!watched.exhibit.live,changes,other:exhibits[1].player};
+    } finally {glass.clear();}
+  })()`);
+  record("arcade machine: two live games survive a rescan, a dropped bonus stays watchable and leaving restores the latest record",
+    live.bonus && live.shown && live.best===37 && live.released && live.other===982 && JSON.stringify(live.changes)==="[[51,52],[52]]",JSON.stringify(live));
   // Every machine and cabinet uses the same grounded, forward-facing Space gate, on both floors.
   const eligibility = await b.evaluate(`(() => {
     const B=__ooga,a=B.pilot.player,A=B.arcade,rows=[];
@@ -35513,13 +35552,13 @@ const hockeyChosenEnd = { name: "hockey chosen end", why: "regression: the playe
   await untilPage(b,'B.scene === "hockey" && !B.transitioning && B.carnival?.side === 1',20000);
   await b.key("Enter");await untilPage(b,'B.carnival?.phase === "count" || B.carnival?.phase === "play"',5000);
   await b.evaluate(`__ooga.advance(3.5,1/60)`);
-  await b.evaluate(`(() => {const W=BL.hockeyWire,canvas=document.querySelector("canvas"),r=canvas.getBoundingClientRect(),p=__ooga.project(W.TABLES[0][0]+.2,.825,W.TABLES[0][1]-.5,{});canvas.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+p.x,clientY:r.top+p.y,pointerType:"mouse",isPrimary:true,bubbles:true}));__ooga.advance(1/60,1/60);})()`);
+  await b.evaluate(`(() => {const W=BL.hockeyWire,canvas=document.getElementById("scene"),r=canvas.getBoundingClientRect(),p=__ooga.project(W.TABLES[0][0]+.2,.825,W.TABLES[0][1]-.5,{});canvas.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+p.x,clientY:r.top+p.y,pointerType:"mouse",isPrimary:true,bubbles:true}));__ooga.advance(1/60,1/60);})()`);
   const result=await b.evaluate(`(() => {const V=__hockeyEndFixture,W=BL.hockeyWire,B=__ooga,positions=[];const visit=n=>{if(n.geometry===BL.arcadeModels.hockeyPieces().mallet)positions.push(n);for(const c of n.children)visit(c);};BL.scene.updateWorld(BL.scenes.hockey.root);visit(BL.scenes.hockey.root);const host=positions[0]?.world[14],guest=positions[1]?.world[14],hostX=positions[0]?.world[12];return {hostX,end:V.messages.find(m=>m.k==="join")?.e,side:B.carnival.side,pose:V.poses.at(-1),host,guest,center:W.TABLES[0][1],centerX:W.TABLES[0][0],up:BL.scenes.hockey.camera.up.z,phase:B.carnival.phase};})()`);
   await b.evaluate(`__ooga.go("arcade",0)`);await untilPage(b,'B.scene === "arcade" && !B.transitioning',20000);
   await b.evaluate(`(() => {const V=__hockeyEndFixture,N=BL.net,B=__ooga;N.state.me={id:2,login:"portlandhodl",display:"portlandhodl"};N.state.selfId=2;V.forceEnd=1;V.poses.length=0;V.messages.length=0;const p=BL.hockeyWire.seat(0,0,0,{});B.pilot.navigate({position:{x:p.x,y:0,z:p.z},yaw:p.yaw-Math.PI,pitch:.2,dist:4});B.arcade.open("hockey",0);})()`);
   await untilPage(b,'B.scene === "hockey" && !B.transitioning && B.carnival?.shared',20000);
   await b.key("Enter");await untilPage(b,'B.carnival?.phase === "count" || B.carnival?.phase === "play"',5000);await b.evaluate(`__ooga.advance(3.5,1/60)`);
-  await b.evaluate(`(() => {const W=BL.hockeyWire,canvas=document.querySelector("canvas"),r=canvas.getBoundingClientRect(),p=__ooga.project(W.TABLES[0][0]+.2,.825,W.TABLES[0][1]+.5,{});canvas.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+p.x,clientY:r.top+p.y,pointerType:"mouse",isPrimary:true,bubbles:true}));__ooga.advance(1/60,1/60);})()`);
+  await b.evaluate(`(() => {const W=BL.hockeyWire,canvas=document.getElementById("scene"),r=canvas.getBoundingClientRect(),p=__ooga.project(W.TABLES[0][0]+.2,.825,W.TABLES[0][1]+.5,{});canvas.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+p.x,clientY:r.top+p.y,pointerType:"mouse",isPrimary:true,bubbles:true}));__ooga.advance(1/60,1/60);})()`);
   const guest=await b.evaluate(`(() => {const V=__hockeyEndFixture,B=__ooga,W=BL.hockeyWire,positions=[];const visit=n=>{if(n.geometry===BL.arcadeModels.hockeyPieces().mallet)positions.push(n);for(const c of n.children)visit(c);};BL.scene.updateWorld(BL.scenes.hockey.root);visit(BL.scenes.hockey.root);return {side:B.carnival.side,pose:V.poses.at(-1),host:positions[0]?.world[14],guest:positions[1]?.world[14],guestX:positions[1]?.world[12],centerX:W.TABLES[0][0],center:W.TABLES[0][1],up:BL.scenes.hockey.camera.up.z,phase:B.carnival.phase};})()`);
   await b.evaluate(`__ooga.go("arcade",0)`);await untilPage(b,'B.scene === "arcade" && !B.transitioning',20000);
   await b.evaluate(`(() => {const V=__hockeyEndFixture,N=BL.net;N.sendHockey=V.send;N.subscribeHockey=V.subscribe;N.sendPose=V.pose;N.state.me=V.me;N.state.room=V.room;N.state.selfId=V.id;N.state.hockey=V.feature;delete window.__hockeyEndFixture;})()`);
@@ -35541,24 +35580,25 @@ const hockeySharedVisit = { name: "hockey shared visit", why: "contract: lobby, 
     __ooga.go("hockey",0);
   })()`);
   await untilPage(b, 'B.scene === "hockey" && !B.transitioning && B.carnival?.side === 1', 20000);
-  const lobby=await b.evaluate(`({phase:__ooga.carnival.phase,shown:!document.getElementById("hockey-intro").hidden,text:document.querySelector("#hockey-intro .game-intro-kicker").textContent,body:BL.net.state.body,zone:BL.net.state.zone})`);
+  const lobby=await b.evaluate(`({phase:__ooga.carnival.phase,shown:!document.getElementById("hockey-intro").hidden,text:document.querySelector("#hockey-intro .game-intro-kicker").textContent,seats:!!document.querySelector("#hockey-intro #rink-pair:not([hidden])"),canReady:!document.querySelector("#hockey-intro .game-intro-go").disabled,body:BL.net.state.body,zone:BL.net.state.zone})`);
   await b.key("Enter");
   await untilPage(b, 'B.carnival?.phase === "count" || B.carnival?.phase === "play"', 5000);
   await b.evaluate(`__ooga.advance(3.5,1/60)`);
-  await b.evaluate(`(() => {const canvas=document.querySelector("canvas"),rect=canvas.getBoundingClientRect(),p=__ooga.project(16.0,.825,-5.4,{});canvas.dispatchEvent(new PointerEvent("pointermove",{clientX:rect.left+p.x,clientY:rect.top+p.y,pointerType:"mouse",isPrimary:true,bubbles:true}));__ooga.advance(.2,1/60);})()`);
+  await b.evaluate(`(() => {const canvas=document.getElementById("scene"),rect=canvas.getBoundingClientRect(),p=__ooga.project(16.0,.825,-5.4,{});canvas.dispatchEvent(new PointerEvent("pointermove",{clientX:rect.left+p.x,clientY:rect.top+p.y,pointerType:"mouse",isPrimary:true,bubbles:true}));__ooga.advance(.2,1/60);})()`);
   const play=await b.evaluate(`(() => { const V=__hockeyVisit,N=BL.net,C=BL.scenes.hockey.camera;const nodes=[];const walk=n=>{if(n.geometry===BL.arcadeModels.hockeyPieces().mallet)nodes.push(n);for(const child of n.children)walk(child);};walk(BL.scenes.hockey.root);const pixel=()=>{BL.scene.updateWorld(BL.scenes.hockey.root);const m=nodes[1].world;return __ooga.project(m[12],m[13],m[14],{}).x;};const before=pixel();const sim=BL.arcadeGames.airHockey({node:BL.scene.createNode(),aim:{x:0},onEnd(){},burst(){}});sim.shared(true);sim.multiplayer(true);sim.start();const move=V.sent.filter(m=>m.k==="input").at(-1);sim.peerInput(move.x/1000,move.y/1000);sim.update(.1);const a=sim.capture();V.emit({k:"frame",i:0,s:"0123456789abcdef",q:1,a});__ooga.advance(.1,1/60);return {rightPixels:pixel()-before,phase:__ooga.carnival.phase,side:__ooga.carnival.side,overhead:C.position.x===C.target.x&&C.position.z===C.target.z&&C.position.y>C.target.y,upZ:C.up.z,controlsHidden:document.getElementById("carnival-act").hidden&&document.getElementById("carnival-meter").hidden,bestHidden:document.getElementById("carnival-best-box").hidden,inputs:V.sent.filter(m=>m.k==="input").map(m=>m.x),body:N.state.body,zone:N.state.zone,muted:BL.sound.muted,voice:BL.voice.stats.muted,radius:BL.voice.stats.radius,level:BL.voice.stats.receiveLevel,releases:V.releases,peerClears:V.peerClears};})()`);
   await b.key("Escape");
   await b.evaluate(`(() => {const a=[0,660,0,0,0,200,0,2000,1,7,-1,0,-1000,-1000,1,7,0,0];__hockeyVisit.emit({k:"frame",i:0,s:"0123456789abcdef",q:2,a});__ooga.advance(1.5,1/60);})()`);
   const ending=await b.evaluate(`({phase:__ooga.carnival.phase,muted:BL.sound.muted,body:BL.net.state.body,zone:BL.net.state.zone})`);
-  const departed=await b.evaluate(`(() => {__hockeyVisit.emit({k:"table",i:0,s:"0123456789abcdef",phase:"closed"});return {phase:__ooga.carnival.phase,results:document.getElementById("carnival-results").hidden,pause:document.getElementById("carnival-pause").hidden};})()`);
+  const departed=await b.evaluate(`(() => {__hockeyVisit.emit({k:"table",i:0,s:"0123456789abcdef",phase:"closed"});return {phase:__ooga.carnival.phase,results:document.getElementById("carnival-results").hidden,pause:document.getElementById("carnival-pause").hidden,
+    score:[...document.querySelectorAll("#carnival-results #rink-pair span")].map(n=>n.textContent).join("-")};})()`);
   await b.evaluate(`__ooga.go("arcade",0)`);await untilPage(b,'B.scene === "arcade" && !B.transitioning',20000);
   await b.evaluate(`__ooga.go("hockey",0)`);await untilPage(b,'B.scene === "hockey" && !B.transitioning && B.carnival?.side === 1',20000);
   await b.key("Enter");await untilPage(b,'B.carnival?.phase === "count"',5000);
   const earlyEnd=await b.evaluate(`(() => {const a=[0,660,0,0,0,200,0,2000,0,7,-1,0,-1000,-1000,0,7,0,0];__hockeyVisit.emit({k:"frame",i:0,s:"0123456789abcdef",q:2,a});__ooga.advance(1.5,1/60);return __ooga.carnival.phase;})()`);
   await b.evaluate(`__ooga.go("arcade",0)`);await untilPage(b,'B.scene === "arcade" && !B.transitioning',20000);
   const back=await b.evaluate(`(() => {const V=__hockeyVisit,N=BL.net;const r={noSocket:V.noSocket,body:N.state.body,zone:N.state.zone,releases:V.releases,peerClears:V.peerClears,listeners:V.listeners.size,leave:V.sent.filter(m=>m.k==="leave").length,voice:BL.voice.stats.muted,radius:BL.voice.stats.radius,level:BL.voice.stats.receiveLevel,localMute:BL.voice.mutedLocally(900000001),muted:BL.sound.muted};V.off();N.sendHockey=V.send;N.subscribeHockey=V.subscribe;BL.voice.setPeers=V.peers;BL.sound.setMuted(V.muted);BL.voice.setMuted(V.voiceMuted);BL.voice.setRadius(V.radius);BL.voice.setReceiveLevel(V.level);BL.voice.muteLocal(900000001,V.localMute);N.state.me=V.me;N.state.room=V.room;N.state.selfId=V.id;N.state.hockey=V.feature;return r;})()`);
-  record("hockey shared visit: the panel is a two-player lobby, overhead far-side camera and mouse send two-axis input without smash or meter",lobby.shown&&lobby.phase==="intro"&&lobby.text.includes("Both")&&play.side===1&&play.overhead&&play.upZ===1&&play.controlsHidden&&play.bestHidden&&play.inputs.some(x=>x>0)&&Math.abs(play.rightPixels)<1,JSON.stringify({lobby,play}));
-  record("hockey shared visit: ending from the menu reaches results, the body and Arcade voice never drop, mute/radius/volume persist, server close preserves completed results and releases subscriptions",ending.phase==="results"&&back.noSocket&&back.body==="portlandhodl"&&back.zone==="arcade.hall"&&!back.releases&&!back.peerClears&&back.leave===1&&earlyEnd==="results"&&departed.phase==="results"&&!departed.results&&departed.pause&&back.listeners===1&&play.muted&&ending.muted&&back.muted&&play.voice&&back.voice&&back.localMute&&play.radius===10&&back.radius===10&&play.level===.35&&back.level===.35,JSON.stringify({play,ending,departed,earlyEnd,back}));
+  record("hockey shared visit: the panel is a two-player lobby, overhead far-side camera and mouse send two-axis input without smash or meter",lobby.shown&&lobby.phase==="intro"&&lobby.text.includes("Both")&&lobby.seats&&lobby.canReady&&play.side===1&&play.overhead&&play.upZ===1&&play.controlsHidden&&play.bestHidden&&play.inputs.some(x=>x>0)&&Math.abs(play.rightPixels)<1,JSON.stringify({lobby,play}));
+  record("hockey shared visit: ending from the menu reaches results, the body and Arcade voice never drop, mute/radius/volume persist, server close preserves completed results and releases subscriptions",ending.phase==="results"&&back.noSocket&&back.body==="portlandhodl"&&back.zone==="arcade.hall"&&!back.releases&&!back.peerClears&&back.leave===1&&earlyEnd==="results"&&departed.phase==="results"&&!departed.results&&departed.pause&&departed.score==="7-1"&&back.listeners===1&&play.muted&&ending.muted&&back.muted&&play.voice&&back.voice&&back.localMute&&play.radius===10&&back.radius===10&&play.level===.35&&back.level===.35,JSON.stringify({play,ending,departed,earlyEnd,back}));
 } };
 const hockeyPilot = { name: "hockey pilot", why: "rule: the real hockey physics and shared session keep bounded frames, two human controls, interpolation, physical scale and cleanup", run: async b => {
   const result = await b.evaluate(`(() => {
@@ -35621,9 +35661,26 @@ const hockeyPilot = { name: "hockey pilot", why: "rule: the real hockey physics 
     const table={s:"0123456789abcdef",ids:[101,102],phase:"play",e:0};net.hockeyTables=[table,null,null];
     const presentation=B.hockeyPlayers.create({root:poseRoot,games:[poseGame],body:id=>rigs[id-101]});
     const handles={x:0,y:0,z:0}, samples=[];
+    const decks=poseRoot.children.filter(n=>n.geometry===B.arcadeModels.hockeyPieces().platform);
+    // A hand on its mallet is no use if the player gets there through the ice.
+    // Measure the actual posed meshes at both ends, including the end rail.
+    const H=B.arcadeModels.HOCKEY;
+    const clearOfRink=rig=>{
+      for(const part of ["head","torso","legL","legR","armL","armR","forearmL","forearmR"]) {
+        const n=rig.parts[part], m=n.world, v=n.geometry.verts;
+        for(let j=0;j<v.length;j+=3) {
+          const x=m[0]*v[j]+m[4]*v[j+1]+m[8]*v[j+2]+m[12]-W.TABLES[0][0];
+          const z=m[2]*v[j]+m[6]*v[j+1]+m[10]*v[j+2]+m[14]-W.TABLES[0][1];
+          if(Math.abs(x)>H.d*H.scale/2+.12||Math.abs(z)>H.w*H.scale/2+.12)continue;
+          const y=m[1]*v[j]+m[5]*v[j+1]+m[9]*v[j+2]+m[13];
+          if(y<H.y+(Math.abs(z)>=H.w*H.scale/2 ? .08 : 0))return part;
+        }
+      }
+      return null;
+    };
     const pose=r=>JSON.stringify([r.root,...["torso","head","legL","legR","armL","armR","forearmL","forearmR","fingersL","fingersR"].map(k=>r.parts[k]).filter(Boolean)].map(n=>[n.position,n.rotation,n.quaternion,n.scale,n.poseYaw,n.poseLean]));
     let poseRestored=true, lastPose=null;
-    for(const end of [0,1])for(const px of [-1,-.5,0,.5,1])for(const depth of [0,.25,.5,.75,1]) {
+    for(const end of [0,1])for(const px of [-1,-.5,0,.5,1])for(const depth of [0,.125,.25,.375,.5,.625,.75,.875,1]) {
       presentation.restore();
       if(lastPose)poseRestored&&=rigs.every((r,i)=>pose(r)===lastPose[i]);
       table.e=end;poseGame.orientation(end);pointer.x=px;pointer.depth=depth;poseGame.peerInput(-px,depth);poseGame.update(1/60);
@@ -35634,7 +35691,10 @@ const hockeyPilot = { name: "hockey pilot", why: "rule: the real hockey physics 
         poseGame.mallet(side,handles);const r=rigs[side],m=r.parts.fingersR.world;
         const error=Math.hypot(m[12]-handles.x,m[13]-handles.y,m[14]-handles.z);
         const foot=r.root.world,leg=hips[side],fx=foot[12]-foot[4]*leg-W.TABLES[0][0],fz=foot[14]-foot[6]*leg-W.TABLES[0][1];
-        samples.push({end,px,depth,side,error,half:(side^end)?-fz:fz,outside:Math.abs(fx)>=B.arcadeModels.HOCKEY.d*W.SCALE/2||Math.abs(fz)>=B.arcadeModels.HOCKEY.w*W.SCALE/2,scale:r.parts.armR.scale.y,authoredScale:r.armScale,x:r.root.position.x,z:r.root.position.z});
+        const deck=decks[side^end], floor=deck.visible?deck.scale.y:0;
+        const ankle=n=>n.world[13]-n.world[5]*leg-floor;
+        const low=Math.min(ankle(r.parts.legL),ankle(r.parts.legR));
+        samples.push({end,px,depth,side,error,low,clip:clearOfRink(r),behind:Math.abs(fz)>=H.w*H.scale/2,half:(side^end)?-fz:fz,outside:Math.abs(fx)>=B.arcadeModels.HOCKEY.d*W.SCALE/2||Math.abs(fz)>=B.arcadeModels.HOCKEY.w*W.SCALE/2,scale:r.parts.armR.scale.y,authoredScale:r.armScale,x:r.root.position.x,z:r.root.position.z});
       }
     }
     let reversalStep=0,reversalError=0,previousFeet=null;
@@ -35663,7 +35723,7 @@ const hockeyPilot = { name: "hockey pilot", why: "rule: the real hockey physics 
   })()`);
   record("hockey pilot: real two-human physics produces bounded compact frames and both directions of the far mallet", result.invalid===0&&result.frames>10&&result.largest<=256&&result.positive&&result.negative,JSON.stringify(result));
   record("hockey pilot: faster pointer strokes transfer more speed to the puck without a smash",result.slowStrike>0&&result.fastStrike>result.slowStrike&&result.fastStrike<=7501,JSON.stringify({slow:result.slowStrike,fast:result.fastStrike}));
-  record("hockey pilot: small and tall humans keep palm contact across both halves without arm stretch, stand outside their half and restore every joint",result.poseRestored&&result.samples.every(s=>s.error<.003&&s.half>=.17&&s.outside&&s.scale===s.authoredScale),JSON.stringify({restored:result.poseRestored,samples:result.samples}));
+  record("hockey pilot: small and tall players stay behind the ends, clear the rink, keep palm contact without arm stretch and restore every joint",result.poseRestored&&result.samples.every(s=>!s.clip&&(s.depth!==0||Math.abs(s.low)<.025)&&(s.depth!==1||s.low>.025)&&s.error<.003&&s.half>=.17&&s.behind&&s.outside&&s.scale===s.authoredScale),JSON.stringify({restored:result.poseRestored,samples:result.samples.filter(s=>s.clip||s.depth===0||s.depth===1||s.error>=.003||!s.behind)}));
   record("hockey pilot: rapid small reversals keep a continuous stance and immediate rigid palm contact",result.reversalStep<.05&&result.reversalError<.003,JSON.stringify({step:result.reversalStep,error:result.reversalError}));
   record("hockey pilot: returning to the hall restores the walking body even while a cached table still owns its seat",result.hallReleased);
   record("hockey pilot: spectators interpolate two frames without extrapolation; sessions deliver one start and finish and release subscriptions",result.halfway===200&&result.final===400&&result.lifecycle&&result.feedback&&result.noReplay,JSON.stringify(result));
@@ -35692,16 +35752,29 @@ const hockeyPilot = { name: "hockey pilot", why: "rule: the real hockey physics 
   console.log("HOCKEY_MEASURE "+JSON.stringify({...result,samples:undefined,poseSamples:result.samples.length,maxHandError:Math.max(...result.samples.map(s=>s.error))}));
 } };
 const carnivalPlay = (kind, step) => ({ name: `${kind} playthrough`, why: "playthrough: the carnival game runs from its title card through its rounds to results, and saves its best and the tickets it paid", run: async (b) => {
-  // The watchers stand on the machine's floor: a model's root is at its hips, so one put at the floor's height sank
-  // to the waist. Each one's lowest point, at rest on the title card, is within a few centimetres of the floor.
+  // Only a live visitor can be a spectator. Retain the floor check on their actual model (#1193).
   const stood = await b.evaluate(`(() => { const B = window.__ooga, C = B.carnival, S = BL.scene, lows = [];
+    const empty = C.watchers === 0, id = 931155;
+    const peer = { id, login: "table-visitor", display: "Table visitor", body: "w-s-bitcoin", bodyKind: "ooga",
+      zone: "arcade.hall", poseZone: "arcade.hall", x: 2.5, y: C.floor, z: -0.5, yaw: 0, jet: 0, weapon: 0 };
+    peer.poseZone = "outside";
+    BL.net.remotes.set(id, peer); B.advance(0.1, 1 / 60);
+    const waiting = C.watchers === 0;
+    peer.poseZone = peer.zone;
+    B.advance(0.15, 1 / 60);
     S.updateWorld(BL.scenes[B.scene].root);
     const low = (n, out) => { if (!n.visible) return; if (n.geometry && n.geometry.verts) { const m = n.world, q = S.boundsOf(n.geometry);
       for (const x of [q.min[0], q.max[0]]) for (const y of [q.min[1], q.max[1]]) for (const z of [q.min[2], q.max[2]]) out.y = Math.min(out.y, m[1] * x + m[5] * y + m[9] * z + m[13]); }
       for (const c of n.children) low(c, out); };
     for (const r of C.watcherRoots) { const out = { y: Infinity }; low(r, out); lows.push(+(out.y - C.floor).toFixed(3)); }
-    return { floor: C.floor, lows }; })()`);
-  record(`${kind} playthrough: regression: every watcher stands on the floor, not sunk to the waist in it (#1193) or floating`, (kind === "hockey" || stood.lows.length > 0) && stood.lows.every((d) => Math.abs(d) < 0.06), JSON.stringify(stood));
+    const at = C.watcherRoots[0]?.position, placed = at && Math.abs(at.x - peer.x) < 0.01 && Math.abs(at.z - peer.z) < 0.01;
+    peer.x += 1; peer.z += 0.5; B.advance(0.7, 1 / 60);
+    const moved = at && Math.abs(at.x - peer.x) < 0.01 && Math.abs(at.z - peer.z) < 0.01;
+    peer.zone = peer.poseZone = "outside"; B.advance(0.1, 1 / 60);
+    const gone = !C.watchers;
+    BL.net.remotes.delete(id); B.advance(0.1, 1 / 60);
+    return { empty, waiting, placed, moved, gone, floor: C.floor, lows }; })()`);
+  record(`${kind} playthrough: regression: every watcher stands on the floor, not sunk to the waist in it (#1193) or floating`, stood.empty && stood.waiting && stood.placed && stood.moved && stood.gone && stood.lows.length === 1 && stood.lows.every((d) => Math.abs(d) < 0.06), JSON.stringify(stood));
   const before = await b.evaluate("window.__ooga.game.state.arcade.tickets");
   await b.key("Enter");
   await b.evaluate("window.__ooga.advance(3.5, 1 / 60)");
@@ -35746,8 +35819,9 @@ const carnivalEnd = (kind, name) => ({ name: `${kind} results on a phone`, why: 
   for (let i = 0; i < 400 && (await b.evaluate("window.__ooga.carnival.phase")) === "play"; i++) { await b.key(" "); await b.evaluate("window.__ooga.advance(0.4, 1 / 60)"); }
   await b.evaluate("window.__ooga.advance(1.5, 1 / 60)");
   const look = () => b.evaluate(`(() => { const c = document.getElementById("carnival-results"), t = document.getElementById("carnival-title"), r = c.getBoundingClientRect(), on = (e) => { const q = e.getBoundingClientRect(), h = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return !!h && (h === e || e.contains(h)); };
-    const own = [...t.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(""), label = getComputedStyle(t, "::after").content.replaceAll('"', "");
-    return { phase: __ooga.carnival.phase, title: own + label, buttons: [...c.querySelectorAll(".actions button")].map(on), top: c.scrollTop, x: r.x + r.width / 2, y: r.y + 100, H: innerHeight, foot: r.bottom }; })()`);
+    const title = t.getAttribute("aria-label"), sign = t.querySelector("svg.sign"), buttons = [...c.querySelectorAll(".actions button")];
+    const lettered = !!sign && sign.getBoundingClientRect().width > 0 && sign.isEqualNode(BL.signGlyphs.lettering(${JSON.stringify(name)}));
+    return { phase: __ooga.carnival.phase, title, lettered, actions: buttons.map(b => b.dataset.action).join(), buttons: buttons.map(on), top: c.scrollTop, x: r.x + r.width / 2, y: r.y + 100, H: innerHeight, foot: r.bottom }; })()`);
   const first = await look(), touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   await touch("touchStart", [{ x: first.x, y: first.y + 40 }]);
   for (let i = 1; i <= 6; i++) { await touch("touchMove", [{ x: first.x, y: first.y + 40 - i * 18 }]); await b.sleep(16); }
@@ -35755,7 +35829,8 @@ const carnivalEnd = (kind, name) => ({ name: `${kind} results on a phone`, why: 
   const after = await look();
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
   record(`${kind} results on a phone: on its side the card has the game's own name, both buttons under a finger before and after a drag, and the drag scrolls the rest`,
-    first.phase === "results" && first.title === name && first.foot <= first.H && first.buttons.length === 2 && first.buttons.every(Boolean) && first.top === 0 && after.top > 20 && after.buttons.every(Boolean), JSON.stringify({ first, after }));
+    first.phase === "results" && first.title === name && first.lettered && first.foot <= first.H && first.actions === "carnival-again,carnival-practice,leave" &&
+    after.actions === first.actions && first.buttons.every(Boolean) && first.top === 0 && after.top > 20 && after.buttons.every(Boolean), JSON.stringify({ first, after }));
 } });
 const carnivalPhone = (kind) => ({ name: `${kind} phone layout`, why: "regression: a retro game's screen was drawn off its cabinet's glass wherever the overlay's density is not the device's (from 28 November 2026), and on a phone on its side the button stood on the flippers and the player", run: async (b) => {
   const seen = [];
@@ -35767,7 +35842,11 @@ const carnivalPhone = (kind) => ({ name: `${kind} phone layout`, why: "regressio
     seen.push(await b.evaluate(`(() => { const B = __ooga, proto = CanvasRenderingContext2D.prototype, draw = proto.drawImage, layer = document.getElementById("overlay"), bad = []; let at = null;
       proto.drawImage = function (img, ...rest) { if (this.canvas === layer && img.width === 160 && img.height === 120) { const m = this.getTransform(), k = layer.width / innerWidth; at = { left: m.e / k, top: m.f / k, right: (m.e + m.a * 160) / k, bottom: (m.f + m.d * 120) / k }; } return draw.call(this, img, ...rest); };
       try { B.advance(0.1, 1 / 60); } finally { proto.drawImage = draw; }
-      const left = layer.getContext("2d").getTransform().a, side = innerWidth > innerHeight, boxes = ["#carnival-act", "#carnival-coach", "#carnival-meter", ".carnival-scores", "#carnival .race-hud-right"].map((q) => [q, document.querySelector(q)]).filter(([, e]) => e.getClientRects().length).map(([q, e]) => [q, e.getBoundingClientRect()]);
+      const left = layer.getContext("2d").getTransform().a, side = innerWidth > innerHeight;
+      // Retro games paint their counters inside the playfield. Their HUD carries the next star and the exit.
+      const required = ["#carnival-act", ".carnival-scores", "#arcade-end", ${RETRO.includes(kind)} ? "#carnival-next" : "#carnival .race-hud-right"];
+      const boxes = [...required, "#carnival-coach", "#carnival-meter"].map((q) => [q, document.querySelector(q)]).filter(([, e]) => e.getClientRects().length).map(([q, e]) => [q, e.getBoundingClientRect()]);
+      for (const q of required) if (!boxes.some(([name]) => name === q)) bad.push(q + " missing");
       if (Math.abs(left - layer.width / innerWidth) > 0.02) bad.push("the overlay left at " + left);
       for (const [q, r] of boxes) { if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(q + " off screen");
         if (side && r.top > innerHeight / 2 && r.left < innerWidth / 2 + innerHeight * 0.29) bad.push(q + " over the machine");
@@ -44299,6 +44378,17 @@ scene("bifrost", { label: "poker round trip", query: "character=portlandhodl", s
 scene("bifrost", { label: "secret cold storage way", url: hubPage(src, "character=portlandhodl&jetpack=1"), steps: [secretColdStorage] });
 scene("bifrost", { label: "canvas2d", url: hubPage(src, "canvas2d=1"), steps: [bifrostCanvas] });
 // Exercise the real Cloud Hopper controls between measured frames, including result-card starts.
+const stageFeed = async (b, id) => {
+  const result = await b.evaluate(`(() => {
+    const scene=BL.scenes[${JSON.stringify(id==="cloud-hopper"?"hub":id)}], surface=document.createElement("canvas");
+    surface.width=320;surface.height=240;
+    const ctx=surface.getContext("2d");
+    ctx.drawImage=()=>{throw Error("Stage cabinet sampled an image or player canvas");};
+    scene.drawArcade(ctx);
+    return scene.arcadeShow;
+  })()`);
+  record(`cabinet ${id}: active play draws on isolated glass without sampling the player's view`,result===id, String(result));
+};
 const cloudCabinetJourney = async (b, dir, shape) => {
   await b.evaluate(`window.__cabinetRaf = requestAnimationFrame; window.requestAnimationFrame = () => 0`);
   await b.sleep(50); // Let the already queued frame finish; advance now owns the displayed frames.
@@ -44328,12 +44418,17 @@ const cloudCabinetJourney = async (b, dir, shape) => {
     await b.evaluate(`window.requestAnimationFrame=window.__cabinetRaf;document.dispatchEvent(new Event('visibilitychange'))`);
     await arcadeSocialPanels(b, `cabinet cloud-hopper ${shape}`);
     await b.evaluate(`window.requestAnimationFrame=()=>0`); await b.sleep(50);
-    const finish = async won => b.evaluate(`(() => { const B=__ooga,H=BL.scenes.hub.debug.cloudHopper,a=H.actor;
-      a.hop=.1;a.hopV=1;H.postUpdate();
-      ${won ? "B.setPileLevel(0); B.advance(.1,1/60); Object.assign(a.root.position,{x:0,y:B.altar.height+.23+a.baseY,z:0});a.hop=a.hopV=0;" : "a.root.position.y=-1000;a.hopV=-20;"}
-      H.postUpdate(); B.advance(1/60,1/60);
-    })()`);
     const rides = [];
+    const finish = async won => {
+      await b.evaluate(`(() => { const H=BL.scenes.hub.debug.cloudHopper;
+        H.actor.hop=.1;H.actor.hopV=1;H.postUpdate();
+      })()`);
+      if (shape==="desktop" && !rides.length) await stageFeed(b,"cloud-hopper");
+      await b.evaluate(`(() => { const B=__ooga,H=BL.scenes.hub.debug.cloudHopper,a=H.actor;
+        ${won ? "B.setPileLevel(0); B.advance(.1,1/60); Object.assign(a.root.position,{x:0,y:B.altar.height+.23+a.baseY,z:0});a.hop=a.hopV=0;" : "a.root.position.y=-1000;a.hopV=-20;"}
+        H.postUpdate(); B.advance(1/60,1/60);
+      })()`);
+    };
     for (const [label, won, action] of [['death',false,'Play again'],['complete',true,'Replay'],['levels',true,'Play level 2']]) {
       await finish(won); const result = await shot(label);
       if(label==='levels') {
@@ -44434,6 +44529,12 @@ const cabinetVisit = id => ({ name: `cabinet ${id}`, why: "rule: each cabinet co
   if (id !== "cloud-hopper") {
     await arcadeSocialPanels(b, `cabinet ${id} ${shape}`);
     await b.screenshot(join(dir, `${id}-${shape}-play.png`));
+    if (shape==="desktop" && ["drop","orbit","mine"].includes(id)) {
+      // A cabinet can expand into the roof or builder before a run starts.
+      if (id==="drop") await b.evaluate(`__ooga.drop.jumpNow()`);
+      if (id==="orbit") await b.evaluate(`__ooga.orbit.launch()`);
+      await stageFeed(b,id);
+    }
     await b.evaluate(`__ooga.go('arcade')`);
   }
   const returned = await untilPage(b, `B.scene === 'arcade' && !B.transitioning`, 30000);

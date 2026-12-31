@@ -28,7 +28,7 @@
     billiards: { max: 200, machines: ["billiards-1", "billiards-2"] },
     darts: { max: 540, machines: ["darts-1", "darts-2"] },
     pinball: { max: 9999999, machines: ["pinball-1", "pinball-2"] },
-    ride: { max: 9999, machines: ["ride-1", "ride-2", "ride-3", "ride-4"] },
+    ride: { max: 9999, machines: ["ride-1", "ride-2", "ride-3"], boards: ["ride-1", "ride-2", "ride-3", "ride-4"] },
     invaders: { max: 50000, machines: ["invaders-1"] },
     snake: { max: 120000, machines: ["snake-1"] },
     pong: { max: 99999, machines: ["pong-1"] },
@@ -43,6 +43,8 @@
     game.direction ||= "desc";
     game.unit ||= "points";
     game.version = 1;
+    // Read records from removed stations too. Only machines still on the floor accept new results.
+    game.boards = Object.freeze(game.boards || game.machines);
     Object.freeze(game.machines);
     Object.freeze(game);
   }

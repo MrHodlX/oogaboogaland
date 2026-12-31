@@ -30,7 +30,7 @@ them. Every duplicate has its own record.
 | Pool | `billiards-1`, `billiards-2` | Highest score |
 | Darts | `darts-1`, `darts-2` | Highest score |
 | Pinball | `pinball-1`, `pinball-2` | Highest score |
-| Rides | `ride-1` through `ride-4` | Highest score |
+| Beast Ride | `ride-1`, `ride-2` and `ride-3` each record the full run. `ride-4` remains readable. | Highest score |
 | Retro cabinets | `invaders-1`, `snake-1`, `pong-1`, `stampede-1`, `flap-1`, `breaker-1`, `dash-1`, `stacker-1` | Highest score, one game row each |
 
 Ghost Hunters, Ember Den poker and every DSB Land game are excluded. The jackpot wheel

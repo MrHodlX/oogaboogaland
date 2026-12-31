@@ -21,10 +21,10 @@
       || data.direction !== game.direction || data.unit !== game.unit || !Number.isSafeInteger(data.revision) || data.revision < 0
       || !isObject(data.highscores) || !isObject(data.achieved)) return null;
     const keys = Object.keys(data.highscores), highscores = Object.create(null), achieved = Object.create(null);
-    if (keys.length > (game.scoreType === "ooga" ? rules.MAX_PLAYERS : game.machines.length)) return null;
+    if (keys.length > (game.scoreType === "ooga" ? rules.MAX_PLAYERS : game.boards.length)) return null;
     for (const key of keys) {
       const score = data.highscores[key], at = data.achieved[key];
-      if (!(game.scoreType === "ooga" ? validLogin(key) : game.machines.includes(key))
+      if (!(game.scoreType === "ooga" ? validLogin(key) : game.boards.includes(key))
         || !Number.isSafeInteger(score) || score <= 0 || score > game.max || !Number.isSafeInteger(at) || at < 0) return null;
       highscores[key] = score;
       achieved[key] = at;

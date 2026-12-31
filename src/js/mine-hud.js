@@ -124,7 +124,7 @@
       root: $("mine"), shop: $("mine-shop"), tabs: $("mine-tabs"), tiles: $("mine-tiles"), tip: $("mine-tip"), best: $("mine-best"),
       ops: $("mine-ops"), mined: $("mine-mined"), clock: $("mine-clock"), goal: $("mine-goal-fill"), liveScore: $("mine-live-score"), ticker: $("mine-ticker"),
       heatStrip: [...document.querySelectorAll("#mine-heat-strip span")], mini: $("mine-mini"), miniMined: $("mine-mini-mined"), miniProfit: $("mine-mini-profit"), miniClock: $("mine-mini-clock"), miniJobs: $("mine-mini-jobs"),
-      stepCount: $("mine-step-count"), stepText: $("mine-step-text"), hashprice: $("mine-hashprice"),
+      forecast: $("mine-forecast"), required: $("mine-required"), stepCount: $("mine-step-count"), stepText: $("mine-step-text"), hashprice: $("mine-hashprice"),
       earn: $("mine-earn"), burn: $("mine-burn"), profit: $("mine-profit"), offer: $("mine-offer"), offerText: $("mine-offer-text"),
       bananas: $("mine-bananas"), debt: $("mine-debt"), sats: $("mine-sats"), sell: $("mine-sell"), price: $("mine-price"), trend: $("mine-trend"),
       hash: $("mine-hash"), share: $("mine-share"), diff: $("mine-diff"), retarget: $("mine-retarget"), reward: $("mine-reward"), halving: $("mine-halving"),
@@ -153,9 +153,9 @@
       target.addEventListener(type, fn, opts);
       listeners.push(() => target.removeEventListener(type, fn, opts));
     };
-    // On narrow screens the two drawers share one full-width slot. Leave the
+    // Keep a clear view of the cave when two drawers would cover most of it. Leave the
     // opening click to the HUD and fold the other drawer before it opens.
-    const narrow = matchMedia("(max-width: 720px)");
+    const narrow = matchMedia("(max-width: 1040px)");
     const fitDrawers = () => {
       if (narrow.matches && el.ops.dataset.folded !== "true") el.shop.dataset.folded = "true";
     };
@@ -163,7 +163,7 @@
     on(narrow, "change", fitDrawers);
     // On a touch screen the intro's key hints read as buttons.
     if (coarse) for (const n of el.intro.querySelectorAll("[data-coarse]")) n.textContent = n.dataset.coarse;
-    for (const node of [el.mined, el.clock, el.liveScore, el.stepCount, el.stepText, el.hashprice, el.earn, el.burn, el.profit, el.offerText, el.bananas, el.debt, el.sats, el.price, el.trend, el.miniMined, el.miniProfit, el.miniClock, el.miniJobs,
+    for (const node of [el.forecast, el.required, el.mined, el.clock, el.liveScore, el.stepCount, el.stepText, el.hashprice, el.earn, el.burn, el.profit, el.offerText, el.bananas, el.debt, el.sats, el.price, el.trend, el.miniMined, el.miniProfit, el.miniClock, el.miniJobs,
       el.hash, el.share, el.diff, el.retarget, el.reward, el.halving, el.next, el.grid, el.gridNote, el.contractNote, el.kw, el.own,
       el.crackNote, el.loanNote, el.alertText, el.alertLeft, el.eventText, el.center, el.batteryText, ...chambers.map((c) => c.note)]) {
       if (!node.firstChild) node.append("");
@@ -448,6 +448,19 @@
       flashA = !flashA;
       node.dataset.flash = flashA ? "a" : "b";
     };
+    const seam = $("mine-vein"), seamBar = $("mine-cut"), pct = Array.from({ length: 101 }, (_, i) => i + "%");
+    const setVein = (s, sim) => {
+      if (changed("seam", s.vein)) {
+        seam.hidden = s.vein < 3;
+        if (!seam.hidden) {
+          seamBar.firstElementChild.style.left = s.vein === 3 ? "49%" : "21%";
+          seamBar.firstElementChild.style.width = s.vein === 3 ? "32%" : "20%";
+          seam.children[2].textContent = "Bank +" + money(sim.veinValue());
+          seam.children[3].textContent = "Drill +" + money(2 * sim.veinValue());
+        }
+      }
+      if (!seam.hidden) seamBar.lastElementChild.style.left = pct[Math.round(sim.veinCursor() * 100)];
+    };
     const setStrip = (s, sim) => {
       if (rate !== s.rate) {
         rate = s.rate;
@@ -466,6 +479,14 @@
         setText(el.clock, clock(left));
         setState(el.clock, left < 300 ? "warn" : "ok");
       }
+      // The goal counts coins mined, even after they are sold. Compare
+      // expected output at this instant to the pace needed before the bell.
+      const needed = Math.max(0, R.GOAL_SATS - s.minedSats) / 1e8;
+      const pace = s.price > 0 ? s.income * 60 / s.price : 0;
+      const target = needed * 60 / Math.max(1, left);
+      if (changed("pace", pace ? Math.round(pace * 100) : -1)) setText(el.forecast, !pace ? "No active hash" : pace < 0.005 ? "Est. <0.01/min" : `Est. ${pace.toFixed(2)}/min`);
+      if (changed("needed", Math.ceil(target * 100))) setText(el.required, needed ? `Need ${(Math.ceil(target * 100) / 100).toFixed(2)} coin/min` : "Goal reached");
+      setState(el.forecast, pace >= target ? "good" : "warn");
       let step = GOALS.length;
       for (let i = 0; i < GOALS.length; i++) if (!GOALS[i][1](s)) {
         step = i;
@@ -589,8 +610,8 @@
 
       const crackLeft = R.CRACK.cap - s.crackUsed;
       setFlag(el.crack, "disabled", crackLeft <= 0);
-      if (changed("crack", crackLeft > 0 ? crackLeft : -Math.ceil(Math.max(0, s.crackReset - s.time)))) {
-        setText(el.crackNote, crackLeft > 0 ? `+${money(R.CRACK.bananas)} · ${crackLeft} left` : `rock rests ${clock(Math.max(0, s.crackReset - s.time))}`);
+      if (changed("crack", crackLeft > 0 ? 5 * crackLeft + s.vein : -Math.ceil(Math.max(0, s.crackReset - s.time)))) {
+        setText(el.crackNote, crackLeft > 0 ? `+${money(R.CRACK.bananas)} · ${crackLeft} left${s.vein < 3 ? ` · Seam ${s.vein}/3` : ""}` : `rock rests ${clock(Math.max(0, s.crackReset - s.time))}`);
       }
       if (s.loan > 0) {
         const due = Math.max(0, Math.ceil(s.loanDue - s.time));
@@ -753,6 +774,7 @@
       if (el.ticker) el.ticker.hidden = section !== "run";
       // On a phone both panels start folded, so the sticks and the cave are clear; the edge tabs bring them back.
       if (section === "run" && coarse) el.shop.dataset.folded = el.ops.dataset.folded = "true";
+      else if (section === "run") fitDrawers();
       if (section !== "run") {
         el.event.hidden = true;
         el.card.hidden = true;
@@ -816,7 +838,7 @@
       setPlayer: (name) => {
         el.who.textContent = `You are @${name}`;
       },
-      el, setSection, setStrip, setJobs, setEvent, refreshPalette, showCard, center, milestone, ticker, results, showBest, showTab, showOps,
+      el, setSection, setVein, setStrip, setJobs, setEvent, refreshPalette, showCard, center, milestone, ticker, results, showBest, showTab, showOps,
       setPaused: (paused) => el.pause.setAttribute("aria-pressed", String(paused)),
       setMuted: (muted) => el.mute.setAttribute("aria-pressed", String(muted)),
       get dragging() {

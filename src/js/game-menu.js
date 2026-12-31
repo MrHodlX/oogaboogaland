@@ -123,6 +123,9 @@
     const listHere = (scene, name) => {
       const own = BL.scenes[scene];
       here = (own && own.menuItems && own.menuItems()) || [];
+      if (scene === "arcade" || BL.gameNet.offers(BL.arcadeProgram.kind)) {
+        here = [...here, { label: "Ooga Arcade · Games & live play", take: () => BL.arcadeLive.open() }];
+      }
       hereList.hidden = !here.length;
       hereList.setAttribute("aria-label", name);
       hereList.replaceChildren();

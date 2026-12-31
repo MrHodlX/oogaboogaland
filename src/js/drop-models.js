@@ -99,14 +99,15 @@
   });
   // Unit-radius hoop in the xz plane; the scene scales each ring's node to its radius.
   const HOOP_SIDES = 6, HOOP_TUBE = 0.07;
-  const hoop = cached(() => {
-    const profile = [];
+  const hoopShape = (rescue) => {
+    const profile = [], tube = rescue ? 0.125 : HOOP_TUBE;
     for (let i = 0; i <= HOOP_SIDES; i++) {
       const a = i / HOOP_SIDES * Math.PI * 2;
-      profile.push([1 + Math.cos(a) * HOOP_TUBE, Math.sin(a) * HOOP_TUBE]);
+      profile.push([1 + Math.cos(a) * tube, Math.sin(a) * tube]);
     }
-    return noShadow(lathe({ profile, segments: 28, color: (t) => t < 0.5 ? "#ffd27a" : "#e0b53a", emissive: 0.75 }));
-  });
+    return noShadow(lathe({ profile, segments: 28, color: rescue ? "#31f3cd" : (t) => t < 0.5 ? "#ffd27a" : "#e0b53a", emissive: 0.75 }));
+  };
+  const hoop = cached(() => hoopShape(false)), rescueHoop = cached(() => hoopShape(true));
   const CANOPY = { radius: 3.1, rise: 2.8, gores: 16 };
   // A rounder dome: more rings, the skirt tucking in a little at the rim like a filled canopy.
   const CANOPY_PROFILE = [[0, 1.55], [0.6, 1.5], [1.2, 1.36], [1.8, 1.12], [2.35, 0.8], [2.8, 0.4], [3.1, 0.05], [3.0, -0.12]];
@@ -171,5 +172,5 @@
     out.ax = ax;
     out.az = az;
   };
-  BL.dropModels = { PLANE, CANOPY, PARK_PITCH, SIGN_AT, roofSign, plane, planeBody, propeller, windsock, hoop, canopy, pack, target, streak, hole, roofSpot };
+  BL.dropModels = { PLANE, CANOPY, PARK_PITCH, SIGN_AT, roofSign, plane, planeBody, propeller, windsock, hoop, rescueHoop, canopy, pack, target, streak, hole, roofSpot };
 })();

@@ -39,14 +39,14 @@
   const DRAG_START = 6, LONG_PRESS = 380;
   // onInsert(id, at) / onMoveTo(from, at) take stack indices, 0 at the bottom.
   // slots() gives the rocket's part boundaries on screen, bottom up, as { x, reach, ys } or null.
-  const create = ({ best, onAdd, onMove, onRemove, onSelect, onPreset, onPilot, onInsert, onMoveTo, slots, sharedBest = () => null }) => {
+  const create = ({ best, onAdd, onMove, onRemove, onSelect, onPreset, onUndo, onPilot, onInsert, onMoveTo, slots, sharedBest = () => null }) => {
     const el = {
-      root: $("orbit"), build: $("orbit-build"), clear: $("orbit-clear"), tabs: $("orbit-tabs"), dv: $("orbit-dv"), dvFill: $("orbit-dv-fill"), twr: $("orbit-twr"), twrFill: $("orbit-twr-fill"), rocket: $("orbit-rocket"), palette: $("orbit-parts"), stack: $("orbit-stack"), presets: $("orbit-presets"),
+      root: $("orbit"), build: $("orbit-build"), clear: $("orbit-clear"), undo: $("orbit-undo"), tabs: $("orbit-tabs"), dv: $("orbit-dv"), dvFill: $("orbit-dv-fill"), twr: $("orbit-twr"), twrFill: $("orbit-twr-fill"), rocket: $("orbit-rocket"), palette: $("orbit-parts"), stack: $("orbit-stack"), presets: $("orbit-presets"),
       stats: $("orbit-stats"), problems: $("orbit-problems"), bill: $("orbit-bill"), launch: $("orbit-launch"), medal: $("orbit-medal"), help: $("orbit-help"),
       strip: $("orbit-strip"), alt: $("orbit-alt"), speed: $("orbit-speed"), stage: $("orbit-stage"), stages: $("orbit-stages"),
       fuel: $("orbit-fuel"), push: $("orbit-push"), heat: $("orbit-heat"), shield: $("orbit-shield"), stress: $("orbit-stress"), altFill: $("orbit-alt-fill"), altNow: $("orbit-alt-now"),
       center: $("orbit-center"), notice: $("orbit-notice"), gauge: $("orbit-gauge"), needle: $("orbit-needle"),
-      results: $("orbit-results"), score: $("orbit-score"), summary: $("orbit-summary"), final: $("orbit-final"), finalScore: $("orbit-final-score"), finalMedal: $("orbit-final-medal"), finalBest: $("orbit-final-best"), buildBtn: $("orbit-build-btn"), mute: $("orbit-mute"), pilot: $("orbit-pilot"), pilotName: $("orbit-pilot-name"), evaBtn: $("orbit-eva"), mission: $("orbit-mission")
+      results: $("orbit-results"), score: $("orbit-score"), summary: $("orbit-summary"), final: $("orbit-final"), finalScore: $("orbit-final-score"), finalMedal: $("orbit-final-medal"), finalBest: $("orbit-final-best"), buildBtn: $("orbit-build-btn"), mute: $("orbit-mute"), pilot: $("orbit-pilot"), pilotName: $("orbit-pilot-name"), evaBtn: $("orbit-eva"), mission: $("orbit-mission"), ring: $("orbit-ring")
     };
     const listeners = [];
     const sharedBuild = document.createElement("p"), sharedResult = document.createElement("p");
@@ -113,6 +113,7 @@
       for (const [k, t] of tabs) t.setAttribute("aria-pressed", String(k === kind));
     };
     const presetCards = [];
+    on(el.undo, "click", () => { el.undo.blur(); onUndo(); });
     on(el.clear, "click", () => {
       el.clear.blur();
       onPreset(null);
@@ -149,7 +150,7 @@
       presetCards.length = 0;
       el.presets.replaceChildren(...rocketParts.PRESETS.map((preset) => {
         const st = rocketParts.stats(preset.stack), b = button("", "orbit-preset", () => onPreset(preset.name));
-        b.append(span(preset.name, "orbit-preset-name"), span(`${st.stages.filter((x) => x.dv > 0).length} stage${st.stages.filter((x) => x.dv > 0).length > 1 ? "s" : ""}\n${Math.round(st.dv)} to spend`, "orbit-preset-note"));
+        b.append(span(preset.name, "orbit-preset-name"), span(`${st.stages.filter((x) => x.dv > 0).length} stage${st.stages.filter((x) => x.dv > 0).length > 1 ? "s" : ""}\n${st.cost} bananas`, "orbit-preset-note"));
         presetCards.push({ b, stack: preset.stack.join(",") });
         return b;
       }));
@@ -269,10 +270,14 @@
         li.textContent = t;
         return li;
       }));
-      if (!check.problems.length && stack.length) {
+      if (!check.problems.length && !check.warnings.length && stack.length) {
         const li = document.createElement("li");
-        li.dataset.warn = "ok";
-        li.textContent = `Ready to fly. A cheaper rocket that still makes it scores thrift.`;
+        const short = stats.dv < rocketParts.TOP_DV, weak = stats.liftoff < 1, unsteady = stats.stability < 0;
+        li.dataset.warn = weak || short || unsteady ? "warn" : "ok";
+        li.textContent = weak ? "Too heavy to lift. Use a stronger first engine or shed mass." :
+          short ? "Short of orbital speed. Add fuel to a liquid engine or reduce mass." :
+          unsteady ? "Wobbly after separation. Make small steering corrections." :
+          "Ready to fly. Try a cheaper build to earn thrift.";
         el.problems.append(li);
       }
       el.launch.disabled = !check.ok;

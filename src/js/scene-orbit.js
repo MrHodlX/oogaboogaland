@@ -102,6 +102,13 @@
   const selection = { pilot: contributors.roster[0].name, assist: true };
   // No lean off the pad, tipping as the air thins to LEAN_MAX 40 deg; autopilot flies it while A and D are idle.
   const LEAN_FROM = 50, LEAN_OVER = 160, LEAN_CURVE = 0.55, LEAN_MAX = 40 * Math.PI / 180;
+  // Each altitude is a one-way checkpoint. Steer the nose into its ring as you cross.
+  const gates = [
+    { alt: 112, lean: 17, arc: 8, label: "Fuel ring 1 · 17° at 112" },
+    { alt: 224, lean: 51, arc: 7, label: "Fuel ring 2 · 51° at 224" },
+    { alt: 355, lean: 31, arc: 6, label: "Fuel ring 3 · 31° at 355" }
+  ];
+  let gate = 0, hits = 0, shownGate = -1;
   const leanTarget = (alt) => Math.pow(clamp((alt - LEAN_FROM) / LEAN_OVER, 0, 1), LEAN_CURVE) * LEAN_MAX;
 
   // One visit's state: made in enter, dropped in leave.
@@ -280,6 +287,21 @@
   const markSelected = () => {
     for (let i = 0; i < view.parts.length; i++) view.parts[i].node.highlight = i === selected ? 0.55 : 0;
   };
+  // A short undo history for pad edits. Keep part IDs, never meshes or saved builds.
+  const edits = [];
+  const rememberBuild = () => {
+    if (edits.length === 16) edits.shift();
+    edits.push({ parts: stack.slice(), selected });
+    rhud.el.undo.disabled = false;
+  };
+  const undoBuild = () => {
+    if (phase !== "build" || !edits.length) return;
+    const previous = edits.pop();
+    stack.length = 0; stack.push(...previous.parts);
+    selected = previous.selected;
+    rhud.el.undo.disabled = !edits.length;
+    refreshBuilder();
+  };
   const refreshBuilder = () => {
     rebuildView();
     rhud.renderStack(stack, selected, rocketParts.check(stack), rocketParts.stats(stack));
@@ -291,6 +313,7 @@
       hud.toast(`The pad holds ${rocketParts.MAX_PARTS} parts`);
       return;
     }
+    rememberBuild();
     const part = rocketParts.partOf(id);
     const podAt = stack.findIndex((p) => rocketParts.partOf(p).kind === "pod");
     const shieldAt = stack.findIndex((p) => rocketParts.partOf(p).kind === "shield");
@@ -320,6 +343,7 @@
       hud.toast(`The pad holds ${rocketParts.MAX_PARTS} parts`);
       return;
     }
+    rememberBuild();
     stack.splice(clamp(at, 0, stack.length), 0, id);
     selected = clamp(at, 0, stack.length - 1);
     audio.cues.tick();
@@ -327,6 +351,7 @@
   };
   const movePartTo = (from, at) => {
     if (phase !== "build" || from < 0 || from >= stack.length) return;
+    rememberBuild();
     const [id] = stack.splice(from, 1);
     const to = clamp(at > from ? at - 1 : at, 0, stack.length);
     stack.splice(to, 0, id);
@@ -353,6 +378,7 @@
   const movePart = (i, dir) => {
     const j = i + dir;
     if (phase !== "build" || j < 0 || j >= stack.length) return;
+    rememberBuild();
     const t = stack[i];
     stack[i] = stack[j];
     stack[j] = t;
@@ -361,6 +387,7 @@
   };
   const removePart = (i) => {
     if (phase !== "build") return;
+    rememberBuild();
     stack.splice(i, 1);
     selected = Math.min(selected, stack.length - 1);
     refreshBuilder();
@@ -372,6 +399,7 @@
   };
   const usePreset = (name) => {
     if (phase !== "build") return;
+    rememberBuild();
     const preset = rocketParts.PRESETS.find((p) => p.name === name);
     stack.length = 0;
     if (preset) stack.push(...preset.stack);
@@ -555,6 +583,7 @@
     game.setOrbitBuild(stack);
     if (phase === "results") toBuild();
     scoreTicket = BL.highscores?.begin("orbit") || null;
+    gate = hits = 0; shownGate = -1;
     flight = rocketMod.create({ stack, groundAt, onDrop });
     flight.reset(spot.x, spot.padY, spot.z);
     phase = "count";
@@ -996,11 +1025,29 @@
       if (s.mode === "free") toDescent(false);
     }
   };
+  const linedUp = (s, target) => Math.abs(s.psi * 180 / Math.PI - target.lean) <= target.arc;
+  const passGate = (s) => {
+    const target = gates[gate];
+    if (!target || s.alt < target.alt) return;
+    gate++;
+    if (!linedUp(s, target) || !s.burning) {
+      rhud.notice("Ring missed", 900);
+      return;
+    }
+    hits++;
+    // Refill the attached tank only. The normal mass and fuel calculation sees it on the next step.
+    const full = flight.stages[s.stage].fuel;
+    flight.fuel[s.stage] = Math.min(full, flight.fuel[s.stage] + full * 0.15);
+    s.heat = Math.max(0, s.heat - 0.25);
+    rhud.center("REFUEL!", 800);
+    audio.cues.perfect();
+  };
   const simulate = (dt) => {
     accumulator = Math.min(accumulator + dt, FIXED * MAX_SUBSTEPS);
     while (accumulator >= FIXED && (phase === "ascent" || phase === "descent" || phase === "orbit" || phase === "eva")) {
       accumulator -= FIXED;
       flight.substep(FIXED, ctrl);
+      if (phase === "ascent") passGate(flight.state);
       flightTime += FIXED;
       afterStep();
     }
@@ -1574,6 +1621,13 @@
   };
   const updateHud = () => {
     const s = flight.state;
+    const current = phase === "ascent" || phase === "count" || phase === "ignite" ? gate : -2;
+    if (shownGate !== current) {
+      shownGate = current;
+      const readout = rhud.el.ring;
+      readout.hidden = current < 0;
+      if (!readout.hidden) readout.textContent = gates[current]?.label || `Fuel rings · ${hits}/3`;
+    }
     rhud.setAlt(s.alt);
     rhud.setSpeed(s.speed);
     const st = flight.stages[s.stage];
@@ -1757,6 +1811,23 @@
       ctx.stroke();
       ctx.setLineDash(NO_DASH);
     }
+    const target = gates[gate];
+    if (target && phase === "ascent") {
+      const angle = target.lean * Math.PI / 180, radius = target.arc * Math.PI / 180;
+      const y = LOCAL.uy * Math.cos(angle) + LOCAL.dy * Math.sin(angle);
+      const z = LOCAL.uz * Math.cos(angle) + LOCAL.dz * Math.sin(angle);
+      const reach = s.height * 0.58 + 1.6;
+      m = markerAt(project, s.p.x, s.p.y + y * reach, s.p.z + z * reach);
+      if (m) {
+        const r = Math.max(9, Math.hypot(m.x - LEAN_A.x, m.y - LEAN_A.y) * radius);
+        ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, 2 * Math.PI);
+        ctx.lineWidth = 8; ctx.strokeStyle = "#102435"; ctx.stroke();
+        ctx.lineWidth = 4; ctx.strokeStyle = linedUp(s, target) && s.burning ? "#59ffbc" : "#ffac43"; ctx.stroke();
+        ctx.beginPath(); ctx.arc(m.x, m.y, r + 7, -Math.PI / 2,
+          -Math.PI / 2 + 2 * Math.PI * clamp((target.alt - s.alt) / 100, 0, 1));
+        ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+      }
+    }
     m = markerAt(project, s.p.x + s.up[0] * len, s.p.y + s.up[1] * len, s.p.z + s.up[2] * len);
     if (m) {
       ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
@@ -1939,10 +2010,12 @@
     stack = saved && saved.length ? saved.slice() : rocketParts.PRESETS[0].stack.slice();
     selected = -1;
     rhud = rocketHud.create({
+      onUndo: undoBuild,
       best: () => game.state.orbit.best, onAdd: addPart, onMove: movePart, onRemove: removePart, onSelect: selectPart, onPreset: usePreset, onPilot: cyclePilot,
       sharedBest: () => BL.highscores?.best("orbit", "orbit-1") ?? null,
       onInsert: insertPart, onMoveTo: movePartTo, slots: rocketSlots
     });
+    rhud.el.undo.disabled = true;
     rhud.buildPalette();
     rhud.buildMission();
     rhud.setPilot(selection.pilot);
@@ -2105,6 +2178,7 @@
     phase = "build";
     inputLocked = false;
     astro = astroStick = astroLight = rockNode = tetherNode = agent = null;
+    edits.length = 0;
     flight = view = passenger = canopy = heatShell = smoke = plasma = splashNode = planet = spot = hud = rhud = hooks = input = fx = controls = audio = clock = island = null;
     orbitScene.input = orbitScene.debug = orbitScene.agent = orbitScene.agentControls = null;
     return { targets: count };
@@ -2120,6 +2194,11 @@
     return { visibleNodes: nodes, allNodes: all(root), tweens: tweenCount(), targets: input.targetCount, ...fx.stats(), phase, smoke: smoke.count, debris: debris.length };
   };
   const orbitScene = BL.deferred.scene("orbit", {
+    get arcadeShow() { return phase !== "build" && phase !== "results" ? "orbit" : null; },
+    get arcadeSetup() { return phase === "build" ? "orbit" : null; },
+    arcadeEnd() { go(home); },
+    get arcadeScore() { return flight.state.maxAlt; },
+    drawArcade(ctx) { BL.arcadeStage.orbit(ctx, flight.state, phase, gates[gate], hits, CY); },
     id: "orbit", padContext: "orbit", renderOpts: RENDER_OPTS, root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
     overIsland: true, buildSteps: () => terrain.islandSteps(BL.caves.islandOptions()),
     enter, update, overlay, onDonation, onKey, leave, stats, liveGeometry,

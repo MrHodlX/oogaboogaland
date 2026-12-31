@@ -324,7 +324,7 @@ test("untimed shared matches survive ten minutes and hibernation, then either se
 });
 
 test("shared hockey presentation derives one solo Clanker and head scores from table state, with complete cleanup", () => {
-  const root={children:[]}, rigs=[], tables=[null,null,null];
+  const root={children:[]}, rigs=[], tables=[null,null,null], platform={};
   const node=()=>({visible:true,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},children:[],world:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]});
   const addChild=(parent,...children)=>{for(const child of children){parent.children.push(child);child.parent=parent;}};
   const removeChild=(parent,child)=>{parent.children.splice(parent.children.indexOf(child),1);child.parent=null;};
@@ -333,12 +333,18 @@ test("shared hockey presentation derives one solo Clanker and head scores from t
   let now=10000;
   const BL={hockeyWire:W,net:{state:{me:{id:3},body:"c",selfId:3},hockeyTables:tables,serverNow:()=>now},
     scene:{addChild,removeChild,createNode:opts=>Object.assign(node(),opts),boundsOf:()=>({min:[-.2,0,-.2],max:[.2,1,.2]})},
-    models:{caveman:cave},contributors:{traitsFor:()=>({})},crew:{bodyHeightOf:()=>2},arcadeModels:{staffHat:()=>({})},
+    models:{caveman:cave},contributors:{traitsFor:()=>({})},crew:{bodyHeightOf:()=>2},
+    arcadeModels:{staffHat:()=>({}),HOCKEY:{w:2.2,d:1.1,y:.82},hockeyPieces:()=>({platform})},
     agent:{create:()=>{const r=cave();r.poseManaged=(dt,x,y,z,yaw,speed)=>{Object.assign(r.root.position,{x,y,z});r.speed=speed;};r.dispose=()=>removeChild(root,r.root);r.liveGeometry=()=>{};r.wear={hat:hat=>{r.hat=hat;}};rigs.push(r);return r;}}};
   runInNewContext(readFileSync(new URL("../../src/js/hockey-players.js",import.meta.url),"utf8"),{window:{BL}});
-  const view=BL.hockeyPlayers.create({root,games:[{rivalU:0}],body:id=>humans.get(id)});
+  let rested=false;
+  const view=BL.hockeyPlayers.create({root,games:[{rivalU:0,attract:()=>{rested=true;}}],body:id=>humans.get(id)});
+  const decks=root.children.slice();
+  assert.equal(decks.length,2*W.TABLES.length);
+  assert.ok(decks.every(deck=>deck.geometry===platform&&!deck.visible));
   view.update(.1);assert.equal(rigs.length,0,"no session means no fake opponent");
   tables[0]={s:"0123456789abcdef",ids:[1,0],phase:"lobby",start:now,a:null};view.update(.1);assert.equal(rigs.length,0);
+  assert.ok(rested,"the mallets rest during the lobby");
   tables[0].phase="play";view.update(.1);assert.equal(rigs.length,1);assert.ok(rigs[0].hat,"the solo Clanker wears the ringmaster's hat");assert.ok(rigs[0].root.position.x<W.TABLES[0][0]);
   now+=2400;view.update(.1);assert.equal(rigs[0].root.position.x,W.TABLES[0][0]);assert.equal(rigs[0].speed,0);
   const a=frame();a[8]=a[14]=2;a[9]=a[15]=3;tables[0].a=a;
@@ -347,9 +353,9 @@ test("shared hockey presentation derives one solo Clanker and head scores from t
   BL.net.state.selfId=1;scores.length=0;view.draw(ctx,(x,y)=>({x,y}));
   assert.deepEqual(scores,["3"],"a stale seat cannot attach a hockey score to the returning visitor");
   BL.net.state.selfId=3;
-  tables[0].ids=[1,2];view.update(.1);assert.equal(root.children.length,0,"two humans never retain a Clanker");
+  tables[0].ids=[1,2];view.update(.1);assert.deepEqual(root.children,decks,"two humans never retain a Clanker");
   tables[0].ids=[1,0];view.update(.1);assert.equal(rigs[1].root.position.x,W.TABLES[0][0],"late viewers use server start time rather than replaying the approach");
-  tables[0]=null;view.update(.1);assert.equal(root.children.length,0);
+  tables[0]=null;view.update(.1);assert.deepEqual(root.children,decks);
   view.dispose();assert.equal(root.children.length,0);
 });
 

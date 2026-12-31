@@ -616,6 +616,27 @@ it as the first resume key on the player's socket attachment. A normal resume
 rotates the key. Signing out or leaving clears the page's key. It grants no
 permission by itself. The Inspector receives only aggregate retry counts.
 
+## Ooga Arcade live play
+
+When the server offers live arcade play, starting a signed-in run lists the game, machine,
+player ID and public name in the arcade guide. Nearby bodies use Room presence.
+A visitor sends the server the run numbers needed to draw nearby machines.
+The player gets a count of these subscriptions. The guide shares no viewer list.
+
+Only video cabinets send reduced images of their playfield and the current score.
+Retro cabinets use the game's pixel surface. Stage cabinets draw the run's
+pieces from game state. The scene canvas and the player's view stay local.
+The page chooses machines by distance and direction. The relay checks
+subscriptions but does not verify the visitor's position.
+Physical machines send bounded counters and positions of selected game pieces
+relative to the machine, or the wheel angle. They include a game action and its
+age or the rider's joint angles so visitors see the playing Ooga move.
+Air Hockey uses its Room match.
+The page never captures the desktop, microphone, camera, audio, chat or menus.
+The service relays updates on demand, stores no replay and releases subscriptions
+on departure, disconnect or expiry. Signed-out play stays local.
+This feature is separate from Ooga Chat's Go Live pilot.
+
 ## Staging Ghost Hunt allocation
 
 When the staging match pilot is enabled, the Arcade Room keeps an opaque match

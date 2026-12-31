@@ -17,6 +17,29 @@ trusted with everything. The others reported their own hits as a target and a nu
 hunt also stalled when its host's tab hid, and was lost when the host left. Hosted on the server, the rules run in one
 place no page controls, every hit is decided there, and a busy hunt costs the room nothing.
 
+## Arcade live play
+
+`/game/arcade-live/hall` is a signed-in directory and relay across island homes. It has no
+authority over cabinet ownership, game simulation, tickets, prizes or high scores. Players
+announce a listed game and slot with `play`, renew the lease while playing, and send `stop`
+on departure. The host supplies the account, display name and run number.
+
+A visitor's `glass` message replaces their subscriptions, up to four distinct runs.
+The page selects nearby visible machines. The host has no proximity check.
+The player receives a count of subscriptions. Only video cabinets send
+`picture` messages, drawn from retro game pixels or stage game state.
+The host checks the baseline JPEG envelope, size and score.
+Physical machines send `pieces` with bounded integers for the counters and moving
+parts or the wheel angle. An action and its age drive the nearby player's gesture.
+Beast Ride sends the rider's joint angles instead. Each machine checks the shape
+and ranges for its own parts and restores its idle pose when the feed stops.
+These values never enter scoring.
+The host verifies the run, sender, audience and game-specific message type.
+The game hands the host its current set of subscriber IDs with each frame. The host
+sends these frames individually, keeping large pictures out of the shared batch. Neither pictures nor directory state are checkpointed.
+Repeated visits to the same game have separate runs. End, expiry or disconnect removes
+subscriptions to that run.
+
 ## Kinds, venues and instances
 
 `worker/src/games.js` is the registry. A *kind* is one game's rules and limits; a *venue* is a place it is played.
@@ -85,6 +108,8 @@ A kind, in `games.js`:
   that connects with `?many=1` (every page with a `relay`) gets what was said in one
   `{ t: "rs", a: [[id, m], ...] }` at most every 100 ms: the first after a pause at once, and always ahead of a state,
   so an old word never follows a newer row. A page from before that gets each at once as `{ t: "r", id, m }`.
+  For a cabinet frame the game supplies `{ relay, recipients }`. The host sends one `r` directly to each
+  subscribed socket, including those that also accept batches. Pictures never enter the shared batch.
 - **What goes out.** Every tick sends the motion frame. The whole state (`{ t: "state", now, s }`) goes every
   `stateEvery` ticks and at once on a change; a page joining gets `welcome { you, kind, now, tickMs }` and the state
   at once.
@@ -100,7 +125,9 @@ A kind, in `games.js`:
   sets the alarm for it as the last page leaves (and as a restarted object finds nobody), steps the game when it fires,
   writes its record and sets the next, until `wakeAt` gives 0. The ghost hunt and the island's world have none.
 - **Private state.** A kind with `stateFor(p, now)` gives each socket its own state instead of one `state()` for
-  every page, at the welcome, on a change and every `stateEvery` ticks alike.
+  every page, at the welcome, on a change and every `stateEvery` ticks alike. When only private fields change,
+  `message` can return `{ recipients }` to send the immediate update just to those player IDs. The arcade uses
+  this for subscription counts. Regular snapshots still reach everyone.
 - **Watchers.** A watcher's socket gets a negative id of its own (never an account's) and no replacing. Watchers have
   their own cap, `limits.watchers`, inside `limits.sockets`; the rest is kept for signed-in players, and a player who
   arrives at a full instance takes the oldest watcher's place (that watcher is kicked `full`), so watchers never lock

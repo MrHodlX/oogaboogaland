@@ -31,7 +31,8 @@
     const g = canvas.getContext("2d");
     if (key === 3) { g.translate(canvas.width, 0); g.scale(-1, 1); }
     g.drawImage(image, 1, 1);
-    return sprite(canvas, image.naturalHeight, 1, 0.35);
+    // Keep the sheet's folds visible on tiers with bloom. The wisps carry the glow.
+    return sprite(canvas, image.naturalHeight, 1, 0.02);
   });
   const wisp = cached(() => {
     const canvas = document.createElement("canvas");
@@ -172,5 +173,7 @@
       debug: { herald, get state() { return game ? game.debug.state : "IDLE"; }, get loading() { return loading; },
         get loaded() { return !!game; }, start: () => wake(true) } };
   };
-  BL.ghostEntry = { create, figure, channel };
+  // Keep the same painted sheet when the deferred hunt takes over, including the mirrored side.
+  const heraldPicture = (view, mirror) => prepare()[view] ? picture(mirror ? 3 : view) : null;
+  BL.ghostEntry = { create, figure, channel, heraldPicture };
 })();

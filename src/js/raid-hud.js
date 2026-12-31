@@ -24,13 +24,13 @@
   };
   const create = () => {
     const el = {
-      raid: $("raid"), strip: $("raid-strip"), lives: $("raid-lives"), continues: $("raid-continues"), score: $("raid-score"), best: $("raid-best"),
+      raid: $("raid"), leg: $("raid-leg"), task: $("raid-task"), progress: $("raid-progress"), strip: $("raid-strip"), lives: $("raid-lives"), continues: $("raid-continues"), score: $("raid-score"), best: $("raid-best"),
       weapon: $("raid-weapon"), rapid: $("raid-rapid"), center: $("raid-center"), notice: $("raid-notice"), fire: $("raid-fire"),
       introBest: $("raid-intro-best"), results: $("raid-results"), sign: $("raid-results-sign"), rows: $("raid-rows"), summary: $("raid-summary"), mute: $("raid-mute"),
       livesLabel: $("raid-lives-label"), scoreLabel: $("raid-score-label"), lives2: $("raid-lives2"), score2: $("raid-score2"), weapon2: $("raid-weapon2"),
       two: [...document.querySelectorAll("#raid .raid-p2")], one: $("raid-1p"), pair: $("raid-2p"),
       card: $("raid-card"), cardKicker: $("raid-card-kicker"), cardSign: $("raid-card-sign"),
-      boss: $("raid-boss"), bossFill: $("raid-boss-fill"), pause: $("raid-pause"), pauseBtn: $("raid-pause-btn"),
+      noticeText: $("raid-notice-text"), boss: $("raid-boss"), bossFill: $("raid-boss-fill"), pause: $("raid-pause"), pauseBtn: $("raid-pause-btn"),
       secrets: $("raid-secrets"), secretButtons: [...document.querySelectorAll("#raid-secrets [data-secret]")], secretsHelp: document.querySelector("#raid-secrets .raid-secrets-help"),
       start: $("raid-start"), startName: $("raid-start-name"), startHelp: document.querySelector("#raid-start .raid-start-help"), cheatMark: $("raid-cheat-mark"),
       bossCard: $("raid-bosscard"), bossCardSign: $("raid-bosscard-sign"), call: $("raid-call")
@@ -38,7 +38,7 @@
     const secretsHelpText = el.secretsHelp.textContent, startHelpText = el.startHelp.textContent;
     const pauseHelp = el.pause.querySelector("[data-coarse]");
     if (COARSE) pauseHelp.textContent = pauseHelp.dataset.coarse;
-    for (const node of [el.lives, el.continues, el.score, el.best, el.weapon, el.rapid, el.center, el.notice, el.introBest, el.lives2, el.score2, el.weapon2, el.call]) if (!node.firstChild) node.append("");
+    for (const node of [el.lives, el.continues, el.score, el.best, el.weapon, el.rapid, el.center, el.noticeText, el.introBest, el.lives2, el.score2, el.weapon2, el.call]) if (!node.firstChild) node.append("");
     const show = (section) => {
       el.strip.hidden = section !== "play";
       el.fire.hidden = section !== "play" || !COARSE;
@@ -56,6 +56,18 @@
     };
     // The boss bar: a boss main's hit points left as a fraction of its start, 0 to 1; below 0 hides it. Written only
     // when the fraction moves, which a hit does.
+    let lastLeg = -1, lastOrder = "", lastRoom = -1;
+    const route = (n, total, name, order, room) => {
+      if (lastLeg !== n) {
+        el.leg.textContent = `${n} / ${total} · ${name}`;
+        el.progress.style.transform = `scaleX(${n / total})`;
+        lastLeg = n;
+      }
+      if (lastOrder !== order || lastRoom !== room) {
+        el.task.textContent = room ? `Room ${room} · ${order}` : order;
+        lastRoom = room; lastOrder = order;
+      }
+    };
     let lastBoss = -1;
     const setBoss = (f) => {
       if (f === lastBoss) return;
@@ -192,8 +204,9 @@
         el.center.hidden = true;
       }, ms);
     };
-    const notice = (text, ms = 1600) => {
-      el.notice.firstChild.data = text;
+    const notice = (text, ms = 1600, over = false) => {
+      el.noticeText.firstChild.data = text;
+      el.notice.toggleAttribute("data-over", over);
       el.notice.hidden = !text;
       window.clearTimeout(noticeTimer);
       if (text && ms > 0) noticeTimer = window.setTimeout(() => {
@@ -263,7 +276,7 @@
       show(null);
     };
     show(null);
-    return { el, show, setPlayers, markPlayers, setLives, setContinues, setScore, setWeapon, setBest, setTwo, setBoss, setPaused, card, bossCard, callout, clearCalls, center, notice, results, showSecrets, setSecret, focusSecret, setStart, setCheated, dispose };
+    return { el, show, route, setPlayers, markPlayers, setLives, setContinues, setScore, setWeapon, setBest, setTwo, setBoss, setPaused, card, bossCard, callout, clearCalls, center, notice, results, showSecrets, setSecret, focusSecret, setStart, setCheated, dispose };
   };
   BL.raidHud = { create };
 })();

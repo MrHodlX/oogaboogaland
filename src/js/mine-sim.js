@@ -331,7 +331,7 @@
       // Events and their flags.
       pool: true, rug: false, poolBonus: false, cheap: false, spike: false, shortage: false, boom: false, crash: false, feeStorm: false,
       loan: 0, loanDue: 0, loanStage: 0, loansRepaid: 0, loansTaken: 0, poolHold: 0, poolHeld: 0,
-      crackUsed: 0, crackReset: 0,
+      crackUsed: 0, crackReset: 0, vein: 0, veinAt: 0,
       failures: 0, distress: 0, blocks: 0, blockCount: 0, realBlocks: 0, realHits: 0, continued: 0, goalAt: 0, carrying: 0,
       blockT: 0, eventT: 0, event: -1, eventUntil: 0, wearT: 0,
       faults: new Array(FAULT_MAX), faultCount: 0, faultVersion: 0,
@@ -1190,10 +1190,30 @@
       },
       crack() {
         if (s.over || s.crackUsed >= R.CRACK.cap) return 0;
+        // Three landed swings expose a seam. Only its bonus is at risk.
+        if (s.vein < 3 && ++s.vein === 3) s.veinAt = s.time;
         s.crackUsed++;
         s.bananas += R.CRACK.bananas;
         if (s.crackUsed >= R.CRACK.cap) s.crackReset = s.time + R.CRACK.rest;
         return R.CRACK.bananas;
+      },
+      veinCursor() {
+        const t = (s.time - s.veinAt) * (s.vein === 4 ? 1.15 : 0.78);
+        return 1 - Math.abs(1 - t % 2);
+      },
+      veinValue: () => (s.vein === 4 ? 6 : 3) * R.CRACK.bananas,
+      workVein(drill) {
+        if (s.over || s.paused || s.vein < 3) return 0;
+        let pay = this.veinValue();
+        if (drill) {
+          const x = this.veinCursor(), hit = s.vein === 4 ? x >= 0.21 && x <= 0.41 : x >= 0.49 && x <= 0.81;
+          if (!hit) pay = 0;
+          else if (s.vein === 3) { s.vein++; s.veinAt = s.time; return -1; }
+          else pay *= 2;
+        }
+        s.vein = 0;
+        s.bananas += pay;
+        return pay;
       },
       takeLoan() {
         if (s.over || s.loan > 0) return 0;
@@ -1330,6 +1350,8 @@
       // has: a stored run from another version is dropped rather than half applied.
       restore(data) {
         if (!data || typeof data !== "object") return false;
+        if ("vein" in data && (!Number.isInteger(data.vein) || data.vein < 0 || data.vein > 4 ||
+            !Number.isFinite(data.veinAt) || data.veinAt < 0 || data.veinAt > data.time)) return false;
         for (const key of Object.keys(s)) {
           if (key === "rand" || !(key in data)) continue;
           const v = data[key], cur = s[key];

@@ -366,8 +366,8 @@ export class GameHost extends DurableObject {
     const said = this.game.message(p, msg, now), changed = !!said && !said.relay;
     if (changed) this.save(now);
     this.flush();
-    if (changed) { if (!this.kind.stateOnTick) this.broadcastState(now); }
-    else if (said && said.relay) this.relay(p, said.relay);
+    if (changed) { if (!this.kind.stateOnTick) this.broadcastState(now, said.recipients); }
+    else if (said && said.relay) this.relay(p, said.relay, said.recipients);
     this.schedule();
     return this.work();
   }
@@ -437,12 +437,20 @@ export class GameHost extends DurableObject {
     return JSON.stringify({ t: "state", now, s: this.game.stateFor ? this.game.stateFor(p, now) : this.game.state() });
   }
 
-  // The state to every page: one message for all, or each page its own when the kind keeps some of it private.
-  broadcastState(now) {
+  // One message for all, or private states. A game changing only private
+  // fields can name the affected players, as for arcade viewer counts.
+  broadcastState(now, recipients) {
     this.tellSuite();
     // What was said before this state goes ahead of it, or an old row would follow a newer one.
     this.tellSaid(now);
     if (!this.game.stateFor) { this.broadcast(this.stateMessage(now)); return; }
+    if (recipients) {
+      for (const id of recipients) {
+        const p = this.sockets.get(id);
+        if (p) this.send(p.ws, this.stateMessage(now, p));
+      }
+      return;
+    }
     for (const p of this.sockets.values()) this.send(p.ws, this.stateMessage(now, p));
   }
 
@@ -637,7 +645,17 @@ export class GameHost extends DurableObject {
   /** What one page said, handed on to the other pages of the instance: nothing kept. A page that reads several at once
    *  (`many`) is sent `{ t: "rs", a: [[id, m], ...] }` at most every `SAY_MS`, without what the game says it is too far
    *  off to show (`hears(id, m)`); any other, each at once as `{ t: "r", id, m }`. */
-  relay(from, m) {
+  relay(from, m, recipients) {
+    // A game may route a frame straight to its subscribers. Keep large cabinet
+    // pictures out of the shared batch and resolve the audience at send time.
+    if (recipients) {
+      const msg = JSON.stringify({ t: "r", id: from.id, m });
+      for (const id of recipients) {
+        const p = this.sockets.get(id);
+        if (p && p !== from) this.send(p.ws, msg);
+      }
+      return;
+    }
     let single = null, many = false;
     for (const p of this.sockets.values()) if (p !== from) {
       if (p.many) many = true;

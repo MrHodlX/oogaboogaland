@@ -22,7 +22,7 @@
     { art: "general", tint: "rgba(60,130,255,0.42)", outline: "rgb(70,150,255)", bright: 0.45 },
     { art: "general", tint: "rgba(12,10,20,0.88)", outline: "rgb(255,255,255)", bright: 0.2 }
   ];
-  // The boss and herald have the same views and washes as the plain ghost. Share their painted quads.
+  // The boss and herald use the plain ghost's art. The herald keeps its own softer bloom in the arena.
   const lookOf = (tier) => tier === TIERS.boss || tier === TIERS.herald ? TIERS.plain : tier;
   // The views: plain art 0 front, 1 back, 2 side; general art 0 front, 1 back, 2 side, 3 quarter left, 4 quarter right.
   const ART = { plain: ["front", "back", "side"], general: ["generalFront", "generalBack", "generalSide", "generalLeft", "generalRight"] };
@@ -106,6 +106,7 @@
    * decoded (`prepare`); the hunt keeps showing what it had.
    */
   const ghost = (tier, view, mirror, mode) => {
+    if (tier === TIERS.herald && mode === MODE.normal) return BL.ghostEntry.heraldPicture(view, mirror);
     ghostEntry.use();
     tier = lookOf(tier);
     const key = tier * 1000 + view * 100 + (mirror ? 10 : 0) + mode;

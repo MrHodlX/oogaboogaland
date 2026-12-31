@@ -27,6 +27,7 @@
     let ws = null, retry = 0, retryTimer = 0, pingTimer = 0, keptTimer = 0, stopped = false, offset = 0, synced = false;
     const link = {
       state: "connecting", refused: "", id: 0, heardAt: 0,
+      get buffered() { return ws ? ws.bufferedAmount : 0; },
       get synced() { return synced; },
       serverNow: () => Date.now() + offset,
       send: (msg) => {

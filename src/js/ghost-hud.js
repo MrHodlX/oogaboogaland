@@ -31,7 +31,8 @@
   const create = ({ coarse = false, onMusic = null, onSkip = null, onReady = null, onDecline = null, onLobby = null, onSpectateNext = null } = {}) => {
     loadFace();
     const el = {
-      hud: document.getElementById("ghost-hud"),
+      hud: document.getElementById("ghost-hud"), wave: document.getElementById("ghost-wave"),
+      round: document.getElementById("ghost-round"), count: document.getElementById("ghost-count"),
       banner: document.getElementById("ghost-banner"), title: document.getElementById("ghost-banner-title"), sub: document.getElementById("ghost-banner-sub"),
       boss: document.getElementById("ghost-boss"), bar: document.getElementById("ghost-boss-bar"), flash: document.getElementById("ghost-flash"),
       player: document.getElementById("ghost-player"), playerTitle: document.getElementById("ghost-player-title"), playerToggle: document.getElementById("ghost-player-toggle"),
@@ -269,6 +270,19 @@
         (meReady ? el.lobby : el.lobbyReady).focus({ preventScroll: true });
       }
     };
+    let round = -1, enemies = -1, bossRound = false;
+    const wave = (n, total, alive, rifle, final) => {
+      if (round !== n || bossRound !== final) {
+        round = n; bossRound = final;
+        el.wave.hidden = !n;
+        if (n) el.round.textContent = final ? "Boss round" : `Wave ${n} / ${total}`;
+      }
+      if (n && (enemies !== alive || lastRifle !== rifle || lastFinal !== final)) {
+        enemies = alive; lastRifle = rifle; lastFinal = final;
+        el.count.textContent = `${rifle} · ${alive} ${final ? "minions" : "on field"}`;
+      }
+    };
+    let lastRifle = "", lastFinal = false;
     // The boss's health, 0..1, or below 0 to hide the bar.
     const boss = (fraction) => {
       const v = fraction < 0 ? -1 : Math.round(fraction * 200) / 200;
@@ -314,7 +328,7 @@
       show(false);
       el.flash.classList.remove("on");
     };
-    return { show, map, lobby, player, banner, boss, flash, soul, spectate, scores, results, halving, intro, dispose };
+    return { show, map, lobby, player, banner, wave, boss, flash, soul, spectate, scores, results, halving, intro, dispose };
   };
 
   BL.ghostHud = { create };

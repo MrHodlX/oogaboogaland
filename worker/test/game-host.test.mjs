@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import * as protocol from "../src/protocol.js";
 import * as hunts from "../src/hunt-matches.js";
 import { ghostHunt } from "../src/games/ghost-hunt.js";
+import { arcadeLive } from "../src/games/arcade-live.js";
 import { island, castFrom, applyStats, applyActivity, bananasAt } from "../src/games/island.js";
 import CAST_ROWS from "../src/characters.gen.json" with { type: "json" };
 import "../../src/js/game-wire.js";
@@ -39,7 +40,7 @@ const echo = {
     };
   }
 };
-const KINDS = new Map([[echo.id, echo], [ghostHunt.id, ghostHunt], [island.id, island]]);
+const KINDS = new Map([[echo.id, echo], [ghostHunt.id, ghostHunt], [island.id, island], [arcadeLive.id, arcadeLive]]);
 
 // `late` is how many ms after its time each timer fires, as an object's timer does under load.
 const harness = ({ stored = new Map(), env = {}, late = () => 0, accepted = [], now = 1.7e12 } = {}) => {
@@ -214,6 +215,59 @@ test("rule: an object woken from sleep still knows which pages read several at o
   await woken.ready();
   await woken.send(a, { t: "tell", said: 5 });
   assert.deepEqual(b.sent.at(-1), { t: "rs", a: [[1, { said: 5 }]] });
+});
+
+test("contract: a live arcade picture goes only to nearby cabinets and physical games relay parts alone", async () => {
+  const h = harness(), name = "arcade-live:hall:v1";
+  const a = (await h.join(1, name)).ws, b = (await h.join(2, name, { "x-game-many": "1" })).ws, c = (await h.join(3, name)).ws;
+  const state = ws => states(ws).at(-1).s;
+  const pictures = ws => ws.sent.filter(m => m.t === "r");
+  await h.send(a, { t: "play", game: "hoops", slot: 2 });
+  assert.equal(state(b).list.length, 0);
+  await h.send(a, { t: "play", game: "pong", slot: 0, name: "spoof" });
+  const run = state(b).list[0].run;
+  assert.equal(state(b).list[0].name, "p1");
+  assert.equal(arcadeLive.parse({ t: "watch", id: 1, run }), null);
+  const before = states(c).length;
+  await h.send(b, { t: "glass", runs: [run] });
+  assert.equal(state(a).screens, 1);
+  assert.equal(states(c).length, before, "only the player whose viewer count changed gets a new state");
+  // One grey pixel, one quantization table, a zero DC and end of block for each component.
+  const data = Buffer.from([255,216, 255,219,0,67,0, ...Array(64).fill(1),
+    255,192,0,17,8,0,1,0,1,3,1,17,0,2,17,0,3,17,0,
+    255,196,0,38,0,1,...Array(16).fill(0),16,1,...Array(16).fill(0),
+    255,218,0,12,3,1,0,2,0,3,0,0,63,0,3,255,217]).toString("base64");
+  const frame = { t: "picture", run, score: 10, data };
+  await h.send(a, { ...frame, data: "invalid" });
+  await h.send(a, { ...frame, run: run + 1 });
+  await h.send(a, frame);
+  assert.deepEqual(pictures(b), [{ t: "r", id: 1, m: frame }]);
+  assert.deepEqual(pictures(c), []);
+  h.run(150);
+  await h.send(b, { t: "glass", runs: [] });
+  assert.equal(state(a).screens, 0);
+  assert.equal(states(c).length, before);
+  assert.equal(h.stored.size, 0);
+  await h.send(a, { t: "stop" });
+  await h.send(a, { t: "play", game: "hoops", slot: 1 });
+  const next = state(b).list[0].run;
+  assert.notEqual(next, run);
+  await h.send(c, { t: "glass", runs: [run] });
+  assert.equal(state(a).screens, 0, "a delayed selection cannot follow a later run");
+  await h.send(c, { t: "glass", runs: [next] });
+  assert.equal(state(a).screens, 1);
+  const midway = { t: "pieces", run: next, pieces: [5, 24, 1, -40, 2550, -3050, 0, 0, 0, 1000, 1000, 1000] };
+  assert.equal(arcadeLive.parse({ ...midway, pieces: Array(243).fill(0) }), null);
+  assert.equal(arcadeLive.parse({ ...midway, pieces: [1, "5"] }), null);
+  h.run(250);
+  await h.send(a, { ...frame, run: next });
+  await h.send(a, midway);
+  assert.deepEqual(pictures(c), [{ t: "r", id: 1, m: midway }]);
+  assert.equal(pictures(b).length, 1);
+  h.host.webSocketClose(c, 1000, "", true);
+  assert.equal(state(a).screens, 0);
+  h.run(14000);
+  assert.deepEqual(state(b).list, []);
 });
 
 test("an instance is one game's, named by the Worker; a newer socket replaces the older, a full one refuses, a joiner hears the game at once", async () => {

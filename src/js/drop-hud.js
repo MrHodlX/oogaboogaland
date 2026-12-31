@@ -12,7 +12,7 @@
   const create = ({ roster, best, onPick, sharedBest = () => null }) => {
     const el = {
       drop: $("drop"), board: $("drop-board"), oogas: $("drop-oogas"), bestList: $("drop-best"), medal: $("drop-medal"), help: $("drop-help"),
-      strip: $("drop-strip"), alt: $("drop-alt"), rings: $("drop-rings"), ringTotal: $("drop-ring-total"), time: $("drop-time"), speed: $("drop-speed"), chute: $("drop-chute"), chuteName: $("drop-chute-name"),
+      leg: $("drop-leg"), advice: $("drop-advice"), progress: $("drop-progress"), strip: $("drop-strip"), alt: $("drop-alt"), rings: $("drop-rings"), ringTotal: $("drop-ring-total"), time: $("drop-time"), speed: $("drop-speed"), chute: $("drop-chute"), chuteName: $("drop-chute-name"),
       center: $("drop-center"), notice: $("drop-notice"), results: $("drop-results"), score: $("drop-score"), summary: $("drop-summary"), boardBtn: $("drop-board-btn"), mute: $("drop-mute"), joyLook: $("joy-look"), pickOoga: $("drop-pick-ooga")
     };
     const listeners = [];
@@ -103,6 +103,13 @@
       }
     };
     let lastAlt = -1, lastRings = -1, lastTime = -1, lastSpeed = -1, lastChute = "";
+    let lastLeg = "", lastAdvice = "", lastPct = -1;
+    const route = (leg, advice, fraction) => {
+      const pct = Math.round(100 * Math.max(0, Math.min(1, fraction)));
+      if (lastLeg !== leg) { el.leg.textContent = leg; lastLeg = leg; }
+      if (lastAdvice !== advice) { el.advice.textContent = advice; lastAdvice = advice; }
+      if (lastPct !== pct) { el.progress.style.transform = `scaleX(${pct / 100})`; lastPct = pct; }
+    };
     const setAlt = (v) => {
       const n = Math.max(0, Math.round(v));
       if (n === lastAlt) return;
@@ -167,7 +174,7 @@
       el.boardBtn.hidden = true;
       buttons.clear();
     };
-    return { el, selection, buildBoard, lockDiver, refreshBest, show, setAlt, setRings, setTime, setSpeed, setChute, center, notice, results, formatTime, medalFor, dispose };
+    return { el, selection, buildBoard, lockDiver, refreshBest, show, route, setAlt, setRings, setTime, setSpeed, setChute, center, notice, results, formatTime, medalFor, dispose };
   };
   BL.dropHud = { create, formatTime, medalFor, MEDALS };
 })();

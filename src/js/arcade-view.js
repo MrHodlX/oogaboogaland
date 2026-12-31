@@ -3,6 +3,14 @@
 (() => {
   "use strict";
   const BL = window.BL;
+  // The projected glass takes up the same part of the cabinet in the menu
+  // and in play. Leave room for the side lights and the low phone action key.
+  const GLASS_FILL = 0.94;
+  const retroHeight = (width, height) => {
+    const S = BL.arcadeModels.SCREEN;
+    const space = width < 990 && height <= 520 ? Math.max(height * 0.5, height - 116) : height;
+    return Math.min(width * 0.84 * S.h / S.w, height * 0.8, space / GLASS_FILL);
+  };
   const AXES = ["x", "y", "z"];
   const ease = t => t * t * (3 - 2 * t);
   const copy = camera => ({ position: { ...camera.position }, target: { ...camera.target }, up: { ...(camera.up || { x: 0, y: 1, z: 0 }) }, fov: camera.fov, orthoMix: camera.orthoMix || 0, orthoHeight: camera.orthoHeight || 0 });
@@ -149,7 +157,15 @@
       dispatching = true;
       try { return go(id, place, true); } finally { dispatching = false; }
     };
+    // Keep even distant walkers out of the still image behind the glass. The game
+    // draws them from live room poses. Release only our own hide after that draw.
+    const walkers = new Set();
+    const revealWalkers = () => {
+      for (const node of walkers) BL.scene.hideFromCamera(node, walkers, false);
+      walkers.clear();
+    };
     const clear = () => {
+      revealWalkers();
       if (visit?.display) visit.display.visible = true;
       full(); visit = null; lost = false; setPhase("idle");
       BL.net.leaveCabinet();
@@ -164,6 +180,12 @@
       rect();
       const S = BL.arcadeModels.SCREEN, c = Math.cos(cabinet.turn), s = Math.sin(cabinet.turn);
       const target = { x: cabinet.x + s * S.z, y: cabinet.y + S.y, z: cabinet.z + c * S.z };
+      // Leave the side lights in view during retro play, even on a phone.
+      const retro = BL.arcadeModels.CABINETS[cabinet.index].retro >= 0;
+      if (retro) {
+        rh = retroHeight(width, height);
+        rw = rh * S.w / S.h; rx = (width - rw) / 2; ry = (height - rh) / 2;
+      }
       const d = S.h / (2 * Math.tan(camera.fov / 2) * (rh / height));
       const close = { target, fov: camera.fov, up: { x: 0, y: 1, z: 0 }, orthoMix: 0, orthoHeight: camera.orthoHeight || 0, position: { x: target.x + s * Math.cos(S.lean) * d,
         y: target.y - Math.sin(S.lean) * d, z: target.z + c * Math.cos(S.lean) * d } };
@@ -212,6 +234,15 @@
       if (phase === "approach") {
         mix(scene.camera, visit.from, visit.close, k);
         if (k === 1 && visit.display) visit.display.visible = false;
+        if (k === 1 && BL.arcadeModels.CABINETS[visit.cabinet.index].retro >= 0) {
+          for (const id of BL.net.remotes.keys()) {
+            const node = BL.remotePlayers.body(id)?.root;
+            if (node && !walkers.has(node)) {
+              walkers.add(node);
+              BL.scene.hideFromCamera(node, walkers, true);
+            }
+          }
+        }
       }
       else if (phase === "menu") {
         screen(0);
@@ -243,6 +274,7 @@
       }
     };
     const afterDraw = () => {
+      if (walkers.size) revealWalkers();
       if (phase === "approach" && age >= duration()) captureCabinet();
     };
     // The projection callbacks capture their scratch array. Create that scope only at the end of the approach.
@@ -274,10 +306,14 @@
       if (points.every(Boolean)) {
         const left = Math.min(...points.map(p => p.x)), right = Math.max(...points.map(p => p.x));
         const top = Math.min(...points.map(p => p.y)), bottom = Math.max(...points.map(p => p.y));
-        rx = left + (right - left) * 0.03; ry = top + (bottom - top) * 0.03;
-        rw = (right - left) * 0.94; rh = (bottom - top) * 0.94;
+        rw = (right - left) * GLASS_FILL; rh = (bottom - top) * GLASS_FILL;
+        rx = (left + right - rw) / 2; ry = (top + bottom - rh) / 2;
       }
       visit.rect = { x: rx / width, y: ry / height, w: rw / width, h: rh / height };
+      if (BL.arcadeModels.CABINETS[cabinet.index].retro >= 0) {
+        visit.surround = { canvas: backdrop, rect: visit.rect, close: visit.close, turn: cabinet.turn,
+          outdoor: visit.home === "hub", fill: GLASS_FILL, retroHeight };
+      }
       setPhase("loading");
       dispatch(visit.id === "cloud-hopper" ? "hub" : visit.id, visit.id === "cloud-hopper" ? "cloud-hopper" : null);
     };
@@ -287,6 +323,7 @@
       else { visit.returnView = visit.from; full(); setPhase("return"); }
     };
     return { begin, route, arrived, update, afterDraw, failed,
+      get surround() { return visit?.surround; },
       get active() { return !!visit; }, get phase() { return phase; },
       get held() { return visit && phase !== "menu" && phase !== "playing" && !(cloudRide() && phase === "expanding"); },
       dispose() { clear(); unsubscribe(); backdrop.remove(); foreground.remove(); exitButton.remove(); } };

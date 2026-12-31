@@ -195,7 +195,7 @@
       }
       // Old saves grouped all copies of a game together. They cannot identify the machine that earned a score.
       if (a && a.machines && typeof a.machines === "object") for (const kind in ARCADE_MAX) {
-        for (const id of BL.highscoreRules.games[kind]?.machines || []) {
+        for (const id of BL.highscoreRules.games[kind]?.boards || []) {
           const score = a.machines[id];
           if (Number.isSafeInteger(score) && score > 0 && score <= ARCADE_MAX[kind]) state.arcade.machines[id] = score;
         }

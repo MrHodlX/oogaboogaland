@@ -1,15 +1,16 @@
 // Scene-only arcade geometry. Shared island props and their model-cache owners stay in arcade-models.js.
 (() => {
   "use strict";
-  const { BANANA, BANANA_LEAF_TONES, BARK, BL, BONE, BONE_INK, CABINETS, CLAW, DART, DOT, EARTH_BLACK, EARTH_CHALK, EARTH_OCHRE, EARTH_RED, EMBER_GLOW, FAME, FAME_ROW, FAME_W, FRAMES, GAMES, GLASS_DK, GLYPH_H, GLYPH_W, GRID_H, GRID_W, HALL, HAUNT, BLOCK_HALL, HOCKEY, HOOP, LAYOUT, MAMMOTH_AT, MARK, MAT_Y, METER_LEN, METER_WINDOW, MEZZ, MEZZ_POSTS, NUTS, PALETTES, PICTOS, PIN, PIXEL, POOL, POOL_COLORS, POSTER_SCALE, PRIZES, PRIZE_SHELF, RETRO, RIDE_BEAT, RIDE_Y, ROPE, SCREEN, SHY, SIGN_FRAME, SKEE, SPOTS, SPOT_Y, STAGE, TIMBER_DK, TIMBER_LT, TRACKING, WHEEL_COST, WHEEL_VALUES, along, at, bake, bananaLeaf, band, beam, bevelBox, blaze, boneTusk, box, cached, ccw, centred, daubDot, daubHand, daubPoly, daubStroke, daubTaper, daubZigzag, dots, earth, face, facing, flame, geometry, grid, hexToRgb, hide, lathe, leafBlade, line, merge, mirror, moved, mulberry32, nut, oval, pictograph, prism, pushVert, rect, ring, scaled, shaded, sideShape, signBinding, stone, strip, text, textWidth, tikiMouth, tint, titleBones, torus, tuck, turn, turnedX, turnedY, turnedZ, unshadowed, packed, variants, zigzag, paving, flagstone, clipped } = window.BL.arcadeModelsSceneKit;
+  const { BANANA, BANANA_LEAF_TONES, BARK, BL, BONE, BONE_INK, CABINETS, CLAW, DART, DOT, EARTH_BLACK, EARTH_CHALK, EARTH_OCHRE, EARTH_RED, EMBER_GLOW, FAME, FAME_ROW, FAME_W, FRAMES, GAMES, GLASS_DK, GLYPH_H, GLYPH_W, GRID_H, GRID_W, HALL, HAUNT, BLOCK_HALL, HOCKEY, HOOP, LAYOUT, MAMMOTH_AT, MARK, MAT_Y, METER_LEN, METER_WINDOW, MEZZ, MEZZ_POSTS, NUTS, PALETTES, PICTOS, PIN, PIXEL, POOL, POOL_COLORS, POSTER_SCALE, PRIZES, PRIZE_SHELF, RETRO, RIDE_Y, ROPE, SCREEN, SHY, SIGN_FRAME, SKEE, SPOTS, SPOT_Y, STAGE, TIMBER_DK, TIMBER_LT, TRACKING, WHEEL_COST, WHEEL_VALUES, along, at, bake, bananaLeaf, band, beam, bevelBox, blaze, boneTusk, box, cached, ccw, centred, daubDot, daubHand, daubPoly, daubStroke, daubTaper, daubZigzag, dots, earth, face, facing, flame, geometry, grid, hexToRgb, hide, lathe, leafBlade, line, merge, mirror, moved, mulberry32, nut, oval, pictograph, prism, pushVert, rect, ring, scaled, shaded, sideShape, signBinding, stone, strip, text, textWidth, tikiMouth, tint, titleBones, torus, tuck, turn, turnedX, turnedY, turnedZ, unshadowed, packed, variants, zigzag, paving, flagstone, clipped } = window.BL.arcadeModelsSceneKit;
   // Construction checkpoints (see build-tasks.js). They reach it only when sliced, so an unsliced build runs without it.
   const pause = function* (slice) { if (slice) yield* BL.buildTasks.pause(slice); };
 
+  const Art = BL.arcadeHallArt;
   const LANTERN_Y = 7.4;
 
-  const TIMBER = "#8a5a32";
-  const STONE = ["#3f3630", "#4a3f37", "#362e29"];
-  const CREAM = "#f6ecd2";
+  const TIMBER = "#9d5633";
+  const STONE = ["#323048", "#443952", "#262536"];
+  const CREAM = "#fff3d2";
   const ball = (r, color, segments = 10) => lathe({ profile: [[0, -r], [r * 0.7, -r * 0.7], [r, 0], [r * 0.7, r * 0.7], [0, r]], segments, color });
   const smooth = (geo) => { geo.smooth = true; return geo; };
   const button = (r, color, emissive = 0.35) => lathe({ profile: [[r, 0], [r, 0.028], [r * 0.82, 0.042], [0, 0.042]], segments: 12, color, emissive });
@@ -23,9 +24,9 @@
   // shade lighter than their chipped sides, each corner knocked off at its own slant and each edge bowed out a little.
   // `board` returns the geometry, each slot's centre and the slab's outer size; the scene hangs a digit node on each
   // slot and swaps its geometry when the score changes.
-  const SCORE_INK = "#ffb02e";
+  const SCORE_INK = "#ffcb50";
   const BOARD_RIM = [0.12, 0.1];
-  const BOARD_STONE = ["#a08868", "#8f7a62"];
+  const BOARD_STONE = ["#c4955f", "#99623f"];
   const digit = variants((d) => unshadowed(brushWord(geometry(), String(d), 0, 0, 0.14, 0.026, SCORE_INK, 0.8, 0.004)));
   const DIGIT_W = (GLYPH_W + TRACKING) * 0.022 * 1.25;
   const boardCache = BL.models.scopedMap();
@@ -35,9 +36,10 @@
     if (out) return out;
     const w = Math.max(textWidth(title) * 0.02 + 0.08, digits * DIGIT_W + 0.1), h = 0.44, J = BL.hubModels, [RX, RY] = BOARD_RIM, FW = w + 2 * RX, FH = h + 2 * RY;
     const rand = mulberry32(title.length * 97 + digits * 13), flat = [
+      Art.sockets(FW, FH),
       box({ w: FW - 0.04, h: FH - 0.04, d: 0.08, color: "#4a423a", offset: { z: -0.02 } }),
       box({ w: w + 0.01, h: h + 0.01, d: 0.02, color: "#2a2622", offset: { z: 0.04 } }),
-      brushWord(geometry(), title, 0, 0.13, 0.13, 0.022, "#efe2c4", 0.35, 0.054)
+      brushWord(geometry(), title, 0, 0.13, 0.13, 0.022, "#fff0be", 0.35, 0.054)
     ];
     // The rim: each corner knocked off from a point along the top or foot to one down the side (`chip`, x and y by
     // corner), each edge bowed out along a half sine through its own points so every piece stays convex; a piece is
@@ -100,10 +102,10 @@
   // tops, the mats and the hides.
   const FLAG_Y = 0.008;
   const HIDE_Y = 0.0125;
-  const EARTH = ["#6c4e33", "#7d5f3f", "#8e6f4b", "#5a3f29"];
-  const SAND = ["#a08058", "#b09064"];
-  const FLAGS = ["#968672", "#887864", "#a2927c", "#7c6e5c"];
-  const REEDS = ["#c2a05c", "#b0904e", "#caa864"];
+  const EARTH = ["#654337", "#856052", "#9d6e4a", "#493140"];
+  const SAND = ["#bf895a", "#dfac71"];
+  const FLAGS = ["#87777a", "#706172", "#ad8c77", "#655966"];
+  const REEDS = ["#df964f", "#bd6940", "#ffbb65"];
   // The flagstone walks, [x0, x1, z0, z1]: in from the tunnel to the stone circle round the stage, from behind the
   // jackpot wheel's footing to the claws and along the gallery street under the deck, and out to the shy, the food
   // court and the snack bar, the skee lanes and the hoops.
@@ -125,7 +127,7 @@
   // no two edges line up; and the ceiling's darker stone.
   const WALL_BLOCKS = [[2, 2], [2, 2], [3, 2], [2, 1], [1, 2], [2, 1], [1, 1]];
   const CEILING_BLOCKS = [[3, 3], [3, 2], [2, 3], [2, 2], [4, 2], [2, 2]];
-  const CEILING = ["#342c26", "#2e2722", "#3a312a"];
+  const CEILING = ["#191e36", "#1d2338", "#292945"];
   const LAP = 0.16;
   const onWall = (wall, s, y, d) => wall === "B" ? [s, y, HALL.back + d] : wall === "F" ? [s, y, HALL.front - d] : wall === "R" ? [HALL.halfW - d, y, s] : [d - HALL.halfW, y, s];
   const daubSpiral = (g, x, y, r, w, color, e = 0, z = 0) => {
@@ -318,7 +320,7 @@
     };
     const a = rand() * 6.3, b = rand() * 6.3, brush = rand() * Math.PI;
     for (let y = 0.07 - h / 2; y < h / 2; y += 0.14) for (let x = 0.07 - w / 2; x < w / 2; x += 0.14) {
-      const px = x + (rand() - 0.5) * 0.12, py = y + (rand() - 0.5) * 0.12, s = (0.014 + rand() * 0.028) * (rand() < 0.15 ? 2.2 : 1), tone = hexToRgb(rand() < 0.5 ? "#4b3f36" : "#5e5048"), turn = brush + (rand() - 0.5) * 0.5;
+      const px = x + (rand() - 0.5) * 0.12, py = y + (rand() - 0.5) * 0.12, s = (0.014 + rand() * 0.028) * (rand() < 0.15 ? 2.2 : 1), tone = hexToRgb(rand() < 0.5 ? "#362942" : "#5e5048"), turn = brush + (rand() - 0.5) * 0.5;
       if (Math.sin(px * 2.3 + a) * Math.sin(py * 1.9 + b) <= 0.2) continue;
       const hit = bins[row(py) * cols + col(px)].find((f) => inside(f, px, py));
       if (hit) daubDot(art, px, py, s * 1.3, s * 0.35, `#${hit.color.map((v, k) => Math.round((v + tone[k]) / 2).toString(16).padStart(2, "0")).join("")}`, e * 0.4, turn, 0.02, 6);
@@ -366,6 +368,95 @@
   const CURTAINS = [[-1, -11.9, 1.45], [-1, -16.4, 4.3], [-1, -20.3, 4.6], [1, -11.9, 1.45], [1, -17.1, 4.3]];
   const CREEPERS = [[-1, 2.3, 0.2], [1, -8.5, 0.2], [1, -1.1, 0.2], [-1, -22.4, MEZZ.y], [1, -22.4, MEZZ.y]];
   const PEEKS = [[-1, -19.6], [1, -19.6], [1, 0.45]];
+  const fixtures = flat => {
+    // Inlaid column bands at the gallery and gilt treads at either end of the deck.
+    for (const [x, z] of MEZZ_POSTS) {
+      for (const y of [0.42, 2.45]) flat.push(moved(torus(0.209, 0.025, x < 0 ? "#45ebcc" : "#ff9270", 0.8, 10, 4), x, y, z));
+    }
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 4; j++) {
+        const x = side * (6.45 + 2.2 * j);
+        flat.push(box({ w: 1.7, h: 0.05, d: 0.06, color: side < 0 ? "#41dbcb" : "#ff8755", emissive: 0.8,
+          offset: { x, y: MEZZ.y - 0.19, z: MEZZ.z1 + 0.05 } }));
+      }
+    }
+    // In the hung mammoth's shadow, a halo of hammered metal and alternating
+    // crystals silhouettes the jackpot. Leave both the pointer and the payouts clear.
+    const wheel = LAYOUT.wheel;
+    for (let i = 0; i < 40; i++) {
+      const a = i * Math.PI / 20;
+      const tick = box({ w: i % 2 ? 0.04 : 0.08, h: i % 2 ? 0.14 : 0.31, d: 0.08,
+        color: i % 2 ? "#38e5c3" : "#ffbf48", emissive: 0.94 });
+      flat.push(moved(turnedZ(tick, a), wheel.x - Math.sin(a) * 1.94, wheel.y + Math.cos(a) * 1.94, wheel.z - 0.38));
+    }
+    flat.push(moved(turnedX(torus(1.89, 0.044, "#ba6e3d", 0.25, 40, 4), Math.PI/2), wheel.x, wheel.y, wheel.z - 0.4));
+    // Each shop gets its own string of lights under the eaves.
+    for (const [x, y, z, w, ink] of [[-14.9, 2.12, 3.42, 4.8, "#4deccb"], [-7.2, 2.04, 3.94, 4.36, "#ffc769"]]) {
+      flat.push(box({ w, h: 0.045, d: 0.04, color: ink, emissive: 0.85, offset: { x, y, z } }));
+      for (let i = -5; i <= 5; i++) {
+        const bulb = lathe({ profile: [[0,-0.155],[0.075,-0.06],[0.046,0],[0,0]], segments: 6,
+          color: i % 2 ? ink : BONE, emissive: 0.86 });
+        flat.push(moved(bulb, x + w * i / 11, y, z), moved(Art.shopLamp(), x + w * i / 11, y, z));
+      }
+    }
+  };
+  const festival = (flat) => {
+    const jade = "#38e5c3", coral = "#ff6351", gold = "#ffc051", ivory = "#fff0ba";
+    const colours = [jade, gold, coral, ivory];
+    const banner = (label, x, y, z, w, h, ink) => {
+      const panel = geometry(), edge = w / 2, H = h / 2;
+      const size = Math.min(h * 0.5, (w - 0.7) / brushWidth(label, 1));
+      daubPoly(panel, [[-edge, H], [edge, H], [edge - 0.09, -H], [-edge + 0.09, -H]], "#182039", 0.12);
+      for (const s of [-1, 1]) {
+        const u = s * (edge - 0.17);
+        daubDot(panel, u, 0, 0.105, 0.18 * h, gold, 0.95, 0, 0.016, 4);
+        daubStroke(panel, [[-edge + 0.08, s * (H - 0.055)], [edge - 0.08, s * (H - 0.055)]], 0.046, ink, 0.95, 0.014);
+      }
+      brushWord(panel, label, 0, -0.028, size, size * 0.2, "#874120", 0.4, 0.025);
+      brushWord(panel, label, 0, 0.018, size, size * 0.15, ivory, 1, 0.034);
+      const rod = (s) => beam(-edge - 0.08, s * H, 0, edge + 0.08, s * H, 0, 0.065, TIMBER_LT);
+      flat.push(moved(merge(panel, rod(-1), rod(1), Art.badge(edge, H, false), Art.trim(edge, H, 0.05, h * 0.72),
+        bevelBox({ w, h, d: 0.16, color: "#392639", bevel: 0.05, offset: { z: -0.09 } })), x, y, z));
+    };
+    // Both wings sit on the wheel's fixed yoke, at the depth of its rim. The back of the
+    // assembly faces the mezzanine, where the crossbars and diagonal braces are visible.
+    const W = LAYOUT.wheel;
+    for (const s of [-1, 1]) {
+      const ink = s < 0 ? jade : coral;
+      banner(s < 0 ? "OOGA" : "ARCADE", W.x + s * 3.64, W.y, W.z - 0.09, 2.84, 0.97, ink);
+      for (const dy of [-0.31, 0.31]) {
+        flat.push(beam(W.x + s * 1.6, W.y + dy, W.z - 0.31, W.x + s * 4.99, W.y + dy, W.z - 0.31, 0.116, TIMBER));
+        for (const u of [2.36, 4.92]) flat.push(moved(ball(0.067, "#cc9147", 7), W.x + s * u, W.y + dy, W.z - 0.421));
+      }
+      flat.push(beam(W.x + s * 2.34, W.y - 0.31, W.z - 0.4, W.x + s * 4.93, W.y + 0.31, W.z - 0.4, 0.074, TIMBER_LT));
+      // Mark the two stair landings on the rail, outboard of the cabinet row.
+      banner("RETRO", s * 13.64, MEZZ.y + 0.59, MEZZ.z1 + 0.13, 2.04, 0.55, ink);
+      for (const dx of [-0.77, 0.77]) {
+        const x = s * 13.64 + dx;
+        flat.push(beam(x, MEZZ.y + 0.43, MEZZ.z1, x, MEZZ.y + 1.04, MEZZ.z1 - 0.1, 0.042, TIMBER));
+      }
+    }
+    // Lashed strings of glowing seed pods and notched pennants. The middle stays
+    // open for the jackpot and the carved skull, even from the mezzanine.
+    for (const s of [-1, 1]) for (const z of [-6, -15.5, 2]) {
+      // Keep the record board's entire face clear from the entrance and stage.
+      const start = z > 0 ? 2 : z === -6 && s < 0 ? 9.3 : 5.6, n = 19;
+      const point = t => [s * (start + (17.9 - start) * t), 8.15 - 1.42 * Math.sin(t * Math.PI), z - 1.8 * t];
+      flat.push(beam(...point(0), s * start, HALL.h, z, 0.035, ROPE));
+      for (let i = 0; i < n; i++) {
+        const a = point(i / n), b = point((i + 1) / n), [x, y, depth] = point((i + 0.5) / n);
+        const ink = colours[(i + (s > 0 ? 2 : 0)) % 4];
+        flat.push(beam(...a, ...b, 0.035, ROPE));
+        if (i % 2) {
+          const flag = prism([[-0.24, 0], [0, -0.68], [0.24, 0]], 0.028, ink);
+          flat.push(moved(glowing(flag, 0.48), x, y, depth),beam(x,y,depth,x,y-0.32,depth,0.024,ROPE));
+        } else {
+          flat.push(moved(torus(0.143,0.018,"#723733",0,7,3),x,y-0.2,depth));
+          flat.push(moved(lathe({ profile: [[0, -0.41], [0.16, -0.2], [0.1, -0.07], [0, 0]], segments: 6, color: ink, emissive: 1 }), x, y, depth));
+        }
+      }
+    }
+  };
   const hall = BL.models.cachedSteps(function* (slice = null) {
     const rand = mulberry32(3303), timber = [], OUT = HALL.front + HALL.exit;
     const W = HALL.halfW * 2, D = HALL.front - HALL.back, WAIN = 1.3;
@@ -435,6 +526,17 @@
     yield* pause(slice);
     paving(seeds, 0.78).forEach(({ poly, x, z, r }, k) => {
       flagstone(stones, poly, FLAGS[Math.floor(prand() * FLAGS.length)], FLAG_Y);
+      if (k % 4 === 0 && r > 0.23) {
+        const tip = poly[0], dx = (tip[0] - x) * 0.56, dz = (tip[1] - z) * 0.56;
+        // Two low metal staples bridge the broken flag. Align them across its own seam.
+        const t = Math.atan2(dz, dx);
+        for (const u of [0.48, 0.83]) {
+          const px = x + dx * u + 0.02, pz = z + dz * u;
+          parts.push(moved(turnedY(box({ w: 0.024, h: 0.012, d: 0.142, color: "#b98651" }), -t), px, FLAG_Y + 0.003, pz));
+        }
+        daubStroke(marks, [[x+dx,-z-dz],[x+dx*0.53+0.046,-z-dz*0.74],[x+dx*0.27,-z-dz*0.27]],0.027,"#322336",0.15);
+        daubStroke(marks, [[x+dx*0.51,-z-dz*0.76],[x+dx-0.085,-z-dz+0.115]],0.013,"#c39472",0.17);
+      }
       if (prand() < 0.22 && (k % SCRAWLS.length !== 4 || !inView(x, z))) SCRAWLS[k % SCRAWLS.length](marks, x, -z, r, (prand() - 0.5) * 1.2, 0.1);
     });
     laid(marks, FLAG_Y + 0.001);
@@ -448,6 +550,7 @@
     const letter = (col, row) => col >= 0 && col < cols && row >= 0 && row < 5 && letters[row][col] === "1";
     const pebble = (x, z, r, tone, e) => {
       const n = 7 + Math.floor(trand() * 3), turn = trand() * 3, squash = 0.78 + trand() * 0.18;
+      if(r>0.061) parts.push(moved(lathe({ profile:[[r*0.91,0],[r*0.71,0.014],[0,0.022]],segments:7,color:tone,emissive:e }),x,0.008,z));
       daubDot(earth, x, -z, r, r * squash, tint(tone, 0.68), e * 0.5, turn, 0.0012, n);
       daubDot(earth, x - r * 0.06, -z + r * 0.06, r * 0.8, r * squash * 0.78, tone, e, turn, 0.0024, n);
     };
@@ -504,7 +607,43 @@
     const steps = geometry();
     for (let k = 0; k < 9; k++) { MARK.foot(steps, 0.45 + (k % 2 ? 0.17 : -0.17), k * 0.6 - 9.3, 0.3, k % 2 ? 0.08 : -0.08, EARTH_BLACK, 0); }
     laid(steps, FLAG_Y + 0.0015);
+    // Turquoise and coral tesserae split at the entrance and follow the stage round to the deck.
+    const trail = geometry();
+    for (const s of [-1, 1]) {
+      const ink = s < 0 ? "#42e6c5" : "#ff7755";
+      const tile = (x, y, a, i) => {
+        const u = Math.cos(a), v = Math.sin(a);
+        const p = (r, t) => [x + u * r - v * t, y + v * r + u * t];
+        daubPoly(trail, [p(0, 0.23), p(-0.09, 0), p(0, -0.23), p(0.09, 0)], i % 4 ? ink : "#ffce65", 0.83);
+        daubStroke(trail, [p(0.21, -0.26), p(0.21, 0.26)], 0.045, ink, 0.56);
+        if(i%3===0) for(const side of [-1,1]) {
+          const [px,py]=p(-0.14,side*0.16),[qx,qy]=p(-0.03,0);
+          parts.push(beam(px,0.021,-py,qx,0.021,-qy,0.024,"#eca048"));
+        }
+      };
+      for (let i = 0; i < 9; i++) tile(s * 2.24, -5.4 + 0.59 * i, s < 0 ? Math.PI : 0, i);
+      for (let i = 0; i < 24; i++) {
+        const a = -1.18 + 0.105 * i;
+        tile(s * 5.75 * Math.cos(a), -STAGE.z + 5.75 * Math.sin(a), s < 0 ? Math.PI - a : a, i);
+      }
+      for (let i = 0; i < 14; i++) tile(s * (6.2 + 0.62 * i), 11.2, Math.PI / 2, i);
+    }
+    // An inlaid sun dial around the river-stone lettering, plus a paired stitch
+    // across the short ends of each woven mat. Stay above the fringe and below feet.
+    for (let i = 0; i < 48; i++) {
+      const a = i * Math.PI / 24, r = MEDALLION.r - 0.1;
+      daubDot(trail, Math.cos(a) * r, -MEDALLION.z + Math.sin(a) * r, i % 4 ? 0.042 : 0.096, 0.06,
+        i % 4 ? "#ffdb7a" : "#50e6c5", 0.75, a, 0, 4);
+    }
+    for (const [x0, x1, z0, z1] of MATS) {
+      for (const x of [x0 + 0.095, x1 - 0.095]) {
+        for (let z = z0 + 0.1; z < z1 - 0.06; z += 0.15)
+          daubDot(trail, x, -z, 0.055, 0.048, x < 0 ? "#46d6b1" : "#ff774d", 0.53, 0, 0.001, 4);
+      }
+    }
+    laid(trail, FLAG_Y + 0.004);
     yield* pause(slice);
+    Art.flooring(parts, MATS);
     const floor = merge(...parts);
     // The walls, then the ceiling: rock cells a metre square laid in blocks of one, two, four or six (bigger
     // overhead), each set back up to a fifth of a metre, turned and tipped a little and bulging at its middle, none
@@ -535,9 +674,15 @@
     const flat = [], chalk = hexToRgb(EARTH_CHALK).join();
     yield* pause(slice);
     PAINTINGS.forEach(([wall, a0, a1, y0, y1, paint], i) => {
-      const art = geometry(), { r, n } = WALLS[wall], e = i ? 0.16 : 0.26;
-      stone(crag, onWall(wall, (a0 + a1) / 2, (y0 + y1) / 2, 0), r, UP, n, a1 - a0, y1 - y0, 0.9, 0.08, 0, "#4b3f36");
+      const art = geometry(), { r, n } = WALLS[wall], e = i ? 0.35 : 0.47;
+      stone(crag, onWall(wall, (a0 + a1) / 2, (y0 + y1) / 2, 0), r, UP, n, a1 - a0, y1 - y0, 0.9, 0.08, 0, "#362942");
       paint(art, e);
+      flat.push(moved(turnedY(Art.frieze(i,a1-a0,y1-y0),TO_WALL[wall]),...onWall(wall,(a0+a1)/2,(y0+y1)/2,0.02)));
+      // Pigment ground into the wall, with paired carved registration marks.
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const x = sx * ((a1 - a0) / 2 - 0.16), y = sy * ((y1 - y0) / 2 - 0.16);
+        daubStroke(art, [[x - sx * 0.22, y], [x, y], [x, y - sy * 0.22]], 0.045, EARTH_OCHRE, 0.56, 0.013);
+      }
       for (const f of art.faces) if (f.emissive && f.color.join() === chalk) f.emissive = Math.min(f.emissive, e * 0.75);
       speckle(art, a1 - a0, y1 - y0, mulberry32(707 + i), e);
       flat.push(moved(turnedY(art, TO_WALL[wall]), ...onWall(wall, (a0 + a1) / 2, (y0 + y1) / 2, 0.012)));
@@ -553,7 +698,7 @@
     const J = BL.hubModels, stub = mulberry32(3306);
     yield* pause(slice);
     POSTS.forEach(([s], k) => {
-      const r = BOWS[k][2], trunk = J.log(0, -0.02, 0, 0, HALL.h + 0.05, 0, r, "#5a3c22"), v = trunk.verts, [lx, , lz] = trunkAt(k, 1.66);
+      const r = BOWS[k][2], trunk = J.log(0, -0.02, 0, 0, HALL.h + 0.05, 0, r, "#4c2831"), v = trunk.verts, [lx, , lz] = trunkAt(k, 1.66);
       for (let i = 0; i < v.length; i += 3) {
         const [x0, , z0] = trunkAt(k, v[i + 1]), f = 1 - 0.2 * Math.max(0, v[i + 1]) / HALL.h;
         v[i] = x0 + v[i] * f;
@@ -562,7 +707,7 @@
       timber.push(trunk, J.lashing(lx, 1.66, lz, 0, 1, 0, r));
       for (let j = 0; j <= k % 2; j++) {
         const y = 4.4 + j * 1.9 + stub() * 1.1, [x, , z] = trunkAt(k, y), dz = (stub() - 0.5) * 1.2, l = 0.3 + stub() * 0.14;
-        timber.push(J.log(x, y, z, x - s * l * 0.8, y + l * 0.55, z + dz * l, 0.07, "#5a3c22"));
+        timber.push(J.log(x, y, z, x - s * l * 0.8, y + l * 0.55, z + dz * l, 0.07, "#4c2831"));
       }
     });
     const block = (x, y, z, w, d) => flat.push(box({ w, h: 1, d, color: STONE[Math.floor(rand() * 3)], offset: { x, y: y + 0.5, z } }));
@@ -574,10 +719,10 @@
     }
     for (const z of [HALL.front + 0.8]) {
       for (const s of [-1, 1]) {
-        timber.push(J.log(s * (HALL.door - 0.19), -0.02, z, s * (HALL.door - 0.17), HALL.doorH - 0.1, z, 0.16, "#5a3c22"));
+        timber.push(J.log(s * (HALL.door - 0.19), -0.02, z, s * (HALL.door - 0.17), HALL.doorH - 0.1, z, 0.16, "#4c2831"));
         timber.push(J.lashing(s * (HALL.door - 0.18), HALL.doorH - 0.4, z, 0, 1, 0, 0.16), J.lashing(s * (HALL.door - 0.18), HALL.doorH - 0.145, z, 1, 0, 0, 0.17));
       }
-      timber.push(J.log(-HALL.door - 0.35, HALL.doorH - 0.13, z, HALL.door + 0.35, HALL.doorH - 0.16, z, 0.17, "#5c3f25"));
+      timber.push(J.log(-HALL.door - 0.35, HALL.doorH - 0.13, z, HALL.door + 0.35, HALL.doorH - 0.16, z, 0.17, "#482938"));
     }
     // The jungle out past the tunnel, painted as the day looks from inside the cave: a warm sky paling down to the
     // glow over the horizon in bands, a far line of treetops, a palm leaning in from one side with its fronds hanging
@@ -622,6 +767,8 @@
       return TIE - Math.sin(Math.min(1, Math.max(0, (z - a[k]) / span)) * Math.PI) * SAG * span;
     };
     yield* pause(slice);
+    Art.growth(flat, POSTS, trunkAt, HOOKS, CURTAINS, ROOTS, FOOT, onWall);
+    yield* pause(slice);
     const timberJungle = withJungle(shaded(timber), (g) => {
       for (const s of [-1, 1]) {
         const a = anchors[(s + 1) / 2], swag = [];
@@ -632,7 +779,7 @@
       // a vine climbs from the swag up the limb, its leaves bunched where the limb goes into the rock.
       POSTS.forEach(([s], k) => {
         const [x0, y0, z0] = trunkAt(k, HALL.h - 2.5), zt = trunkAt(k, TIE)[2], fz = BOWS[k][0] > 0 ? -0.45 : 0.45;
-        liana(g, [[x0, y0, z0], [s * (HALL.halfW - 0.75), HALL.h - 1.2, z0 + fz * 0.45], [s * (HALL.halfW - 1.35), HALL.h + 0.1, z0 + fz]], 0.12, 0.085, "#5c3f25");
+        liana(g, [[x0, y0, z0], [s * (HALL.halfW - 0.75), HALL.h - 1.2, z0 + fz * 0.45], [s * (HALL.halfW - 1.35), HALL.h + 0.1, z0 + fz]], 0.12, 0.085, "#482938");
         liana(g, [[s * X, TIE, zt + 0.1], [s * (HALL.halfW - 0.95), TIE + 0.45, z0 + fz * 0.45 + 0.1], [s * (HALL.halfW - 1.3), HALL.h - 0.3, z0 + fz * 0.9 + 0.1]], 0.035, 0.025);
         sprig(g, s * (HALL.halfW - 1.3), HALL.h - 0.28, z0 + fz * 0.9 + 0.1, -s, -0.6, 0.3, 4, 0.34, leaf);
         sprig(g, s * X, TIE, zt + 0.1, -s * 0.5, -1, 0.2, 2, 0.3, leaf);
@@ -677,7 +824,7 @@
       // round, each cut square or slanting a little above or below `WAIN` with its pale end grain on top; two ropes
       // bind it.
       const vtx = (x, y, z, nx, ny, nz) => { g.verts.push(x, y, z); g.normals.push(nx, ny, nz); return g.verts.length / 3 - 1; };
-      const BARK = ["#6b4a2b", "#5c3f25", "#7a5533"].map(hexToRgb), GRAIN = hexToRgb("#c9a06a"), cut = mulberry32(3305);
+      const BARK = ["#723733", "#482938", "#9a4a31"].map(hexToRgb), GRAIN = hexToRgb("#c9a06a"), cut = mulberry32(3305);
       const stake = (cx, cz, tx, tz, nx, nz) => {
         const r = 0.1 + cut() * 0.025, h = WAIN - 0.12 + cut() * 0.26, slant = (cut() - 0.5) * 0.14, color = BARK[Math.floor(cut() * 3)], ring = [];
         for (let k = 0; k <= 4; k++) {
@@ -715,7 +862,7 @@
       // glowing teal mushrooms; a mossy boulder with teal and blue crystals growing out of it; and a cushion of moss on
       // the ground.
       const FERN = ["#2f6b2c", "#3f8a34", "#56a43f", "#74bd52"].map(hexToRgb), MOSS = ["#3f6a2a", "#4f7f34", "#62953e", "#78a94a"].map(hexToRgb);
-      const GILL = hexToRgb("#1e8a80"), RIM = hexToRgb("#9af7e8"), TIP = hexToRgb("#c8fbff"), grow = mulberry32(3350);
+      const GILL = hexToRgb("#0bad99"), RIM = hexToRgb("#83ffdc"), TIP = hexToRgb("#d8fffc"), grow = mulberry32(3350);
       const fern = (x, z, nx, nz, count, size) => {
         for (let k = 0; k < count; k++) {
           const side = (k / (count - 1) - 0.5) * 2.7 + (grow() - 0.5) * 0.25, cs = Math.cos(side), sn = Math.sin(side);
@@ -770,6 +917,8 @@
         }
       }
     });
+    festival(flat);
+    fixtures(flat);
     return { floor, rock: shaded([crag], flat), timber: timberJungle, outside };
   });
 
@@ -779,7 +928,7 @@
   // pumpkins glowing along the walls' foot; bats asleep under the roof; cobwebs in its top corners; a timber set at
   // the mouth with a skull on each post; and before the end wall, a chalk ring of candles and skulls where the ghost
   // floats. Its torches burn with the hall's (`lanterns`).
-  const PUMPKIN = ["#d9661e", "#c2551a"], CARVED = "#ffb02e", SOCKET = "#1c1410", HAUNT_GLOW = "#46ff72";
+  const PUMPKIN = ["#ff9426", "#ed4727"], CARVED = "#ffe078", SOCKET = "#211527", HAUNT_GLOW = "#7effdc";
   // A drawn piece stood in the hall: its x along `ex` and y along `ey` from `at`, facing `ex` × `ey`.
   const placed = (geo, ex, ey, at) => {
     const ez = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]], v = geo.verts;
@@ -897,7 +1046,7 @@
       }
       return g;
     },
-    moon: (g, x, y, s, e, z = 0, bg = "#4b3f36") => {
+    moon: (g, x, y, s, e, z = 0, bg = "#362942") => {
       daubDot(g, x, y, 0.3 * s, 0.3 * s, EARTH_CHALK, e, 0, z, 16);
       return daubDot(g, x + 0.13 * s, y + 0.06 * s, 0.26 * s, 0.26 * s, bg, 0, 0, z + 0.003, 16);
     }
@@ -934,7 +1083,7 @@
   // The arena's paintings, one to each bay between its torches that holds no door, in turn round from the hallway's
   // mouth and mirrored the second time round unless it has words: the ghost hunt's enemies as the Oogas would paint
   // them, and the night they come in. Each `paint(g, e)` draws round the middle of a panel 4 m square.
-  const ARENA_PANEL = "#2f2b29", GHOST_BLUE = "#4a8cff", GORILLA_GREEN = "#4f9a3a", SPIDER_PURPLE = "#6a3d8a", SPIDER_STRIPE = "#6ab04c";
+  const ARENA_PANEL = "#231b39", GHOST_BLUE = "#50cdff", GORILLA_GREEN = "#5ac374", SPIDER_PURPLE = "#995fc2", SPIDER_STRIPE = "#6ab04c";
   const ARENA_PAINTINGS = [
     { paint: (g, e) => {
       for (const [x, y, s] of [[-1.15, -1.5, 1.5], [0.3, -0.7, 1.8], [1.35, -1.75, 1.1]]) SPOOKY.ghost(g, x, y, s, EARTH_CHALK, e);
@@ -1007,7 +1156,7 @@
   const ARENA_DOORS = [2, 7, 12, 17, 22], DOOR_ROWS = 5, BAY_W = 4;
   const DOOR = { w: 4.01, h: 4.6, post: 0.32 };
   const steelDoor = cached(() => {
-    const { w, h, post } = DOOR, STEEL = "#3e4248", DARK = "#24272b", BAND = "#555a62", RIVET = "#8a8f98", top = DOOR_ROWS + 0.05;
+    const { w, h, post } = DOOR, STEEL = "#414565", DARK = "#201f34", BAND = "#62678a", RIVET = "#c6c4de", top = DOOR_ROWS + 0.05;
     const rivets = (parts, x0, x1, y0, y1, z, step) => {
       const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / step));
       for (let k = 0; k <= n; k++) parts.push(box({ w: 0.05, h: 0.05, d: 0.03, color: RIVET, offset: { x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n, z } }));
@@ -1035,9 +1184,12 @@
       parts.push(bevelBox({ w: 0.06, h: 0.9, d: 0.06, color: RIVET, bevel: 0.015, offset: { x: f * 0.16, y: h / 2, z: -0.06 } }));
       return merge(...parts);
     };
-    return { frame: merge(...frame), left: leaf(-1), right: leaf(1) };
+    return { frame: merge(...frame, Art.fortress(w, h)), left: leaf(-1), right: leaf(1) };
   });
-  const { gargoyle, GARGOYLE_EVERY } = BL.hauntModels;
+  const { GARGOYLE_EVERY } = BL.hauntModels;
+  const gargoyle = cached(() => BL.hubModels.withJungle(BL.hauntModels.gargoyle(), (g) => {
+    BL.hubModels.flatInto(g, moved(turnedX(Art.sentry(), 0.3), 0, 0.3, -0.12));
+  }));
   // Where a gargoyle's eyes look out, in its own frame (the fronts of its glowing eyes, leant with its body as `perch`
   // leans it), and the green laser the scene shines from each down onto the herald as it launches: a glowing rod a
   // metre along +z from the origin, stretched and aimed by its node.
@@ -1086,7 +1238,7 @@
     daubPoly(carving, Array.from({ length: 11 }, (_, k) => { const a = Math.PI * (1 + k / 10); return [Math.cos(a) * 0.5 * r, 0.46 * r + Math.sin(a) * 0.24 * r]; }), CARVED, 1);
     const v = carving.verts;
     for (let i = 0; i < v.length; i += 3) { const w = widthAt(v[i + 1]); v[i + 2] = Math.sqrt(Math.max(0, w * w - v[i] * v[i])) + 0.004; }
-    return { shell: merge(shell, BL.hubModels.log(0, r * 1.02, 0, r * 0.06, r * 1.3, r * 0.03, r * 0.11, "#5a4a22")), carving };
+    return { shell: merge(shell, Art.squash(r), BL.hubModels.log(0, r * 1.02, 0, r * 0.06, r * 1.3, r * 0.03, r * 0.11, "#5a4a22")), carving };
   };
   // A skull `s` times life size facing +z on y 0: its round cranium, its jaw and teeth, and its sockets a part of
   // their own so they may glow.
@@ -1119,17 +1271,17 @@
     }
   };
   // The arena's flagstones, darker than the hall's, and its wall's stone.
-  const NIGHT_FLAGS = ["#2c2927", "#332f2c", "#272422", "#3a3532"];
+  const NIGHT_FLAGS = ["#1c1b33", "#362d50", "#171827", "#3a3356"];
   const ARENA_RING = 2.2;
   // A cobweb `R` across, strands out from its corner at the origin through the quarter between +x and +y and rings
   // sagging between them, facing +z.
   const cobweb = (R) => {
     const web = geometry(), N = 6, ang = (k) => k / (N - 1) * Math.PI / 2;
-    for (let k = 0; k < N; k++) daubStroke(web, [[0, 0], [Math.cos(ang(k)) * R, Math.sin(ang(k)) * R]], 0.01, "#cfc8ba", 0.25);
+    for (let k = 0; k < N; k++) daubStroke(web, [[0, 0], [Math.cos(ang(k)) * R, Math.sin(ang(k)) * R]], 0.01, "#c6dffe", 0.38);
     for (const f of [0.3, 0.52, 0.74, 0.94]) {
       const pts = [];
       for (let k = 0; k < N; k++) { pts.push([Math.cos(ang(k)) * R * f, Math.sin(ang(k)) * R * f]); if (k < N - 1) { const m = (ang(k) + ang(k + 1)) / 2; pts.push([Math.cos(m) * R * f * 0.86, Math.sin(m) * R * f * 0.86]); } }
-      daubStroke(web, pts, 0.008, "#cfc8ba", 0.25, 0.001);
+      daubStroke(web, pts, 0.008, "#c6dffe", 0.38, 0.001);
     }
     return web;
   };
@@ -1140,7 +1292,7 @@
   const blockMaps = [
     ["#2a2a45", "#d9953a", (g, e) => { daubPoly(g, [[-0.5, -0.2], [-0.2, -0.2], [-0.2, 0.2], [-0.5, 0.2]], "#7a5634", e, 0.004); daubPoly(g, [[0.2, -0.2], [0.5, -0.2], [0.5, 0.2], [0.2, 0.2]], "#7a5634", e, 0.004); daubDot(g, 0, -0.06, 0.09, 0.09, "#f7931a", 0.5, 0, 0.006, 8); }],
     ["#3a5a78", "#a8703e", (g, e) => { for (const x of [-0.4, 0, 0.4]) { daubPoly(g, [[x - 0.14, -0.2], [x + 0.14, -0.2], [x + 0.14, 0.02], [x - 0.14, 0.02]], "#c8a678", e, 0.004); daubPoly(g, [[x - 0.2, 0.02], [x + 0.2, 0.02], [x, 0.22]], "#b8402e", e, 0.005); } }],
-    ["#1d3a2a", "#3a8f2a", (g, e) => { for (const [x, y, r] of [[-0.42, 0.06, 0.2], [0.05, 0.14, 0.26], [0.46, 0.02, 0.18]]) { daubDot(g, x, y, r, r, "#2e6b20", e, 0, 0.004, 10); daubPoly(g, [[x - 0.03, -0.2], [x + 0.03, -0.2], [x + 0.03, y - r * 0.6], [x - 0.03, y - r * 0.6]], "#6b4a2b", e, 0.005); } }],
+    ["#1d3a2a", "#3a8f2a", (g, e) => { for (const [x, y, r] of [[-0.42, 0.06, 0.2], [0.05, 0.14, 0.26], [0.46, 0.02, 0.18]]) { daubDot(g, x, y, r, r, "#2e6b20", e, 0, 0.004, 10); daubPoly(g, [[x - 0.03, -0.2], [x + 0.03, -0.2], [x + 0.03, y - r * 0.6], [x - 0.03, y - r * 0.6]], "#723733", e, 0.005); } }],
     ["#1b1230", "#4a3a5a", (g, e) => { daubDot(g, 0.42, 0.26, 0.11, 0.11, "#e8dcc0", 0.6, 0, 0.004, 10); daubPoly(g, [[-0.5, -0.2], [-0.22, -0.2], [-0.22, 0.12], [-0.36, 0.26], [-0.5, 0.12]], "#2a2230", e, 0.004); for (const x of [0.02, 0.28]) daubDot(g, x, -0.08, 0.07, 0.09, "#f2efe8", 0.6, 0, 0.006, 8); }]
   ];
   const blockHall = cached(() => {
@@ -1179,11 +1331,12 @@
       stone(crag, [CL + i + w / 2, Y + j - 12 + h / 2, Z0 - rand() * 0.3], [1, 0, 0], UP, [0, 0, -1], w + 0.5, h + 0.5, 0.9, 0.3, 0.3, rough());
     });
     // The ledge's underside, a wedge of rock back to the cliff.
-    round.push(moved(lathe({ profile: [[0, -6], [2.2, -3.2], [X1 - X0, -0.5], [X1 - X0, 0], [0, 0.01]], segments: 9, color: "#4b3f36" }), X, Y - 0.04, (Z0 + LZ) / 2));
+    round.push(moved(lathe({ profile: [[0, -6], [2.2, -3.2], [X1 - X0, -0.5], [X1 - X0, 0], [0, 0.01]], segments: 9, color: "#362942" }), X, Y - 0.04, (Z0 + LZ) / 2));
     // The timber set at each end of the passage, as the haunted hallway's mouth.
     for (const z of [Z1 - 0.3, Z0 + 0.3]) {
-      for (const x of [X0 + 0.2, X1 - 0.2]) round.push(J.log(x, Y - 0.02, z, x, TOP - 0.1, z, 0.16, "#5a3c22"), J.lashing(x, TOP - 0.45, z, 0, 1, 0, 0.16));
-      round.push(J.log(X0 - 0.15, TOP - 0.16, z, X1 + 0.15, TOP - 0.18, z, 0.17, "#5c3f25"));
+      flat.push(moved(Art.blockArch(), X, Y, z));
+      for (const x of [X0 + 0.2, X1 - 0.2]) round.push(J.log(x, Y - 0.02, z, x, TOP - 0.1, z, 0.16, "#4c2831"), J.lashing(x, TOP - 0.45, z, 0, 1, 0, 0.16));
+      round.push(J.log(X0 - 0.15, TOP - 0.16, z, X1 + 0.15, TOP - 0.18, z, 0.17, "#482938"));
     }
     // The four maps framed along the walls, each drawn facing +z round its middle and stood out of its wall.
     const FW = 1.7, FH = 1.14;
@@ -1193,9 +1346,9 @@
       daubPoly(art, [[-0.72, -0.26], [0.72, -0.26], [0.5, -0.46], [-0.5, -0.46]], land, e, 0.002);
       draw(art, e);
       const at = (g) => moved(turnedY(g, turn), wall, Y + 1.8, z);
-      props.push(at(moved(art, 0, 0, 0.05)));
-      for (const yy of [-FH / 2, FH / 2]) round.push(at(J.log(-FW / 2 - 0.06, yy, 0, FW / 2 + 0.06, yy, 0, 0.045, "#5c3f25")));
-      for (const xx of [-FW / 2, FW / 2]) round.push(at(J.log(xx, -FH / 2 - 0.06, 0, xx, FH / 2 + 0.06, 0, 0.045, "#5c3f25")));
+      props.push(at(moved(art, 0, 0, 0.05)), at(Art.relief(k, false)));
+      for (const yy of [-FH / 2, FH / 2]) round.push(at(J.log(-FW / 2 - 0.06, yy, 0, FW / 2 + 0.06, yy, 0, 0.045, "#482938")));
+      for (const xx of [-FW / 2, FW / 2]) round.push(at(J.log(xx, -FH / 2 - 0.06, 0, xx, FH / 2 + 0.06, 0, 0.045, "#482938")));
     });
     // The racks: the game's own weapons, the geometry its Oogas hold, laid along the wall on pegs over a small board
     // naming each. Baked once into the hall's props.
@@ -1209,17 +1362,18 @@
       const wall = side < 0 ? X0 + 0.1 : X1 - 0.1, turn = side < 0 ? Math.PI / 2 : -Math.PI / 2, at = (g) => moved(turnedY(g, turn), wall, Y, z), inRack = [box({ w: RACK_W, h: 2.3, d: 0.05, color: TIMBER_DK, offset: { y: 1.45 } })];
       rows.forEach(([id, label], r) => {
         const y = ROW[r], tag = brushWord(geometry(), label, 0, y - 0.3, 0.09, 0.016, EARTH_CHALK, 0.35, 0.06);
-        for (const px of [-0.42, 0.42]) inRack.push(box({ w: 0.06, h: 0.06, d: 0.2, color: "#b8a04a", offset: { x: px, y: y - 0.12, z: 0.1 } }));
+        for (const px of [-0.42, 0.42]) inRack.push(box({ w: 0.06, h: 0.06, d: 0.2, color: "#bd7b39", offset: { x: px, y: y - 0.12, z: 0.1 } }));
         inRack.push(box({ w: Math.max(0.5, brushWidth(label, 0.09) + 0.14), h: 0.15, d: 0.04, color: TIMBER_LT, offset: { y: y - 0.3, z: 0.04 } }), tag);
+        for (const px of [-0.42, 0.42]) inRack.push(moved(glowing(ball(0.032, r % 2 ? "#ffbb5e" : "#62f7de", 6), 0.85), px, y - 0.12, 0.21));
         for (const g of weapon(id, label)) inRack.push(moved(g, 0, y, 0.16));
       });
-      props.push(at(merge(...inRack)));
+      props.push(at(merge(...inRack, Art.displayRack(ROW))));
     }
     // The ledge's railing: short bamboo runs on posts down its sides and across its lip, the gate standing open in the
     // middle of the lip for the rope to pass.
     const rail = (ax, az, bx, bz) => {
       for (const y of [Y + 0.55, Y + 1]) round.push(J.bamboo(ax, y, az, bx, y, bz, 0.04));
-      for (const [px, pz] of [[ax, az], [bx, bz]]) round.push(J.log(px, Y, pz, px, Y + 1.12, pz, 0.07, "#5a3c22"), J.lashing(px, Y + 1, pz, 0, 1, 0, 0.07));
+      for (const [px, pz] of [[ax, az], [bx, bz]]) round.push(J.log(px, Y, pz, px, Y + 1.12, pz, 0.07, "#4c2831"), J.lashing(px, Y + 1, pz, 0, 1, 0, 0.07));
     };
     rail(X0 + 0.12, Z0 - 0.1, X0 + 0.12, LZ); rail(X1 - 0.12, Z0 - 0.1, X1 - 0.12, LZ);
     rail(X0 + 0.12, LZ, X - 0.6, LZ); rail(X + 0.6, LZ, X1 - 0.12, LZ);
@@ -1281,12 +1435,12 @@
   // own, with a vine along its lintel. The rock stays whole behind it; the scene hangs the portal and the sign in it.
   const blockWatchDoor = cached(() => {
     const { DOOR: D } = BL.arcadeBlockWatch, J = BL.hubModels, X = BLOCK_HALL.x1 - 0.3, Y = D.y, TOP = Y + D.h, round = [];
-    for (const z of [D.z0 - 0.22, D.z1 + 0.22]) round.push(J.log(X, Y - 0.02, z, X, TOP + 0.05, z, 0.16, "#5a3c22"), J.lashing(X, TOP - 0.45, z, 0, 1, 0, 0.16));
-    round.push(J.log(X, TOP + 0.04, D.z0 - 0.42, X, TOP + 0.02, D.z1 + 0.42, 0.17, "#5c3f25"));
+    for (const z of [D.z0 - 0.22, D.z1 + 0.22]) round.push(J.log(X, Y - 0.02, z, X, TOP + 0.05, z, 0.16, "#4c2831"), J.lashing(X, TOP - 0.45, z, 0, 1, 0, 0.16));
+    round.push(J.log(X, TOP + 0.04, D.z0 - 0.42, X, TOP + 0.02, D.z1 + 0.42, 0.17, "#482938"));
     // The hanging sign's ropes, and the blade sign's bark arm out from the post over the hall.
     for (const z of [D.z - 0.85, D.z + 0.85]) round.push(J.log(BLOCK_HALL.x1 - 0.42, Y + BL.arcadeBlockWatch.SIGN_Y + 0.2, z, BLOCK_HALL.x1 - 0.42, TOP, z, 0.018, "#c9a36a"));
     const armY = Y + BL.arcadeBlockWatch.BLADE_Y + 0.42, armZ = D.z1 + 0.22;
-    round.push(J.log(X, armY, armZ, BLOCK_HALL.x1 - 1.85, armY, armZ, 0.07, "#5a3c22"), J.lashing(X, armY, armZ, 1, 0, 0, 0.08));
+    round.push(J.log(X, armY, armZ, BLOCK_HALL.x1 - 1.85, armY, armZ, 0.07, "#4c2831"), J.lashing(X, armY, armZ, 1, 0, 0, 0.08));
     return J.withJungle(shaded(round, []), (g) => {
       J.garland(g, J.sagPoints(X - 0.14, TOP + 0.14, D.z0 - 0.3, X - 0.14, TOP + 0.14, D.z1 + 0.3, 0.16), { r: 0.04, every: 0.45, size: 0.26, droop: 0.55, out: [-1, 0, 0], rand: mulberry32(7411) });
     });
@@ -1323,22 +1477,25 @@
     yield* pause(slice);
     HAUNT_PAINTINGS.forEach(([side, a0, a1, paint], i) => {
       const art = geometry(), wall = side < 0 ? z0 : z1, cx = (a0 + a1) / 2, e = 0.18;
-      stone(crag, [cx, Y + 2, wall], [1, 0, 0], UP, [0, 0, -side], a1 - a0, 2, 0.9, 0.08, 0, "#4b3f36");
+      stone(crag, [cx, Y + 2, wall], [1, 0, 0], UP, [0, 0, -side], a1 - a0, 2, 0.9, 0.08, 0, "#362942");
       paint(art, e);
       speckle(art, a1 - a0, 2, mulberry32(6620 + i), e);
+      const relief = Art.relief(i, true);
+      flat.push(moved(side < 0 ? relief : turnedY(relief, Math.PI), cx, Y + 2, wall - side * 0.012));
       flat.push(moved(side < 0 ? art : turnedY(art, Math.PI), cx, Y + 2, wall - side * 0.012));
     });
     // The mouth's timber set: bark log posts under a log lintel, bound with rope, a skull on each post's head
     // facing the hall with its sockets glowing the hunt's green.
     const PX = X0 + 0.35;
     for (const z of [z0 + 0.2, z1 - 0.2]) {
-      round.push(J.log(PX, Y - 0.02, z, PX, TOP - 0.1, z, 0.16, "#5a3c22"), J.lashing(PX, TOP - 0.45, z, 0, 1, 0, 0.16));
+      round.push(J.log(PX, Y - 0.02, z, PX, TOP - 0.1, z, 0.16, "#4c2831"), J.lashing(PX, TOP - 0.45, z, 0, 1, 0, 0.16));
       const { cranium, jaw, sockets } = skull(1.15), at = (g) => moved(turnedY(g, -Math.PI / 2), PX - 0.17, Y + 2.15, z);
+      parts.push(at(Art.skullMount()));
       round.push(at(cranium));
       parts.push(...jaw.map(at));
       for (const g of sockets) { for (const f of g.faces) { f.color = hexToRgb(HAUNT_GLOW); f.emissive = 0.9; } glow.push(at(g)); }
     }
-    round.push(J.log(PX, TOP - 0.16, z0 - 0.15, PX, TOP - 0.18, z1 + 0.15, 0.17, "#5c3f25"));
+    round.push(J.log(PX, TOP - 0.16, z0 - 0.15, PX, TOP - 0.18, z1 + 0.15, 0.17, "#482938"));
     // The jack-o'-lanterns along the walls' foot, [x, side, r], each turned toward the passage and a little toward
     // the mouth.
     for (const [x, side, r] of [[19.4, 1, 0.24], [22.3, -1, 0.26], [22.85, -1, 0.17], [25.7, 1, 0.25], [29.1, -1, 0.26], [32.5, 1, 0.22], [33, 1, 0.15]]) {
@@ -1354,7 +1511,7 @@
       const wings = [-1, 1].map((f) => moved(turnedY(prism(ccw([[0, -0.19], [f * 0.075, -0.15], [f * 0.03, -0.01]]), 0.012, "#3a2c30"), f * 0.35), f * 0.03, 0, 0.01));
       const ears = [-1, 1].map((f) => moved(prism(ccw([[-0.015, 0], [0.015, 0], [0, -0.04]]), 0.01, "#2b2326"), f * 0.025, -0.19, 0.01));
       round.push(moved(turnedY(body, t), x, y, z));
-      for (const g of [...wings, ...ears]) parts.push(moved(turnedY(g, t), x, y, z));
+      for (const g of [...wings, ...ears, Art.bat()]) parts.push(moved(turnedY(g, t), x, y, z));
       for (const f of [-1, 1]) glow.push(moved(turnedY(box({ w: 0.012, h: 0.012, d: 0.01, color: "#ff3a2a", emissive: 1, offset: { x: f * 0.02, y: -0.16, z: 0.05 } }), t), x, y, z));
     }
     // Cobwebs across the hallway's top corners, facing the mouth: strands out from the corner and rings sagging
@@ -1392,6 +1549,7 @@
     const doors = [], perches = [{ x: A.x - A.r, y: Y + A.wall, z: A.z, turn: Math.PI / 2 }], totems = [], letters = GARGOYLE_WORDS.replace(/ /g, "");
     for (let k = 0; k < ARENA_TOTEMS.n; k++) {
       const a = Math.PI / 4 + k * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
+      flat.push(moved(turnedY(Art.obelisk(), Math.atan2(-c, -sn)), A.x + c * ARENA_TOTEMS.r, Y, A.z + sn * ARENA_TOTEMS.r));
       totems.push({ x: A.x + c * ARENA_TOTEMS.r, y: Y, z: A.z + sn * ARENA_TOTEMS.r, turn: Math.atan2(-c, -sn), elixir: { x: c * (ARENA_TOTEMS.r - ELIXIR_OUT), y: ELIXIR_Y, z: sn * (ARENA_TOTEMS.r - ELIXIR_OUT) } });
     }
     let painted = 0;
@@ -1411,12 +1569,14 @@
       paint(art, 0.22);
       if (painted >= ARENA_PAINTINGS.length && !words) mirroredX(art);
       speckle(art, w, 4, mulberry32(6640 + painted), 0.22);
+      flat.push(placed(Art.seal(w), ex, UP, at));
       flat.push(placed(art, ex, UP, [at[0] + n[0] * 0.012, at[1], at[2] + n[2] * 0.012]));
       painted++;
     }
     // The ghost's chalk ring in the middle, its candles, and a heap of skulls and bones at each quarter outside it.
     yield* pause(slice);
     const ring = geometry();
+    flat.push(moved(Art.altar(ARENA_RING), A.x, Y, A.z));
     daubStroke(ring, Array.from({ length: 61 }, (_, k) => { const a = k / 60 * TAU; return [A.x + Math.cos(a) * ARENA_RING, -(A.z + Math.sin(a) * ARENA_RING)]; }), 0.07, EARTH_CHALK, 0.35);
     flat.push(moved(turnedX(ring, -Math.PI / 2), 0, Y + 0.026, 0));
     for (let k = 0; k < 9; k++) { const a = (k + 0.5) / 9 * TAU; candle(A.x + Math.cos(a) * ARENA_RING, Y + 0.02, A.z + Math.sin(a) * ARENA_RING, 0.12 + (k % 3) * 0.05, round, glow); }
@@ -1461,7 +1621,7 @@
   // roof and mouth, in the mouth's frame (+z out of the cave, the doors at -5.6), glowing the cave's own dark colours
   // since the hall's fires don't reach it. Its floor is `caveFloor(1)` and its cabinets are `arcadeEntrance.yard`'s.
   const caveRoom = cached(() => {
-    const ROCK = "#080707", ROOF = "#0c0a0b", DOORS = -5.6, MOUTH = 0.5, HW = 3.25, DEEP = 0.6, H = 4, HIGH = 2.75, WIDE = 1.5, ALONG = BL.arcadeCabinets.NICHE.along;
+    const ROCK = "#131329", ROOF = "#1d1529", DOORS = -5.6, MOUTH = 0.5, HW = 3.25, DEEP = 0.6, H = 4, HIGH = 2.75, WIDE = 1.5, ALONG = BL.arcadeCabinets.NICHE.along;
     const lit = (w, h, d, x, y, z, color = ROCK) => box({ w, h, d, color, emissive: 1, offset: { x, y, z } }), parts = [];
     parts.push(lit(HW * 2 + DEEP * 2 + 0.4, 0.2, MOUTH - DOORS, 0, H + 0.1, (MOUTH + DOORS) / 2, ROOF));
     const THICK = DEEP + 0.4;
@@ -1490,8 +1650,10 @@
     const fire = (x, y, z, size, kind, lift, out = 0) => { flames.push([x, y, z, size]); lights.push(x, y + lift, z + out); kinds.push(kind); };
     // A woven cup of radius r on a pole's head at (x, y, z): the basket in two close straw tones narrowing onto the
     // pole, its rope rim and the dark pitch the flame stands on. Returns the flame's foot.
+    Art.lamps(flat,BOWLS,TIKIS);
     const cup = (x, y, z, r) => {
-      const basket = lathe({ profile: [[r * 0.4, 0], [r * 0.72, r * 0.45], [r * 0.98, r * 1.15], [r * 1.08, r * 1.5]], segments: 10, color: "#b88a3e" }), weave = hexToRgb("#9f7634");
+      flat.push(Art.crown(x,y+r*1.15,z,r*1.18,6));
+      const basket = lathe({ profile: [[r * 0.4, 0], [r * 0.72, r * 0.45], [r * 0.98, r * 1.15], [r * 1.08, r * 1.5]], segments: 10, color: "#d98645" }), weave = hexToRgb("#9f7634");
       basket.faces.forEach((f, k) => { if ((k + Math.floor(k / 10)) % 2) f.color = weave; });
       round.push(moved(basket, x, y, z), moved(torus(r * 1.08, r * 0.14, "#c9a36a", 0, 10, 4), x, y + r * 1.5, z));
       round.push(moved(lathe({ profile: [[r * 1.02, r * 1.36], [0, r * 1.44]], segments: 10, color: "#1c120c" }), x, y, z));
@@ -1539,7 +1701,7 @@
     } }
     for (const [x, y0, z, t, rise] of TIKIS) { yield* pause(slice);
       round.push(moved(turn([[0.22, 0], [0.22, 0.07], [0.15, 0.12], [0, 0.12]], 12, STONE[2]), x, y0, z));
-      round.push(J.log(x, y0 + 0.08, z, x, y0 + 1.6 + rise, z, 0.08, "#5a3a22"));
+      round.push(J.log(x, y0 + 0.08, z, x, y0 + 1.6 + rise, z, 0.08, "#522635"));
       const y = y0 + rise;
       round.push(J.log(x, y + 1.58, z, x, y + 2.14, z, 0.125, "#7a5030"));
       for (const h of [1.64, 2.07]) { round.push(moved(torus(0.128, 0.022, "#b8402e", 0, 12, 4), x, y + h, z)); }
@@ -1575,14 +1737,14 @@
     }
     // The gourds: the shell's faces two-tone in ribs and lit a little from within, as a gourd glows round its fire,
     // and where the carving cuts one, that face's triangle (the rest of the face kept round it) moves to the holes.
-    const S = GOURD_S, segs = 8, skin = hexToRgb("#c68a3e"), rib = hexToRgb("#a86f2c"), neck = hexToRgb("#946026"), lit = hexToRgb("#ffbe48");
+    const S = GOURD_S, segs = 8, skin = hexToRgb("#f49638"), rib = hexToRgb("#cd5541"), neck = hexToRgb("#9c4c32"), lit = hexToRgb("#ffbe48");
     const radiusAt = (h) => {
       for (let k = 1; k < GOURD.length; k++) if (GOURD[k][1] >= h) { const [r0, h0] = GOURD[k - 1], [r1, h1] = GOURD[k]; return r0 + (r1 - r0) * (h - h0) / (h1 - h0); }
       return 0;
     };
     yield* pause(slice);
     LAYOUT.lanterns.forEach(([x, z, dy]) => {
-      const y = LANTERN_Y + dy, shell = lathe({ profile: GOURD.map(([r, h]) => [r * S, h * S]), segments: segs, color: "#c68a3e" }), v = shell.verts, kept = [], holes = geometry();
+      const y = LANTERN_Y + dy, shell = lathe({ profile: GOURD.map(([r, h]) => [r * S, h * S]), segments: segs, color: "#f49638" }), v = shell.verts, kept = [], holes = geometry();
       const mid = (a, b) => { v.push((v[a * 3] + v[b * 3]) / 2, (v[a * 3 + 1] + v[b * 3 + 1]) / 2, (v[a * 3 + 2] + v[b * 3 + 2]) / 2); return v.length / 3 - 1; };
       const hole = (ids) => face(holes, ids.map((i) => pushVert(holes, v[i * 3], v[i * 3 + 1], v[i * 3 + 2])), lit, { emissive: 0.8 });
       shell.faces.forEach((f, k) => {
@@ -1593,6 +1755,8 @@
         else kept.push(f);
       });
       shell.faces = kept;
+      flat.push(Art.crown(x,y+0.099,z,0.307,8),beam(x,y,z,x,y-0.25,z,0.018,ROPE),
+        moved(ball(0.058,EARTH_RED,6),x,y-0.26,z));
       const top = y + GOURD[GOURD.length - 1][1] * S;
       round.push(moved(shell, x, y, z), moved(lathe({ profile: [[0.05, 0], [0.042, 0.06], [0, 0.065]], segments: 8, color: "#4a2e18" }), x, top - 0.02, z), moved(torus(0.088 * S + 0.008, 0.014, "#c9a36a", 0, 8, 4), x, y + 0.44 * S, z));
       glow.push(moved(holes, x, y, z), moved(lathe({ profile: [[0, -0.004], [0.08, -0.004]], segments: 8, color: "#ffbe48", emissive: 1 }), x, y, z));
@@ -1625,9 +1789,9 @@
     for (let k = 1; k < P.length; k++) if (P[k][0] >= z) return P[k - 1][1] + (P[k][1] - P[k - 1][1]) * (z - P[k - 1][0]) / (P[k][0] - P[k - 1][0]);
     return P[P.length - 1][1];
   };
-  const STALACTITE = ["#7a6656", "#8a7462", "#6e5c4e"];
-  const ROOT_TONE = "#74502e";
-  const MOSS = ["#2f4a22", "#3f5e2a", "#56753a", "#6b8a44"].map(hexToRgb);
+  const STALACTITE = ["#74638d", "#997f95", "#635f93"];
+  const ROOT_TONE = "#874b33";
+  const MOSS = ["#165552", "#227362", "#339361", "#76af57"].map(hexToRgb);
   // A mammoth's tusk `len` long and `r` thick at its root on the origin, tapering to a blunt tip, in the (z, y) plane:
   // it leaves heading `dip` radians below +z, down and forward, and curls up through `curl` radians, tighter toward
   // the tip, so it sweeps forward, rises and hooks back over itself. A round part; the trim's `boneTusk` instead rises
@@ -1672,7 +1836,10 @@
     blob(0, 0.18, 3.02, 0.15, 0.19, 0.08, "#3a2c20", 0, 8);
     mammoth.push(moved(turnedX(torus(0.17, 0.045, BONE, 0, 12, 5), Math.PI / 2), 0, 0.18, 3.04));
     for (const sx of [-1, 1]) {
-      blob(sx * 0.43, 0.08, 2.8, 0.08, 0.13, 0.13, "#3a2c20", 0, 7);
+      blob(sx * 0.43, 0.08, 2.8, 0.08, 0.13, 0.13, "#34243e", 0, 7);
+      mammoth.push(moved(glowing(ball(0.058, "#69ffdd", 8), 1), sx * 0.494, 0.055, 2.81));
+      for (const t of [0.58, 0.86]) mammoth.push(along(torus(0.172, 0.019, t < 0.7 ? "#ffc458" : "#62f7de", 0.86, 12, 5),
+        sx * (0.2 + t * 0.05), -0.5 - t * 0.32, 3 + t * 0.12, sx * 0.05, -0.32, 0.12));
       blob(sx * 0.4, 0.26, 2.78, 0.1, 0.07, 0.17, BONE, 0, 7);
       bone([[sx * 0.42, -0.08, 2.98], [sx * 0.47, -0.13, 2.68], [sx * 0.41, -0.1, 2.36]], 0.05, 0.045);
       bone([[sx * 0.2, -0.5, 3], [sx * 0.25, -0.82, 3.12]], 0.17, 0.16);
@@ -1690,6 +1857,7 @@
     // Ten pairs of ribs, the middle ones longest, sweeping back a little as they curve down to leave the belly open.
     [0.78, 0.9, 0.97, 1, 1, 0.98, 0.94, 0.87, 0.79, 0.7].forEach((f, k) => {
       const z = 1.5 - k * 0.31, y = spineAt(z) - 0.04;
+      if(k<8) for(const sx of [-1,1]) bone([[sx*0.4*f,y-1.42*f,z-0.21],[0,-1.14,z-0.21]],0.033,0.04);
       for (const sx of [-1, 1]) bone([[sx * 0.08, y, z], [sx * 0.34, y - 0.02, z - 0.03], [sx * 0.7 * f, y - 0.32 * f, z - 0.08], [sx * 0.82 * f, y - 0.78 * f, z - 0.14], [sx * 0.7 * f, y - 1.2 * f, z - 0.19], [sx * 0.4 * f, y - 1.42 * f, z - 0.21]], 0.055, 0.03);
     });
     // Shoulder blades and hip bones, then the legs, each a bone to the elbow or knee and another to the foot, walking.
@@ -1702,6 +1870,7 @@
     }
     // The skeleton, built head to +z, turned side-on into the hall.
     yield* pause(slice);
+    Art.fossil(mammoth, spineAt);
     round.push(moved(turnedY(merge(...mammoth), Math.PI / 2), M.x, M.y, M.z));
     // The ceiling, row by row across the hall (`rows`), where nothing else hangs: big clusters of stalactites
     // dripping off a swelling in the rock, one great drip 1.2 to 2 m long with two to four smaller ones leaning out
@@ -1718,6 +1887,7 @@
     // rounded point, pale at the tip, leaning out `lx` along x and `lz` along z; a `big` one rounder and smoother.
     const stalactite = (x, z, len, r, lx, lz, big) => {
       const tone = STALACTITE[Math.floor(rand() * STALACTITE.length)];
+      if(big)round.push(moved(torus(r*0.91,0.059,"#786687",0,8,3),x,HALL.h-0.204,z));
       const profile = big ? [[0, -len], [r * 0.14, -len * 0.97], [r * 0.3, -len * 0.88], [r * 0.52, -len * 0.7], [r * 0.72, -len * 0.47], [r * 0.88, -len * 0.25], [r, -len * 0.08], [r * 1.25, 0.04]]
         : [[0, -len], [r * 0.2, -len * 0.94], [r * 0.5, -len * 0.72], [r * 0.82, -len * 0.38], [r * 1.2, 0.04]];
       const g = lathe({ profile, segments: big ? 8 : 6, color: (t) => t < 0.2 ? "#c2ae92" : tone });
@@ -1744,6 +1914,7 @@
     });
     // Glowing teal crystals, sparingly, in four clusters up by the side walls.
     for (const [x, z] of [[-16.3, -20], [16.3, -13.2], [-16.3, 0.9], [16.4, 4.1]]) {
+      round.push(moved(turnedX(Art.crown(0,0,0,0.565,8), Math.PI),x,HALL.h-0.11,z));
       for (let k = 0; k < 5; k++) {
         const len = 0.22 + rand() * 0.3, g = lathe({ profile: [[0, -len], [0.05, -len * 0.75], [0.05, 0]], segments: 6, color: k % 2 ? "#3fe0d0" : "#6ff0e0", emissive: 0.85 });
         round.push(moved(turnedZ(turnedX(g, (rand() - 0.5) * 1.1), (rand() - 0.5) * 1.1), x + (rand() - 0.5) * 0.4, HALL.h + 0.02, z + (rand() - 0.5) * 0.4));
@@ -1839,6 +2010,10 @@
       if ((v[q + 2] - v[p + 2]) * (v[s] - v[p]) - (v[q] - v[p]) * (v[s + 2] - v[p + 2]) < 0) f.i.reverse();
     }
     flat.push(checks);
+    for (const [rad, y, ink] of [[r, low, "#ffab38"], [inner, high, "#54eed5"]]) {
+      lit.push(lathe({ profile: [[rad + 0.05, y - 0.075], [rad + 0.05, y - 0.03], [rad - 0.02, y + 0.007]],
+        segments: 64, color: ink, emissive: 0.95 }));
+    }
     // The Oogas' marks daubed flush into the sawn top, lit as dimly as the floor's: round its front rim, clear of the
     // cabinets' arc, charcoal handprints, fingers out, with ochre dots between them, and a red-earth sun spiral at
     // the heart. Drawn as the floor's paint is, on the xy plane (y there is -z), and laid a hair over the top.
@@ -1862,6 +2037,14 @@
       lit.push(moved(turn([[0.016, 0], [0.012, h], [0, h]], 6, "#cfe8e0", 0.3), x, 0, z), moved(lathe({ profile: [[0, h - 0.01], [s, h - 0.004], [s * 0.9, h + s * 0.35], [s * 0.5, h + s * 0.7], [0, h + s * 0.8]], segments: 8, color: "#46e0d0", emissive: 1 }), x, 0, z));
     } }
     yield* pause(slice);
+    // Quarter-sawn edge blocks, mortised through both levels of the turntable.
+    for(const [rad,y,n] of [[r,0.083,36],[inner,0.26,32]]) for(let i=0;i<n;i++) {
+      const a=(i+0.5)*Math.PI*2/n;
+      flat.push(moved(turnedY(merge(
+        box({w:0.165,h:0.153,d:0.093,color:BARK}),
+        moved(turnedZ(box({w:0.083,h:0.083,d:0.05,color:BONE}),0.785),0,0,0.059)
+      ),a),Math.sin(a)*rad,y,Math.cos(a)*rad));
+    }
     const body = J.withJungle(shaded(round, flat), (g) => {
       // Roots out from the foot of the bark over the floor, tapering as they sink into it, a moss cushion on some and
       // a fern in each gap between them; none straight back, where the floor stays bare to the jackpot wheel's footing.
@@ -1879,10 +2062,10 @@
   });
   const spotCan = cached(() => {
     const J = BL.hubModels, HOOPS = [[0.15, -1.05], [0.245, -0.92], [0.3, -0.75]], RIBS = 10;
-    const body = shaded([
+    const body = shaded([Art.crown(0,-0.814,0,0.351,10),
       ...HOOPS.map(([r, y], k) => moved(torus(r, k === 2 ? 0.028 : 0.02, k === 2 ? "#c9a36a" : "#9a7334", 0, 12, 4), 0, y, 0)),
       lathe({ profile: [[0, -1.1], [0.1, -1.09], [0.16, -1.04]], segments: 12, color: "#8a6630" }),
-      lathe({ profile: [[0.13, -1.03], [0.21, -0.93], [0.265, -0.78]], segments: 12, color: (t) => t < 0.5 ? "#ff7a28" : "#ffb347", emissive: 0.9 }),
+      lathe({ profile: [[0.13, -1.03], [0.21, -0.93], [0.265, -0.78]], segments: 12, color: (t) => t < 0.5 ? "#ff7a28" : "#ffe671", emissive: 0.9 }),
       lathe({ profile: [[0.24, -0.84], [0.14, -0.8], [0, -0.78]], segments: 12, color: "#ff9a36", emissive: 1 }),
       moved(ball(0.035, "#c9a36a", 6), 0, 0.01, 0)
     ]);
@@ -1890,8 +2073,8 @@
       const at = ([r, y], a) => [Math.cos(a) * r, y, Math.sin(a) * r];
       for (let k = 0; k < RIBS; k++) {
         const a = k / RIBS * Math.PI * 2, b = (k + 1) / RIBS * Math.PI * 2;
-        J.liana(g, [at(HOOPS[0], a), at(HOOPS[1], a), at(HOOPS[2], a), at([0.31, -0.7], a)], 0.013, 0.013, k % 2 ? "#b88a3e" : "#a67c38");
-        J.liana(g, [at(HOOPS[0], a), at(HOOPS[1], b)], 0.01, 0.01, "#b88a3e");
+        J.liana(g, [at(HOOPS[0], a), at(HOOPS[1], a), at(HOOPS[2], a), at([0.31, -0.7], a)], 0.013, 0.013, k % 2 ? "#d98645" : "#a25432");
+        J.liana(g, [at(HOOPS[0], a), at(HOOPS[1], b)], 0.01, 0.01, "#d98645");
       }
       for (let k = 0; k < 3; k++) J.liana(g, [[0, 0.01, 0], at([0.3, -0.75], k / 3 * Math.PI * 2 + 0.3)], 0.012, 0.012, "#c9a36a");
     });
@@ -1916,9 +2099,9 @@
   // rail's end posts where the stairs land.
   const mezzanine = BL.models.cachedSteps(function* (slice = null) {
     const { z0, z1, y, stairs, stairW } = MEZZ, W = HALL.halfW * 2 - 0.1, D = z1 - z0, cz = (z0 + z1) / 2;
-    const J = BL.hubModels, rand = mulberry32(2030), drand = mulberry32(2031), BARKS = ["#5c3f25", "#6b4a2b", "#553a22"];
+    const J = BL.hubModels, rand = mulberry32(2030), drand = mulberry32(2031), BARKS = ["#482938", "#723733", "#553a22"];
     const end = stairs[1][0] - stairW / 2, n = Math.max(1, Math.round(end * 2 / 1.5)), rx = (k) => -end + k * 2 * end / n, zr = z1 - 0.1, front = z1 - 0.17;
-    const round = [J.log(-W / 2, y - 0.36, front, W / 2, y - 0.36, front, 0.2, "#5c3f25"), J.log(-W / 2, y - 0.38, z0 + 0.22, W / 2, y - 0.38, z0 + 0.22, 0.2, "#553a22"), ...[-1, 1].map((s) => moved(nut("husk", 0.09), s * end, y + 1.18, zr))];
+    const round = [J.log(-W / 2, y - 0.36, front, W / 2, y - 0.36, front, 0.2, "#482938"), J.log(-W / 2, y - 0.38, z0 + 0.22, W / 2, y - 0.38, z0 + 0.22, 0.2, "#553a22"), ...[-1, 1].map((s) => moved(nut("husk", 0.09), s * end, y + 1.18, zr))];
     const rows = Math.floor(D / 0.4);
     for (let j = 0; j < rows; j++) { yield* pause(slice);
       const z = z0 + D / rows * (j + 0.5);
@@ -1937,30 +2120,41 @@
       const steps = Math.max(3, Math.round(y / 0.32)), len = Math.hypot(hx - fx, hz - fz), px = -(hz - fz) / len, pz = (hx - fx) / len;
       for (const s of [-1, 1]) {
         const ox = px * s * (stairW / 2 - 0.12), oz = pz * s * (stairW / 2 - 0.12);
-        round.push(J.log(fx + ox, -0.12, fz + oz, hx + ox, y - 0.12, hz + oz, 0.13, "#5a3c22"));
+        round.push(J.log(fx + ox, -0.12, fz + oz, hx + ox, y - 0.12, hz + oz, 0.13, "#4c2831"));
       }
       for (let i = 0; i < steps; i++) {
         const t = (i + 0.5) / steps, x = fx + (hx - fx) * t, z = fz + (hz - fz) * t;
+        for (const side of [-1, 1]) round.push(box({ w: 0.17, h: 0.022, d: 0.36,
+          color: fx < 0 ? "#4eeac2" : "#ff8651", emissive: 0.84, offset: { x: x + side * 1.02, y: y * t + 0.132, z } }));
+        for(const side of [-1,1]) {
+          round.push(beam(x,y*t+0.127,z+0.116,x+side*0.236,y*t+0.127,z-0.042,0.03,"#ffce65"),
+            moved(turnedX(turn([[0.092,0],[0.092,0.042],[0,0.064]],7,"#eba446"),Math.PI/2),x+side*0.88,y*t-0.044,z+0.082));
+        }
         round.push(halfLog(x - px * stairW / 2, y * t + 0.13, z - pz * stairW / 2, x + px * stairW / 2, z + pz * stairW / 2, 0.17, BARKS[i % 3]));
       }
       for (const s of [-1, 1]) {
         const ox = px * s * (stairW / 2 + 0.05), oz = pz * s * (stairW / 2 + 0.05), at = (t, h) => [fx + (hx - fx) * t + ox, y * t + h, fz + (hz - fz) * t + oz];
-        for (const t of s === Math.sign(fx) ? [0, 0.5, 1] : [0, 0.5]) { round.push(bambooRun(...at(t, 0), ...at(t, 0.99), 0.06, t ? "#cdb06a" : "#b8a04a")); }
-        round.push(bambooRun(...at(0, 1.04), ...at(1, 1.04), 0.055, "#b8a04a"));
+        for (const t of s === Math.sign(fx) ? [0, 0.5, 1] : [0, 0.5]) { round.push(bambooRun(...at(t, 0), ...at(t, 0.99), 0.06, t ? "#deb75e" : "#bd7b39")); }
+        round.push(bambooRun(...at(0, 1.04), ...at(1, 1.04), 0.055, "#bd7b39"));
         ropes.push([at(0, 0.52), at(0.5, 0.52), at(1, 0.52)]);
       }
     }
     for (const [x, z] of MEZZ_POSTS) { yield* pause(slice);
       const k = 0.85 + rand() * 0.3;
       round.push(moved(turnedY(lathe({ profile: [[0, 0], [0.27 * k, 0], [0.31 * k, 0.1], [0.27 * k, 0.22], [0.15 * k, 0.3], [0, 0.32]], segments: 7, color: STONE[Math.floor(rand() * 3)] }), rand() * 6.3), x, 0, z));
-      round.push(J.log(x, 0.2, z, x, y - 0.5, z, 0.2, "#5a3c22"));
+      round.push(J.log(x, 0.2, z, x, y - 0.5, z, 0.2, "#4c2831"));
+      for(const s of [-1,1])round.push(beam(x,y-0.859,z,x+s*0.467,y-0.204,z,0.135,TIMBER_LT));
       if (z > cz) round.push(J.lashing(x, 2.02, z, 0, 1, 0, 0.2));
     }
-    for (let k = 0; k <= n; k++) { yield* pause(slice); round.push(bambooRun(rx(k), y, zr, rx(k), y + 0.99, zr, 0.06, k % 2 ? "#cdb06a" : "#b8a04a")); }
-    for (let k = 0; k < n; k += 4) { round.push(bambooRun(rx(k) - (k ? 0 : 0.08), y + 1.04, zr, rx(Math.min(n, k + 4)) + (k + 4 < n ? 0 : 0.08), y + 1.04, zr, 0.055, "#b8a04a")); }
+    for (let k = 0; k <= n; k++) { yield* pause(slice); round.push(bambooRun(rx(k), y, zr, rx(k), y + 0.99, zr, 0.06, k % 2 ? "#deb75e" : "#bd7b39")); }
+    for (let k = 0; k < n; k += 4) { round.push(bambooRun(rx(k) - (k ? 0 : 0.08), y + 1.04, zr, rx(Math.min(n, k + 4)) + (k + 4 < n ? 0 : 0.08), y + 1.04, zr, 0.055, "#bd7b39")); }
     const { withJungle, garland, sagPoints, sprig, liana } = J, leaf = mulberry32(2029);
     const cols = MEZZ_POSTS.filter(([x, z]) => z > cz && Math.abs(x) < end).map(([x]) => x);
     yield* pause(slice);
+    for(let k=0;k<n;k+=2) {
+      round.push(beam(rx(k),y+0.146,zr,rx(k+1),y+0.827,zr,0.037,"#deb75e"),
+        beam(rx(k+1),y+0.146,zr,rx(k),y+0.827,zr,0.037,"#deb75e"));
+    }
     const body = withJungle(shaded(round), (g) => {
       const rail = [], face = [];
       for (let k = 0; k < n; k++) {
@@ -1976,7 +2170,7 @@
       // The front posts' branches, from over head height up under the fascia, none toward the wall at the ends.
       for (const [x, z] of MEZZ_POSTS) if (z > cz) for (const s of [-1, 1]) {
         if (Math.abs(x + s) > HALL.halfW - 0.4) continue;
-        liana(g, [[x + s * 0.12, 2.32, z], [x + s * 0.5, 2.5, z + 0.02], [x + s * 0.85, y - 0.54, front]], 0.075, 0.06, "#5c3f25");
+        liana(g, [[x + s * 0.12, 2.32, z], [x + s * 0.5, 2.5, z + 0.02], [x + s * 0.85, y - 0.54, front]], 0.075, 0.06, "#482938");
       }
     });
     return { body };
@@ -1994,7 +2188,7 @@
     const TAU = Math.PI * 2, gap = ((a - Math.PI / 2 + (wedge + at) * WHEEL_ARC) % TAU + TAU) % TAU;
     return a - turns * TAU - gap;
   };
-  const WHEEL_PAINT = ["#3a302a", "#c8862c", "#5a4a3a", "#a8502e"];
+  const WHEEL_PAINT = ["#232145", "#d76932", "#136664", "#b1374b"];
   // The wedges with a pictograph by their value: [wedge, PICTOS name].
   const WHEEL_ART = [[1, "banana"], [5, "hand"], [12, "coconut"], [16, "banana"]];
   // Where the hoop is lashed, as angles round it; pods hang from the first two, at its sides.
@@ -2011,7 +2205,7 @@
       for (let k = 0; k < ids.length; k++) paint.faces.push({ i: [c, ids[k], ids[(k + 1) % ids.length]], color: rgb, emissive: e });
     };
     for (let k = 0; k < n; k++) { yield* pause(slice);
-      const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, mid = (a0 + a1) / 2, jackpot = WHEEL_VALUES[k] >= WHEEL_COST * 10, color = jackpot ? "#e0a238" : WHEEL_PAINT[k % WHEEL_PAINT.length];
+      const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, mid = (a0 + a1) / 2, jackpot = WHEEL_VALUES[k] >= WHEEL_COST * 10, color = jackpot ? "#ffc42c" : WHEEL_PAINT[k % WHEEL_PAINT.length];
       const [cr, cg, cb] = hexToRgb(color), light = cr * 0.3 + cg * 0.59 + cb * 0.11 > 110, ink = jackpot ? "#6a1c10" : light ? "#1c1410" : BONE;
       // The wedge's outline: out along one side a finger short of the groove, round the outer edge and back, each
       // point pushed a little off true as a hand paints.
@@ -2034,6 +2228,12 @@
       const art = WHEEL_ART.find(([w]) => w === k);
       if (art) face.push(moved(turnedZ(pictograph(PICTOS[art[1]], 0.11, light ? [EARTH_BLACK, EARTH_RED, EARTH_CHALK] : [EARTH_CHALK, EARTH_OCHRE, EARTH_BLACK], 0.12), mid - Math.PI / 2), ...polar(mid, 0.58), 0.0229));
     }
+    for(let i=0;i<n;i++) {
+      const a=(i+0.5)*WHEEL_ARC;
+      face.push(moved(turnedZ(bevelBox({w:0.077,h:0.14,d:0.055,bevel:0.013,color:i%2?BONE:EARTH_OCHRE}),a),
+        -Math.sin(a)*(R-0.093),Math.cos(a)*(R-0.093),0.051));
+    }
+    face.push(turnedX(torus(0.378,0.024,"#e3ab49",0,20,4),Math.PI/2));
     face.push(paint);
     // The back, facing -z: a sun spiral in ochre in a ring of red and chalk handprints and ochre dots.
     const back = geometry();
@@ -2082,6 +2282,11 @@
     flat.push(onRim("BIG", Math.PI / 2 + 0.24), onRim("SPIN", Math.PI / 2 - 0.28));
     const lit = bulbs.map((pods) => unshadowed(merge(...pods)));
     yield* pause(slice);
+    for(const s of [-1,1]) {
+      flat.push(beam(s*0.22,-3.03,-0.23,s*1.311,-1.1,-0.231,0.153,BARK),
+        beam(s*0.19,-2.51,-0.16,s*0.987,-1.39,-0.16,0.062,"#e3ab49"));
+      for(let j=0;j<3;j++)flat.push(moved(turnedZ(box({w:0.18,h:0.18,d:0.053,color:BONE}),Math.PI/4),s*(0.44+j*0.238),-2.65+0.42*j,-0.132));
+    }
     const frame = J.withJungle(shaded(round, flat), (g) => {
       for (const [x, z, dx, dz] of [[-0.46, 0.1, -0.6, 0.5], [0.46, 0.1, 0.6, 0.5], [0, -0.48, 0, -1]]) J.sprig(g, x, -y + 0.15, fz + z, dx, 1, dz, 4, 0.28, rand);
       // Leaves bunched behind each side lashing over its pods, reaching out from the hoop well below its top.
@@ -2093,6 +2298,7 @@
   });
   const signFrame = cached(() => {
     const { w, h } = SIGN_FRAME, J = BL.hubModels, X = w / 2 + 0.25, Y = h / 2 + 0.2, round = [], flat = signBinding(SIGN_FRAME.name, SIGN_FRAME.icon, w - 0.9, 0, 0, 0.08), fire = [], rand = mulberry32(8303);
+    round.push(Art.badge(X, Y, true), Art.trim(X,Y,0.19,2.5));
     for (const [x, y, sw, sh, k] of [[-1.9, 0.12, 4.4, h + 0.7, 0.94], [1.8, -0.08, 4.6, h + 0.55, 1.06], [0.1, 0.05, 2.6, h + 0.85, 1]]) {
       flat.push(bevelBox({ w: sw, h: sh, d: 0.16, color: tint("#5e554c", k), bevel: 0.07, offset: { x, y, z: -0.22 + (k - 1) * 0.2 } }));
     }
@@ -2122,28 +2328,32 @@
   // A single open service bay. Chunky coils, circuit blocks and cloth-covered wires suit the timber cabinet.
   const rallyRepairBay = cached(() => {
     const J = BL.hubModels, parts = [
-      box({ w: 0.98, h: 0.72, d: 0.05, color: "#201a15", offset: { y: 0.56, z: -0.33 } }),
-      bevelBox({ w: 0.7, h: 0.54, d: 0.04, color: "#335746", bevel: 0.015, offset: { y: 0.58, z: -0.27 } }),
+      box({ w: 0.98, h: 0.72, d: 0.05, color: "#1d162c", offset: { y: 0.56, z: -0.33 } }),
+      bevelBox({ w: 0.7, h: 0.54, d: 0.04, color: "#157667", bevel: 0.015, offset: { y: 0.58, z: -0.27 } }),
       box({ w: 0.99, h: 0.05, d: 0.72, color: TIMBER_DK, offset: { y: 0.14, z: 0 } }),
       bevelBox({ w: 0.1, h: 0.08, d: 0.1, color: "#a38b60", bevel: 0.01, offset: { x: 0.38, y: 0.91, z: 0.35 } })
     ];
     for (const x of [-0.22, 0, 0.22]) {
+      for(let j=0;j<5;j++)parts.push(moved(turnedX(torus(0.05,0.008,BONE,0,8,3),Math.PI/2),x,0.4,-0.174+j*0.028));
+      for(const s of [-1,1])parts.push(beam(x+0.052*s,0.662,-0.235,x+0.088*s,0.785,-0.238,0.012,"#e7ac46"));
+      parts.push(box({ w: 0.054, h: 0.022, d: 0.01, color: x ? "#ff8353" : "#76ffbd", emissive: 1, offset: { x, y: 0.65, z: -0.15 } }));
       parts.push(bevelBox({ w: 0.12, h: 0.13, d: 0.09, color: "#292c2b", bevel: 0.01, offset: { x, y: 0.65, z: -0.2 } }));
-      parts.push(along(turn([[0.045, 0], [0.045, 0.16], [0, 0.16]], 8, "#b88b55"), x, 0.4, -0.21, 0, 0, 1));
+      parts.push(along(turn([[0.045, 0], [0.045, 0.16], [0, 0.16]], 8, "#f18d47"), x, 0.4, -0.21, 0, 0, 1));
       for (const y of [0.81, 0.34]) parts.push(along(turn([[0.018, 0], [0.018, 0.02], [0, 0.02]], 6, "#c4bca7"), x, y, -0.24, 0, 0, 1));
     }
     return J.withJungle(shaded([], parts), g => {
-      for (const [x, color] of [[-0.36, "#bd6543"], [0.35, "#d0ab59"]])
+      for (const [x, color] of [[-0.36, "#f05237"], [0.35, "#ffdd68"]])
         J.liana(g, [[x, 0.86, -0.18], [x * 0.7, 0.75, 0.08], [x, 0.4, 0.18], [x * 0.5, 0.27, -0.15]], 0.015, 0.015, color);
     });
   });
   // A long silver shaft reaches the upper service screw; the ochre fluted handle runs along +z into the palm.
   const repairDriver = cached(() => merge(
+    Art.driver(),
     box({ w: 0.025, h: 0.009, d: 0.06, color: "#b7bec1", offset: { z: -0.15 } }),
     along(turn([[0.008, 0], [0.008, 0.41], [0, 0.41]], 6, "#a5afb3"), 0, 0, -0.14, 0, 0, 1),
-    along(turn([[0.025, 0], [0.04, 0.025], [0.04, 0.17], [0.027, 0.2], [0, 0.2]], 8, "#cf903c"), 0, 0, 0.25, 0, 0, 1),
-    moved(turnedX(torus(0.041, 0.005, "#493325", 0, 8, 4), Math.PI / 2), 0, 0, 0.3),
-    moved(turnedX(torus(0.041, 0.005, "#493325", 0, 8, 4), Math.PI / 2), 0, 0, 0.39)
+    along(turn([[0.025, 0], [0.04, 0.025], [0.04, 0.17], [0.027, 0.2], [0, 0.2]], 8, "#ff6741"), 0, 0, 0.25, 0, 0, 1),
+    moved(turnedX(torus(0.041, 0.005, "#235261", 0, 8, 4), Math.PI / 2), 0, 0, 0.3),
+    moved(turnedX(torus(0.041, 0.005, "#235261", 0, 8, 4), Math.PI / 2), 0, 0, 0.39)
   ));
   const BEST_Y = 23;
   const attractStart = variants((i) => {
@@ -2184,10 +2394,10 @@
   // banana coin and its mark); each game's own follow.
   const RETRO_INKS = {
     invaders: ["#b98cff", "#c8ff5a", "#c68642", "#3a2414", "#8a5a2c", "#8e8e96", "#ff8a2a"],
-    stampede: ["#8a6440", "#3a6e24", "#8a5a2c", "#c68642", "#3a2414", "#3d74a8", "#7a6656", "#ffd23a", "#9a4a26"],
+    stampede: ["#bf623e", "#3a6e24", "#8a5a2c", "#c68642", "#3a2414", "#3d74a8", "#685972", "#ffd23a", "#9a4a26"],
     pong: ["#4a4a52", "#8a5a2c", "#c68642", "#3a2414", "#ff8a2a", "#e0452b", "#7a4e28"],
     snake: ["#b8872a", "#8a5a2c", "#6fae3a", "#1b1410"],
-    flap: ["#b98cff", "#7a5ab8", "#b8ac94", "#ffb02e", "#ff8a2a", "#e0452b"],
+    flap: ["#b98cff", "#7a5ab8", "#b8ac94", "#ffcb50", "#ff8a2a", "#e0452b"],
     breaker: ["#8e8e96", "#b4b4bc", "#6b6b73", "#c68642", "#8a5a2c", "#ff8a2a", "#5a3a1e"],
     dash: ["#6fae3a", "#3a6e24", "#2f8a3a", "#8a5a2c", "#1b1410", "#c68642", "#3a2414", "#b98cff"],
     stacker: ["#8e8e96", "#5a5a62", "#d9953a", "#6fae3a", "#c8583a", "#4a7ab0", "#2fb8a0", "#fff3a0"]
@@ -2414,7 +2624,7 @@
   // A shaggy mammoth pelt pegged out flat facing +z, `w` by `h` round the origin (the hall's `hide` has the leopard
   // and the tiger): a rounded pelt with a leg flap at each corner under rows of long tufts in three browns shingled
   // down it, each tip lifted off the pelt, the last row a ragged fringe. A flat part.
-  const MAMMOTH_FUR = ["#3e2818", "#6b4a2c", "#8a6440"];
+  const MAMMOTH_FUR = ["#3c1c29", "#87392f", "#bf623e"];
   const shaggyFur = (w, h, seed) => {
     const g = geometry(), rand = mulberry32(seed), rx = w * 0.42, ry = h * 0.42;
     daubDot(g, 0, 0, rx, ry, MAMMOTH_FUR[0], 0, 0, 0, 14);
@@ -2515,9 +2725,9 @@
   // the fire (`light`) shows through them and through its wide open foot.
   const LANTERN_HUSK = "#a8773f";
   const torchHead = (x, y, z, r) => {
-    const cup = turn([[r * 0.55, 0], [r, r * 0.85], [r * 1.12, r * 1.4], [r * 0.86, r * 1.4]], 10, "#6b4a2b"), streak = hexToRgb("#4a3020");
+    const cup = turn([[r * 0.55, 0], [r, r * 0.85], [r * 1.12, r * 1.4], [r * 0.86, r * 1.4]], 10, "#723733"), streak = hexToRgb("#4a3020");
     cup.faces.forEach((f, n) => { if (n % 10 % 3 === 1) f.color = streak; });
-    return moved(merge(cup, lathe({ profile: [[r * 0.86, r * 1.4], [0, r * 1.2]], segments: 10, color: "#ff9a3c", emissive: 0.8 })), x, y, z);
+    return moved(merge(cup, lathe({ profile: [[r * 0.86, r * 1.4], [0, r * 1.2]], segments: 10, color: "#ff743c", emissive: 0.8 })), x, y, z);
   };
   const shellLantern = (r) => {
     const shell = [moved(nut(LANTERN_HUSK, r, false, false), 0, -r, 0)], light = [];
@@ -2529,8 +2739,8 @@
         const R = r * lift, rows = [1, 0.5, 0].map((f) => [k * f, Math.sqrt(R * R - k * k * f * f) - R]);
         return along(lathe({ profile: rows, segments: sides, color, emissive }), nx * R, -r + ny * R, nz * R, nx, ny, nz);
       };
-      shell.push(cap(e * 1.3, 1.02, "#efe2c4", 0));
-      light.push(cap(e, 1.045, "#ffb347", 1));
+      shell.push(cap(e * 1.3, 1.02, "#fff0be", 0));
+      light.push(cap(e, 1.045, "#ffe671", 1));
     };
     for (let k = 0; k < 5; k++) {
       const a = Math.PI / 2 + k / 5 * Math.PI * 2;
@@ -2595,12 +2805,13 @@
     // hump, two dry canes under it and a post halfway lashed to them all. The cage over the stone is the two hump
     // posts and a crossbar lashed across their tops.
     const X = 0.56, Z0 = -0.38, Z1 = -4.62, ZM = -2.5, rail = (z) => 1.34 + (z - Z0) / (Z1 - Z0) * 0.3;
+    flat.push(Art.lane(rail, alley));
     for (const sx of [-1, 1]) {
       round.push(bamboo(sx * X, a0, Z0, sx * X, rail(Z0) + 0.07, Z0, 0.034), lashing(sx * X, rail(Z0), Z0, 0, 1, 0, 0.034));
       round.push(bamboo(sx * X, rail(Z0 + 0.05), Z0 + 0.05, sx * X, rail(Z1 - 0.05), Z1 - 0.05, 0.032));
       round.push(bamboo(sx * X, a1 + 0.02, Z1, sx * X, roof + 0.07, Z1, 0.04), lashing(sx * X, roof, Z1, 0, 1, 0, 0.04));
-      for (const drop of [0.19, 0.37]) round.push(bambooRun(sx * X, rail(Z0 + 0.05) - drop, Z0 + 0.05, sx * X, rail(Z1 - 0.05) - drop, Z1 - 0.05, 0.024, "#cdb06a"));
-      round.push(bamboo(sx * X, alley(ZM) + 0.02, ZM, sx * X, rail(ZM) + 0.06, ZM, 0.03, "#cdb06a"));
+      for (const drop of [0.19, 0.37]) round.push(bambooRun(sx * X, rail(Z0 + 0.05) - drop, Z0 + 0.05, sx * X, rail(Z1 - 0.05) - drop, Z1 - 0.05, 0.024, "#deb75e"));
+      round.push(bamboo(sx * X, alley(ZM) + 0.02, ZM, sx * X, rail(ZM) + 0.06, ZM, 0.03, "#deb75e"));
       for (const drop of [0, 0.19, 0.37]) round.push(lashing(sx * X, rail(ZM) - drop, ZM, 0, 1, 0, 0.03));
     }
     round.push(bamboo(-X - 0.07, roof, Z1, X + 0.07, roof, Z1, 0.034));
@@ -2645,13 +2856,14 @@
     for (const sx of [-1, 1]) flat.push(onBoard(turnedX(daubHand(geometry(), 0, 0, 0.22, -sx * 0.3, sx < 0 ? EARTH_RED : EARTH_CHALK, 0.15), -Math.PI / 2), sx * 0.38, -0.66, 0.004));
     flat.push(onBoard(lathe({ profile: [[0, 0], [0.09, 0], [0.09, 0.012], [0, 0.012]], segments: 16, color: "#120c08" }), 0, 0, 0.001));
     const streak = hexToRgb("#54391d"), cup = (u, v, r, color, h = 0.05) => {
+      flat.push(onBoard(Art.cupRim(r, h), u, v));
       const husk = turn([[r + 0.03, 0], [r + 0.026, h * 0.55], [r + 0.012, h]], 9, "#6b4a26");
       husk.faces.forEach((f, k) => { if (k % 9 % 3 === 1) f.color = streak; });
-      for (const part of [husk, turn([[r + 0.012, h], [r - 0.002, h]], 9, "#efe2c4"), turn([[r - 0.002, h], [r - 0.012, h * 0.4], [r * 0.6, -0.004], [0, -0.004]], 9, "#140e0a")]) round.push(onBoard(part, u, v));
+      for (const part of [husk, turn([[r + 0.012, h], [r - 0.002, h]], 9, "#fff0be"), turn([[r - 0.002, h], [r - 0.012, h * 0.4], [r * 0.6, -0.004], [0, -0.004]], 9, "#140e0a")]) round.push(onBoard(part, u, v));
       glow.push(onBoard(ring({ r: r + 0.022, thickness: 0.007, y: h - 0.012, segments: 12, color, emissive: 1 }), u, v));
     };
     cup(0, SKEE.fifty.v, SKEE.fifty.r, EMBER_GLOW);
-    for (const sx of [-1, 1]) cup(sx * SKEE.hundred.u, SKEE.hundred.v, SKEE.hundred.r, "#ffc83a");
+    for (const sx of [-1, 1]) cup(sx * SKEE.hundred.u, SKEE.hundred.v, SKEE.hundred.r, "#ffdb72");
     // The backboard: three big planks, the middle one tallest, with a bone across them over the scoreboards.
     for (const k of [-1, 0, 1]) { const h = bone + (k ? 0.17 : 0.34); flat.push(bevelBox({ w: 0.39, h, d: 0.14, color: k ? TIMBER_DK : TIMBER, bevel: 0.04, offset: { x: k * 0.4, y: h / 2, z: back - 0.105 } })); }
     round.push(moved(turnedZ(turn([[0, -0.4], [0.03, -0.38], [0.022, -0.3], [0.022, 0.3], [0.03, 0.38], [0, 0.4]], 6, BONE), Math.PI / 2), 0, bone, face + 0.025));
@@ -2700,7 +2912,7 @@
     const arch = (a, b, y0, n) => Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * Math.PI) * a, y0 + Math.sin(i / n * Math.PI) * b]);
     const cane = arch(0.12, 0.055, -0.025, 5), knot = arch(0.128, 0.068, -0.027, 4), onRamp = (geo, x, s) => { const z = near + (far - near) * s / len; return moved(turnedX(geo, tilt), x, rampY(z), z); };
     for (let k = 0; k < 5; k++) {
-      flat.push(onRamp(prism(cane, len, tint(k % 2 ? "#cdb06a" : "#b8a04a", 0.85)), (k - 2) * 0.26, len / 2));
+      flat.push(onRamp(prism(cane, len, tint(k % 2 ? "#deb75e" : "#bd7b39", 0.85)), (k - 2) * 0.26, len / 2));
       for (let s = 0.3 + (k % 2) * 0.3; s < len - 0.15; s += 0.6) flat.push(onRamp(prism(knot, 0.04, tint(k % 2 ? "#9a8450" : "#8a7838", 0.85)), (k - 2) * 0.26, s));
     }
     // The cage: bamboo posts at its corners lashed to branch poles along the sides at `pole`, low enough that they pass
@@ -2708,6 +2920,7 @@
     // the log beam across the back resting on the back posts; the backboard's three planks, their chalk sun and the
     // paint round it.
     const pole = 2.9, low = 2.5, crown = top + 0.84;
+    flat.push(Art.basket(near, far, rampY));
     for (const sx of [-1, 1]) {
       for (const z of [near, far]) round.push(bamboo(sx * w / 2, 0, z, sx * w / 2, z === near ? low + 0.08 : top - 0.1, z, 0.05), lashing(sx * w / 2, z === near ? low : pole, z, 0, 1, 0, 0.05));
       round.push(log(sx * w / 2, low + 0.03, near + 0.1, sx * w / 2, pole + 0.02, far - 0.1, 0.05, "#7a5634"));
@@ -2784,7 +2997,11 @@
     // shooter's square over it, drawn in light just proud of the backboard (its face 0.215 behind the rim's middle).
     const LIT = "#ffcf4a", sq = (w, h, x, y) => box({ w, h, d: 0.01, color: LIT, emissive: 1, offset: { x, y, z: -0.205 } });
     const halo = merge(torus(R + 0.006, 0.016, LIT, 1, 18, 4), sq(0.5, 0.03, 0, 0.37), sq(0.5, 0.03, 0, 0.035), sq(0.03, 0.305, -0.235, 0.2025), sq(0.03, 0.305, 0.235, 0.2025));
-    return { rim, net, fire: unshadowed(fire), halo: unshadowed(halo) };
+    // The smaller basket sits forward of the backboard on a timber arm with a painted backboard.
+    const bracket = merge(box({ w: 0.5, h: 0.35, d: 0.06, color: TIMBER_DK, offset: { y: 0.16, z: -0.25 } }),
+      box({ w: 0.11, h: 0.09, d: 0.68, color: TIMBER_DK, offset: { z: -0.58 } }),
+      sq(0.44, 0.025, 0, 0.29), sq(0.44, 0.025, 0, 0.02));
+    return { rim, net, bracket, fire: unshadowed(fire), halo: unshadowed(halo) };
   });
   const nutCache = BL.models.scopedMap();
   const coconutBall = (style = "husk", r = 0.075, spot = false) => {
@@ -2820,6 +3037,7 @@
     screen(-1.65, 0.2, 3.3, 0.76, -0.41, 0.06, 0.9, [0.2, 0.58], 5);
     round.push(log(-w / 2, 0.11, -0.47, w / 2, 0.11, -0.47, 0.11));
     screen(-1.76, 0.02, 3.52, 4.32, SHY.back + 0.01, 0.08, 0.62, [0.55, 1.95, 3.35], 11);
+    parts.push(Art.shy(px, front));
     parts.push(moved(leopardPelt(1.56, 0.66, 4107), 0.05, 0.6, -0.372));
     // The back screen's paint, clear of the band behind the coconuts and kept dim so the real ones lead: the chalk
     // Ooga's coconut flies in a dashed arc up over the targets at a red mammoth off to the right.
@@ -2848,7 +3066,7 @@
     for (const x of SHY.posts) {
       const cup = lathe({ profile: [[0.04, 0], [0.085, 0.025], [0.106, 0.072], [0.096, 0.084], [0.06, 0.058], [0, 0.05]], segments: 8, color: "#000000" });
       cup.faces.forEach((f, k) => { f.color = shell[Math.floor(k / 8)]; });
-      round.push(bamboo(x, 0, SHY.z, x, SHY.cup, SHY.z, 0.04, "#cdb06a"), moved(cup, x, SHY.cup, SHY.z));
+      round.push(bamboo(x, 0, SHY.z, x, SHY.cup, SHY.z, 0.04, "#deb75e"), moved(cup, x, SHY.cup, SHY.z));
     }
     // The throws: young coconuts heaped in a basket under a rolled rim, its sides woven in a twill of two close
     // straws that steps round it in fine diagonals.
@@ -2858,12 +3076,18 @@
     for (let k = 0; k < 5; k++) round.push(moved(nut("young", 0.05), 1.2 + (k % 3 - 1) * 0.05, 1.3 + (k > 2 ? 0.05 : 0), -0.6 + (k % 2 - 0.5) * 0.06));
     // The sign: a chunky plank on the front poles, above the eave, its letters brushed in chalk. The prizes strung
     // down the front poles: bananas, and between them a bone hung with feathers (grown below).
-    parts.push(bevelBox({ w: 3.76, h: 0.6, d: 0.12, color: TIMBER, bevel: 0.04, offset: { y: 4.3, z: -0.56 } }), brushWord(geometry(), "COCONUT TOSS", 0, 4.3, 0.3, 0.05, EARTH_CHALK, 0.35, -0.496));
+    parts.push(bevelBox({ w: 3.76, h: 0.6, d: 0.12, color: TIMBER, bevel: 0.04, offset: { y: 4.3, z: -0.56 } }),
+      bevelBox({ w: 3.09, h: 0.51, d: 0.045, color: "#422631", bevel: 0.02, offset: { y: 4.3, z: -0.49 } }),
+      brushWord(geometry(), "COCONUT TOSS", 0, 4.3, 0.295, 0.05, EARTH_CHALK, 0.54, -0.462));
+    for (const s of [-1, 1]) {
+      parts.push(beam(-1.46, 4.3 + s * 0.227, -0.462, 1.46, 4.3 + s * 0.227, -0.462, 0.023, "#38e5c3", 0.48));
+      round.push(moved(ball(0.06, "#eeaf54", 7), s * 1.64, 4.38, -0.492));
+    }
     const banana = BL.models.bananaGeometry();
     for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
-      const x = sx * (w / 2 + 0.02), y = 3 - k * 0.3, z = -0.55;
+      const x = sx * (px + 0.02), y = 3.23 - k * 0.23, z = -0.55;
       if (k % 2) round.push(moved(boneBar(0.2, 0.02), x, y + 0.12, z));
-      else parts.push(moved(turnedZ(scaled(banana, 0.9), 0.6 * sx), x, y, z));
+      else parts.push(moved(turnedZ(scaled(banana, 0.53), 0.6 * sx), x, y, z));
     }
     // The lanterns, one by each pole, hung on a short cord from the liana slung between the front poles under the eave.
     const line = sagPoints(-px, tie, -0.62, px, tie, -0.62, 0.14, 12), cords = [];
@@ -2879,10 +3103,10 @@
       garland(g, line, { r: 0.022, every: 0.9, size: 0.15, droop: 0.5, out: [0, 0.3, 1], rand });
       for (const [x, y0, y1] of cords) liana(g, [[x, y0, -0.62], [x, y1 + 0.004, -0.62]], 0.008, 0.008, "#c9a36a");
       for (const sx of [-1, 1]) {
-        const x = sx * (w / 2 + 0.02);
-        liana(g, [[sx * px, tie, -0.62], [x, 3.25, -0.57], [x, 3, -0.55], [x, 2.7, -0.55], [x, 2.35, -0.55]], 0.018, 0.013, "#2f5424");
+        const x = sx * (px + 0.02);
+        liana(g, [[sx * px, tie, -0.62], [x, 3.23, -0.55], [x, 3, -0.55], [x, 2.73, -0.55]], 0.018, 0.013, "#2f5424");
         sprig(g, sx * px, tie + 0.02, -0.62, sx * 0.4, 0.3, 1, 3, 0.2, rand);
-        FEATHERS.forEach(([light, dark], k) => BL.hubModels.pointedLeaf(g, x + (k - 1) * 0.07, 2.8, -0.53, (k - 1) * 0.25, -1, 0, 1, (k - 1) * 0.25, 0, 0, 0, 1, 0.24 - Math.abs(k - 1) * 0.04, light, dark));
+        FEATHERS.forEach(([light, dark], k) => BL.hubModels.pointedLeaf(g, x + (k - 1) * 0.07, 3.1, -0.53, (k - 1) * 0.25, -1, 0, 1, (k - 1) * 0.25, 0, 0, 0, 1, 0.24 - Math.abs(k - 1) * 0.04, light, dark));
         // A tusk rising from each end of the sign.
         liana(g, [[1.42, 4.14, -0.56], [1.58, 4.13, -0.46], [1.7, 4.22, -0.44], [1.79, 4.42, -0.44], [1.78, 4.64, -0.45], [1.68, 4.8, -0.47], [1.54, 4.9, -0.49]].map(([tx, ty, tz]) => [sx * tx, ty, tz]), 0.055, 0.008, BONE);
       }
@@ -2898,7 +3122,11 @@
   });
   // A shy's coconut: the husk with its three dark eyes, 0.25 wide and 0.26 tall, set 0.1 up so it sits on its cup's
   // rim, its round bottom dipping 0.024 below y 0 into the bowl it hides; variant 1 is the golden one.
-  const coconut = variants((i) => moved(nut(i ? "golden" : "husk", 0.124), 0, 0.1, 0));
+  const coconut = variants((i) => {
+    const shell = moved(nut(i === 2 ? "#eb3824" : i ? "golden" : "husk", 0.124), 0, 0.1, 0);
+    return i !== 2 ? shell : merge(shell, moved(torus(0.123, 0.012, "#ffb532", 1, 16, 4), 0, 0.1, 0),
+      moved(blaze(), 0, 0.22, 0));
+  });
   // The bonus coconut's vine, hanging from its knot at the origin `SHY.swing.len` down, a leaf or two along it and a
   // lashing at its foot where the coconut ties on.
   const shyVine = cached(() => BL.hubModels.withJungle(null, (g) => {
@@ -2992,7 +3220,7 @@
   // reed straws, and the menu brushed on a stone slab in a frame of bamboo canes lashed at the corners, hung toward +x
   // (`MENU_X`) so the hall's wall post at x -0.4 stands clear beside it. `lit` is what glows (the oven's fire and
   // embers) and `glass` the flames licking out of the oven's mouth.
-  const MENU = ["OOGA SNACKS", "BANANA SPLIT 5", "COCONUT MILK 3", "GRUB STICK 2", "FIRE BANANA 4"];
+  const MENU = ["MENU", "BANANA SPLIT 5", "COCONUT MILK 3", "GRUB STICK 2", "FIRE BANANA 4"];
   const MENU_X = 1.1;
   const snackBar = BL.models.cachedSteps(function* (slice = null) {
     const { withJungle, liana, sprig, bamboo, lashing, log } = BL.hubModels, parts = [], round = [], w = 4.2, leaf = mulberry32(57);
@@ -3000,7 +3228,7 @@
     parts.push(bevelBox({ w, h: 1.05, d: 0.8, color: TIMBER_DK, bevel: 0.04, offset: { y: 0.52 } }));
     parts.push(bevelBox({ w: w + 0.2, h: 0.1, d: 1, color: TIMBER_LT, bevel: 0.03, offset: { y: 1.1 } }));
     round.push(log(-w / 2 - 0.1, 1.1, 0.47, w / 2 + 0.1, 1.1, 0.47, 0.056, "#5a3e24"));
-    for (let k = 0; k < 5; k++) { round.push(bambooRun(0.08 - w / 2, 0.1 + k * 0.2, 0.475, w / 2 - 0.08, 0.1 + k * 0.2, 0.475, 0.075, k % 2 ? "#cdb06a" : "#b8a04a")); }
+    for (let k = 0; k < 5; k++) { round.push(bambooRun(0.08 - w / 2, 0.1 + k * 0.2, 0.475, w / 2 - 0.08, 0.1 + k * 0.2, 0.475, 0.075, k % 2 ? "#deb75e" : "#bd7b39")); }
     for (const sx of [-1, 1]) { round.push(bamboo(sx * (w / 2 + 0.03), 0, 0.45, sx * (w / 2 + 0.03), 1.05, 0.45, 0.08)); }
     for (const x of [-1.3, 0, 1.3]) { round.push(log(x, 0, 1, x, 0.7, 1, 0.19)); }
     // The roof: a dark reed mat from the back wall under the menu board out past the counter, resting on a lintel and
@@ -3015,7 +3243,7 @@
     for (let k = 0; k < 9; k++) {
       const gourd = rand() < 0.55, tone = Math.floor(rand() * 3);
       const profile = gourd ? [[0.07, 0], [0.085, 0.05], [0.07, 0.11], [0.034, 0.14], [0.045, 0.18], [0.03, 0.22], [0, 0.23]] : [[0.06, 0], [0.09, 0.06], [0.085, 0.13], [0.05, 0.18], [0.06, 0.2], [0, 0.2]];
-      round.push(moved(turn(profile, 10, gourd ? ["#b8a040", "#9a8a3a", "#c8a84a"][tone] : ["#a8542e", "#8e4a2a", "#b86a3a"][tone]), -w / 2 + 0.3 + k * 0.45, k % 2 ? 1.66 : 2.16, -1.3));
+      round.push(moved(turn(profile, 10, gourd ? ["#22b7a8", "#9a8a3a", "#c8a84a"][tone] : ["#a8542e", "#8e4a2a", "#b86a3a"][tone]), -w / 2 + 0.3 + k * 0.45, k % 2 ? 1.66 : 2.16, -1.3));
     }
     parts.push(moved(lathe({ profile: [[0.1, 0], [0.1, 0.12], [0.08, 0.14], [0.09, 0.4], [0, 0.42]], segments: 12, color: TIMBER_LT }), 1.4, 1.15, -0.1));
     // The menu: a stone slab on the back wall in a frame of four canes lashed at its corners, the bar's name brushed
@@ -3028,6 +3256,10 @@
       for (const y of [2.87, 4.51]) { round.push(lashing(MENU_X + sx * 1.145, y, -1.47, 0, 1, 0, 0.045)); }
     }
     const menu = brushWord(geometry(), MENU[0], MENU_X, 4.29, 0.19, 0.032, EARTH_OCHRE, 0.35, -1.487), mz = -1.487;
+    for (const s of [-1, 1]) {
+      daubStroke(menu, [[MENU_X + s * 0.44, 4.29], [MENU_X + s * 0.84, 4.29]], 0.022, EARTH_OCHRE, 0.35, mz);
+      daubDot(menu, MENU_X + s * 0.92, 4.29, 0.045, 0.06, "#5becbc", 0.5, 0, mz, 4);
+    }
     yield* pause(slice);
     MENU.slice(1).forEach((s, k) => {
       const y = 4.21 - (k + 1) * 0.24, ix = MENU_X - 0.86;
@@ -3050,24 +3282,25 @@
     const dome = turn([[0.34, 0], [0.345, 0.08], [0.32, 0.2], [0.26, 0.31], [0.17, 0.39], [0.08, 0.43], [0.08, 0.49], [0.05, 0.49], [0, 0.45]], 14, "#000000");
     dome.faces.forEach((f) => { f.color = stones[Math.floor(mix() * 4)]; });
     round.push(moved(dome, ov.x, ov.y, ov.z));
+    parts.push(Art.kitchen(ov.x, ov.y, ov.z, MENU_X));
     const ARCH = [[-0.14, 0], [0.14, 0], [0.14, 0.12], [0.1, 0.19], [0, 0.22], [-0.1, 0.19], [-0.14, 0.12]];
     parts.push(moved(prism(ARCH, 0.07, "#1a100a"), ov.x, ov.y, ov.z + 0.305));
     fire.push(moved(prism(ARCH.map(([x, y]) => [x * 0.72, y * 0.72]), 0.01, "#ff7a1e", 0.9), ov.x, ov.y + 0.005, ov.z + 0.343));
-    for (let k = 0; k < 6; k++) { fire.push(glowing(moved(ball(0.022 + mix() * 0.012, k % 2 ? "#ffb347" : "#ff5a1e", 6), ov.x + (k - 2.5) * 0.04, ov.y + 0.02, ov.z + 0.35 + (k % 3) * 0.012), 1)); }
+    for (let k = 0; k < 6; k++) { fire.push(glowing(moved(ball(0.022 + mix() * 0.012, k % 2 ? "#ffe671" : "#ff5a1e", 6), ov.x + (k - 2.5) * 0.04, ov.y + 0.02, ov.z + 0.35 + (k % 3) * 0.012), 1)); }
     for (let k = 0; k < 3; k++) { flames.push(moved(turnedX(turn([[0, 0], [0.05 - k % 2 * 0.012, 0.04], [0.04 - k % 2 * 0.01, 0.1], [0, 0.2 - k % 2 * 0.05]], 8, k % 2 ? "#ffd27a" : "#ff9a2e", 1), 0.35), ov.x + (k - 1) * 0.06, ov.y + 0.03, ov.z + 0.36)); }
     for (const [x, y, z] of [[-0.66, 1.19, -0.12], [-0.66, 1.19, -0.02], [-0.66, 1.26, -0.07]]) { round.push(log(x - 0.16, y, z, x + 0.16, y, z, 0.04)); }
     // The keg: a hollow log on its side on two stone chocks, bound with rope, three bamboo spouts out of its front.
-    round.push(log(0.12, 1.39, -0.18, 0.68, 1.39, -0.18, 0.22, "#5a3a22"), lashing(0.2, 1.39, -0.18, 1, 0, 0, 0.22), lashing(0.6, 1.39, -0.18, 1, 0, 0, 0.22));
+    round.push(log(0.12, 1.39, -0.18, 0.68, 1.39, -0.18, 0.22, "#522635"), lashing(0.2, 1.39, -0.18, 1, 0, 0, 0.22), lashing(0.6, 1.39, -0.18, 1, 0, 0, 0.22));
     for (const x of [0.2, 0.6]) { parts.push(bevelBox({ w: 0.1, h: 0.08, d: 0.3, color: "#6b625a", bevel: 0.02, offset: { x, y: 1.19, z: -0.18 } })); }
-    for (const x of [0.28, 0.4, 0.52]) { round.push(bamboo(x, 1.3, 0.01, x, 1.3, 0.12, 0.016, "#cdb06a")); }
+    for (const x of [0.28, 0.4, 0.52]) { round.push(bamboo(x, 1.3, 0.01, x, 1.3, 0.12, 0.016, "#deb75e")); }
     const banana = BL.models.bananaGeometry();
     for (let k = 0; k < 5; k++) { parts.push(moved(turnedY(turnedZ(scaled(banana, 0.7), 0.3 + k * 0.12), k * 0.35), -0.35 + k * 0.03, 1.2, 0.1 + (k % 2) * 0.05)); }
     [[0.95, 0.25], [1.32, 0.32], [1.75, 0.2]].forEach(([x, z], k) => {
       round.push(moved(nut("young", 0.075), x, 1.225, z));
-      parts.push(moved(turnedZ(box({ w: 0.014, h: 0.22, d: 0.014, color: k % 2 ? "#cdb06a" : "#b8a04a" }), 0.3 - k * 0.25), x + 0.02, 1.37, z));
+      parts.push(moved(turnedZ(box({ w: 0.014, h: 0.22, d: 0.014, color: k % 2 ? "#deb75e" : "#bd7b39" }), 0.3 - k * 0.25), x + 0.02, 1.37, z));
     });
     // A gourd hung on a cord by each pole.
-    for (const sx of [-1, 1]) { round.push(moved(turn([[0, 0], [0.08, 0.05], [0.095, 0.12], [0.07, 0.19], [0.035, 0.23], [0.045, 0.28], [0.02, 0.33], [0, 0.34]], 10, sx < 0 ? "#b8a040" : "#c8a84a"), sx * 1.85, 1.6, 0.64)); }
+    for (const sx of [-1, 1]) { round.push(moved(turn([[0, 0], [0.08, 0.05], [0.095, 0.12], [0.07, 0.19], [0.035, 0.23], [0.045, 0.28], [0.02, 0.33], [0, 0.34]], 10, sx < 0 ? "#22b7a8" : "#c8a84a"), sx * 1.85, 1.6, 0.64)); }
     // The carved sign the scene hangs over the menu (`SIGN`), hung the Oogas' way: rope bound over its plates, a bone
     // peg driven into the rock over each binding, and a liana down from each peg to its binding (grown below).
     yield* pause(slice);
@@ -3115,7 +3348,7 @@
     let geo = bulbCache.get(key);
     if (geo) return geo;
     const J = BL.hubModels, r = 0.024, y = h / 2 - 0.05 + r, z = -0.03, X = w / 2 - 0.13, tie = [w / 2 - 0.11, h / 2 - 0.1, 0.036], rand = mulberry32(Math.round(w * 1000 + h * 7));
-    const round = [J.bamboo(-X - 0.05, y, z, X + 0.05, y, z, r, "#cdb06a"), moved(boneBar(0.18, 0.013), 0, y + r + 0.006, z + 0.01)];
+    const round = [J.bamboo(-X - 0.05, y, z, X + 0.05, y, z, r, "#deb75e"), moved(boneBar(0.18, 0.013), 0, y + r + 0.006, z + 0.01)];
     for (const s of [-1, 1]) round.push(J.lashing(s * X, y, z, 1, 0, 0, r));
     geo = unshadowed(J.withJungle(shaded(round), (g) => {
       for (const s of [-1, 1]) {
@@ -3149,6 +3382,7 @@
       paint,
       ...[-1, 1].map((s) => moved(pictograph(s < 0 ? PICTOS.hand : mirror(PICTOS.hand), 0.1, [hand, hand, hand], 0.3), s * (w / 2 - 0.1), -0.02, 0.041))
     ];
+    flat.push(Art.placard(w/2, h/2, false), Art.trim(w/2,h/2,0.081,1.14));
     out = J.withJungle(shaded([J.log(-w / 2 - 0.1, h / 2 + 0.05, 0.01, w / 2 + 0.1, h / 2 + 0.05, 0.01, 0.055)], flat), (g) => {
       J.garland(g, J.sagPoints(-w / 2 - 0.02, h / 2 + 0.05, 0.07, w / 2 + 0.02, h / 2 + 0.05, 0.07, 0.1, 6), { r: 0.025, every: 0.3, size: 0.18, droop: 0.15, out: [0, 0.55, 0.85], rand });
     });
@@ -3160,8 +3394,9 @@
     const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
     for (const y of [-Y, Y]) round.push(bambooRun(-X - 0.06, y, 0, X + 0.06, y, 0, r));
     for (const x of [-X, X]) round.push(bambooRun(x, -Y - 0.08, -0.05, x, Y + 0.08, -0.05, r));
-    for (const [sx, sy] of corners) round.push(J.lashing(sx * X, sy * Y, 0, 1, 0, 0, r));
-    round.push(moved(boneBar(0.3, 0.022), 0, Y, r + 0.02));
+    for (const [sx, sy] of corners) round.push(J.lashing(sx * X, sy * Y, 0, 1, 0, 0, r),
+      moved(glowing(ball(0.041, sy > 0 ? "#ffc864" : "#65efda", 6), 0.78), sx * X, sy * Y, 0.062));
+    round.push(Art.placard(X, Y, true), Art.trim(X,Y,0.077,0.76), moved(boneBar(0.3, 0.022), 0, Y, r + 0.02));
     const hide = bevelBox({ w: w + 0.06, h: h + 0.06, d: 0.024, color: "#6e4c2e", bevel: 0.01, offset: { z: -0.02 } });
     return J.withJungle(shaded(round, [hide]), (g) => {
       for (const [sx, sy] of corners) J.sprig(g, sx * (X + 0.04), sy * (Y + 0.04), 0.03, sx, sy, 0.5, 3, 0.18, rand);
@@ -3220,23 +3455,27 @@
   // three log-stump stools round it (their tops at the sitters' 0.6 m) and a fern at the stump's foot.
   const table = cached(() => {
     const { withJungle, sprig, log } = BL.hubModels, leaf = mulberry32(61);
-    const round = [log(0, 0, 0, 0, 0.72, 0, 0.24), turn([[0, 0.72], [0.54, 0.72], [0.575, 0.745], [0.575, 0.8], [0.55, 0.822]], 20, "#5a3a22")];
+    const round = [log(0, 0, 0, 0, 0.72, 0, 0.24), turn([[0, 0.72], [0.54, 0.72], [0.575, 0.745], [0.575, 0.8], [0.55, 0.822]], 20, "#522635")];
     for (let k = 0; k < 3; k++) round.push(lathe({ profile: [[0.55 - k * 0.18, 0.822], [k < 2 ? 0.37 - k * 0.18 : 0, 0.822]], segments: 20, color: k % 2 ? "#d8b070" : "#c89a5a" }));
+    round.push(moved(torus(0.57, 0.013, "#f8ae46", 0.68, 20, 4), 0, 0.778, 0));
+    for (const a of [0, 2.1, 4.2]) round.push(moved(torus(0.193, 0.012, "#46e1bc", 0.48, 10, 4), 0.85 * Math.sin(a), 0.5, 0.85 * Math.cos(a)));
     for (const a of [0, 2.1, 4.2]) round.push(log(Math.sin(a) * 0.85, 0, Math.cos(a) * 0.85, Math.sin(a) * 0.85, 0.6, Math.cos(a) * 0.85, 0.19));
-    return withJungle(shaded(round), (g) => sprig(g, 0.2, 0.03, 0.16, 1, 0.7, 0.6, 4, 0.3, leaf));
+    return withJungle(shaded(round, [Art.dining()]), (g) => sprig(g, 0.2, 0.03, 0.16, 1, 0.7, 0.6, 4, 0.3, leaf));
   });
   // A planter: a hollowed log stump, pale at its rim, with dark soil in it and two coconuts fallen at its foot, for
   // the scene to plant a cartoon bush or a palm in.
-  const planterPot = cached(() => shaded([
-    turn([[0.44, 0], [0.47, 0.04], [0.48, 0.32], [0.46, 0.6], [0.44, 0.64]], 16, "#5a3a22"),
+  const planterPot = cached(() => shaded([Art.vessel(0),
+    moved(torus(0.472, 0.02, "#4eeacc", 0.7, 16, 5), 0, 0.54, 0),
+    moved(torus(0.48, 0.016, "#edac5e", 0.6, 16, 5), 0, 0.47, 0),
+    turn([[0.44, 0], [0.47, 0.04], [0.48, 0.32], [0.46, 0.6], [0.44, 0.64]], 16, "#522635"),
     lathe({ profile: [[0.44, 0.64], [0.36, 0.64], [0.35, 0.6]], segments: 16, color: "#c89a5a" }), lathe({ profile: [[0.35, 0.6], [0, 0.6]], segments: 16, color: "#2a1c12" }),
     moved(nut("husk", 0.1), 0.4, 0.1, 0.4), moved(turnedY(nut("husk", 0.085), 2), -0.41, 0.085, 0.38)
   ]));
   const prize = variants((i) => {
     const id = PRIZES[i].id;
-    if (id === "banana-plush") return turnedZ(scaled(BL.models.bananaGeometry(), 0.7), 0.4);
-    if (id === "coconut-cup") return merge(coconut(0), moved(turnedZ(box({ w: 0.02, h: 0.26, d: 0.02, color: "#cdb06a" }), 0.3), 0.04, 0.32, 0));
-    if (id === "bone-kazoo") return merge(turnedZ(lathe({ profile: [[0, -0.16], [0.03, -0.15], [0.03, 0.15], [0, 0.16]], segments: 8, color: BONE }), Math.PI / 2),
+    if (id === "banana-plush") return merge(turnedZ(scaled(BL.models.bananaGeometry(), 0.7), 0.4), Art.souvenir(id));
+    if (id === "coconut-cup") return merge(Art.souvenir(id), coconut(0), moved(turnedZ(box({ w: 0.02, h: 0.26, d: 0.02, color: "#deb75e" }), 0.3), 0.04, 0.32, 0));
+    if (id === "bone-kazoo") return merge(Art.souvenir(id), turnedZ(lathe({ profile: [[0, -0.16], [0.03, -0.15], [0.03, 0.15], [0, 0.16]], segments: 8, color: BONE }), Math.PI / 2),
       ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => moved(ball(0.035, BONE, 8), sx * 0.16, 0.02, sz * 0.03))));
     if (id === "gold-sticker") {
       // The shell charm: a pale disc of shell with a rolled rim, standing on its edge, a sun spiral daubed on its
@@ -3244,7 +3483,7 @@
       const shell = turnedX(lathe({ profile: [[0, -0.018], [0.09, -0.014], [0.118, -0.006], [0.122, 0.004], [0.108, 0.014], [0.07, 0.019], [0, 0.021]], segments: 16, color: "#000000" }), Math.PI / 2);
       shell.faces.forEach((f, k) => { const band = Math.floor(k / 16); f.color = SHELL_BANDS[band === 2 || band === 3 ? 1 : 0]; });
       return shaded([moved(shell, 0, 0.122, 0), moved(turnedX(torus(0.034, 0.006, ROPE, 0, 12, 4), Math.PI / 2), 0, 0.27, 0), moved(ball(0.016, BONE, 6), 0, 0.244, 0)],
-        [moved(daubSpiral(geometry(), 0, 0, 0.052, 0.013, EARTH_OCHRE, 0.25, 0.023), 0, 0.122, 0)]);
+        [Art.souvenir(id), moved(daubSpiral(geometry(), 0, 0, 0.052, 0.013, EARTH_OCHRE, 0.25, 0.023), 0, 0.122, 0)]);
     }
     if (id === "gorilla-plush") {
       // The gorilla idol, carved in near-black wood gouged down the grain on every other face, knuckle-walking on a
@@ -3264,17 +3503,17 @@
       const round = [
         turn([[0.165, -0.14], [0.17, -0.12], [0.166, -0.1], [0.158, -0.095]], 10, TIMBER_DK), lathe({ profile: [[0.158, -0.095], [0, -0.095]], segments: 10, color: "#c89a5a" }),
         along(carved(body), 0, -0.005, -0.125, 0, Math.sin(0.6), Math.cos(0.6)),
-        moved(carved(blob(0.066, 0.07, 0.068, 10)), 0, 0.1, 0.145), moved(blob(0.048, 0.034, 0.042, 8, "#8a6440"), 0, 0.068, 0.188),
+        moved(carved(blob(0.066, 0.07, 0.068, 10)), 0, 0.1, 0.145), moved(blob(0.048, 0.034, 0.042, 8, "#bf623e"), 0, 0.068, 0.188),
         moved(turnedX(torus(0.075, 0.008, ROPE, 0, 10, 4), 1.2), 0, 0.085, 0.1)
       ];
       for (const sx of [-1, 1]) {
         round.push(limb([sx * 0.065, 0.01, -0.075], [sx * 0.08, -0.1, -0.055], 0.045, 0.04));
         round.push(limb([sx * 0.12, 0.118, 0.035], [sx * 0.148, 0.02, 0.072], 0.042, 0.036), limb([sx * 0.148, 0.02, 0.072], [sx * 0.112, -0.064, 0.09], 0.036, 0.034));
         round.push(moved(carved(ball(0.037, "#000000", 6)), sx * 0.148, 0.02, 0.072), moved(carved(blob(0.036, 0.03, 0.04, 6)), sx * 0.112, -0.066, 0.094));
-        round.push(moved(glowing(ball(0.014, "#ffc83a", 6), 0.45), sx * 0.026, 0.108, 0.2));
+        round.push(moved(glowing(ball(0.014, "#ffdb72", 6), 0.45), sx * 0.026, 0.108, 0.2));
       }
       for (const [x, y, z, len] of [[-0.033, 0.018, 0.124, 0.042], [0, 0.011, 0.127, 0.05], [0.033, 0.018, 0.124, 0.042]]) round.push(moved(charmTooth(len, 0.011), x, y, z));
-      return shaded(round, [
+      return shaded(round, [Art.souvenir(id),
         bevelBox({ w: 0.11, h: 0.028, d: 0.05, color: MAMMOTH_FUR[0], bevel: 0.01, offset: { y: 0.13, z: 0.198 } }),
         sideShape(ccw([[0.085, 0.13], [0.175, 0.14], [0.15, 0.19], [0.105, 0.212]]), 0, 0.022, MAMMOTH_FUR[0])
       ]);
@@ -3285,9 +3524,9 @@
     // standing up along its top, long and short in turn, and a golden coconut boss on its front; and from a knot at its
     // back a fan of seven long feathers splayed in a half circle and tilted back, red, bone-white tipped in charcoal and
     // ochre in turn, the middle one longest.
-    const R = 0.13, N = 10, Y = 0.255, round = [], flat = [];
+    const R = 0.13, N = 10, Y = 0.255, round = [], flat = [Art.souvenir(id)];
     round.push(turn([[0.13, 0], [0.135, 0.02], [0.13, 0.04], [0.124, 0.045]], 14, TIMBER_DK), lathe({ profile: [[0.124, 0.045], [0, 0.045]], segments: 14, color: "#c89a5a" }));
-    round.push(BL.hubModels.log(0, 0.04, 0, 0, 0.12, 0, 0.045, "#6b4a2b"), moved(turnedX(nut("cue", 0.125), 1), 0, 0.225, 0));
+    round.push(BL.hubModels.log(0, 0.04, 0, 0, 0.12, 0, 0.045, "#723733"), moved(turnedX(nut("cue", 0.125), 1), 0, 0.225, 0));
     for (let k = 0; k < N; k++) {
       const a = (k + 0.5) / N * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
       flat.push(moved(turnedY(bevelBox({ w: R * Math.PI * 2 / N + 0.012, h: 0.075, d: 0.026, color: WEAR_HIDE, bevel: 0.009 }), a), s * R, Y + 0.0375, c * R));
@@ -3295,7 +3534,7 @@
       round.push(moved(turnedY(turnedX(turnedZ(charmTooth(k % 2 ? 0.05 : 0.07, 0.019), Math.PI), 0.25), a), s * R, Y + 0.07, c * R));
     }
     round.push(moved(ball(0.03, WEAR_DARK, 8), 0, Y + 0.05, -R - 0.03));
-    round.push(moved(turnedX(glowing(lathe({ profile: [[0.034, 0], [0.03, 0.008], [0.016, 0.013], [0, 0.015]], segments: 12, color: "#ffc83a" }), 0.4), Math.PI / 2), 0, Y + 0.0375, R + 0.012));
+    round.push(moved(turnedX(glowing(lathe({ profile: [[0.034, 0], [0.03, 0.008], [0.016, 0.013], [0, 0.015]], segments: 12, color: "#ffdb72" }), 0.4), Math.PI / 2), 0, Y + 0.0375, R + 0.012));
     const back = 0.35, up = [0, Math.sin(back), Math.cos(back)];
     return BL.hubModels.withJungle(shaded(round, flat), (g) => {
       for (let k = 0; k < 7; k++) {
@@ -3327,7 +3566,7 @@
       round.push(log(x, 1.08, -0.28, x, 1.5, -0.28, 0.035), log(x, 1.08, 0.28, x, 3.25, 0.28, 0.045), lashing(x, 1.44, 0.28, 0, 1, 0, 0.045), lashing(x, 3.2, 0.28, 0, 1, 0, 0.045));
     }
     // The back wall, its log tops uneven, and its shelves.
-    for (let k = 0; k < 11; k++) { yield* pause(slice); const x = -2.1 + k * 0.42; round.push(log(x, 0, -1.2, x, 3.66 + (k * 7 % 3) * 0.06, -1.2, 0.21, k % 2 ? "#5a3e24" : "#6b4a2b")); }
+    for (let k = 0; k < 11; k++) { yield* pause(slice); const x = -2.1 + k * 0.42; round.push(log(x, 0, -1.2, x, 3.66 + (k * 7 % 3) * 0.06, -1.2, 0.21, k % 2 ? "#5a3e24" : "#723733")); }
     for (const y of [2.2, 3.0]) { parts.push(bevelBox({ w: w, h: 0.07, d: 0.4, color: TIMBER_LT, bevel: 0.02, offset: { y, z: -0.9 } })); }
     // A copy of prize i with its lowest point on the shelf top at `top` (`moved` moves in place; the prizes are cached).
     const seat = (i, x, top, z) => {
@@ -3349,13 +3588,18 @@
     // bound over the plates of the carved sign the scene hangs over it.
     round.push(moved(turnedX(hide(w + 0.5, 1.56, "leopard", 7102, { sag: 0.08 }), -1.222), 0, 3.46, -0.44), log(-2.35, 3.2, 0.28, 2.35, 3.2, 0.28, 0.05, "#5a3e24"));
     yield* pause(slice);
+    parts.push(Art.stall());
     parts.push(...signBinding("Prizes", "banana", 1.8, 0, 4.1, -1));
+    for (const s of [-1, 1]) {
+      round.push(log(s * 0.71, 3.46, -1.14, s * 0.71, 4.23, -1.14, 0.052, TIMBER));
+      parts.push(beam(s * 0.71, 3.73, -1.14, s * 0.48, 4.01, -1.14, 0.058, TIMBER_LT));
+    }
     // The lanterns: each gourd's skin (`glass`), the ring of holes carved round its belly and the flame inside.
     for (const sx of [-1, 1]) {
       const x = sx * 2.22, y = 2.58;
       skin.push(moved(turn([[0, 0], [0.09, 0.05], [0.11, 0.13], [0.08, 0.21], [0.04, 0.25], [0.05, 0.3], [0, 0.32]], 10, "#e8a040", 0.55), x, y, 0.28));
       for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2; lit.push(along(glowing(lathe({ profile: [[0.018, 0], [0, 0.002]], segments: 5, color: "#ffd27a" }), 1), x + Math.cos(a) * 0.112, y + 0.13, 0.28 + Math.sin(a) * 0.112, Math.cos(a), 0, Math.sin(a))); }
-      lit.push(moved(turn([[0, 0], [0.035, 0.03], [0.03, 0.07], [0, 0.12]], 6, "#ffb347", 1), x, y + 0.05, 0.28));
+      lit.push(moved(turn([[0, 0], [0.035, 0.03], [0.03, 0.07], [0, 0.12]], 6, "#ffe671", 1), x, y + 0.05, 0.28));
     }
     yield* pause(slice);
     const body = withJungle(shaded(round, parts), (g) => {
@@ -3420,8 +3664,8 @@
     // The glass case: bamboo posts at its corners, a bamboo frame round its foot and along the tops of its sides, sand
     // on its floor and the gantry's two canes.
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) round.push(bamboo(sx * (w / 2 - 0.03), 0.95, sz * (d / 2 - 0.03), sx * (w / 2 - 0.03), 2.06, sz * (d / 2 - 0.03), 0.045));
-    for (const sz of [-1, 1]) round.push(bambooRun(0.05 - w / 2, 0.995, sz * (d / 2 - 0.03), w / 2 - 0.05, 0.995, sz * (d / 2 - 0.03), 0.026, "#cdb06a"));
-    for (const sx of [-1, 1]) for (const y of [0.995, 2.02]) round.push(bambooRun(sx * (w / 2 - 0.03), y, 0.05 - d / 2, sx * (w / 2 - 0.03), y, d / 2 - 0.05, 0.026, "#cdb06a"));
+    for (const sz of [-1, 1]) round.push(bambooRun(0.05 - w / 2, 0.995, sz * (d / 2 - 0.03), w / 2 - 0.05, 0.995, sz * (d / 2 - 0.03), 0.026, "#deb75e"));
+    for (const sx of [-1, 1]) for (const y of [0.995, 2.02]) round.push(bambooRun(sx * (w / 2 - 0.03), y, 0.05 - d / 2, sx * (w / 2 - 0.03), y, d / 2 - 0.05, 0.026, "#deb75e"));
     parts.push(box({ w: w - 0.1, h: 0.04, d: d - 0.1, color: "#b8925a", offset: { y: 0.97 } }));
     for (const x of [-0.3, 0.3]) round.push(bambooRun(x, CLAW.y + 0.14, 0.06 - d / 2, x, CLAW.y + 0.14, d / 2 - 0.06, 0.025));
     // The control shelf: dark timber with a bark log along its front edge and the machine's hide over its top, the
@@ -3457,6 +3701,7 @@
       pointedLeaf(g, x, y, z, ax, ay, az, c, 0, s, -s * ay, s * ax - c * az, c * ay, length, light, dark);
     };
     const tones = ["#74bd52", "#4f8f36", "#56a43f", "#2f6b2c", "#8cc04a", "#5e9a34"].map(hexToRgb);
+    parts.push(Art.catcher(i));
     const jungle = withJungle(shaded(round, [...parts, ...heap]), (g) => {
       for (const [x, z, heading, length] of CLAW_BED) leaf(g, x, 1, z, heading, 0.06, length, tones[4], tones[5]);
       [[-0.3, 0.36, -1.57], [0.3, -0.36, 1.57], [-0.3, -0.38, -1.57]].forEach(([x, z, heading], k) => leaf(g, x, 1.13, z, heading, 0.12, 0.2, ...FEATHERS[(k + i) % 3]));
@@ -3467,7 +3712,7 @@
   });
   // The claw: a coconut for its hub on the trolley, eyes to the front, and three bone prongs, each hooked in at its
   // foot with a tusk tip. The cable is a `chainLink` the scene stretches.
-  const claw = cached(() => shaded([moved(nut("husk", 0.07, false, false), 0, 0.04, 0), ...[0, 2.1, 4.2].map((a) => turnedY(merge(
+  const claw = cached(() => shaded([Art.grab(), moved(nut("husk", 0.07, false, false), 0, 0.04, 0), ...[0, 2.1, 4.2].map((a) => turnedY(merge(
     along(lathe({ profile: [[0, 0], [0.02, 0.008], [0.014, 0.03], [0.012, 0.09], [0.019, 0.112], [0, 0.126]], segments: 8, color: BONE }), 0, -0.005, 0.05, 0, -0.105, 0.075),
     along(lathe({ profile: [[0.014, 0], [0.012, 0.04], [0.006, 0.075], [0, 0.09]], segments: 8, color: BONE }), 0, -0.1, 0.12, 0, -0.09, -0.045)
   ), a))]));
@@ -3526,15 +3771,17 @@
     for (const [u, v] of [[-0.12, 0.28], [0.12, 0.28], [0, 0.12]]) {
       const p = pinAt(u, v, {}), shell = turn([[0.049, 0.007], [0.051, 0.014], [0.044, 0.026], [0.029, 0.033], [0, 0.036]], 12, "#6b4a26");
       shell.faces.forEach((f, k) => { if (k % 12 % 3 === 0) f.color = streak; });
+      parts.push(moved(Art.bumper(), p.x, p.y, p.z));
       round.push(moved(shell, p.x, p.y - 0.004, p.z), moved(turn([[0.053, 0], [0.053, 0.008], [0.047, 0.009]], 12, CREAM), p.x, p.y - 0.004, p.z));
-      lit.push(moved(lathe({ profile: [[0.024, 0.031], [0.018, 0.039], [0, 0.042]], segments: 12, color: ["#ff7a2a", "#ffb347", "#ff5a2a"][Math.round((u + 0.12) / 0.12) % 3], emissive: 0.95 }), p.x, p.y - 0.004, p.z));
+      lit.push(moved(lathe({ profile: [[0.024, 0.031], [0.018, 0.039], [0, 0.042]], segments: 12, color: ["#ff7a2a", "#ffe671", "#ff5a2a"][Math.round((u + 0.12) / 0.12) % 3], emissive: 0.95 }), p.x, p.y - 0.004, p.z));
     }
-    round.push(moved(turnedX(turn([[0.011, 0], [0.011, 0.13], [0, 0.13]], 8, "#cdb06a"), Math.PI / 2), PIN.w / 2 - 0.04, PIN.y - 0.1, L / 2), moved(nut("husk", 0.03, false, false), PIN.w / 2 - 0.04, PIN.y - 0.1, L / 2 + 0.13));
+    round.push(moved(turnedX(turn([[0.011, 0], [0.011, 0.13], [0, 0.13]], 8, "#deb75e"), Math.PI / 2), PIN.w / 2 - 0.04, PIN.y - 0.1, L / 2), moved(nut("husk", 0.03, false, false), PIN.w / 2 - 0.04, PIN.y - 0.1, L / 2 + 0.13));
     for (const sx of [-1, 1]) round.push(moved(button(0.025, BONE, 0), sx * (PIN.w / 2 + 0.06), PIN.y - 0.1, L / 2 - 0.15));
     // The backbox, bark-edged planks down its front edges.
     const back = -L / 2 * Math.cos(PIN.tilt), backY = PIN.y + L / 2 * sin, top = backY + 0.725;
     parts.push(bevelBox({ w: PIN.w + 0.12, h: 0.75, d: 0.16, color: TIMBER_DK, bevel: 0.03, offset: { y: backY + 0.35, z: back } }));
     for (const sx of [-1, 1]) parts.push(bevelBox({ w: 0.09, h: 0.74, d: 0.03, color: i ? TIMBER_LT : TIMBER, bevel: 0.012, offset: { x: sx * 0.335, y: backY + 0.35, z: back + 0.085 } }));
+    parts.push(Art.machine(top, back, PIN.w, L));
     // Its face: the title brushed on a charcoal panel between rows of dots, and under it the mask, an oval of pale
     // timber with a heavy brow, dark sockets with an ember in each, a nose and a grin of bone teeth.
     const panel = geometry(), fy = backY + 0.37, fz = back + 0.085, my = fy - 0.115;
@@ -3557,7 +3804,7 @@
     // The crown's stakes, planted in the backbox's top behind the scoreboard, so its vines stand on something where
     // no board hangs.
     const zs = back - 0.06;
-    for (const sx of [-1, 1]) round.push(bamboo(sx * 0.27, top - 0.03, zs, sx * 0.27, 2.31, zs, 0.014, "#cdb06a"));
+    for (const sx of [-1, 1]) round.push(bamboo(sx * 0.27, top - 0.03, zs, sx * 0.27, 2.31, zs, 0.014, "#deb75e"));
     const body = withJungle(shaded(round, parts), (geo) => {
       for (const sx of [-1, 1]) {
         const x = sx * 0.345, z = back + 0.105, xs = sx * 0.27;
@@ -3585,6 +3832,7 @@
   // between a pair of knuckles at each end, lying on the playfield the game stands it 0.012 over; and a top lane's
   // ember, cold (0) or glowing (1).
   const pinFlipper = cached(() => shaded([
+    turn([[0.011, 0], [0.015, 0.01], [0.011, 0.017], [0, 0.017]], 8, "#dc9c47"),
     turnedZ(turn([[0.008, 0], [0.008, PIN.flip], [0, PIN.flip]], 8, BONE), -Math.PI / 2),
     ...[0, PIN.flip].flatMap((x) => [-1, 1].map((sz) => moved(ball(0.011, BONE, 8), x, 0, sz * 0.008)))
   ]));
@@ -3614,7 +3862,7 @@
     for (let i = 1; i < n - 1; i++) {
       const a = edge(i, -1, 0.004), b = edge(i, 1, 0.004), len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
       round.push(along(turn([[0, 0], [0.004, 0], [0.004, len], [0, len]], 6, BONE), a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z));
-      if (pts[i][2] > 0.03 && i % 2 === 0) { const f = pinAt(pts[i][0], pts[i][1], { x: 0, y: 0, z: 0 }); round.push(bamboo(f.x, f.y, f.z, f.x, f.y + pts[i][2], f.z, 0.006, "#cdb06a")); }
+      if (pts[i][2] > 0.03 && i % 2 === 0) { const f = pinAt(pts[i][0], pts[i][1], { x: 0, y: 0, z: 0 }); round.push(bamboo(f.x, f.y, f.z, f.x, f.y + pts[i][2], f.z, 0.006, "#deb75e")); }
     }
     for (const side of [-1, 1]) { const p = edge(0, side, 0); round.push(moved(boneTusk(0.085, 0.008, 1.3), p.x, p.y, p.z)); }
     return shaded(round);
@@ -3630,48 +3878,39 @@
       const c = Math.cos(a), s = Math.sin(a);
       outline.push([Math.sign(c) * Math.abs(c) ** (1 / 3) * (w / 2 + 0.1), Math.sign(s) * Math.abs(s) ** (1 / 3) * (d / 2 + 0.09)]);
     }
-    const ice = prism(outline, 0.16, "#dff2f8", 0.04);
-    ice.faces[outline.length].color = hexToRgb("#8fbfd0");
+    const ice = prism(outline, 0.16, "#88bccd", 0.04);
+    ice.faces[outline.length].color = hexToRgb("#11304b");
     parts.push(moved(turnedX(ice, -Math.PI / 2), 0, y - 0.08, 0));
     parts.push(bevelBox({ w: w + 0.16, h: 0.17, d: d + 0.16, color: "#6b625a", bevel: 0.06, offset: { y: y - 0.195 } }));
-    // Marks on the ice, each a flat stroke a few millimetres over it from (x0, z0) to (x1, z1), `t` wide: the paint
-    // (the centre line and circle and a spiral in it in red earth, a charcoal crease round each goal), a ragged rim of
-    // white frost round the edge, open at the centre line and the goals, the frost streaks and the cracks; and under
-    // them a few soft patches of deeper blue where the ice is thick.
+    // Recessed air holes under the painted markings. Keep the ice much darker
+    // than the puck even where the light from the hall hits it.
     const lines = geometry(), frost = geometry();
     const stroke = (geo, x0, z0, x1, z1, t, color, emissive) => {
       const l = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / l * t / 2, uz = (z1 - z0) / l * t / 2;
       face(geo, [[x0 - ux - uz, z0 - uz + ux], [x1 + ux - uz, z1 + uz + ux], [x1 + ux + uz, z1 + uz - ux], [x0 - ux + uz, z0 - uz - ux]].map(([px, pz]) => pushVert(geo, px, y + 0.003, pz)), hexToRgb(color), { emissive });
     };
     const curve = (geo, n, at, t, color, emissive) => { for (let k = 0; k < n; k++) stroke(geo, ...at(k / n), ...at((k + 1) / n), t, color, emissive); };
-    for (const s of [-1, 1]) stroke(lines, 0, s * 0.41, 0, s * (d / 2 - 0.01), 0.05, "#b0402a", 0.15);
-    curve(lines, 40, (t) => [Math.cos(t * Math.PI * 2) * 0.38, Math.sin(t * Math.PI * 2) * 0.38], 0.035, "#b0402a", 0.15);
-    curve(lines, 44, (t) => [Math.cos(t * 12.6) * (0.03 + t * 0.24), Math.sin(t * 12.6) * (0.03 + t * 0.24)], 0.028, "#b0402a", 0.15);
-    for (const s of [-1, 1]) curve(lines, 12, (t) => [s * (w / 2 - Math.cos((t - 0.5) * Math.PI) * 0.22), Math.sin((t - 0.5) * Math.PI) * 0.22], 0.03, "#2a1e16", 0.02);
-    for (let k = 0; k < 10; k++) {
-      const x = (rand() - 0.5) * (w - 0.3), z = (rand() - 0.5) * (d - 0.2), a = rand() * Math.PI, l = 0.12 + rand() * 0.18;
-      if (Math.hypot(x, z) > 0.45) stroke(frost, x - Math.cos(a) * l / 2, z - Math.sin(a) * l / 2, x + Math.cos(a) * l / 2, z + Math.sin(a) * l / 2, 0.035, "#d4eef6", 0.05);
+    for (let i = -13; i <= 13; i++) for (let j = -6; j <= 6; j++) {
+      const x = i * 0.078, z = j * 0.078;
+      if (Math.abs(x) < 0.3 || Math.abs(x) > 0.76 && Math.abs(z) < 0.31) continue;
+      stroke(frost, x - 0.001, z, x + 0.001, z, 0.009, "#07182d", 0.05);
     }
-    for (let k = 0; k < 9; k++) {
-      let x = (rand() - 0.5) * (w - 0.2), z = (rand() - 0.5) * (d - 0.2), a = rand() * Math.PI * 2;
-      for (let s = 0; s < 4; s++) {
-        const l = 0.07 + rand() * 0.08, nx = Math.max(-w / 2 + 0.05, Math.min(w / 2 - 0.05, x + Math.cos(a) * l)), nz = Math.max(-d / 2 + 0.05, Math.min(d / 2 - 0.05, z + Math.sin(a) * l));
-        if (Math.hypot(x, z) > 0.42 && Math.hypot(nx, nz) > 0.42) stroke(frost, x, z, nx, nz, 0.012, "#3f7390", 0.03);
-        x = nx; z = nz; a += (rand() - 0.5) * 1.4;
+    const paint = "#51849b";
+    curve(lines, 48, t => [Math.cos(t * Math.PI * 2) * 0.253, Math.sin(t * Math.PI * 2) * 0.253], 0.009, paint, 0.1);
+    curve(lines, 44, t => [Math.cos(t * 12.6) * (0.017 + t * 0.151), Math.sin(t * 12.6) * (0.017 + t * 0.151)], 0.016, "#34617a", 0.06);
+    for (const s of [-1, 1]) {
+      const color = s < 0 ? "#27dfdf" : "#ff6857";
+      stroke(lines, 0, s * 0.265, 0, s * (d / 2 - 0.01), 0.012, paint, 0.1);
+      curve(lines, 28, t => [s * (w / 2 - Math.cos((t - 0.5) * Math.PI) * 0.265), Math.sin((t - 0.5) * Math.PI) * 0.265], 0.009, color, 0.25);
+      for (const e of [-1, 1]) {
+        stroke(lines, s * (w / 2 - 0.016), e * 0.195, s * (w / 2 - 0.016), e * 0.51, 0.01, color, 0.28);
+        stroke(lines, s * 0.56, e * 0.39, s * 0.56, e * 0.54, 0.008, paint, 0.14);
+        // Repeating strips of coloured glass let the two players identify their ends at a glance.
+        for (let k = 0; k < 5; k++) parts.push(glowing(box({ w: 0.145, h: 0.01, d: 0.017,
+          offset: { x: s * (0.12 + k * 0.19), y: y + 0.081, z: e * (d / 2 + 0.045) }, color }), 0.47));
       }
     }
-    const deep = mulberry32(5201), RIM = "#eef8fb";
-    for (const s of [-1, 1]) for (const [a, b] of [[-w / 2 + 0.04, -0.05], [0.05, w / 2 - 0.04]]) for (let k = 0; k < 4; k++) {
-      const x0 = a + (b - a) * k / 4, x1 = a + (b - a) * (k + 1) / 4, z = s * (d / 2 - 0.03 - deep() * 0.012);
-      stroke(frost, x0, z, x1, z, 0.035 + deep() * 0.03, RIM, 0.1);
-    }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) stroke(frost, sx * (w / 2 - 0.03), sz * 0.25, sx * (w / 2 - 0.03), sz * (d / 2 - 0.04), 0.04 + deep() * 0.02, RIM, 0.1);
-    for (let k = 0; k < 6; k++) {
-      const cx = (deep() - 0.5) * (w - 0.6), cz = (deep() - 0.5) * (d - 0.4), r = 0.12 + deep() * 0.12, ids = [];
-      for (let j = 0; j < 9; j++) { const t = j / 9 * Math.PI * 2; ids.push(pushVert(frost, cx + Math.cos(t) * r * (0.8 + deep() * 0.3), y + 0.0015, cz + Math.sin(t) * r * 0.7)); }
-      face(frost, facing(frost, ids, UP), hexToRgb("#5a8fac"), { emissive: 0.04 });
-    }
-    parts.push(frost);
+    parts.push(frost, Art.rink(HOCKEY));
     // Bark log rails, the long ones running past the corners where rope lashes them, the end ones stopping at the goal
     // slots.
     for (const sz of [-1, 1]) round.push(log(-w / 2 - 0.1, y + 0.03, sz * (d / 2 + 0.045), w / 2 + 0.1, y + 0.03, sz * (d / 2 + 0.045), 0.05, "#5a3e24"));
@@ -3689,17 +3928,42 @@
     });
     return { body, lit: unshadowed(lines) };
   });
-  // The puck, a slice of coconut: the husk's streaked rim round a disc of pale meat; and the mallet, a river stone
-  // with a rope collar round its neck and a bone grip with its knob.
+  // The same dark stone mallet carries either end's enamel ring and matching grip.
+  // The puck alone has a solid gold face, with a dark outline for crossing the paint.
   const hockeyPieces = cached(() => {
-    const husk = turn([[0, 0], [0.047, 0], [0.05, 0.004], [0.05, 0.016], [0.046, 0.02], [0.04, 0.02]], 14, "#6b4a26"), streak = hexToRgb("#4e3419");
-    husk.faces.forEach((f, k) => { if (k % 14 % 3 === 0) f.color = streak; });
+    // One deck per occupied end. Only the vertical scale changes with the
+    // player. Keep the planks, step, corner straps and tread fixed in plan.
+    const platform = [
+      bevelBox({ w: 1.92, h: 0.81, d: 0.91, bevel: 0.045, color: "#593025", offset: { y: 0.405 } }),
+      bevelBox({ w: 2, h: 0.13, d: 0.99, bevel: 0.035, color: "#352028", offset: { y: 0.065 } }),
+      bevelBox({ w: 2, h: 0.1, d: 1, bevel: 0.022, color: "#d19550", offset: { y: 0.83 } }),
+      bevelBox({ w: 1.54, h: 0.44, d: 0.24, bevel: 0.032, color: "#784331", offset: { y: 0.22, z: 0.56 } }),
+      bevelBox({ w: 1.6, h: 0.08, d: 0.25, bevel: 0.014, color: "#bc8046", offset: { y: 0.46, z: 0.56 } })
+    ];
+    for (let i = -2; i <= 2; i++) platform.push(bevelBox({ w: 1.98, h: 0.12, d: 0.194, bevel: 0.018,
+      color: i % 2 ? "#99593b" : "#ae6c40", offset: { y: 0.94, z: i * 0.198 } }));
+    for (const s of [-1, 1]) for (const e of [-1, 1]) {
+      platform.push(bevelBox({ w: 0.13, h: 0.7, d: 0.14, bevel: 0.015, color: "#a96532",
+        offset: { x: s * 0.898, y: 0.47, z: e * 0.39 } }));
+      platform.push(moved(turnedZ(box({ w: 0.24, h: 0.05, d: 0.03, color: "#edb75c" }), e * 0.75), s * 0.53, 0.6, 0.463));
+    }
+    const cap = color => merge(turn([[0.069, 0.03], [0.065, 0.036], [0.048, 0.041], [0.047, 0.038]], 24, color, 0.55),
+      turn([[0.032, 0.11], [0.03, 0.12], [0, 0.123]], 16, color, 0.48));
     return {
-      puck: shaded([husk, turn([[0.04, 0.02], [0.036, 0.021], [0, 0.021]], 14, CREAM, 0.15)]),
+      near: cap("#21ebe2"), far: cap("#ff5148"),
+      platform: merge(...platform),
+      bank: merge(box({ w: 0.043, h: 0.006, d: 0.48, color: "#091725" }),
+        ...[-2, -1, 0, 1, 2].map(i => glowing(box({ w: 0.035 - 0.006 * Math.abs(i), h: 0.009, d: 0.068,
+          offset: { y: 0.005, z: i * 0.095 }, color: i ? "#ff9937" : "#fff4b2" }), 0.8))),
+      puck: merge(turn([[0, 0], [0.05, 0], [0.05, 0.018], [0.043, 0.022]], 20, "#080f22"),
+        turn([[0.043, 0.022], [0.039, 0.025], [0.026, 0.026]], 20, "#ff9a12", 0.65),
+        turn([[0.026, 0.026], [0, 0.027]], 20, "#ffdf58", 0.95)),
+      trail: turn([[0.028, 0], [0, 0.001]], 12, "#ed9d3a", 0.27),
+      target: turn([[0.101, 0], [0.085, 0.001]], 24, "#50ff94", 0.8),
       mallet: shaded([
-        turn([[0, 0], [0.07, 0], [0.073, 0.018], [0.064, 0.034], [0.034, 0.044]], 14, "#8b837b"),
+        turn([[0, 0], [0.07, 0], [0.073, 0.018], [0.069, 0.03], [0.034, 0.044]], 24, "#061226"),
         turn([[0.034, 0.044], [0.031, 0.05], [0.031, 0.058], [0.027, 0.062]], 12, "#c9a36a"),
-        turn([[0.027, 0.062], [0.024, 0.09], [0.036, 0.1], [0.028, 0.12], [0, 0.125]], 12, BONE)
+        turn([[0.027, 0.062], [0.024, 0.09], [0.036, 0.1], [0.032, 0.11], [0, 0.11]], 16, "#142237")
       ])
     };
   });
@@ -3744,7 +4008,7 @@
       for (const y of [1.66, 1.3]) for (let k = 0; k < 9; k++) parts.push(bevelBox({ w: 0.055, h: 0.05, d: 0.03, color: BONE, bevel: 0.012, offset: { x: (k - 4) * 0.074, y, z: 0.285 } }));
       // The head, a wider block on top: its brow, the sockets with the fire in them, and the nose. The grin is the
       // painted panel.
-      parts.push(bevelBox({ w: 0.9, h: 0.5, d: 0.62, color: "#8a5a32", bevel: 0.06, offset: { y: 2 } }), bevelBox({ w: 0.84, h: 0.09, d: 0.1, color: TIMBER_DK, bevel: 0.025, offset: { y: 2.16, z: 0.31 } }));
+      parts.push(bevelBox({ w: 0.9, h: 0.5, d: 0.62, color: "#9d5633", bevel: 0.06, offset: { y: 2 } }), bevelBox({ w: 0.84, h: 0.09, d: 0.1, color: TIMBER_DK, bevel: 0.025, offset: { y: 2.16, z: 0.31 } }));
       for (const sx of [-1, 1]) parts.push(moved(turnedX(lathe({ profile: [[0.1, 0], [0.09, 0.03], [0, 0.035]], segments: 12, color: "#1a120c" }), Math.PI / 2), sx * 0.2, 2, 0.31)), lit.push(moved(ember(0.045), sx * 0.2, 2, 0.346));
       parts.push(moved(prism(ccw([[-0.08, -0.05], [0.08, -0.05], [0, 0.12]]), 0.08, TIMBER_DK), 0, 1.86, 0.3));
       [0.2, 0.36, 0.86].forEach((y, k) => parts.push(moved(prism(ccw([[-0.2, 0.06], [0, -0.06], [0.2, 0.06]]), 0.02, k % 2 ? "#e0a83a" : "#b8402e"), 0, y, 0.28)));
@@ -3752,9 +4016,10 @@
       for (const sx of [-1, 1]) parts.push(moved(turnedY(daubHand(geometry(), 0, -0.11, 0.25, 0, "#c0502e", 0.2, 0.004), sx * Math.PI / 2), sx * 0.4, 0.95, 0));
       parts.push(box({ w: 0.36, h: 0.06, d: 0.03, color: "#1a120c", offset: { y: 1.05, z: 0.285 } }), box({ w: 0.38, h: 0.02, d: 0.04, color: BONE, offset: { y: 1.02, z: 0.29 } }));
       parts.push(moved(lathe({ profile: [[0.14, 0], [0.16, 0.1], [0.15, 0.11], [0, 0.03]], segments: 12, color: "#6b4a26" }), 0, 0.55, 0.36));
-      for (let k = 0; k < 5; k++) parts.push(moved(lathe({ profile: [[0.03, 0], [0.03, 0.008], [0, 0.008]], segments: 8, color: "#ffc83a" }), (k - 2) * 0.035, 0.6 + (k % 2) * 0.01, 0.36 + (k % 3 - 1) * 0.03));
+      for (let k = 0; k < 5; k++) parts.push(moved(lathe({ profile: [[0.03, 0], [0.03, 0.008], [0, 0.008]], segments: 8, color: "#ffdb72" }), (k - 2) * 0.035, 0.6 + (k % 2) * 0.01, 0.36 + (k % 3 - 1) * 0.03));
       top = 2.25;
     }
+    parts.push(Art.exchange(i));
     // The muncher's boulder head and its brow, and the feathers, fanned in a plane behind the head's crown.
     const body = withJungle(shaded(round, parts), (g) => {
       if (i) {
@@ -3789,15 +4054,17 @@
     const { withJungle, liana, sprig, bamboo } = BL.hubModels, round = [], leaf = mulberry32(33), wood = mulberry32(35);
     for (const [x0, z0, x1, z1] of LAYOUT.ropes) { for (const t of [0, 0.5, 1]) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      round.push(moved(torus(0.082, 0.014, "#ebb35c", 0, 8, 4),x,0.862,z),
+        beam(x,0.81,z,x,0.48,z,0.018,ROPE),moved(turnedZ(box({ w:0.094,h:0.094,d:0.055,color:EARTH_RED }),0.78),x,0.51,z-0.046));
       round.push(moved(turn([[0.14, 0], [0.14, 0.03], [0.1, 0.07], [0, 0.075]], 12, "#6a625a"), x, 0, z), bamboo(x, 0.05, z, x, 0.9, z, 0.035), moved(nut("husk", 0.065), x, 0.95, z));
     } }
-    const straw = ["#b88a3e", "#a67c38", "#c49a4a"].map(hexToRgb);
+    const straw = ["#d98645", "#a25432", "#f4ad51"].map(hexToRgb);
     for (const [x, y, z, t, kind] of LAYOUT.stores) { yield* pause(slice);
       const local = [];
       if (kind === "wood") for (const [bz, by] of [[-BUNDLE_R, BUNDLE_R], [BUNDLE_R, BUNDLE_R], [0, 0.44]]) {
         for (let k = 0; k < 7; k++) {
           const a = -Math.PI / 2 + k * Math.PI / 3, d = k ? WOOD_R * 2 : 0, ly = by + Math.sin(a) * d, lz = bz + Math.cos(a) * d, jut = (wood() - 0.5) * 0.08;
-          local.push(along(billet(0.68 + (wood() - 0.5) * 0.04, WOOD_R * (0.94 + wood() * 0.1), k % 3 ? "#6b4a2b" : "#5a3e24"), -0.34 + jut, ly, lz, 1, 0, 0));
+          local.push(along(billet(0.68 + (wood() - 0.5) * 0.04, WOOD_R * (0.94 + wood() * 0.1), k % 3 ? "#723733" : "#5a3e24"), -0.34 + jut, ly, lz, 1, 0, 0));
         }
         for (const lx of [-0.2, 0.2]) { local.push(moved(turnedZ(torus(BUNDLE_R + 0.004, 0.014, ROPE, 0, 10, 3), Math.PI / 2), lx, by, bz)); }
       } else {
@@ -3809,6 +4076,7 @@
           local.push(moved(turnedX(turnedY(nut("husk", 0.095), a * 2.3), (wood() - 0.5) * 0.8), Math.sin(a) * r, up, Math.cos(a) * r));
         }
       }
+      Art.stores(local, kind);
       for (const part of local) { round.push(moved(turnedY(part, t), x, y, z)); }
     }
     return withJungle(shaded(round), (g) => {
@@ -3820,7 +4088,7 @@
             const t = k / n, a = t * len / 0.35 * Math.PI * 2 + phase, y = 0.84 - Math.sin((t * 2 % 1) * Math.PI) * 0.12;
             pts.push([x0 + (x1 - x0) * t + uz * Math.cos(a) * 0.014, y + Math.sin(a) * 0.014, z0 + (z1 - z0) * t - ux * Math.cos(a) * 0.014]);
           }
-          liana(g, pts, 0.016, 0.016, "#2f5424");
+          liana(g, pts, 0.016, 0.016, phase ? "#f6af4e" : "#358b74");
         }
         for (const t of [0.25, 0.75]) sprig(g, x0 + (x1 - x0) * t, 0.72, z0 + (z1 - z0) * t, 0, -1, 0, 2, 0.2, leaf);
       }
@@ -3829,7 +4097,7 @@
   const RIDE_R = 0.66;
   const ride = variants((i) => {
     const { withJungle, sprig, garland, bamboo, lashing, log, liana } = BL.hubModels, stone = !i, round = [], flat = [], leaf = mulberry32(140 + i), mix = mulberry32(150 + i), R = RIDE_R;
-    const side = turn([[R - 0.02, 0], [R, 0.03], [R, 0.22], [R - 0.04, 0.26]], 28, "#000000"), grain = ["#6a625a", "#6b4a2b", "#5a3a22", "#634227"][i], rock = ["#6a625a", "#5d5650", "#7a716a"].map(hexToRgb);
+    const side = turn([[R - 0.02, 0], [R, 0.03], [R, 0.22], [R - 0.04, 0.26]], 28, "#000000"), grain = ["#6a625a", "#723733", "#522635", "#634227"][i], rock = ["#6a625a", "#5d5650", "#7a716a"].map(hexToRgb);
     side.faces.forEach((f, k) => { f.color = stone ? rock[Math.floor(mix() * 3)] : hexToRgb(k % 3 ? grain : "#43301c"); });
     round.push(side);
     const band = (R - 0.04) / 3;
@@ -3844,6 +4112,19 @@
     flat.push(bevelBox({ w: 0.16, h: 0.27, d: 0.03, color: TIMBER, bevel: 0.01, offset: { x: PX, y: 0.97, z: PF - 0.015 } }), bevelBox({ w: 0.14, h: 0.028, d: 0.03, color: TIMBER_DK, bevel: 0.01, offset: { x: PX, y: 1.045, z: PF } }));
     flat.push(moved(prism(ccw([[-0.018, -0.028], [0.018, -0.028], [0, 0.028]]), 0.026, TIMBER_DK), PX, 0.955, PF + 0.004));
     flat.push(box({ w: 0.085, h: 0.02, d: 0.02, color: "#1c1410", offset: { x: PX, y: 0.9, z: PF + 0.001 } }), box({ w: 0.15, h: 0.026, d: 0.02, color: "#b8402e", offset: { x: PX, y: 0.86, z: PF } }));
+    flat.push(Art.turntable(R));
+    // Each starting mount has its own platform. Visiting mounts swap onto the same spring.
+    if (i < LAYOUT.rides.length) {
+      round.push(lathe({ profile: [[1.22, MAT_Y], [1.19, 0.025], [R - 0.01, 0.025]], segments: 48, color: ["#60302b", "#204548", "#463257"][i] }),
+        moved(torus(1.19, 0.021, "#e9b564", 0.22, 48, 5), 0, 0.028, 0),
+        moved(torus(0.79, 0.018, "#f1c676", 0.2, 36, 5), 0, 0.028, 0));
+      for (let j = 0; j < 32; j++) {
+        const a = j * Math.PI / 16;
+        flat.push(turnedY(box({ w: 0.035, h: 0.01, d: 0.1, color: "#f7d99b", offset: { y: 0.031, z: 1.1 } }), a));
+        if (!(j % 2)) flat.push(turnedY(moved(turnedY(box({ w: 0.15, h: 0.014, d: 0.15,
+          color: j % 4 ? "#d66338" : "#38bbad", emissive: 0.28 }), Math.PI / 4), 0, 0.031, 0.935), a));
+      }
+    }
     const base = withJungle(shaded(round, flat), (g) => { for (const sx of [-1, 1]) sprig(g, sx * 0.16, 0.26, 0.48, sx * 0.35, 1.2, 0.5, 3, 0.2, leaf); }), br = [], bf = [];
     const egg = (r, l, color) => turnedX(turn(Array.from({ length: 9 }, (_, k) => [Math.sin(k / 8 * Math.PI) * r, -l / 2 + k / 8 * l]), 16, color), Math.PI / 2);
     // A hide blanket `w` by `len` thrown over the back of an egg `r` round and `l` long lying along z with its middle
@@ -3868,7 +4149,7 @@
       return along(turn([...Q.map(([s, t]) => [r0 * s, -r0 * t]), ...Q.slice().reverse().map(([s, t]) => [r1 * s, len + r1 * t])], 10, color), a[0], a[1], a[2], dx, dy, dz);
     };
     // A big friendly eye at (x, y, z) looking along (nx, nz): its white `r` round, a dark pupil and a glint.
-    const eye = (x, y, z, r, nx, nz) => br.push(moved(ball(r, "#f6ecd2", 10), x, y, z), moved(ball(r * 0.6, "#1c1410", 8), x + nx * r * 0.62, y, z + nz * r * 0.62),
+    const eye = (x, y, z, r, nx, nz) => br.push(moved(ball(r, "#fff3d2", 10), x, y, z), moved(ball(r * 0.6, "#1c1410", 8), x + nx * r * 0.62, y, z + nz * r * 0.62),
       moved(ball(r * 0.2, "#ffffff", 6), x + nx * r * 0.95 + nz * r * 0.2, y + r * 0.3, z + nz * r * 0.95 - nx * r * 0.2));
     // A dark line through `pts`, `w` thick: a mouth.
     const mouth = (pts, w) => { for (let k = 1; k < pts.length; k++) bf.push(beam(...pts[k - 1], ...pts[k], w, "#1c1410")); };
@@ -3970,7 +4251,7 @@
       // The monkey cart: a cheeky monkey on all fours in a rope harness, a warm brown coat, a pale face with big round
       // ears, big eyes, one brow cocked and a toothy grin, its long tail curling up at its side (grown below); pulling a
       // coconut-shell cart on two log-slice wheels, a leopard cushion in the shell and a banana steering wheel before it.
-      const fur = "#8a5a32", pale = "#e8c89a", palm = "#c89a64", TUB = 0.4, TY = 0.42, TZ = -0.34;
+      const fur = "#9d5633", pale = "#e8c89a", palm = "#c89a64", TUB = 0.4, TY = 0.42, TZ = -0.34;
       // The shell: husk outside, streaked with fibre, and white flesh round its rim and inside.
       const outer = [], inner = [[TUB, 0]];
       for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI / 2; outer.push([Math.sin(a) * TUB, -Math.cos(a) * TUB]); }
@@ -3978,8 +4259,8 @@
       const husk = turn(outer, 18, "#6b4a26"), streak = hexToRgb("#4a3219");
       husk.faces.forEach((f, k) => { if (k % 18 % 3 === 0) f.color = streak; });
       br.push(moved(husk, 0, TY, TZ), moved(turn(inner, 18, "#f1e8d2"), 0, TY, TZ), moved(turnedX(hide(0.44, 0.4, "leopard", 172), -Math.PI / 2), 0, TY - 0.12, TZ));
-      br.push(log(0, 0.04, -0.62, 0, 0.04, 0.2, 0.06), bamboo(-0.49, 0.14, TZ, 0.49, 0.14, TZ, 0.025, "#cdb06a"));
-      for (const sx of [-1, 1]) br.push(log(sx * 0.415, 0.14, TZ, sx * 0.485, 0.14, TZ, 0.16), bamboo(sx * 0.26, 0.36, -0.02, sx * 0.2, 0.37, 0.34, 0.022, "#cdb06a"));
+      br.push(log(0, 0.04, -0.62, 0, 0.04, 0.2, 0.06), bamboo(-0.49, 0.14, TZ, 0.49, 0.14, TZ, 0.025, "#deb75e"));
+      for (const sx of [-1, 1]) br.push(log(sx * 0.415, 0.14, TZ, sx * 0.485, 0.14, TZ, 0.16), bamboo(sx * 0.26, 0.36, -0.02, sx * 0.2, 0.37, 0.34, 0.022, "#deb75e"));
       // The banana wheel: two bananas bent into a ring round a coconut hub on a bamboo spoke, its top leaning away
       // from the rider, on a column down to a plank across the shell's front.
       const banana = (a0, a1) => {
@@ -3993,8 +4274,8 @@
         face(g, rows[n].slice().reverse(), tip);
         return g;
       };
-      const wheel = merge(banana(0.2, Math.PI - 0.2), banana(Math.PI + 0.2, 2 * Math.PI - 0.2), bamboo(-0.12, 0, 0, 0.12, 0, 0, 0.012, "#cdb06a"), nut("husk", 0.035));
-      br.push(moved(turnedX(wheel, 0.55), 0, 0.6, -0.12), bamboo(0, 0.6, -0.12, 0, 0.46, 0.1, 0.018, "#cdb06a"));
+      const wheel = merge(banana(0.2, Math.PI - 0.2), banana(Math.PI + 0.2, 2 * Math.PI - 0.2), bamboo(-0.12, 0, 0, 0.12, 0, 0, 0.012, "#deb75e"), nut("husk", 0.035));
+      br.push(moved(turnedX(wheel, 0.55), 0, 0.6, -0.12), bamboo(0, 0.6, -0.12, 0, 0.46, 0.1, 0.018, "#deb75e"));
       bf.push(bevelBox({ w: 0.5, h: 0.05, d: 0.12, color: TIMBER, bevel: 0.015, offset: { x: 0, y: 0.45, z: 0.06 } }));
       // The monkey.
       br.push(moved(turnedX(egg(0.2, 0.5, fur), -0.3), 0, 0.38, 0.46), moved(turnedX(egg(0.15, 0.36, palm), -0.3), 0, 0.33, 0.49));
@@ -4013,15 +4294,14 @@
       bf.push(box({ w: 0.06, h: 0.014, d: 0.01, color: "#fbf6e8", offset: { x: 0, y: 0.59 - 0.075 * Math.sin(0.22), z: 0.85 + 0.075 * Math.cos(0.22) + 0.004 } }));
       grow = (g) => liana(g, [[0.04, 0.4, 0.26], [0.16, 0.46, 0.22], [0.26, 0.6, 0.2], [0.29, 0.76, 0.2], [0.24, 0.88, 0.2], [0.15, 0.87, 0.2], [0.13, 0.78, 0.2], [0.19, 0.74, 0.2], [0.22, 0.79, 0.2]], 0.024, 0.012, fur);
     }
+    // The pivot ball stays over the spring through the highest lift. The saddle plate rocks with the mount.
+    br.push(moved(ball(0.118, "#473537", 12), 0, -0.012, 0),
+      lathe({ profile: [[0.075, -0.042], [0.105, 0.035], [0.175, 0.067], [0.17, 0.125], [0, 0.164]],
+        segments: 16, color: "#8d5432" }),
+      moved(torus(0.16, 0.018, "#edb553", 0.17, 16, 5), 0, 0.075, 0));
+    bf.push(Art.mount(i));
     const body = shaded(br, bf);
     return { base, body: grow ? withJungle(body, grow) : body };
-  });
-  const rideBeat = cached(() => {
-    const { withJungle, bamboo, lashing, liana } = BL.hubModels, S = RIDE_BEAT.step, half = S * RIDE_BEAT.cups / 2 + 0.07, round = [];
-    round.push(bamboo(-half, -0.05, 0, half, -0.05, 0, 0.02));
-    for (let k = 0; k < RIDE_BEAT.cups; k++) round.push(moved(turn([[0.016, -0.044], [0.034, -0.024], [0.042, 0], [0.036, 0.004]], 10, k % 2 ? "#6b4a26" : "#5a3c1e"), (k + 0.5 - RIDE_BEAT.cups / 2) * S, 0, 0));
-    for (const sx of [-1, 1]) round.push(lashing(sx * (half - 0.04), -0.05, 0, 1, 0, 0, 0.02));
-    return unshadowed(withJungle(shaded(round), (g) => { for (const sx of [-1, 1]) liana(g, [[sx * (half - 0.04), -0.03, 0], [sx * (half - 0.07), 0.9, 0.02], [sx * (half - 0.05), 2.4, 0]], 0.012, 0.01); }));
   });
 
   // ---- the hall's life: tickets, boards, the ceiling and the clutter ----------------------------------------
@@ -4031,12 +4311,12 @@
     const parts = [];
     for (let k = 0; k < 14; k++) {
       const y = -(k + 0.5) / 14, curl = (k / 14) ** 2 * 0.25;
-      parts.push(moved(turnedX(box({ w: 0.06, h: 1 / 14 - 0.004, d: 0.004, color: k % 2 ? "#efe2c4" : "#c0583a" }), curl * 2), 0, y, curl * 0.4));
+      parts.push(moved(turnedX(Art.stub(k % 2 ? "#fff0be" : "#f85944"), curl * 2), 0, y, curl * 0.4));
     }
     return unshadowed(merge(...parts));
   });
-  const FAME_GOLD = "#ffc83a";
-  const FAME_EMBER = "#f0a040";
+  const FAME_GOLD = "#ffdb72";
+  const FAME_EMBER = "#ff8558";
   let fameKept = null;
   const fameBoard = (rows) => {
     if (fameKept && fameKept.rows.length === rows.length && fameKept.rows.every((r, i) => r.every((v, k) => v === rows[i][k]))) return fameKept.geo;
@@ -4066,6 +4346,8 @@
     const { w, h } = FAME, J = BL.hubModels, rand = mulberry32(5150), top = HALL.h + 0.05 - LAYOUT.fame.y, y0 = h / 2 + 0.4, rim = "#6a5d50";
     const round = [-1, 1].map((sx) => moved(turnedY(turnedZ(boneTusk(0.6, 0.05, 1.8), Math.PI), sx * Math.PI / 2), sx * (w / 2 - 0.05), -h / 2 - 0.12, -0.09));
     const flat = [
+      Art.winners(w/2+0.1, h/2+0.4),
+      Art.trim(w/2+0.13,h/2+0.14,0.084,1.44),
       bevelBox({ w: w + 0.4, h: h + 0.52, d: 0.14, color: STONE[1], bevel: 0.05, offset: { y: 0.14, z: -0.1 } }),
       bevelBox({ w: w + 0.4, h: 0.4, d: 0.1, color: rim, bevel: 0.04, offset: { y: h / 2 + 0.2, z: -0.01 } }),
       bevelBox({ w: w + 0.4, h: 0.12, d: 0.1, color: rim, bevel: 0.03, offset: { y: -h / 2 - 0.06, z: -0.01 } }),
@@ -4110,7 +4392,10 @@
     for (let k = 0; k < 7; k++) { const a = (k - 3) * 0.36; daubStroke(art, [[crown + Math.sin(a) * 0.1, 0.26 + Math.cos(a) * 0.06], [crown + Math.sin(a) * 0.27, 0.26 + Math.cos(a) * 0.28]], 0.03, [EARTH_RED, ink, EARTH_OCHRE][k % 3], E); }
     daubStroke(art, [[crown - 0.11, 0.22], [crown + 0.11, 0.22]], 0.05, EARTH_OCHRE, E, 0.004);
     return withJungle(shaded([log(-1.68, 0.005, 0.16, 1.68, 0.005, 0.16, 0.035, "#5a3e24")], [
+      Art.cabinetShelf(PRIZE_SHELF),
       bevelBox({ w: 3.3, h: 0.07, d: 0.34, color: TIMBER_LT, bevel: 0.02 }),
+      ...[banana, cup, kazoo, charm, gorilla, crown].map((x, i) => glowing(bevelBox({ w: 0.37, h: 0.022, d: 0.025,
+        color: ["#ffc445", "#74f3dc", "#fff3cc", "#ed9aca", "#a8bbff", "#ff7147"][i], bevel: 0.005, offset: { x, y: 0.01, z: 0.191 } }), 0.85)),
       ...[-1.4, 0, 1.4].map((x) => sideShape(ccw([[-0.17, -0.035], [0.15, -0.035], [-0.17, -0.3]]), x, 0.05, TIMBER_DK)),
       bevelBox({ w: 3.3, h: 0.66, d: 0.03, color: TIMBER_DK, bevel: 0.01, offset: { y: 0.37, z: -0.155 } }), moved(art, 0, 0, -0.1385),
       bevelBox({ w: 1.7, h: 0.3, d: 0.05, color: TIMBER, bevel: 0.02, offset: { y, z: -0.14 } }),
@@ -4126,7 +4411,7 @@
   // three long feathers every third in ochre, red earth, bone and charcoal, and leaves where it meets each wall.
   // `BUNTING` is the feathers' tones, [light, dark] rgb, their dark halves lighter than the machines' `FEATHERS`.
   const PENNANT_LINES = [-16.4, -13.9, -0.2];
-  const BUNTING = [["#e0a040", "#b8782a"], ["#c8452a", "#96301c"], ["#f0e4c8", "#c8b89a"], ["#4a4038", "#2a221c"]].map((p) => p.map(hexToRgb));
+  const BUNTING = [["#e0a040", "#b8782a"], ["#fd574c", "#a03838"], ["#f0e4c8", "#c8b89a"], ["#1aa692", "#175b59"]].map((p) => p.map(hexToRgb));
   const pennants = cached(() => {
     const { withJungle, liana, sagPoints, sprig } = BL.hubModels, y = HALL.h - 1.05, leaf = mulberry32(4411);
     return withJungle(null, (g) => {
@@ -4135,6 +4420,8 @@
         liana(g, pts, 0.022, 0.022, "#2f5424");
         for (let k = 1; k < pts.length - 1; k++) {
           if (k % 3) { sprig(g, ...pts[k], 0, -1, 0, 2, 0.36, leaf); continue; }
+          const [px,py,pz]=pts[k];
+          liana(g,[[px-0.21,py,pz],[px,py-0.46,pz],[px+0.21,py,pz]],0.021,0.014,ROPE);
           for (let j = -1; j <= 1; j++) leafBlade(g, pts[k][0] + j * 0.03, pts[k][1] - 0.02, z + j * 0.01, j * 0.3, -1, 0, 0, 0, 1, j ? 0.4 : 0.5, 0.55, BUNTING[(k / 3 + j + 4) % BUNTING.length]);
         }
         for (const k of [0, pts.length - 1]) sprig(g, ...pts[k], k ? -1 : 1, -0.4, 0, 3, 0.3, leaf);
@@ -4146,9 +4433,9 @@
   // clack as it turns, and a bigger gourd banded in red earth hung in its middle with three feathers under it. It
   // hangs on a liana through the mammoth's open ribs from its back with a collar of leaves where it ties on, turned
   // slowly by the scene; `ball` is the rattle and `chain` the vine, its lashing and its leaves.
-  const RATTLE = { ring: 0.34, apex: 0.36, tones: ["#c68a3e", "#b8a040", "#a86f2c"] };
+  const RATTLE = { ring: 0.34, apex: 0.36, tones: ["#f49638", "#22b7a8", "#cd5541"] };
   const discoBall = BL.models.cachedSteps(function* (slice = null) {
-    const { ring, apex, tones } = RATTLE, J = BL.hubModels, rand = mulberry32(809), round = [torus(ring, 0.03, BONE, 0, 20, 6)], cords = [];
+    const { ring, apex, tones } = RATTLE, J = BL.hubModels, rand = mulberry32(809), round = [torus(ring, 0.03, BONE, 0.4, 20, 6)], cords = [];
     // A gourd hung from its neck at the origin, `s` times the lanterns' gourd, its faces ribbed a shade apart.
     const gourd = (s, tone) => {
       const geo = lathe({ profile: GOURD.map(([r, h]) => [r * s, (h - GOURD[GOURD.length - 1][1]) * s]), segments: 8, color: tone }), rib = hexToRgb(tint(tone, 0.82));
@@ -4157,14 +4444,15 @@
     };
     for (let k = 0; k < 6; k++) { yield* pause(slice);
       const a = k / 6 * Math.PI * 2, x = Math.cos(a) * ring, z = Math.sin(a) * ring, drop = 0.1 + (k % 3) * 0.05;
-      round.push(moved(gourd(0.36 + (k % 2) * 0.06, tones[k % 3]), x, -drop, z));
+      round.push(moved(glowing(gourd(0.36 + (k % 2) * 0.06, tones[k % 3]), 0.55), x, -drop, z));
       cords.push([[x, 0, z], [x, 0.01 - drop, z]]);
       const sx = Math.cos(a + Math.PI / 6) * ring, sz = Math.sin(a + Math.PI / 6) * ring;
       cords.push([[sx, 0, sz], [sx, -0.3, sz]]);
-      for (const y of [-0.13, -0.28]) { round.push(moved(turnedY(turnedX(seashell(), Math.PI - 1.2), rand() * 6.3), sx, y, sz)); }
+      for (const y of [-0.13, -0.28]) { round.push(moved(glowing(turnedY(turnedX(seashell(), Math.PI - 1.2), rand() * 6.3), 0.85), sx, y, sz)); }
     }
-    round.push(moved(gourd(0.62, tones[0]), 0, -0.14, 0), moved(torus(0.128, 0.013, EARTH_RED, 0, 12, 4), 0, -0.39, 0));
+    round.push(moved(glowing(gourd(0.62, tones[0]), 0.65), 0, -0.14, 0), moved(torus(0.128, 0.013, EARTH_RED, 0, 12, 4), 0, -0.39, 0));
     cords.push([[0, apex, 0], [0, -0.13, 0]]);
+    round.push(Art.crown(0,-0.054,0,ring*1.16,12),Art.crown(0,-0.4,0,0.161,6));
     const ball = J.withJungle(shaded(round), (g) => {
       for (const pts of cords) J.liana(g, pts, 0.008, 0.008, ROPE);
       for (let k = 0; k < 3; k++) {
@@ -4198,9 +4486,11 @@
         const cy = py * Math.cos(lean) - pz * Math.sin(lean), cz = py * Math.sin(lean) + pz * Math.cos(lean);
         return [x + px * Math.cos(turnY) + cz * Math.sin(turnY), y + cy, z - px * Math.sin(turnY) + cz * Math.cos(turnY)];
       };
-      round.push(place(log(0, 0, -0.34, 0, 0, 0.34, 0.3, "#5a3a22")), place(moved(toFront(turn([[0.29, 0], [0.2, 0.014], [0, 0.02]], 16, "#dcc393")), 0, 0, 0.342)));
+      for(const s of [-1,1]) round.push(place(beam(s*0.32,-0.12,0.26,s*0.54,-0.42,0.32,0.036,ROPE)),place(moved(ball(0.075,BONE,6),s*0.54,-0.42,0.32)));
+      round.push(place(log(0, 0, -0.34, 0, 0, 0.34, 0.3, "#522635")), place(moved(toFront(turn([[0.29, 0], [0.2, 0.014], [0, 0.02]], 16, "#ffe2a4")), 0, 0, 0.342)));
       round.push(place(moved(toFront(torus(0.3, 0.026, "#c9a36a", 0, 14, 4)), 0, 0, 0.34)));
-      flat.push(place(moved(pictograph(PICTOS.spiral, 0.2, ["#b8452a", "#b8452a", "#b8452a"], 0), 0, 0, 0.365)));
+      round.push(place(moved(toFront(torus(0.27, 0.012, sx > 0 ? "#ff795b" : "#45dcbf", 0.92, 16, 4)), 0, 0, 0.368)));
+      flat.push(place(moved(pictograph(PICTOS.spiral, 0.2, ["#eb5835", "#eb5835", "#eb5835"], 0), 0, 0, 0.365)));
       laces.push(Array.from({ length: 11 }, (_, k) => { const a = k / 10 * Math.PI * 2; return put([Math.cos(a) * 0.318, Math.sin(a) * 0.318, k % 2 ? -0.2 : 0.33]); }));
       ties.push([x, y + 0.22, z, sx]);
     } }
@@ -4215,8 +4505,9 @@
   // A table's clutter, two variants: coconut cups with reed straws and a banana-leaf plate with bananas on it, or a
   // coconut cup and popcorn in half a coconut shell on a banana leaf; all on the table's slab at `top`.
   const tableProps = variants((i) => {
-    const top = 0.822, round = [], flat = [], rand = mulberry32(90);
+    const top = 0.822, round = [], flat = [Art.serving(i, top)], rand = mulberry32(90);
     const cup = (x, z, c) => {
+      round.push(moved(torus(0.067, 0.007, "#55dabb", 0.68, 10, 4), x, top + 0.092, z));
       round.push(moved(nut("young", 0.07), x, top + 0.07, z));
       flat.push(moved(turnedZ(box({ w: 0.012, h: 0.18, d: 0.012, color: c }), 0.25), x + 0.025, top + 0.2, z));
     };
@@ -4226,13 +4517,13 @@
       flat.push(...[half(1, "#4f8f3a"), half(-1, "#3b7a2c"), box({ w: len * 0.9, h: 0.008, d: 0.01, color: "#9ccf6a", offset: { x: len * 0.45, y: 0.004 } })].map((geo) => moved(turnedY(geo, a), x, top + 0.004, z)));
     };
     if (i) {
-      cup(0.15, 0.2, "#cdb06a");
+      cup(0.15, 0.2, "#deb75e");
       plate(-0.02, 0.1, 2.8, 0.4);
-      round.push(...[lathe({ profile: [[0.03, 0], [0.09, 0.015], [0.115, 0.06], [0.112, 0.09]], segments: 12, color: "#6b4a26" }), lathe({ profile: [[0.112, 0.09], [0.1, 0.09], [0.095, 0.06], [0.07, 0.03], [0, 0.028]], segments: 12, color: "#efe2c4" })].map((geo) => moved(geo, -0.18, top + 0.008, -0.05)));
+      round.push(...[lathe({ profile: [[0.03, 0], [0.09, 0.015], [0.115, 0.06], [0.112, 0.09]], segments: 12, color: "#6b4a26" }), lathe({ profile: [[0.112, 0.09], [0.1, 0.09], [0.095, 0.06], [0.07, 0.03], [0, 0.028]], segments: 12, color: "#fff0be" })].map((geo) => moved(geo, -0.18, top + 0.008, -0.05)));
       for (let k = 0; k < 10; k++) round.push(moved(ball(0.021, k % 3 ? "#fff3d6" : "#f2dca6", 5), -0.18 + (rand() - 0.5) * 0.14, top + 0.08 + rand() * 0.03, -0.05 + (rand() - 0.5) * 0.14));
     } else {
-      cup(0.2, -0.1, "#cdb06a");
-      cup(-0.15, 0.22, "#b8a04a");
+      cup(0.2, -0.1, "#deb75e");
+      cup(-0.15, 0.22, "#bd7b39");
       plate(0.1, -0.12, 2.9, 0.46);
       const banana = BL.models.bananaGeometry();
       for (let k = 0; k < 2; k++) flat.push(moved(turnedY(scaled(banana, 0.5), 0.6 + k * 0.5), -0.12 + k * 0.06, top + 0.03, -0.16 - k * 0.03));
@@ -4250,15 +4541,15 @@
   const trashBin = cached(() => {
     const basket = lathe({ profile: Array.from({ length: 13 }, (_, k) => [0.26 + k * 0.0035, k * 0.86 / 12]), segments: 16, color: "#000000" });
     const lid = lathe({ profile: [[0.32, 0], [0.29, 0.06], [0.22, 0.12], [0.1, 0.16], [0, 0.17]], segments: 16, color: "#000000" });
-    return shaded([coiled(basket, 16, "#b88a3e", "#a67c38"), moved(torus(0.3, 0.02, "#c9a36a", 0, 16, 5), 0, 0.86, 0), moved(coiled(lid, 16, "#c49a4a", "#a67c38"), 0, 0.86, 0)], [moved(turnedZ(scaled(BL.models.bananaGeometry(), 0.5), 1.4), 0.05, 1.05, 0)]);
+    return shaded([Art.vessel(1), moved(torus(0.292, 0.026, "#49dbbc", 0.5, 16, 4), 0, 0.61, 0), coiled(basket, 16, "#d98645", "#a25432"), moved(torus(0.3, 0.02, "#c9a36a", 0, 16, 5), 0, 0.86, 0), moved(coiled(lid, 16, "#f4ad51", "#a25432"), 0, 0.86, 0)], [moved(turnedZ(scaled(BL.models.bananaGeometry(), 0.5), 1.4), 0.05, 1.05, 0)]);
   });
   const ticketBucket = cached(() => {
     const { withJungle, sprig } = BL.hubModels, rand = mulberry32(12), leaf = mulberry32(13), flat = [], [base, streak, fleck] = NUTS.husk.slice(0, 3).map(hexToRgb);
-    for (let k = 0; k < 9; k++) flat.push(moved(turnedY(turnedZ(box({ w: 0.06, h: 0.16, d: 0.004, color: k % 2 ? "#efe2c4" : "#c0583a" }), (rand() - 0.5) * 1.2), rand() * 3), (rand() - 0.5) * 0.14, 0.34, (rand() - 0.5) * 0.14));
+    for (let k = 0; k < 9; k++) flat.push(moved(turnedY(turnedZ(box({ w: 0.06, h: 0.16, d: 0.004, color: k % 2 ? "#fff0be" : "#f85944" }), (rand() - 0.5) * 1.2), rand() * 3), (rand() - 0.5) * 0.14, 0.34, (rand() - 0.5) * 0.14));
     const shell = lathe({ profile: [[0, 0], [0.1, 0.012], [0.155, 0.08], [0.172, 0.18], [0.168, 0.28], [0.152, 0.36]], segments: 14, color: "#000000" });
     shell.faces.forEach((f, k) => { const p = Math.floor(k / 14), s = k % 14; f.color = s % 3 === 0 && p > 0 ? streak : (s * 5 + p) % 7 === 0 ? fleck : base; });
-    const inside = lathe({ profile: [[0.152, 0.36], [0.142, 0.372], [0.132, 0.36], [0.148, 0.28], [0.14, 0.2], [0, 0.19]], segments: 14, color: "#efe2c4" });
-    return withJungle(shaded([shell, inside], flat), (g) => sprig(g, 0.05, 0.3, -0.04, 0.3, 1, -0.2, 2, 0.12, leaf));
+    const inside = lathe({ profile: [[0.152, 0.36], [0.142, 0.372], [0.132, 0.36], [0.148, 0.28], [0.14, 0.2], [0, 0.19]], segments: 14, color: "#fff0be" });
+    return withJungle(shaded([Art.vessel(2), shell, inside, moved(torus(0.17, 0.012, "#ffb63d", 0.82, 14, 4), 0, 0.25, 0)], flat), (g) => sprig(g, 0.05, 0.3, -0.04, 0.3, 1, -0.2, 2, 0.12, leaf));
   });
   // The directory by the doorway: a map of the hall painted on a dark stone slab as an Ooga walking in sees it, the
   // back wall at the top. The stage is the stump's rings in the middle with the four games on it, the doorway an arch
@@ -4271,7 +4562,7 @@
     const W = 76 * 0.03 + 0.24, H = 52 * 0.03 + 0.24, { withJungle, liana, sagPoints, sprig } = BL.hubModels, leaf = mulberry32(44), g = geometry(), e = 0.4, z = 0.004;
     // A closed ring of `n` + 1 points round (x, y) for a stroke to follow; the kit's `oval` is an open outline.
     const oval = (x, y, rx, ry, n) => Array.from({ length: n + 1 }, (_, k) => [x + Math.cos(k / n * Math.PI * 2) * rx, y + Math.sin(k / n * Math.PI * 2) * ry]);
-    const word = (s, x, y) => brushWord(g, s, x, y, 0.1, 0.02, EARTH_CHALK, 0.5, z);
+    const word = (s, x, y) => brushWord(g, s, x, y, 0.1, 0.02, "#fff1ba", 0.84, z);
     // Footprints along a path, left and right in turn, each turned to the way it walks.
     const trail = (pts) => {
       let side = 1;
@@ -4317,7 +4608,7 @@
     word("RIDE", 0.78, -0.54);
     const board = merge(bevelBox({ w: W, h: H, d: 0.1, color: "#4a423b", bevel: 0.05, offset: { z: -0.06 } }), g,
       ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => moved(ball(0.05, BONE, 8), sx * W / 2, sy * H / 2, 0)));
-    return withJungle(board, (gr) => {
+    return withJungle(merge(board,Art.compass(H/2+0.12),Art.trim(W/2-0.066,H/2-0.071,0.096,1)), (gr) => {
       liana(gr, [...sagPoints(-W / 2, H / 2 + 0.02, 0.02, W / 2, H / 2 + 0.02, 0.02, 0.05, 6), [W / 2 + 0.03, H / 4, 0.03], [W / 2 + 0.02, -H / 6, 0.03]], 0.025, 0.02);
       for (const sx of [-1, 1]) sprig(gr, sx * W / 2, H / 2, 0.03, sx, 0.6, 0.3, 3, 0.28, leaf);
       sprig(gr, W / 2 + 0.02, -H / 6, 0.03, 0.4, -1, 0.3, 2, 0.22, leaf);
@@ -4332,17 +4623,18 @@
     const { withJungle, liana, sagPoints, sprig, log } = BL.hubModels, round = [], flat = [], w = 1.3, h = 2.2, leaf = mulberry32(23);
     for (const sx of [-1, 1]) flat.push(bevelBox({ w: 0.2, h: h + 0.1, d: 0.26, color: "#6b625a", bevel: 0.05, offset: { x: sx * (w / 2 + 0.1), y: (h + 0.1) / 2, z: 0.02 } }));
     flat.push(bevelBox({ w: w + 0.44, h: 0.24, d: 0.28, color: "#5d5650", bevel: 0.06, offset: { y: h + 0.1, z: 0.02 } }));
-    for (let k = 0; k < 5; k++) { const x = -w / 2 + (k + 0.5) * w / 5; round.push(log(x, 0, 0, x, h, 0, w / 10 + 0.004, k % 2 ? "#5a3e24" : "#6b4a2b")); }
-    round.push(moved(turnedX(torus(0.07, 0.016, BONE, 0, 12, 5), Math.PI / 2), 0.4, 1.0, 0.16), moved(turnedX(turn([[0.025, 0], [0.025, 0.05], [0, 0.05]], 8, TIMBER_DK), Math.PI / 2), 0.4, 1.08, 0.12));
+    for (let k = 0; k < 5; k++) { const x = -w / 2 + (k + 0.5) * w / 5; round.push(log(x, 0, 0, x, h, 0, w / 10 + 0.004, k % 2 ? "#5a3e24" : "#723733")); }
+    round.push(moved(turnedX(torus(0.07, 0.016, BONE, 0.45, 12, 5), Math.PI / 2), 0.4, 1.0, 0.16), moved(turnedX(turn([[0.025, 0], [0.025, 0.05], [0, 0.05]], 8, TIMBER_DK), Math.PI / 2), 0.4, 1.08, 0.12));
     flat.push(box({ w: 0.3, h: 0.2, d: 0.04, color: "#0b0a10", offset: { y: 1.95, z: 0.12 } }));
     for (const x of [-0.09, 0, 0.09]) round.push(moved(turnedZ(boneBar(0.2, 0.011), Math.PI / 2), x, 1.95, 0.15));
     // Pegged across the door and its frame, so the frame's slabs never cover its ends.
     flat.push(bevelBox({ w: 1.66, h: 0.38, d: 0.05, color: TIMBER, bevel: 0.02, offset: { y: 1.55, z: 0.18 } }));
     for (const sx of [-1, 1]) round.push(moved(ball(0.022, TIMBER_DK, 6), sx * 0.76, 1.55, 0.21));
-    const words = brushWord(geometry(), "OOGA RAID", 0, 1.615, 0.17, 0.028, EARTH_CHALK, 0.35, 0.207);
+    const words = brushWord(geometry(), "OOGA RAID", 0, 1.615, 0.17, 0.028, "#ffda7a", 0.88, 0.207);
     flat.push(brushWord(words, "NO PAPER MONEY!", 0, 1.435, 0.066, 0.012, EARTH_CHALK, 0.3, 0.207));
     for (const sx of [-1, 1]) round.push(moved(turnedZ(boneBar(0.5, 0.025), sx * 0.6), 0, 0.8, 0.16));
     // The lantern: a coconut on the lintel, holes carved round its front with the fire glowing through them.
+    flat.push(Art.raid());
     const lamp = { y: h + 0.31, z: 0.08 };
     round.push(moved(nut("husk", 0.09), 0, lamp.y, lamp.z));
     [[-1.1, 0], [-0.55, 0], [0, 0], [0.55, 0], [1.1, 0], [-0.3, 0.5], [0.3, 0.5]].forEach(([a, t]) => {
@@ -4361,8 +4653,12 @@
   const wornPatch = cached(() => {
     const geo = geometry(), rand = mulberry32(77), rim = [];
     for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = 0.55 + rand() * 0.25; rim.push(pushVert(geo, Math.cos(a) * r, 0.006, Math.sin(a) * r * 0.85)); }
-    face(geo, facing(geo, [pushVert(geo, 0, 0.006, 0), ...rim, rim[0]], UP), hexToRgb("#1a0f07"));
-    return glassy(geo, 0.3);
+    face(geo, facing(geo, [pushVert(geo, 0, 0.006, 0), ...rim, rim[0]], UP), hexToRgb("#351631"));
+    for(let i=0;i<5;i++) {
+      const x=i*0.145-0.29;
+      face(geo, facing(geo, [pushVert(geo,x,0.009,0.11),pushVert(geo,x+0.075,0.009,0.213),pushVert(geo,x+0.044,0.009,0.103)],UP),hexToRgb("#ae774e"));
+    }
+    return glassy(merge(geo, Art.tracks()), 0.3);
   });
   // The pool lamp over a table's middle in its frame, hung clear of the player's view: a bamboo bar lashed where two
   // lianas tie on and climb to the rock overhead `up` along z, leaves sprouting along the bar, and two coconut oil
@@ -4379,6 +4675,7 @@
     for (const sx of [-1, 1]) {
       const shell = turn([[0.22, 0], [0.214, 0.07], [0.17, 0.15], [0.09, 0.2], [0, 0.215]], 14, "#7e5630");
       shell.faces.forEach((f, k) => { if (k % 14 % 3 === 0) f.color = streak; });
+      round.push(Art.crown(sx*0.45,ly-0.065,0,0.25,8));
       round.push(lashing(sx * 0.62, bar, 0, 1, 0, 0, 0.03), cupped(shell, sx), cupped(turn([[0, 0.195], [0.08, 0.182], [0.155, 0.135], [0.198, 0.06], [0.205, 0], [0.22, 0]], 14, "#ecd8ae", 0.25), sx));
       for (let k = 0; k < 3; k++) {
         const a = (k + 0.5) / 3 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
@@ -4401,7 +4698,7 @@
   // The lamp's flames, the same over every table: one geometry, so they draw as one.
   const poolFlames = cached(() => {
     const lit = [];
-    for (const sx of [-1, 1]) lit.push(moved(turn([[0, 0], [0.05, 0.035], [0.042, 0.09], [0, 0.16]], 8, "#ffb347"), sx * 0.45, POOL_LAMP_Y - 0.06, 0), moved(turn([[0, 0], [0.028, 0.03], [0.022, 0.07], [0, 0.11]], 6, "#fff0c0"), sx * 0.45, POOL_LAMP_Y - 0.05, 0));
+    for (const sx of [-1, 1]) lit.push(moved(turn([[0, 0], [0.05, 0.035], [0.042, 0.09], [0, 0.16]], 8, "#ffe671"), sx * 0.45, POOL_LAMP_Y - 0.06, 0), moved(turn([[0, 0], [0.028, 0.03], [0.022, 0.07], [0, 0.11]], 6, "#fff0c0"), sx * 0.45, POOL_LAMP_Y - 0.05, 0));
     const glow = unshadowed(merge(...lit));
     for (const f of glow.faces) f.emissive = 1;
     return glow;
@@ -4433,6 +4730,7 @@
     };
     for (const sz of [-1, 1]) { rail(-L / 2, 0, sz * W / 2, true); rail(0, L / 2, sz * W / 2, true); }
     for (const sx of [-1, 1]) rail(-W / 2, W / 2, sx * L / 2, false);
+    flat.push(Art.nets(POOL));
     for (const [px, pz] of POOL.pockets) {
       const rim = torus(POOL.pocket + 0.01, 0.012, "#6b4a26", 0, 12, 4);
       rim.faces.forEach((f, k) => { if (Math.floor(k / 12) === 1) f.color = meat; else if (k % 3 === 0) f.color = streak; });
@@ -4442,7 +4740,7 @@
     const bone = (x, z, across) => flat.push(...[box({ w: 0.03, h: 0.006, d: 0.008, color: BONE }), ...[-1, 1].map((s) => box({ w: 0.008, h: 0.007, d: 0.02, color: BONE, offset: { x: s * 0.015 } }))].map((p) => moved(across ? turnedY(p, Math.PI / 2) : p, x, y + 0.064, z)));
     for (let k = 1; k < 8; k++) if (k !== 4) for (const sz of [-1, 1]) bone(-L / 2 + k * L / 8, sz * (W / 2 + 0.075), false);
     for (let k = 1; k < 4; k++) for (const sx of [-1, 1]) bone(sx * (L / 2 + 0.075), -W / 2 + k * W / 4, true);
-    flat.push(box({ w: 0.012, h: 0.003, d: 0.012, color: "#f6ecd2", offset: { x: -L / 4, y: y + 0.006 } }));
+    flat.push(box({ w: 0.012, h: 0.003, d: 0.012, color: "#fff3d2", offset: { x: -L / 4, y: y + 0.006 } }));
     // The lamp's flames (`poolFlames`); `up` is where its lianas meet the rock over the table, in the table's frame.
     const up = BAY_Z + 3.4 * Math.round((LAYOUT.pools[i].z - BAY_Z) / 3.4) - LAYOUT.pools[i].z, glow = poolFlames();
     // Ferns at the pedestals' feet, and under each corner of the slab a clump of glowing teal mushrooms by a fern tuft,
@@ -4461,7 +4759,7 @@
   const poolCue = cached(() => {
     const { bamboo, lashing } = BL.hubModels;
     return shaded([
-      bamboo(0, 0, 0, 0, 0, 0.74, 0.016, "#cdb06a"), bamboo(0, 0, 0.72, 0, 0, 1.42, 0.0105), lashing(0, 0, 0.73, 0, 0, 1, 0.016),
+      bamboo(0, 0, 0, 0, 0, 0.74, 0.016, "#deb75e"), bamboo(0, 0, 0.72, 0, 0, 1.42, 0.0105), lashing(0, 0, 0.73, 0, 0, 1, 0.016),
       moved(turnedX(turn([[0.0105, 0], [0.0105, 0.025], [0.008, 0.036], [0, 0.04]], 8, BONE), Math.PI / 2), 0, 0, 1.42)
     ]);
   });
@@ -4514,13 +4812,13 @@
     // The log's face, one band a colour from the edge in: bark round its side and edge, a dark furrow, the broad bark
     // rim the numbers are chalked on, running out of round, a pale ring of sapwood, and the heartwood under the beds.
     const slice = lathe({ profile: [[0.37, -0.03], [0.37, 0.004], [0.35, 0.011], [0.335, 0.011], [0.246, 0.011], [0.24, 0.011], [0, 0.011]], segments: 40, color: "#000000" });
-    const grain = ["#4a3420", "#5a3c22", "#33241a", "#5e4128", "#d8b47a", "#b88a52"].map(hexToRgb), bark = hexToRgb("#3a2818");
+    const grain = ["#4a3420", "#4c2831", "#33241a", "#5e4128", "#d8b47a", "#b88a52"].map(hexToRgb), bark = hexToRgb("#3a2818");
     slice.faces.forEach((f, k) => { const band = Math.floor(k / 40); f.color = band < 3 && k % 3 === 0 ? bark : grain[band]; });
     for (let k = 0, v = slice.verts; k < v.length; k += 3) {
       const d = Math.hypot(v[k], v[k + 2]), a = Math.atan2(v[k + 2], v[k]), f = 1 + Math.max(0, d - 0.24) / 0.13 * (Math.sin(a * 2 + 0.7) * 0.04 + Math.sin(a * 5 + 2) * 0.02);
       v[k] *= f; v[k + 2] *= f;
     }
-    parts.push(turnedX(slice, Math.PI / 2));
+    parts.push(turnedX(slice, Math.PI / 2), Art.darts());
     // The buckskin in its frame of poles, and its paint a few millimetres proud of it.
     const W = 1.96, H = 1.0, art = geometry();
     round.push(moved(hide(W, H, "buck", 5401), 0, 0, -0.05));
@@ -4554,7 +4852,7 @@
   const dartOche = cached(() => shaded([BL.hubModels.log(-0.45, 0, -0.2, 0.45, 0, -0.2, 0.055)]));
   // The darts' sights, glowing bone laid on the board's face (+z): `line` a hairline across it along x, 0.3 either
   // side of its middle, on a dark core so it reads over bone and ochre alike (the game turns it upright for the
-  // sweep across); `ring` a small ring, 0.03 round, where the lines cross and round the bull on the bull round; `lit`
+  // sweep across); `ring` a small ring, 0.03 round, where the lines cross and round the bull on a 50 checkout; `lit`
   // a gold ring round the number chalked at the top of the board and a knapped point under it toward its bed, turned
   // by the game to the number it lights.
   const dartSight = cached(() => {
@@ -4585,7 +4883,7 @@
   const WEAR_OCHRE = "#d9a441";
   // The staff's feathers (and the prize crown's), [light, dark] rgb: red, bone-white, ochre and the charcoal a white
   // one is tipped in, a redder red and a paler white than the machines' `FEATHERS`.
-  const FEATHER_TONES = [["#d8563a", "#8a2a1c"], ["#f2e8d0", "#b8a888"], ["#e0a040", "#9a6220"], ["#3a3432", "#1e1a18"]].map((p) => p.map(hexToRgb));
+  const FEATHER_TONES = [["#fc5841", "#8a2a1c"], ["#f2e8d0", "#b8a888"], ["#e0a040", "#9a6220"], ["#269b96", "#1e1a18"]].map((p) => p.map(hexToRgb));
   // A cap's visor seen from above, `reach` out from its back edge at the origin and 0.6 across, `k` times that: a
   // squared-off oval (a superellipse of power 2.5), so it reads as a soft bill rather than a slab. Convex, [x, ahead].
   const visorOutline = (reach, k) => ccw(Array.from({ length: 15 }, (_, n) => {
@@ -4609,13 +4907,14 @@
         turn([[0.29, 0.6], [0.47, 0.588], [0.5, 0.615], [0.48, 0.64], [0.3, 0.628]], 16, STAFF_INK), moved(torus(0.312, 0.014, STAFF_INK, 0, 14, 4), 0, 1.245, 0),
         ...staffToken(0.085).map((p) => moved(p, 0, 0.7, 0.304))
       ].map((p) => moved(p, 0, 0, z));
-      return BL.hubModels.withJungle(shaded(round), (g) => {
+      return BL.hubModels.withJungle(shaded(round, [Art.headwear(i)]), (g) => {
         for (const [dx, len, tone] of [[0.25, 0.5, 1], [0.55, 0.42, 0], [0.05, 0.38, 0]]) leafBlade(g, 0.28, 0.72, z - 0.08, dx, 1, -0.45, 1, 0, 0.2, len, 0.42, FEATHER_TONES[tone]);
       });
     }
     if (i === 3) {
       // Folded paper, flat-topped over the crest, a red band round its foot and the token pinned on its side.
       return shaded(staffToken(0.06).map((p) => moved(turnedY(p, Math.PI / 2), 0.27, 0.7, 0.06)), [
+        Art.headwear(i),
         moved(prism(ccw([[-0.34, 0], [0.34, 0], [0.18, 0.36], [-0.18, 0.36]]), 0.62, APRON), 0, 0.55, 0.06),
         moved(prism(ccw([[-0.352, 0], [0.352, 0], [0.334, 0.075], [-0.334, 0.075]]), 0.635, STAFF_RED), 0, 0.555, 0.06),
         box({ w: 0.012, h: 0.02, d: 0.6, color: "#e4dccb", offset: { y: 0.915, z: 0.06 } })
@@ -4640,6 +4939,7 @@
     }
     // Pull the excess rear dome forward around the shallower skull. Taper the take-in to zero at its square
     // corners so they and the crest stay covered; keep the front, visor, width and height as authored.
+    flat.push(Art.headwear(i));
     const cap = shaded(round, flat);
     for (let n = 0; n < cap.verts.length; n += 3) {
       const x = cap.verts[n], z = cap.verts[n + 2];
@@ -4650,9 +4950,9 @@
   // A tooth or fang `len` long hanging down from its top at the origin, a charm for the prize crown. A round part.
   const charmTooth = (len, r) => turn([[0, 0], [r, 0], [r * 0.85, -len * 0.4], [0, -len]], 6, BONE);
   // The staff's colours: hide dyed red, banana-gold braid, charcoal, and the canvas of shirts and aprons.
-  const STAFF_RED = "#b3322b";
-  const STAFF_GOLD = "#f2b63e";
-  const STAFF_INK = "#2b2421";
+  const STAFF_RED = "#cc3538";
+  const STAFF_GOLD = "#ffd065";
+  const STAFF_INK = "#201931";
   const CANVAS = "#efe6cc";
   const APRON = "#f7f2e4";
   // The arcade's token, the staff's badge: a gold coin with a red ring inset round a raised gold boss, `r` across,
@@ -4708,6 +5008,12 @@
   };
   const staffVest = variants((i) => {
     const [round, flat] = uniformParts(i === 1 || i === 2 || i === 4, i === 0);
+    flat.push(Art.uniform(i));
+    const thread = ["#ffcf4e", "#7fe6ba", "#70cfff", "#ff9177", "#e99cfc"][i];
+    for (const side of [-1, 1]) for (const y of [0.74, 0.802]) {
+      flat.push(moved(turnedZ(box({ w: 0.13, h: 0.028, d: 0.035, color: thread, emissive: 0.42 }), -side * 0.32),
+        side * 0.29, y, 0.376));
+    }
     if (i === 0) {
       // The gamemaster's tailcoat: gold frogging across the front with bone toggles, gold epaulettes fringed down the
       // arms over the yokes, a canvas jabot at the throat, and two tails edged in gold hanging from the waist behind.
@@ -4762,27 +5068,31 @@
   const staffProp = variants((i) => {
     const lengthwise = (parts) => parts.map((p) => turnedX(p, Math.PI / 2));
     if (i === 0) return shaded(lengthwise([
+      Art.horn(),
       turn([[0.035, -0.02], [0.045, 0.1], [0.11, 0.33], [0.2, 0.54], [0.225, 0.56]], 12, BONE),
       turn([[0.225, 0.56], [0.2, 0.565], [0.1, 0.36], [0.045, 0.14], [0, 0.13]], 12, "#4a3526"),
-      moved(torus(0.108, 0.013, STAFF_RED, 0, 12, 5), 0, 0.31, 0), moved(torus(0.216, 0.014, STAFF_GOLD, 0, 14, 5), 0, 0.555, 0),
+      moved(torus(0.108, 0.013, STAFF_RED, 0, 12, 5), 0, 0.31, 0), moved(torus(0.216, 0.015, STAFF_GOLD, 0.58, 14, 5), 0, 0.555, 0),
       moved(torus(0.048, 0.012, STAFF_GOLD, 0, 10, 4), 0, 0.1, 0)
     ]));
-    if (i === 1) return shaded(lengthwise([turn([[0, -0.06], [0.032, -0.06], [0.03, 0.34], [0, 0.34]], 8, BONE), ...[0, 0.08].map((y) => moved(torus(0.034, 0.01, STAFF_RED, 0, 8, 4), 0, y, 0))]),
-      lengthwise([box({ w: 0.17, h: 0.07, d: 0.06, color: "#77716a", offset: { y: 0.37 } }), ...[-1, 1].map((s) => box({ w: 0.045, h: 0.12, d: 0.06, color: "#77716a", offset: { x: s * 0.062, y: 0.46 } }))]));
+    if (i === 1) return shaded(lengthwise([Art.spanner(), turn([[0, -0.06], [0.032, -0.06], [0.03, 0.34], [0, 0.34]], 8, BONE), ...[0, 0.08, 0.23].map((y) => moved(torus(0.034, 0.01, y > 0.2 ? STAFF_GOLD : STAFF_RED, 0.36, 8, 4), 0, y, 0))]),
+      lengthwise([box({ w: 0.17, h: 0.07, d: 0.06, color: "#89b3cb", offset: { y: 0.37 } }), ...[-1, 1].map((s) => box({ w: 0.045, h: 0.12, d: 0.06, color: "#89b3cb", offset: { x: s * 0.062, y: 0.46 } }))]));
     if (i === 2) {
       const cups = [[-0.17, 0.09], [0.16, 0.11], [0.01, -0.18]], round = [turn([[0, 0], [0.4, 0], [0.43, 0.045], [0.4, 0.05], [0, 0.035]], 16, TIMBER), moved(torus(0.42, 0.016, STAFF_GOLD, 0, 18, 4), 0, 0.045, 0)];
       for (const [x, z] of cups) round.push(moved(turn([[0, 0.035], [0.06, 0.037], [0.09, 0.08], [0.1, 0.15], [0.088, 0.153], [0.078, 0.09], [0, 0.08]], 10, "#6b4a26"), x, 0, z), moved(turn([[0, 0.14], [0.086, 0.14]], 10, CREAM), x, 0, z));
-      return shaded(round, cups.map(([x, z]) => beam(x + 0.03, 0.12, z, x + 0.07, 0.3, z + 0.02, 0.014, "#c8d86a")));
+      for (const [x, z] of cups) round.push(moved(torus(0.097, 0.007, "#61efdc", 0.8, 10, 4), x, 0.131, z));
+      round.push(Art.tray(cups));
+      return shaded(round, cups.map(([x, z]) => beam(x + 0.03, 0.12, z, x + 0.07, 0.3, z + 0.02, 0.014, "#a1ef89")));
     }
     if (i === 3) {
-      const flat = [];
-      for (let k = 0; k < 4; k++) flat.push(box({ w: 0.13, h: 0.082, d: 0.008, color: k % 2 ? "#ffb347" : "#ff9a3c", offset: { y: -0.02 - k * 0.09, z: 0.188 } }), box({ w: 0.09, h: 0.012, d: 0.004, color: "#8a3a1c", offset: { y: -0.02 - k * 0.09, z: 0.194 } }));
-      return shaded([moved(turnedZ(turn([[0, -0.075], [0.085, -0.075], [0.085, 0.075], [0, 0.075]], 12, "#ff9a3c"), Math.PI / 2), 0, 0.03, 0.1)], flat);
+      const flat = [Art.spool()];
+      for (let k = 0; k < 4; k++) flat.push(box({ w: 0.13, h: 0.082, d: 0.008, color: k % 2 ? "#ffe671" : "#ff743c", offset: { y: -0.02 - k * 0.09, z: 0.188 } }), box({ w: 0.09, h: 0.012, d: 0.004, color: "#8a3a1c", offset: { y: -0.02 - k * 0.09, z: 0.194 } }));
+      return shaded([moved(turnedZ(turn([[0, -0.075], [0.085, -0.075], [0.085, 0.075], [0, 0.075]], 12, "#ff743c"), Math.PI / 2), 0, 0.03, 0.1)], flat);
     }
     // The duster: a bamboo handle with a red and gold binding, and a tuft of red, bone and ochre feathers.
     return BL.hubModels.withJungle(shaded(lengthwise([
-      turn([[0.022, -0.08], [0.02, 0.62], [0, 0.63]], 8, "#cdb06a"), ...[0.16, 0.38].map((y) => moved(torus(0.022, 0.006, "#a88a48", 0, 8, 4), 0, y, 0)),
-      turn([[0.024, 0.56], [0.03, 0.6], [0.03, 0.66], [0.022, 0.68]], 8, STAFF_RED), moved(torus(0.03, 0.008, STAFF_GOLD, 0, 8, 4), 0, 0.6, 0)
+      Art.brush(),
+      turn([[0.022, -0.08], [0.02, 0.62], [0, 0.63]], 8, "#deb75e"), ...[0.16, 0.38].map((y) => moved(torus(0.022, 0.006, "#a88a48", 0, 8, 4), 0, y, 0)),
+      turn([[0.024, 0.56], [0.03, 0.6], [0.03, 0.66], [0.022, 0.68]], 8, STAFF_RED), moved(torus(0.03, 0.008, STAFF_GOLD, 0.58, 8, 4), 0, 0.6, 0)
     ])), (g) => {
       for (let k = 0; k < 9; k++) {
         const a = k / 9 * Math.PI * 2, sp = k % 3 === 0 ? 0.15 : 0.45, c = Math.cos(a), s = Math.sin(a);
@@ -4805,6 +5115,6 @@
   };
   Object.assign(BL.arcadeModels, {
     buildSteps,
-    caveRoom, blockHall, blockWatchDoor, watchSignBoard, haunt, steelDoor, gargoyle, gargoyleLetter, GARGOYLE_EYES, gargoyleLaser, ARENA_TOTEMS, ironFence, IRON_FENCE, spotCan, spotRods, wheelAt, wheelStop, lanterns, ceiling, stage, mezzanine, wheel, clawMachine, claw, pinball, pinAt, airHockey, hockeyPieces, changer, ropes, retroFrames, retroStart, retroLine, ride, rideBeat, poolRing, dartSight, boardPost, pinFlipper, pinLight, pinTooth, pinRamp, clawMark, poolTable, poolBall, poolCue, poolDot, dartBoard, dart, dartOche, clawBooth, clawPrize, ticketStrip, fameBoard, fameFrame, prizeShelf, pennants, discoBall, speakers, tableProps, trashBin, ticketBucket, directory, wornPatch, backDoor, chainLink, prize, prizeCounter, staffHat, staffVest, staffProp, bulbFrame, zoneSign, posterFrame, posterArt, table, planterPot, hall, signFrame, rallyRepairBay, repairDriver, attractStart, bestLine, digit, board, skeeLane, skeeDot, hoopMachine, hoop, coconutShy, coconut, shyVine, coconutBall, balls, meter, arrow, snackBar
+    caveRoom, blockHall, blockWatchDoor, watchSignBoard, haunt, steelDoor, gargoyle, gargoyleLetter, GARGOYLE_EYES, gargoyleLaser, ARENA_TOTEMS, ironFence, IRON_FENCE, spotCan, spotRods, wheelAt, wheelStop, lanterns, ceiling, stage, mezzanine, wheel, clawMachine, claw, pinball, pinAt, airHockey, hockeyPieces, changer, ropes, retroFrames, retroStart, retroLine, ride, poolRing, dartSight, boardPost, pinFlipper, pinLight, pinTooth, pinRamp, clawMark, poolTable, poolBall, poolCue, poolDot, dartBoard, dart, dartOche, clawBooth, clawPrize, ticketStrip, fameBoard, fameFrame, prizeShelf, pennants, discoBall, speakers, tableProps, trashBin, ticketBucket, directory, wornPatch, backDoor, chainLink, prize, prizeCounter, staffHat, staffVest, staffProp, bulbFrame, zoneSign, posterFrame, posterArt, table, planterPot, hall, signFrame, rallyRepairBay, repairDriver, attractStart, bestLine, digit, board, skeeLane, skeeDot, hoopMachine, hoop, coconutShy, coconut, shyVine, coconutBall, balls, meter, arrow, snackBar
   });
 })();

@@ -54,14 +54,13 @@
   };
   const views = {};
   for (const name in PRESETS) Object.defineProperty(views, name, { get: () => TALL[name] && renderer.size.width < renderer.size.height ? TALL[name] : PRESETS[name] });
-  // Firelit and darker than the other caves: a neutral dark-brown dusk, so paint, bone and timber keep their own
-  // colours, and the warmth comes from the fires and the machines' screens.
+  // Cool reflected light keeps the timber legible between pools of firelight.
   const RENDER_OPTS = {
-    clear: [0.045, 0.035, 0.03], sky: [0.4, 0.35, 0.3], ground: [0.2, 0.16, 0.12],
-    direct: [0.56, 0.48, 0.4], directStrength: 0.28, ambientFloor: 0.27,
+    clear: [0.045, 0.035, 0.07], sky: [0.49, 0.59, 0.81], ground: [0.33, 0.24, 0.32],
+    direct: [0.88, 0.71, 0.48], directStrength: 0.4, ambientFloor: 0.36,
     sun: { x: 0.2, y: 0.9, z: 0.4 }, shadowCenter: { x: 0, y: 2, z: -9 }, shadowExtent: 17,
     lights: new Float32Array(BL.glRenderer.POINT_LIGHT_CAPACITY * 8), lightCount: 0, bloomStrength: 1.15,
-    fog: [0.06, 0.045, 0.035], fogNear: 20, fogFar: 42
+    fog: [0.095, 0.09, 0.19], fogNear: 20, fogFar: 42
   };
   // How far inside the doors a visitor who did not walk through them stands: far enough that the view has its whole
   // distance behind the Ooga, where the shut doors would else press it to the Ooga's back.
@@ -87,7 +86,7 @@
 
   let renderer, game, world, go, root, camera, hud, hooks, input, pilot, fx, agentPlay = null;
   let repair = null, cabinetView = null, openingRequest = 0, queuedCabinet = null;
-  const cabinetHidden = new Map();
+  const cabinetHidden = new Set();
   let cabinetFocus = null;
   let captureOnArrival = false;
   // The still furnishings are packed at idle (keep-pack.js), `PACK_AFTER` seconds into the visit: a phone lets go of what
@@ -95,7 +94,7 @@
   const PACK_AFTER = 3;
   const PACK = { least: 100, precision: 64 };
   let packing = false;
-  let leaving = false, openingGame = false, people = null, avatar = null, playerWorld = null, screens = null, shownFrame = -1, prompt = null, promptOccupied = null, promptRail = null;
+  let leaving = false, openingGame = false, people = null, avatar = null, playerWorld = null, screens = null, displays = null, shownFrame = -1, prompt = null, promptOccupied = null, promptRail = null;
   // HALLOWEEN: the ghost arena's hunt: its herald before the hunt loads, the hunt, its channel to the room, GAME MODE,
   // the iron fence across the hallway's mouth (how far up), the totems and their lit parts, whether the visitor's Ooga carries its rifle
   // (in the arena), the voice zone it reports and the one it is turning to, which half of the hallway it is on, how far
@@ -103,7 +102,7 @@
   // Block Frenzy's zipline off the hall's ledge (`zipline.js`), the frames since its ride ended and the prompt it shows.
   let bhSky = null, zipline = null, promptZip = null;
   let ghostEntry = null, ghosts = null, ghostChannel = null, tess = null, gameMode = false, fence = null, fenceK = 0, totemsAt = [], totemLife = [], lasers = [], armed = false, inArena = false, rifleWas = false;
-  let zoneNow = "arcade.hall", zoneHeld = 0, exitButton = null, hallwayFar = false, hallwayAlong = 0, huntHearing = 0;
+  let zoneNow = "arcade.hall", zoneHeld = 0, hallwayFar = false, hallwayAlong = 0, huntHearing = 0;
   // The seats whose levers this visit registered (remote-players.js `joystick`).
   let levers = [];
   let stations = null, blocks = null, carnival = null, staff = null, orders = 0, ticketBoard = null, prizeUi = null;
@@ -214,7 +213,10 @@
       if (go(id, place)) { if (id === "hockey") world.hockeyEnd = preferred; leaving = openingGame = true; } return;
     }
     const occupied = BL.net.cabinetSeats.get(cabinetId);
-    if (occupied && occupied.player !== BL.net.state.selfId) { hud.toast(`${occupied.name} is playing · cabinet occupied`); return; }
+    if (occupied && occupied.player !== BL.net.state.selfId) {
+      hud.toast(`${occupied.name} is playing · cabinet occupied`);
+      return;
+    }
     const actor = pilot.player || avatar;
     if (!actor) { hud.toast("Choose your Ooga before opening a cabinet"); return; }
     const request = ++openingRequest;
@@ -256,15 +258,15 @@
     loading.then(() => { if (hud && !leaving) ask(); }, () => { if (hud) hud.toast("Ooga Raid could not load · try again"); });
   };
   const revealCabinetPlayers = () => {
-    for (const [node, before] of cabinetHidden) node.cameraHidden = before;
+    for (const node of cabinetHidden) BL.scene.hideFromCamera(node, cabinetHidden, false);
     cabinetHidden.clear();
   };
   const hideCabinetActor = (node, at = node?.position) => {
     if (!node || !cabinetFocus) return;
     const dx = at.x - cabinetFocus.x, dz = at.z - cabinetFocus.z;
     if (dx * dx + dz * dz > 16 || Math.abs(at.y - cabinetFocus.y) > 3) return;
-    if (!cabinetHidden.has(node)) cabinetHidden.set(node, node.cameraHidden);
-    node.cameraHidden = true;
+    cabinetHidden.add(node);
+    BL.scene.hideFromCamera(node, cabinetHidden, true);
   };
   // A cabinet return or interrupted load makes the hall playable again.
   const stay = () => { leaving = openingGame = false; revealCabinetPlayers(); cabinetFocus = null; captureOnArrival = true; grabNext = false; if (doorWalk) doorWalk.reset(); pilot.setActive(true); };
@@ -428,11 +430,30 @@
     // A spin runs `t` s of `dur` (-1 between spins) from the turn `from` to `to` and pays `value`; `hold` keeps its
     // result under the clapper a while before the face idles on; `party` is the room's celebration and `flash` the
     // pods' alone, in seconds. Its station is on the stage's front (`LAYOUT.wheel.play`).
-    spin = { face, bulbs: pods, speed: 0.25, party: 0, flash: 0, t: -1, dur: 0, from: 0, to: 0, value: 0, hold: 0 };
+    spin = { face, bulbs: pods, speed: 0.25, party: 0, flash: 0, t: -1, dur: 0, from: 0, to: 0, value: 0, hold: 0, pass: -1, spent: false, bonus: 0 };
     stations.push({ kind: "wheel", play: W.play, label: "the jackpot wheel" });
     // The cabinets: each loops its game with the best under it, then blinks PRESS START; the stage's open the Ooga
     // games, the mezzanine's their retro games (`retro`, a station on the deck at `MEZZ.y`).
-    screens = []; levers = [];
+    screens = []; displays = []; levers = [];
+    // The wheel is its own display. Follow the face only, never another player's payout.
+    const angle = [0, 0];
+    spin.exhibit = {
+      live: false, player: 0, press: -Infinity,
+      get age() { return performance.now() - this.press; },
+      capture() {
+        angle[0] = Math.round(face.rotation.z % (2 * Math.PI) * 10000);
+        angle[1] = Math.min(1000, Math.round(this.age));
+        return angle;
+      },
+      present(a) {
+        if (a.length !== 2 || spin.t >= 0 || spin.hold > 0 || Math.abs(a[0]) > 62832 || a[1] < 0 || a[1] > 1000) return;
+        this.press = performance.now() - a[1];
+        this.live = true; face.rotation.z = a[0] / 10000;
+        return true;
+      },
+      release() { this.live = false; }
+    };
+    displays.push({ game: "wheel", index: 0, exhibit: spin.exhibit, at: { x: W.x, z: W.z, turn: 0, play: W.play } });
     // What powers up on arrival, each with its delay: the machines light in a wave from the doorway inward.
     power = [];
     const wave = (node, x, z) => power.push({ node, delay: 0.15 + Math.max(0, HALL.front - 1 - z) * 0.09 + Math.abs(x) * 0.02 });
@@ -449,6 +470,7 @@
       // Its lever on a node of its own, which whoever plays this cabinet works (remote-players.js).
       if (!c.service) {
         const lever = AM.joystick(), seat = BL.arcadeCabinets.entries[c.index].id;
+        displays.push({ game: named.id, seat, screen, at: c });
         addChild(node, lever.node);
         BL.remotePlayers.joystick(seat, lever.stick);
         levers.push(seat);
@@ -513,9 +535,11 @@
       s.g = g;
       carnival.push(g);
       if (box) blocks.push(blockOf(p, ...box));
-      const station = { kind: "machine", game: g, index, bot: false, play: p.play, turn: p.turn, label: `${g.name} · Machine ${p.scoreId.slice(p.scoreId.lastIndexOf("-") + 1)}` };
+      const station = { kind: "machine", game: g, index, bot: false, play: p.play, turn: p.turn, label: kind === "ride" ? `Beast Ride #${index + 1} · ${g.opening}` : `${g.name} · Machine ${p.scoreId.slice(p.scoreId.lastIndexOf("-") + 1)}` };
       stations.push(station);
       s.station = station;
+      // The game itself moves on the floor. Air hockey has its own Room stream.
+      if (g.exhibit) displays.push({ game: g.kind, at: p, index, exhibit: g.exhibit });
       target(body, { kind: "machine", station }, 2.2);
       return station;
     };
@@ -718,9 +742,58 @@
   // spot is where the whole wheel shows over the cabinets' crowns). One spin at a time; a visitor who leaves while
   // one turns hears of its win on the way back in, with the room's welcome for more tickets (`leave`, `enter`).
   const WHEEL_TURNS = 3;
-  const shownTickets = () => game.state.arcade.tickets - (spin.t >= 0 ? spin.value : 0);
+  const shownTickets = () => game.state.arcade.tickets - (spin.t >= 0 ? spin.value + spin.bonus : 0);
+  // Show risk before a spin and the net result after it. The pre-paid
+  // payout is private until the clapper stops.
+  const wheelOdds = `${AM.WHEEL_VALUES.filter(v => v > AM.WHEEL_COST).length} of ${AM.WHEEL_VALUES.length} wedges pay more than entry · Top ${WHEEL_JACKPOT}`;
+  const wheelInfo = (near) => {
+    const ui = prizeUi, state = spin.t >= 0 ? 2 : spin.hold > 0 ? 3 : near ? 1 : 0, balance = shownTickets();
+    if (ui.wheelState === state && ui.balance === balance) return;
+    ui.wheelState = state; ui.balance = balance;
+    ui.wheel.hidden = !state;
+    ui.wheel.toggleAttribute("data-result", state === 3);
+    ui.catch.hidden = state !== 2;
+    if (!state) return;
+    const net = spin.value + spin.bonus - AM.WHEEL_COST;
+    ui.cost.textContent = state === 3 ? `Net ${net > 0 ? "+" : ""}${net} · ${balance} tickets` :
+      state === 2 ? `Spinning · ${balance} tickets left` : `Spin ${AM.WHEEL_COST} · You have ${balance}`;
+    ui.odds.textContent = state === 3 ? `Paid ${AM.WHEEL_COST} · Landed on ${spin.value} · Skill +${spin.bonus}` : state === 2 ? "Catch gold inside green · One try per sweep" : wheelOdds;
+  };
+  // The wedge is drawn and saved up front. Three independent sweeps add up to three tickets.
+  const catchAt = [57, 32, 73], radius = [14, 11, 8];
+  const wheelPct = Array.from({ length: 101 }, (_, i) => i + "%");
+  const cursor = () => {
+    const t = spin.t * 3 / spin.dur - spin.pass;
+    return spin.pass === 1 ? 1 - t : t;
+  };
+  const sweep = () => {
+    const pass = Math.min(2, Math.floor(spin.t * 3 / spin.dur)), ui = prizeUi;
+    if (pass !== spin.pass) {
+      spin.pass = pass; spin.spent = false;
+      ui.zone.style.left = wheelPct[catchAt[pass] - radius[pass]];
+      ui.zone.style.width = wheelPct[2 * radius[pass]];
+      ui.catch.firstElementChild.textContent = `Space or tap · ${pass + 1}/3 · Bonus +${spin.bonus}`;
+    }
+    ui.needle.style.left = wheelPct[Math.round(100 * cursor())];
+  };
+  const catchGold = () => {
+    if (spin.t < 0 || spin.spent) return;
+    spin.exhibit.press = performance.now();
+    spin.spent = true;
+    // Judge the cursor as drawn, including the two edges of the green zone.
+    const delta = Math.round(cursor() * 100) - catchAt[spin.pass];
+    const hit = Math.abs(delta) <= radius[spin.pass];
+    if (hit) {
+      spin.bonus++; game.addTickets(1);
+      const w = LAYOUT.wheel;
+      fx.burst(w.x, w.y, w.z + 0.4, 12, SPARKS, 1.8);
+      hear(w.x, w.z, "coin");
+    }
+    const early = spin.pass === 1 ? delta > 0 : delta < 0;
+    prizeUi.catch.firstElementChild.textContent = `${hit ? "Caught!" : early ? "Early" : "Late"} · Bonus +${spin.bonus}`;
+  };
   const spinWheel = () => {
-    if (spin.t >= 0) return;
+    if (spin.t >= 0) return catchGold();
     const W = LAYOUT.wheel, p = avatar.root.position, o = pilot.orbit;
     if (!game.spendTickets(AM.WHEEL_COST)) return hud.toast(`Need ${AM.WHEEL_COST} tickets to spin`);
     const wedge = math.randomInt(AM.WHEEL_VALUES.length);
@@ -728,7 +801,9 @@
     spin.from = spin.face.rotation.z;
     spin.to = AM.wheelStop(spin.from, wedge, 0.2 + Math.random() * 0.6, WHEEL_TURNS);
     spin.dur = 4.6 + Math.random();
-    spin.t = spin.hold = 0;
+    spin.t = spin.hold = spin.bonus = 0;
+    spin.exhibit.press = performance.now();
+    spin.pass = -1; sweep();
     game.addTickets(spin.value);
     renderPrizes();
     const h = Math.atan2(W.x - p.x, W.z - p.z);
@@ -741,6 +816,10 @@
     hear(p.x, p.z, "coin");
     hear(W.x, W.z, "swish", 1.2);
   };
+  const finishSpin = () => {
+    spin.face.rotation.z = spin.to;
+    payWheel();
+  };
   // Where it stopped: its tickets (saved at the draw) on the boards, the toast, and a party as big as the win. The
   // pods flash for any; at or over the cost the room lights up, embers fly from the wheel and the room cheers with the
   // gamemaster, the jackpot longest and biggest with the chant; under it the gamemaster waves a kind word instead.
@@ -750,7 +829,7 @@
     spin.hold = 4;
     spin.speed = 0;
     renderPrizes();
-    hud.toast(`BIG SPIN: +${v} ticket${v === 1 ? "" : "s"}!${jackpot ? " JACKPOT!" : ""}`);
+    hud.toast(`BIG SPIN +${v} · Skill +${spin.bonus}!${jackpot ? " JACKPOT!" : ""}`);
     hear(W.x, W.z, "spit", 1.2);
     spin.flash = jackpot ? 6 : big ? 3 : 1.5;
     if (!big) return;
@@ -845,7 +924,7 @@
     const q = avatar && !leaving && feetOf() < 1 ? avatar.root.position : null, near = q ? nearStation(q.x, q.z, INVITE) : null;
     let now = null;
     for (let i = 0; i < life.length; i++) {
-      const s = life[i], g = s.g, playing = g !== null && g.playing;
+      const s = life[i], g = s.g, playing = g !== null && (g.playing || g.exhibit?.live);
       // Invited: its station is the nearest to the visitor, or the visitor stands by the totem or the muncher.
       const on = q !== null && (s.station !== null ? s.station === near : (q.x - s.px) * (q.x - s.px) + (q.z - s.pz) * (q.z - s.pz) < INVITE * INVITE);
       if (on && s.station !== null) now = s;
@@ -871,7 +950,7 @@
         s.glow.highlight = high;
         s.body.highlight = high * 0.22;
       } else {
-        // No lit parts (the dart boards, the rides): the machine and what its game stands in its frame (the beast) warm.
+        // No lit parts (the dart boards, Beast Ride): the machine and what its game stands in its frame (the beast) warm.
         s.body.highlight = high * 0.45;
         for (let c = 0; c < s.node.children.length; c++) s.node.children[c].highlight = high * 0.45;
       }
@@ -882,7 +961,7 @@
       invited = now;
       if (now && now.cool <= 0) {
         now.cool = COOL;
-        if (now.g !== null && !now.g.playing) { now.g.tease(); now.next = Math.max(now.next, 8); if (now.bot) now.bot.cool = Math.max(now.bot.cool, 2); }
+        if (now.g !== null && !now.g.playing && !now.g.exhibit?.live) { now.g.tease(); now.next = Math.max(now.next, 8); if (now.bot) now.bot.cool = Math.max(now.bot.cool, 2); }
         hear(now.px, now.pz, "star0", 0.6);
 
       }
@@ -931,8 +1010,8 @@
     };
     const at = (p, lx, lz, y, radius, r, g, b) => { const w = toHall(p, lx, lz, {}); lamp(w.x, y, w.z, radius, r, g, b); };
     lamp(LAYOUT.sign.x, LAYOUT.sign.y, LAYOUT.sign.z + 2, 11, 1.3, 0.78, 0.45);
-    lamp(-1.1, 4, -7, 9, 1.35, 0.98, 0.62);
-    lamp(1.1, 4, -7, 9, 1.35, 0.98, 0.62);
+    lamp(-3.2, 3.8, -5.3, 8, 0.28, 1.42, 1.35);
+    lamp(3.2, 3.8, -5.3, 8, 1.65, 0.52, 0.36);
     for (const c of live) { const [r, g, b] = GAMES[c.game].light; lamp(c.x, c.y + 1.5, c.z + 1.1, 3.2, r * 0.7, g * 0.7, b * 0.7); }
     lamp(LAYOUT.wheel.x, LAYOUT.wheel.y, LAYOUT.wheel.z + 1.3, 5.5, 1.2, 0.85, 0.5);
     at(LAYOUT.snack, 0, 0.6, 2.4, 7, 1.2, 0.85, 0.5);
@@ -943,8 +1022,8 @@
     lamp(0, 1.9, -20.4, 7, 0.9, 0.7, 0.9);
     lamp(-7.8, 1.9, -16.5, 6, 1.1, 0.8, 0.5);
     lamp(7.8, 1.9, -16.5, 6, 0.7, 0.85, 1);
-    lamp(-3.5, MEZZ.y + 2.2, -16.5, 6.5, 1.1, 0.8, 0.55);
-    lamp(3.5, MEZZ.y + 2.2, -16.5, 6.5, 1.1, 0.8, 0.55);
+    lamp(-3.5, MEZZ.y + 2.2, -20, 8, 0.32, 1.28, 1.22);
+    lamp(3.5, MEZZ.y + 2.2, -20, 8, 1.2, 0.56, 1.3);
     lamp(0, 2.8, HALL.front - 1, 6, 1.2, 0.68, 0.32);
     // Down the passage past the doors, so its floor keeps the colour of the cave it leads to.
     lamp(0, 2.6, HALL.front + 4, 6.5, 0.66, 0.37, 0.18);
@@ -1131,6 +1210,7 @@
     else { w.unlimited = rifleWas; BL.ghostGear.remove(avatar); hud.setWeaponSkin(""); putWeaponsAway(); }
     pilot.refreshCombat();
   };
+  const leaveHunt = () => { ghosts.quit(); sendToHallway(); };
   // Not in the hunt (it filled, or they never readied): walked out to the hallway before the fence rises, facing in.
   const sendToHallway = () => {
     if (!avatar || pilot.player !== avatar) return;
@@ -1472,12 +1552,12 @@
   // Each role: its hat, uniform and prop (-1 none) and the arm holding it, whether it keeps to the deck and its
   // jobs (one listed twice comes up twice as often). All staff walk upright between jobs.
   const ROLES = [
-    { id: "gamemaster", hat: 0, vest: 0, prop: 1, hand: "armR", upright: true, deck: false, start: "tap", jobs: ["tap", "fix"] },
-    { id: "attendant", hat: 1, vest: 1, prop: -1, hand: "armL", upright: true, deck: false, start: "totem", jobs: ["totem", "muncher"] },
-    { id: "mechanic", hat: 2, vest: 2, prop: 1, hand: "armL", upright: true, deck: false, start: "fix", jobs: ["fix", "fix", "fix", "tap"] },
+    { id: "gamemaster", hat: 0, vest: 0, prop: 0, hand: "armR", upright: true, deck: false, start: "host", jobs: ["host", "wheel", "fame", "call", "welcome"] },
+    { id: "attendant", hat: 1, vest: 1, prop: -1, hand: "armL", upright: true, deck: false, start: "totem", jobs: ["totem", "muncher", "whistle"] },
+    { id: "mechanic", hat: 2, vest: 2, prop: 1, hand: "armL", upright: true, deck: false, start: "tap", jobs: ["fix", "fix", "fix", "tap"] },
     { id: "runner", hat: 3, vest: 3, prop: 2, hand: "armL", upright: true, deck: false, start: "fill", jobs: ["fill", "serve"] },
-    { id: "clerk", hat: 1, vest: 4, prop: 3, hand: "armL", upright: true, deck: false, start: "stock", jobs: ["stock", "claw", "muncher", "bucket"] },
-    { id: "keeper", hat: 1, vest: 4, prop: 4, hand: "armL", upright: true, deck: true, start: "dust", jobs: ["dust", "dust", "fan"] }
+    { id: "clerk", hat: 1, vest: 4, prop: 3, hand: "armL", upright: true, deck: false, start: "stock", jobs: ["stock", "tickets", "claw", "muncher", "bucket"] },
+    { id: "keeper", hat: 1, vest: 4, prop: 4, hand: "armL", upright: true, deck: true, start: "dust", jobs: ["dust", "dust", "fan", "rail"] }
   ];
   // Each job: the pose it is worked in, how long (s), whether the role's prop comes out, how often it speaks up and
   // what it says, a cue at the start and one repeated while it works ([name, every s, loudness]). Its spots are laid
@@ -1737,14 +1817,15 @@
     spot("welcome", 2.6, HALL.front - 4.2, toward(2.6, HALL.front - 4.2, 0, HALL.front));
     spot("call", 8.2, -1.2, Math.PI); spot("call", -7.2, 0.6, -Math.PI / 2);
     LAYOUT.changers.forEach((p, i) => { toHall(p, 0, 1.15, at); spot(i ? "muncher" : "totem", at.x, at.z, p.turn + Math.PI); });
-    // The attendant keeps an eye on the kiddie rides from the entry avenue, by the silverback and by the baby mammoth.
-    for (const [x, z, i] of [[3.1, 3.5, 0], [3.1, -0.1, 3]]) { const r = LAYOUT.rides[i]; spot("whistle", x, z, toward(x, z, r.x, r.z)); }
-    // Every machine and cabinet nobody plays, from its player's spot; the pool tables from each side too.
+    // One attendant position serves the whole row, clear of the player spots and token changer.
+    const rodeo = LAYOUT.rides[1];
+    spot("whistle", 3.1, 3.5, toward(3.1, 3.5, rodeo.x, rodeo.z));
+    // Service the midway only. The stage platforms belong to cabinet players.
     for (let i = 0; i < stations.length; i++) {
       const st = stations[i], p = st.play;
-      if ((st.kind !== "machine" && st.kind !== "cabinet") || (st.kind === "cabinet" && GAMES[st.game].unavailable) || (st.game && st.game.kind === "darts")) continue;
+      if (st.kind !== "machine" || st.game.kind === "darts") continue;
       spot("fix", p.x, p.z, p.facing);
-      if (st.kind === "machine" && st.game.kind === "claw") spot("claw", p.x, p.z, p.facing);
+      if (st.game.kind === "claw") spot("claw", p.x, p.z, p.facing);
     }
     for (const p of LAYOUT.pools) for (const s of [-1, 1]) spot("tap", p.x + s * 1.9, p.z, -s * Math.PI / 2);
     toHall(LAYOUT.snack, -1.1, 1.75, at); spot("fill", at.x, at.z, LAYOUT.snack.turn + Math.PI);
@@ -1758,6 +1839,7 @@
       }
     }
     for (const lx of [1.8, -1.8]) { toHall(LAYOUT.prizes, lx, 1.25, at); spot("stock", at.x, at.z, LAYOUT.prizes.turn + Math.PI); }
+    spot("tickets", -7.2, 3.22, Math.PI);
     for (const [x, z] of LAYOUT.buckets) spot("bucket", x - 0.95, z, Math.PI / 2);
     for (const c of LAYOUT.cabinets) if (c.game < 0) spot("dust", c.play.x, c.play.z, c.play.facing);
     // The deck's fire bowls, each with the flame the attendant fans.
@@ -2116,7 +2198,6 @@
       if (o.kind === "prizes") return `Prize counter · ${shownTickets()} tickets`;
       if (o.kind === "wheel") return `Jackpot wheel · ${AM.WHEEL_COST} tickets a spin`;
       if (o.kind === "door" && BL.scenes.raid) return `Ooga Raid · walk up and press ${COARSE ? "RAID" : "Space"}`;
-      if (o.kind === "ride") return `${["Silverback", "Monkey cart", "Dino", "Baby mammoth"][o.index]} ride · tap to rock`;
       return TIPS[o.kind] ? TIPS[o.kind][0] : "";
     };
     Object.assign(hooks, {
@@ -2135,6 +2216,7 @@
         const o = hit.owner;
         // The herald and the hunt answer a tap only from inside the arena.
         if (o.kind === "halloween") { if (inArena && o.tap) o.tap(); return; }
+        if (o.kind === "wheel" && spin.t >= 0) return catchGold();
         if (o.kind === "repair") return hud.toast("Clanker is repairing Ooga Rally · out of order");
         if (o.kind === "cabinet") return play(o.game);
         if (o.kind === "retro") return open(AM.RETRO[o.retro].id, 0);
@@ -2164,14 +2246,20 @@
       else if (action === "reset-view") pilot.resetCamera();
       else if (action === "mode-preset") return presetView(value);
       else if (action === "arcade-mute") toggleMute();
-      else if (action === "ghost-exit" && ghosts) { ghosts.quit(); sendToHallway(); }
+      else if (action === "arcade-guide") BL.arcadeLive.open();
+      else if (action === "ghost-exit" && ghosts) leaveHunt();
       else if (action.startsWith("mode-")) pilot.modeAction(action);
       else if (action.startsWith("weapon-") || action === "magazine-swap") pilot.weaponAction(action);
     });
     fx = fxMod.create({ root, input, hooks, hud, game, world, renderer, camera, overlay: ctx.overlay, tickerAt: { x: 0, y: 5, z: -6 }, overlayVisible: (x, y, z) => !pointHidden(x, y, z), characterOccluded: speakerHidden });
     const panel = document.getElementById("prize-panel");
-    prizeUi = { panel, tickets: document.getElementById("prize-tickets"), items: [...panel.querySelectorAll(".prize")] };
+    prizeUi = { panel, wheel: document.getElementById("wheel-info"), cost: document.getElementById("wheel-cost"),
+      odds: document.getElementById("wheel-odds"), wheelState: -1, balance: -1, tickets: document.getElementById("prize-tickets"), items: [...panel.querySelectorAll(".prize")] };
     panel.hidden = true;
+    prizeUi.catch = document.getElementById("wheel-catch");
+    prizeUi.zone = prizeUi.catch.querySelector("i i");
+    prizeUi.needle = prizeUi.catch.querySelector("b");
+    prizeUi.catch.addEventListener("click", catchGold, { signal: ctx.signal });
     panel.addEventListener("click", onPrizeClick, { signal: ctx.signal });
     hud.dismissOutside(panel, closePrizes);
     yield* BL.buildTasks.pause(slice);
@@ -2222,7 +2310,7 @@
       avatar.root.rotation.y = at.facing;
       // Carry the view and record the outside loadout before parking its weapons for the visit.
       const carried = pilot.arrive(avatar);
-      pilot.navigate({ position: { x: at.x, y: avatar.root.position.y - avatar.baseY, z: at.z }, yaw: at.facing - Math.PI, pitch: 0.18, dist: 4 });
+      pilot.navigate({ position: { x: at.x, y: avatar.root.position.y - avatar.baseY, z: at.z }, yaw: at.facing - Math.PI, pitch: at.entrance ? 0.045 : 0.18, dist: 4 });
       // A direct arrival has no outside weapon in hand.
       if (!carried) {
         people.selectWeapon(0, avatar);
@@ -2241,6 +2329,10 @@
     addChild(caveCopy, createNode({ geometry: AM.caveFloor(1), sightHidden: true }), createNode({ geometry: AM.caveRoom(), sightHidden: true }));
     addChild(root, caveCopy);
     caveYard = BL.arcadeEntrance.yard(caveCopy);
+    for (const e of caveYard.entries) {
+      e.at = { x: e.slot.lx, z: caveCopy.position.z + e.slot.lz, turn: e.slot.turn };
+      displays.push(e);
+    }
     // The doors out to the island (arcade-doors.js).
     const crossing = ctx.from === "hub" ? world.arcadeCrossing : null;
     world.arcadeCrossing = null;
@@ -2280,8 +2372,6 @@
     // HALLOWEEN: the ghost hunt, played in the arena: its herald over the middle until a click or a shot from inside
     // wakes it and its code loads, kept in step with the others in the arena through the room (`ghostChannel`).
     zoneNow = "arcade.hall"; zoneHeld = 0; armed = inArena = false; hallwayFar = false; hallwayAlong = 0; huntHearing = 0;
-    exitButton = document.getElementById("ghost-exit");
-    exitButton.hidden = true;
     ghostChannel = BL.ghostEntry.channel();
     ghostEntry = BL.ghostEntry.create({ root, camera, npcSync: ghostChannel, addTarget, removeTarget, hud, fx, attach: attachHunt,
       heraldAt: (now) => heraldAt(now, ARENA.x, HAUNT.y, ARENA.z), heraldHeight: HERALD_HEIGHT, tapWakes: true });
@@ -2342,10 +2432,129 @@
     };
   };
 
+  // Layer a stroke on a real Room body after its walk pose. Restore every joint before the
+  // next update, including on a changed body, a dropped connection or a visit ending.
+  const poses = Array.from({ length: BL.arcadeProgram.displays + 1 }, () => ({
+    nodes: new Array(8), saved: new Float64Array(27), rotations: new Array(8),
+    aimL: math.quat.create(), aimR: math.quat.create()
+  }));
+  let posed = 0;
+  const restorePlayers = () => {
+    while (posed) {
+      const { nodes, saved, rotations } = poses[--posed], scale = nodes[0].scale;
+      scale.x = saved[24]; scale.y = saved[25]; scale.z = saved[26];
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n) continue;
+        n.rotation.x = saved[i*3]; n.rotation.y = saved[i*3+1]; n.rotation.z = saved[i*3+2];
+        n.quaternion = rotations[i];
+        nodes[i] = rotations[i] = null;
+      }
+    }
+  };
+  // The controls are measured from the play spot, facing the machine. Undo the lean
+  // before solving for a bent elbow, so the hand stays put as the shoulders move.
+  const reachControl = (cave, arm, forearm, q, lean, x, height, forward) => {
+    const y = height - cave.root.position.y, c = Math.cos(lean), s = Math.sin(lean);
+    BL.crew.reachArm(cave, arm, forearm, q, x, c * y + s * forward, c * forward - s * y,
+      x < 0 ? -1 : 1, -0.75, -0.4);
+  };
+  const posePlayer = (cave, id, a) => {
+    const body = cave.root, p = cave.parts, l = p.armL, r = p.armR;
+    const { nodes, saved, rotations, aimL, aimR } = poses[posed++];
+    nodes[0] = body; nodes[1] = p.head; nodes[2] = l; nodes[3] = r; nodes[4] = p.forearmL;
+    nodes[5] = p.forearmR; nodes[6] = p.legL; nodes[7] = p.legR;
+    saved[24] = body.scale.x; saved[25] = body.scale.y; saved[26] = body.scale.z;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n) continue;
+      saved[i*3] = n.rotation.x; saved[i*3+1] = n.rotation.y; saved[i*3+2] = n.rotation.z;
+      rotations[i] = n.quaternion; n.quaternion = null;
+    }
+    if (id === "ride") {
+      const seat = a.seat, rocker = a.saddle.rotation;
+      body.scale.x = body.scale.y = body.scale.z = seat.scale;
+      body.rotation.x = rocker.x + a.angle(0); body.rotation.z = rocker.z + a.angle(1);
+      l.rotation.x = a.angle(2); l.rotation.z = a.angle(3);
+      r.rotation.x = a.angle(4); r.rotation.z = a.angle(5);
+      p.legL.rotation.x = a.angle(6); p.legR.rotation.x = a.angle(7);
+      p.legL.rotation.z = seat.splay; p.legR.rotation.z = -seat.splay;
+      p.head.rotation.x = a.angle(8); p.head.rotation.y = a.angle(9);
+      if (p.forearmL) p.forearmL.rotation.x = a.angle(10);
+      if (p.forearmR) p.forearmR.rotation.x = a.angle(11);
+      return;
+    }
+    // Quick extension, then a slower return to ready. Aim locks draw the hand back.
+    const age = a.age, t = Math.min(1, age / (id === "pinball" ? 220 : 530));
+    const k = t < 0.22 ? Math.sin(t * 7.14) : 0.5 + 0.5 * Math.cos((t - 0.22) * (Math.PI / 0.78));
+    const wind = a.gesture === 1, shot = wind ? 0 : k;
+    let lean = 0, turn = 0, left = 0.4, right = 0.4, bend = 0.22;
+    l.rotation.z = 0.12; r.rotation.z = -0.12;
+    switch (id) {
+      case "skee":
+        right = wind ? -0.92 * k : 0.15 + 1.7 * shot; left = 0.45 + 0.55 * shot;
+        lean = 0.2 + 0.36 * shot; turn = 0.35 * (wind ? -k : k); break;
+      case "hoops":
+        left = right = 1.02 + 1.75 * k; bend = 1.02 - 0.98 * k; lean = 0.12 - 0.2 * k; break;
+      case "shy":
+        left = 1.02 - 0.7 * k; right = 2.62 - 1.35 * k;
+        turn = -0.33 + 0.7 * k; lean = 0.24 * k; bend = 0.88 - 0.85 * k; break;
+      case "darts":
+        right = p.forearmR ? 1.46 + 0.23 * shot : 2.37 - 0.64 * shot;
+        bend = 1.35 - 1.3 * shot; lean = 0.12 + 0.09 * shot;
+        turn = -0.32; left = 0.5; break;
+      case "billiards":
+        lean = 0.68 + 0.09 * shot; turn = -0.29;
+        left = 1.76; right = 0.68 + 0.68 * shot - (wind ? 0.27 * k : 0); bend = 0.72 - 0.57 * shot; break;
+      case "claw":
+        lean = 0.18; left = 1.56; right = 1.51 - 0.23 * k;
+        l.rotation.z += a.clawX * 0.4; break;
+      case "pinball":
+        left = 1.36 - (a.gesture === 3 || a.gesture === 2 ? 0.18 * k : 0);
+        right = 1.36 - (a.gesture === 3 ? 0 : wind ? 0.5 * k : 0.18 * k);
+        lean = 0.28 + 0.07 * k; break;
+      case "wheel":
+        left = 0.15 + 0.55 * k; right = 0.6 + 1.78 * k; lean = 0.17 * k; turn = k * 0.3; break;
+    }
+    body.rotation.x = lean; body.rotation.y += turn;
+    p.legL.rotation.x -= lean; p.legR.rotation.x -= lean;
+    l.rotation.x = -left; r.rotation.x = -right;
+    if (p.forearmR) p.forearmR.rotation.x = -bend;
+    if (p.forearmL) p.forearmL.rotation.x = id === "hoops" ? -bend : -0.15;
+    p.head.rotation.x = -lean * 0.75 + (id === "wheel" || id === "hoops" ? -0.3 : 0.07);
+    p.head.rotation.y = -turn;
+    if (id === "claw") {
+      p.head.rotation.y = -a.clawX * 0.56;
+      if (!cave.modelled) return;
+      reachControl(cave, l, p.forearmL, aimL, lean, 0.22 - a.clawX * 0.1, 1.16, AM.CLAW.back - 0.575);
+      reachControl(cave, r, p.forearmR, aimR, lean, -0.2, 1.12 - 0.09 * k, AM.CLAW.back - 0.575);
+    } else if (id === "pinball" && cave.modelled) {
+      const pin = AM.PIN, edge = pin.w / 2 + 0.12, y = pin.y - 0.1, front = 1.05 - (pin.l + 0.12) / 2;
+      const pressL = a.gesture === 3 || a.gesture === 2 ? 0.06 * k : 0;
+      const pressR = a.gesture === 4 || a.gesture === 2 ? 0.06 * k : 0;
+      reachControl(cave, l, p.forearmL, aimL, lean, edge - pressL, y, front + 0.15);
+      if (!a.gesture || wind) reachControl(cave, r, p.forearmR, aimR, lean, 0.04 - pin.w / 2, y, front - 0.13 + k * 0.13);
+      else reachControl(cave, r, p.forearmR, aimR, lean, pressR - edge, y, front + 0.15);
+    }
+  };
+  const posePlayers = () => {
+    for (let i = 0; i < displays.length; i++) {
+      const e = displays[i], a = e.exhibit;
+      if (!a?.live || !a.player) continue;
+      const cave = remotes.body(a.player);
+      if (!cave?.root.visible || !cave.parts?.armR) continue;
+      const p = cave.root.position, at = e.game === "ride" ? e.at : e.at.play;
+      if (Math.abs(p.y - cave.baseY) > 1.9 || Math.hypot(p.x - at.x, p.z - at.z) > (e.game === "wheel" ? 2 : 0.9)) continue;
+      posePlayer(cave, e.game, a);
+    }
+    if (spin.t >= 0 && avatar) posePlayer(avatar, "wheel", spin.exhibit);
+  };
+
   // Per frame, allocation-free: the walker and camera, the screens' loops, the carnival, the staff, the prompt at a
   // station, the lamps nearest the view, and the way out.
   let prefetchAt = 0;
   const update = (dt, elapsed) => {
+    restorePlayers();
     if (hockeyPlayers) hockeyPlayers.restore();
     if (!packing && elapsed > PACK_AFTER) { packing = true; BL.keepPack.start(root, PACK); }
     if (queuedCabinet) { const id = queuedCabinet; queuedCabinet = null; open(id); }
@@ -2425,9 +2634,6 @@
     else if (reported === "arcade" && zipline && drivenHere && drivenHere.root.position.z < BH.top.z && AW.onBlockGround(drivenHere.root.position.x, drivenHere.root.position.z)) BL.net.setBlend("block-frenzy", clamp((BH.top.z - drivenHere.root.position.z) / (BH.top.z - BH.fade), 0, 1));
     else BL.net.setBlend(null, 0);
     huntHearing = inRing ? 1 : inHallway ? BL.voiceBlend.weight("ghost-arena", "arcade", "ghost-arena", hallwayAlong) : 0;
-    // Exit hunt shows while this visitor hunts in the arena.
-    const hunter = armed && !!ghosts && ghosts.inHunt;
-    if (exitButton.hidden === hunter) exitButton.hidden = !hunter;
     // The loop, then PRESS START blinking, then the loop again; the best line shows with the loop.
     const frame = Math.floor(elapsed * FPS) % (FRAMES + AM.START_FRAMES);
     if (frame !== shownFrame) {
@@ -2439,8 +2645,9 @@
         sc.best.visible = looping;
       }
     }
-    for (let i = 0; i < carnival.length; i++) carnival[i].update(dt);
+    for (let i = 0; i < carnival.length; i++) if (!carnival[i].exhibit?.live) carnival[i].update(dt);
     if (unwatchHockey) unwatchHockey.update(dt);
+    posePlayers();
     if (hockeyPlayers) hockeyPlayers.update(dt);
     stationLife(dt, elapsed);
     // The wheel: a spin eases out on its cubic to the drawn wedge and shows its win; its result holds under the
@@ -2453,19 +2660,26 @@
       spin.face.rotation.z = spin.to + (spin.from - spin.to) * k * k * k;
       spin.speed = 3 * (spin.from - spin.to) / spin.dur * k * k;
       if (k === 0) payWheel();
+      else sweep();
     } else if (spin.hold > 0) spin.hold -= dt;
-    else {
+    else if (!spin.exhibit.live) {
       spin.speed += (0.25 - spin.speed) * Math.min(1, dt * 0.6);
       spin.face.rotation.z -= spin.speed * dt;
     }
     // The clapper clicks each time a peg passes it, higher as a spin slows; through a spin the pods chase peg by peg,
     // through a win or a celebration they flash.
-    const peg = Math.floor(-spin.face.rotation.z / (Math.PI * 2 / AM.WHEEL_VALUES.length)), spinning = spin.t >= 0, flashing = spin.party > 0 || spin.flash > 0;
+    const peg = Math.floor(-spin.face.rotation.z / (Math.PI * 2 / AM.WHEEL_VALUES.length)), spinning = spin.t >= 0 || spin.exhibit.live, flashing = spin.party > 0 || spin.flash > 0;
     if (peg !== wheelTick) { wheelTick = peg; hear(LAYOUT.wheel.x, LAYOUT.wheel.z, "click", spinning ? 1.2 : spin.speed > 1 ? 0.8 : 0.35, spinning ? 1.45 - 0.75 * Math.min(1, spin.speed / 12) : 1); }
     for (let i = 0; i < spin.bulbs.length; i++) spin.bulbs[i].glow = spinning ? (wheelTick % 3 === i ? 1.8 : 0.3) : flashing ? (Math.floor(elapsed * 12) & 1 ? 1.4 : 0.35) : 1;
     cheerT = Math.max(0, cheerT - dt);
     lights(dt, elapsed);
     crewUpdate(dt);
+    // A passing attendant can fill the whole view from behind the visitor, especially on a phone.
+    for (let i = 0; i < staff.length; i++) {
+      const actor = staff[i].agent.root, p = actor.position, eye = camera.position;
+      const x = p.x - eye.x, z = p.z - eye.z;
+      BL.scene.hideFromCamera(actor, staff, x * x + z * z < 1.45 && Math.abs(p.y - eye.y) < 2.3);
+    }
     // The close camera passes through visitors and staff near the cabinet. Hide their local rendering after
     // their pose updates, preserving both simulation and shared presence; the hall restores them on return.
     const cabinetPhase = cabinetView.phase, cabinetCamera = cabinetPhase === "approach" || cabinetPhase === "loading" || cabinetPhase === "return";
@@ -2508,11 +2722,12 @@
         if (rail) { hud.hint(COARSE ? "Tap SLIDE to slide down the handrail" : "Space: slide down the handrail"); hud.setAct("SLIDE"); }
         else if (near) {
           const verb = near.kind === "snack" ? "order at " : near.kind === "prizes" ? "shop at " : near.kind === "door" ? "play " : "", act = near.kind === "snack" ? "ORDER" : near.kind === "prizes" ? "PRIZES" : near.kind === "wheel" ? "SPIN" : near.kind === "door" ? "RAID" : "PLAY";
-          hud.hint(occupied ? `${near.label} · ${occupied.name} is playing` : near.kind === "wheel" ? `${COARSE ? act : "Space: spin"} (${AM.WHEEL_COST} tickets)` : `${COARSE ? act : "Space"}: ${verb}${near.label}`);
-          hud.setAct(act);
+          hud.hint(occupied ? `${occupied.name} is playing ${near.label}` : near.kind === "wheel" ? `${COARSE ? act : "Space: spin"} (${AM.WHEEL_COST} tickets)` : `${COARSE ? act : "Space"}: ${verb}${near.label}`);
+          hud.setAct(occupied ? "IN USE" : act);
         } else { hud.hideHint(); pilot.showAct(); }
       }
     }
+    wheelInfo(!leaving && pilot.player && prompt?.kind === "wheel");
     ghostChannel.update(dt);
     if (ghosts) { ghosts.update(dt); tess.update(dt, elapsed); }
     else ghostEntry.update(dt);
@@ -2526,7 +2741,87 @@
     if (ghosts) ghosts.shake(camera);
   };
   const TAP_SOUNDS = { changer: "coin", muncher: "spit", wheel: "click", disco: "ding", fame: "ding", off: "ding", sign: "grunt" };
+  // Send ground-floor visitors to the stairs first. Draw against the final camera, so turning in
+  // place or backing away from a cabinet keeps the marker on the correct side of the view.
+  let destination = null;
+  const stationId = s => s.kind === "cabinet" ? GAMES[s.game].id : s.kind === "retro" ? s.id :
+    s.kind === "machine" ? s.game.kind : s.kind === "door" ? "raid" : s.kind;
+  const guideTo = (id, slot) => {
+    destination = null;
+    if (!id) return;
+    const p = avatar ? avatar.root.position : camera.position;
+    let nearest = Infinity, at = null;
+    if (id === "ghost") at = { play: { x: HALL.halfW, z: (HAUNT.z0 + HAUNT.z1) / 2 }, y: MEZZ.y };
+    else if (id === "block") at = { play: { x: BH.x, z: HALL.back + 0.5 }, y: MEZZ.y };
+    else for (const s of stations) {
+      if (stationId(s) !== id || slot !== undefined && (s.index || 0) !== slot) continue;
+      const d = Math.hypot(p.x - s.play.x, p.z - s.play.z);
+      if (d < nearest) { nearest = d; at = s; }
+    }
+    if (!at) return;
+    const name = BL.arcadeProgram.byId.get(id).name;
+    destination = { x: at.play.x, y: at.y || 0, z: at.play.z, name, stairs: name + (at.y > 1 ? " · Upstairs" : " · Downstairs") };
+  };
+  const marker = (ctx, x, y, label, width, live, direction) => {
+    ctx.fillStyle = live ? "#a93327" : "#0d201ff5";
+    ctx.strokeStyle = live ? "#ffad85" : "#7bf8d5";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - 15, width, 30, 8);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = live ? "#fff8ec" : "#ffe193";
+    ctx.fillText(label, x, y, width - 14);
+    if (!live) {
+      ctx.fillStyle = "#7bf8d5";
+      ctx.translate(x - Math.sign(direction) * (width / 2 - 16), y); ctx.rotate(direction);
+      ctx.beginPath();
+      ctx.moveTo(-7, 20); ctx.lineTo(7, 20); ctx.lineTo(0, 28); ctx.fill();
+    }
+  };
+  const drawGuide = (ctx, project) => {
+    const shows = BL.arcadeLive.shows;
+    if ((!destination && !shows.length) || leaving || inArena) return;
+    const p = avatar ? avatar.root.position : camera.position, feet = feetOf();
+    const w = renderer.size.width, h = renderer.size.height;
+    ctx.save();
+    ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    if (shows.length) for (let i = 0; i < stations.length; i++) {
+      const s = stations[i], id = stationId(s);
+      if (Math.abs((s.y || 0) - feet) > 1 || Math.abs(s.play.x - p.x) > 15 || Math.abs(s.play.z - p.z) > 15) continue;
+      for (let j = 0; j < shows.length; j++) {
+        if (shows[j].game !== id || shows[j].slot !== (s.index || 0)) continue;
+        if (s.kind === "machine") continue;
+        if ((s.kind === "cabinet" || s.kind === "retro") && BL.net.cabinetSeats.get(id)?.player !== shows[j].id) continue;
+        const pos = project(s.play.x, (s.y || 0) + 2.6, s.play.z);
+        if (pos && pos.y > 70) marker(ctx, pos.x, pos.y, "● LIVE", 68, true, 0);
+        break;
+      }
+    }
+    if (destination) {
+      let x = destination.x, z = destination.z, y = destination.y, label = destination.name;
+      if (Math.abs(y - feet) > 0.7) {
+        const stair = MEZZ.stairs[p.x < 0 ? 0 : 1];
+        x = stair[0];
+        const onSteps = Math.abs(p.x - x) < MEZZ.stairW / 2 && p.z <= stair[1] + 0.6 && p.z >= stair[3] - 0.6;
+        const top = onSteps ? destination.y > 1 : !(destination.y > 1);
+        z = top ? stair[3] : stair[1]; y = top ? MEZZ.y : 0; label = destination.stairs;
+      } else if (Math.hypot(x - p.x, z - p.z) < 1.25) {
+        destination = null; BL.arcadeLive.reached();
+      }
+      if (destination) {
+        const pos = project(x, y + 2.2, z);
+        const side = (z - p.z) * (camera.target.x - camera.position.x) - (x - p.x) * (camera.target.z - camera.position.z);
+        const width = Math.min(216, w - 68), inset = width / 2 + 32;
+        const left = pos ? pos.x < inset : side < 0;
+        const off = !pos || left || pos.x > w - inset;
+        marker(ctx, off ? left ? inset : w - inset : pos.x, off ? h * 0.35 : clamp(pos.y, 96, h - 90),
+          label, width, false, off ? (left ? 1 : -1) * Math.PI / 2 : 0);
+      }
+    }
+    ctx.restore();
+  };
   const drawExtra = (ctx2d, project) => {
+    drawGuide(ctx2d, project);
     remotes.drawNames(ctx2d, project);
     if (hockeyPlayers) hockeyPlayers.draw(ctx2d, project);
     if (ghosts) ghosts.drawOverlay(ctx2d, project);
@@ -2539,11 +2834,13 @@
 
   const leave = () => {
     if (zipline) { zipline.dispose(); zipline = null; }
+    destination = null;
     promptZip = null;
     BL.keepPack.stop(); packing = false;
     captureOnArrival = false;
     doors = doorWalk = caveCopy = null;
     if (caveYard) { caveYard.dispose(); caveYard = null; }
+    for (const g of staff) BL.scene.hideFromCamera(g.agent.root, staff, false);
     for (const seat of levers) BL.remotePlayers.joystick(seat, null);
     levers = [];
     revealCabinetPlayers();
@@ -2569,12 +2866,12 @@
     // Combat cleanup above returns the drops before these original counts are restored.
     if (avatar) people.unparkWeapons(avatar);
     document.body.classList.remove("game-mode");
-    exitButton.hidden = true;
-    ghosts = ghostEntry = ghostChannel = tess = fence = exitButton = null;
+    ghosts = ghostEntry = ghostChannel = tess = fence = null;
     totemsAt = [];
     totemLife = [];
     lasers = [];
     prizeUi.panel.removeEventListener("click", onPrizeClick);
+    prizeUi.wheel.hidden = true;
     prizeUi.panel.hidden = true;
     for (const g of staff) g.agent.dispose();
     repair?.clanker.dispose(); repair = null;
@@ -2584,6 +2881,7 @@
     lastTickets = shownTickets();
     if (unwatchHockey) unwatchHockey.dispose();
     unwatchHockey = null;
+    restorePlayers();
     if (hockeyPlayers) hockeyPlayers.dispose();
     hockeyPlayers = null;
     audio.dispose();
@@ -2604,7 +2902,7 @@
     SLIDE.rail = SLIDE.cave = SLIDE.seat.sitter = null;
     if (watchGate) watchGate.dispose();
     watchGate = null; watchSpent = false;
-    hud = hooks = input = pilot = fx = agentPlay = people = avatar = playerWorld = screens = stations = blocks = carnival = staff = prompt = prizeUi = ticketBoard = crowd = spin = promptRail = null;
+    hud = hooks = input = pilot = fx = agentPlay = people = avatar = playerWorld = screens = displays = stations = blocks = carnival = staff = prompt = prizeUi = ticketBoard = crowd = spin = promptRail = null;
     audio = bots = walkers = motes = power = disco = fame = shelf = lit = life = invited = null;
     arcadeScene.input = arcadeScene.debug = null;
     return { targets: count };
@@ -2640,7 +2938,17 @@
 
   const arcadeScene = BL.deferred.scene("arcade", {
     // Voice zone: the Arcade group, which its mouth on the island shares (`arcade`).
-    voiceZone: "arcade.hall",
+    voiceZone: "arcade.hall", guideTo,
+    get arcadeDisplays() { return inArena ? null : displays; },
+    get arcadeTickets() { return shownTickets(); },
+    get arcadeShow() { return armed && ghosts?.hunting ? "ghost" : spin && (spin.t >= 0 || spin.hold > 0) ? "wheel" : null; },
+    get arcadeEnd() { return armed && ghosts?.inHunt ? leaveHunt : spin?.t >= 0 ? finishSpin : null; },
+    get arcadeEndNote() {
+      return armed ? "You’ll leave the hunt and return to the hallway. Other hunters can keep playing."
+        : "Keep your prize and any bonuses already earned. You’ll skip the remaining chances for bonus tickets.";
+    },
+    get arcadeExhibit() { return this.arcadeShow === "wheel" ? spin.exhibit : null; },
+    get arcadeScore() { return !armed && spin.hold > 0 ? spin.value : -1; },
     id: "arcade", buildSteps: () => AM.buildSteps(), enter, enterSteps, update, overlay, onDonation, onKey, renderOpts: RENDER_OPTS, stay, leave, stats, liveGeometry,
     // The address followed the visitor between the hall and the arena (router.js `follow`).
     routed(place) { spotPlace = place === ARENA_PLACE ? ARENA_PLACE : ""; },

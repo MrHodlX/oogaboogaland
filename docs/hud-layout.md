@@ -78,6 +78,9 @@ other invitations in place. Select the host to see the title and **Not now**, or
   In Valhodl, where the menu runs along the foot of the view with a mouse, the stack stands over that menu and the
   boat's hull.
 - **Top right**, the rail, left to right:
+  - **End game** during an arcade game, for the player only. The confirmation uses the game’s carved
+    name and artwork, explains the effect on other players, and focuses **Keep playing** in gold. The dark stone
+    **End game** button confirms the exit.
   - Sign in, a primary button as tall as the others, shown only while signed out where the page has a backend;
     on a phone (720px or narrower) its icon alone
   - a live player's microphone: grey before voice, where a press joins it, then green while open, filling with their
@@ -159,6 +162,24 @@ other invitations in place. Select the host to see the title and **Not now**, or
   button is. A driven gorilla has Beat chest in the same spot outside gorilla-combat games; in those games the touch button is hidden and C still works. Lifting another finger leaves the attack held. In the Hub, release Hit! for each cut. In Valhodl, Hit! uses the weapon selected in the yard
   or the halls. Both buttons rise with the stick over an open drawer. Ooga Orbit and
   Ooga Drop keep the right stick, which flies them.
+
+## Ooga Arcade
+
+**Games** opens the floor guide. Each listing marks a destination, with a pointer to the
+stairs for a game on the other level. With live play available the main menu also opens
+the guide from other places. Live rows show the machine and the player's public name.
+In the hall, **Find** marks that machine. Walk up to see its moving parts or the playfield
+on the cabinet glass. The visitor keeps control of the camera. A wide retro view fits
+the glass to the full height, with controls in the side margins. An upright phone fits
+the board to the width. Nearby Oogas stay in their actual positions in the hall.
+Immersive games keep their own camera. The midway HUD shows the next star and marks the previous release
+on a timing meter. The practice switch slows solo games and leaves scores and tickets unchanged.
+
+Most results reuse the game's title art. Midway and retro games replace the in-play counters with the final
+score, stars and ticket balance. Air Hockey puts each score under its player and omits ticket awards in a duel.
+The wheel shows its net payout in place while the player stays in the hall. Cloud Hopper shows level times
+and Block Frenzy shows team standings. Ghost Hunt keeps its custom victory and defeat banners and shows
+the hunters' podium only after a win.
 
 ## The look
 

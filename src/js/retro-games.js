@@ -49,6 +49,16 @@
   // The font's inks, one atlas row each; `TEXT` names the rows for `text` and `number`.
   const TEXT_INKS = [INK.bone, INK.banana, INK.red, INK.teal, INK.gold, INK.stone, INK.night, INK.leaf, INK.white, INK.sky, INK.pink, INK.ember, INK.lime, INK.violet];
   const TEXT = { bone: 0, banana: 1, red: 2, teal: 3, gold: 4, stone: 5, night: 6, leaf: 7, white: 8, sky: 9, pink: 10, ember: 11, lime: 12, violet: 13 };
+  // Tiny sight marks on the glass, including the live cabinet feed. Always
+  // paint the world over the guide where a moving hazard might cross it.
+  const brackets = (ctx, x, y, radius, ink) => {
+    ctx.fillStyle = ink;
+    for (let d = -1; d <= 1; d += 2) {
+      ctx.fillRect(x + d * radius, y - 2, 1, 5);
+      ctx.fillRect(x + d * (radius - 1), y - 2, 1, 1);
+      ctx.fillRect(x + d * (radius - 1), y + 2, 1, 1);
+    }
+  };
   const canvasOf = (w, h) => {
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
@@ -455,7 +465,16 @@
       setStreak(0);
       S.charge = 0;
     };
+    // Three carriers per wave. Bring a stranded Ooga down through the
+    // crossfire, then catch them on the ground to arm a golden throw.
+    const cargo = new Int16Array(3), dropX = new Float32Array(3), dropY = new Float32Array(3);
+    let rescued = 0;
     const startWave = (w) => {
+      if (w === 1) rescued = 0;
+      for (let j = 0; j < 3; j++) {
+        cargo[j] = (INV_ROWS - 1) * INV_COLS + 1 + j * 2 + ((w + j) & 1);
+        dropY[j] = -1;
+      }
       S.wave = w; status.round = w;
       for (let i = 0; i < INV_N; i++) { E.alive[i] = 1; E.dive[i] = 0; }
       S.left = INV_N; S.diving = 0; S.beat = 0; bounds();
@@ -472,6 +491,10 @@
       E.alive[i] = 0;
       const k = E.kind[i], diving = E.dive[i] !== 0, cx = E.x[i] + KIND_W[k] / 2, cy = E.y[i] + KIND_H[k] / 2;
       if (diving) { S.diving--; S.divers++; }
+      const passenger = cargo.indexOf(i);
+      if (passenger >= 0) {
+        dropX[passenger] = cx; dropY[passenger] = cy; cargo[passenger] = -1;
+      }
       setStreak(S.streak + 1);
       S.hits++;
       const pts = POINTS[k] * (diving ? 2 : 1) * status.mult;
@@ -542,7 +565,7 @@
     const finish = () => {
       phase = "done";
       setVerb();
-      status.note = `Waves ${S.cleared}/${WAVES} · divers ${S.divers} · mammoths ${S.mammoths}`;
+      status.note = `Waves ${S.cleared}/${WAVES} · rescued ${rescued} · divers ${S.divers} · mammoths ${S.mammoths}`;
       out.cue(S.won ? "big" : "buzzer");
       out.onEnd(status.score);
     };
@@ -734,6 +757,15 @@
         if (Math.abs(dx) > 0.05) S.walk += h;
       }
       stepCoconuts(h);
+      for (let j = 0; j < 3; j++) if (dropY[j] >= 0) {
+        const x = dropX[j], y = dropY[j] += h * 34;
+        if (S.alive && y >= PLAYER_Y - 3 && Math.abs(S.px + PW / 2 - x) <= PW / 2 + 3) {
+          dropY[j] = -1; rescued++;
+          addScore(100); pop(x, PLAYER_Y - 12, 100);
+          S.golden = 1; status.fire = true;
+          ring(x, PLAYER_Y, 9); out.cue("coin");
+        } else if (y > GROUND_Y) dropY[j] = -1;
+      }
       if (phase === "entry") {
         S.timer -= h;
         const k = Math.max(0, S.timer / ENTRY);
@@ -801,12 +833,37 @@
         const hit = S.mhit > 0, frame = (S.mwalk * 5 | 0) & 1;
         blit(ctx, hit && (S.clock * 20 | 0) % 2 ? art.mammothHit[frame] : art.mammoth[S.mdir > 0 ? 0 : 1][frame], S.mx, MAMMOTH_Y);
       }
+      if (phase === "play" && S.alive) {
+        // Match the two-coconut limit. A gold throw has its own slot.
+        let flying = 0, free = false;
+        for (let k = 0; k < COCONUTS; k++) {
+          if (!C.alive[k]) free = true;
+          else if (!C.gold[k]) flying++;
+        }
+        const x = Math.round(S.px + PW / 2), ink = S.golden ? INK.banana : INK.teal;
+        const armed = free && S.cool <= 0 && (S.golden || flying < IN_AIR);
+        for (let i = 0; i < IN_AIR; i++) {
+          ctx.fillStyle = flying + i < IN_AIR ? ink : INK.stoneDk;
+          ctx.fillRect(x - 5 + 6 * i, PLAYER_Y + PH, 4, 1);
+        }
+        if (armed) {
+          ctx.fillStyle = S.golden ? INK.gold : "#35756e";
+          for (let y = PLAYER_Y - 10; y >= 14; y -= 5) ctx.fillRect(x, y, 1, 2);
+          brackets(ctx, x, PLAYER_Y - 7, 3, ink);
+        }
+      }
       drawShields(ctx);
       const beat = (S.march / 5 | 0) & 1;
       for (let i = 0; i < INV_N; i++) {
         if (!E.alive[i]) continue;
         const frame = E.dive[i] ? (E.t[i] * 9 | 0) & 1 : beat;
         blit(ctx, art.kinds[E.kind[i]][frame], E.x[i], E.y[i]);
+        if (cargo.indexOf(i) >= 0) {
+          const x = Math.round(E.x[i] + KIND_W[E.kind[i]] / 2), y = Math.round(E.y[i] + KIND_H[E.kind[i]]);
+          ctx.fillStyle = INK.teal; ctx.fillRect(x - 3, y - 1, 6, 3);
+          ctx.fillStyle = INK.night; ctx.fillRect(x - 1, y, 2, 1);
+          brackets(ctx, x, y - 3, 7, INK.teal);
+        }
       }
       // Bombs big enough to see on a phone: a rock 3x3 lit on its top left, spit a pale drop on a trail.
       for (let b = 0; b < BOMBS; b++) {
@@ -824,6 +881,12 @@
         } else blit(ctx, art.nut[(C.y[k] / 6 | 0) & 3], C.x[k] - 2, C.y[k] - 2);
       }
       if (S.alive && !(S.inv > 0 && (S.clock * 12 | 0) % 2)) blit(ctx, art.ooga[S.throwT > 0 ? 2 : (S.walk * 8 | 0) & 1], S.px, PLAYER_Y);
+      for (let j = 0; j < 3; j++) if (dropY[j] >= 0) {
+        const x = Math.round(dropX[j]), y = Math.round(dropY[j]);
+        ctx.fillStyle = INK.teal; ctx.fillRect(x - 7, y - 8, 15, 2); ctx.fillRect(x - 5, y - 10, 11, 2);
+        ctx.fillStyle = INK.bone; ctx.fillRect(x - 5, y - 6, 1, 5); ctx.fillRect(x + 5, y - 6, 1, 5);
+        blit(ctx, art.ooga[2], x - 5, y - 3);
+      }
       // The golden coconut waiting in the Ooga's hands.
       if (S.alive && S.golden && S.throwT <= 0) blit(ctx, art.gold, S.px + 3, PLAYER_Y - 5);
       fx.draw(ctx);
@@ -875,7 +938,7 @@
     status.left = LIVES;
     return {
       kind: "invaders", name: "Coconut Invaders", aims: true, status,
-      help: "Drag, arrows or A and D move your Ooga; Space or tap throws. Eight hits in a row charge a golden coconut. Five waves.",
+      help: "Drag, arrows or A and D move your Ooga; Space or tap throws. Shoot marked carriers and catch the falling Oogas for a golden shot.",
       coach: ["A and D move, Space throws a coconut", "Drag to move, tap to throw"],
       stars: [1500, 3500, 6500], tickets: (score) => Math.floor(score / 130),
       get playing() { return phase !== "idle" && phase !== "done"; },
@@ -1082,7 +1145,24 @@
     const px = (c) => SN_X + (c % SN_COLS) * SN_CELL;
     const py = (c) => SN_Y + ((c / SN_COLS) | 0) * SN_CELL;
     const shadowed = (c) => { for (let i = 0; i < SN_FALLS; i++) if (FA.t[i] > 0 && FA.cell[i] === c) return true; return false; };
-    const open = (c) => !occ[c] && !haz[c] && c !== S.nut && c !== S.gold && !shadowed(c);
+    // A delivery shortens the tail. Fill each nest once before another circuit.
+    const nests = [3 * SN_COLS + 4, 3 * SN_COLS + 21, 13 * SN_COLS + 4, 13 * SN_COLS + 21];
+    let load = 0, filled = 0, delivered = 0;
+    const open = (c) => !occ[c] && !haz[c] && c !== S.nut && c !== S.gold && !shadowed(c) && nests.indexOf(c) < 0;
+    const deliver = (c) => {
+      const i = nests.indexOf(c);
+      if (!load || i < 0 || filled & 1 << i) return;
+      filled |= 1 << i;
+      const full = filled === 15, pts = 15 * load * load + (full ? 200 : 0);
+      status.score += pts; delivered += load;
+      if (full) { filled = 0; S.lives = Math.min(SN_LIVES, S.lives + 1); }
+      for (let n = 0; n < load && S.len > SN_LEN; n++) { occ[seg(S.len - 1)] = 0; S.len--; }
+      S.pace = Math.max(0, S.pace - load); S.tailFrom = -1; S.dashCool = 0;
+      pop(px(c), py(c) - 8, pts, 1);
+      fx.spawn(px(c) + 3, py(c) + 3, 14, 50, SNS_BANANA, SNS_GOLD + 1, 0.5);
+      cue(full ? "big" : "coin"); J.flash(INK.teal, full ? 0.4 : 0.12);
+      load = 0;
+    };
     // How many of a cell's four sides are wall, hazard or snake.
     const walled = (c) => {
       const x = c % SN_COLS, y = (c / SN_COLS) | 0;
@@ -1225,7 +1305,7 @@
     };
     const crash = (why) => {
       if (S.demo) { demo(); return; }
-      S.lives--;
+      S.lives--; load = 0;
       phase = "dead"; S.timer = SN_DEAD; S.bonkT = 0.18; S.pop = 0; S.payT = 0; S.every = Math.min(0.05, 0.7 / S.len);
       S.move = 1; S.pend = S.qn = 0; S.chainT = S.dash = S.dashCool = 0;
       setChain(0);
@@ -1258,6 +1338,7 @@
       setChain(S.chainT > 0 ? S.streak + 1 : 1);
       const pts = (gold ? SN_GOLD : SN_NUT) * status.mult;
       status.score += pts; S.pace++;
+      load = Math.min(4, load + (gold ? 2 : 1));
       pop(x, y - (gold ? 12 : 8), pts, gold ? 1 : 0);
       if (gold) {
         S.golds++; S.grow += SN_GOLD_GROW; S.gold = -1; S.chainT = S.chainMax; S.dash = S.dashCool = 0;
@@ -1291,6 +1372,7 @@
       if (S.len > S.longest) S.longest = S.len;
       if (c === S.nut) S.pend = 1;
       else if (c === S.gold) S.pend = 2;
+      else if (!S.demo && load) deliver(c);
     };
     // The demo's steering: of straight on, left and right, the open way nearest the coconut, keeping out of pockets.
     const steer = () => {
@@ -1355,7 +1437,7 @@
     const finish = () => {
       phase = "done";
       setVerb();
-      status.note = `Coconuts ${S.nuts} · golden ${S.golds} · longest ${S.longest}`;
+      status.note = `Delivered ${delivered} · coconuts ${S.nuts} · golden ${S.golds} · longest ${S.longest}`;
       cue(S.won ? "big" : "buzzer");
       out.onEnd(status.score);
     };
@@ -1516,6 +1598,37 @@
         ctx.globalAlpha = 1;
         if (FA.t[i] < 0.4 && (S.clock * 12 | 0) & 1) { ctx.fillStyle = INK.ember; ctx.fillRect(x, y, 6, 1); ctx.fillRect(x, y + 5, 6, 1); ctx.fillRect(x, y + 1, 1, 4); ctx.fillRect(x + 5, y + 1, 1, 4); }
       }
+      if (phase === "play") {
+        for (let i = 0; i < nests.length; i++) {
+          const c = nests[i], x = px(c), y = py(c), done = filled & 1 << i;
+          ctx.fillStyle = INK.night; ctx.fillRect(x - 1, y - 1, 8, 8);
+          ctx.fillStyle = done ? INK.ochre : INK.teal;
+          ctx.fillRect(x - 1, y + 2, 8, 2); ctx.fillRect(x, y + 4, 6, 2);
+          ctx.fillStyle = done ? INK.banana : INK.night; ctx.fillRect(x + 1, y + 2, 4, 2);
+          ctx.fillStyle = done ? INK.gold : INK.white;
+          ctx.fillRect(x + 2, y + (done ? 0 : -1), 2, 2);
+          if (!done && load) brackets(ctx, x + 3, y + 2, 5, INK.banana);
+        }
+        // A preview of the turn queue. Stop at the board edge or a blocked
+        // cell. A moving tail may vacate its square on the next step.
+        let x = seg(0) % SN_COLS, y = seg(0) / SN_COLS | 0, d = S.dir;
+        for (let k = 0; k < 4; k++) {
+          if (k < S.qn) d = Q[k];
+          const nx = x + SN_DX[d], ny = y + SN_DY[d], c = ny * SN_COLS + nx;
+          if (nx < 0 || ny < 0 || nx >= SN_COLS || ny >= SN_ROWS ||
+              haz[c] === 1 || (haz[c] === 2 && pitLit(c)) || (occ[c] && !(k === 0 && !S.grow && c === seg(S.len - 1)))) {
+            ctx.fillStyle = INK.red;
+            ctx.fillRect(SN_X + x * SN_CELL + 2 + SN_DX[d] * 3 - Math.abs(SN_DY[d]),
+              SN_Y + y * SN_CELL + 2 + SN_DY[d] * 3 - Math.abs(SN_DX[d]), 2 + Math.abs(SN_DY[d]) * 2, 2 + Math.abs(SN_DX[d]) * 2);
+            break;
+          }
+          if (c === S.nut || c === S.gold) break;
+          x = nx; y = ny;
+          ctx.fillStyle = k < S.qn ? INK.banana : k < 2 ? INK.teal : "#397f7a";
+          ctx.fillRect(px(c) + 2, py(c) + 2, 2, 2);
+        }
+        if (S.nut >= 0) brackets(ctx, px(S.nut) + 3, py(S.nut) + 2, 5, INK.banana);
+      }
       if (S.nut >= 0) blit(ctx, art.nut, px(S.nut), py(S.nut) - ((S.clock * 3 | 0) & 1));
       if (S.gold >= 0 && (S.goldT > 1.5 || (S.clock * 10 | 0) & 1)) {
         const x = px(S.gold), y = py(S.gold), s = (S.clock * 8 | 0) & 3;
@@ -1547,6 +1660,10 @@
       // The last ten seconds blink red.
       if (status.left > 10 || phase !== "play" || (S.clock * 4 | 0) & 1) number(ctx, status.left, 102, 1, status.left <= 10 ? TEXT.red : TEXT.bone, 1, 0, 2);
       for (let k = 0; k < S.lives - S.paid; k++) blit(ctx, art.life, W - 8 - k * 7, 3);
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i < load ? INK.banana : INK.rule; ctx.fillRect(8 + 7 * i, 115, 5, 4);
+        ctx.fillStyle = filled & 1 << i ? INK.gold : INK.teal; ctx.fillRect(124 + 7 * i, 115, 5, 4);
+      }
       // The dash meter in the rim's foot: white draining while it dashes, ochre filling as it recharges, then banana.
       const m = S.dash > 0 ? S.dash / SN_DASH_S : S.dashCool > 0 ? 1 - S.dashCool / SN_DASH_COOL : 1;
       ctx.fillStyle = S.dash > 0 ? INK.white : S.dashCool > 0 ? INK.ochre : (S.clock * 3 | 0) & 1 ? INK.banana : INK.gold;
@@ -1580,7 +1697,7 @@
     status.left = SN_TIME;
     return {
       kind: "snake", name: "Banana Snake", aims: true, status,
-      help: "The arrows or W A S D steer the snake, a swipe on a touch screen; Space or tap dashes. Chain coconuts, never bite your tail.",
+      help: "The arrows or W A S D steer the snake, a swipe on a touch screen; Space or tap dashes. Deliver up to four to each teal nest. Fill all four for a life.",
       coach: ["Arrows steer, Space dashes", "Swipe to steer, tap to dash"],
       stars: [450, 1100, 2900], tickets: (score) => Math.floor(score / 70),
       get playing() { return phase !== "idle" && phase !== "done"; },
@@ -1590,6 +1707,7 @@
         wipe(); fx.clear(); J.reset(); PN.t.fill(0);
         S.demo = 0; phase = "play";
         status.score = 0; status.left = SN_TIME; status.round = 1; status.note = ""; status.meter = -1; status.target = 0;
+        load = filled = delivered = 0;
         S.lives = SN_LIVES; S.t = 0; S.event = 0; S.stage = 1; S.pace = 0; S.nuts = S.golds = S.won = S.paid = 0; S.bannerT = 0;
         S.dash = S.dashCool = 0; S.goldNext = SN_GOLD_FIRST;
         setChain(0);
@@ -1811,7 +1929,11 @@
       };
       // The coconut in someone's hands: on the Ooga's club (it serves with Space, or by itself after a moment), or the
       // rival's, which walks a little way and serves.
+      // A bank through the lit stretch of wall shocks the rival and
+      // doubles damage if the same shot scores. A return discharges it.
+      let bank = false, stun = 0;
       const toServe = (who) => {
+        bank = false; stun = 0;
         S.on = 1; S.fire = S.weak = S.last = 0; TR.n = 0;
         setRally(0);
         phase = who === 1 ? "serve" : "rserve";
@@ -1843,6 +1965,10 @@
         out.cue("swish", 0.45);
       };
       const wall = (x) => {
+        if (!bank && S.vy < 0 && S.last === 1 && Math.abs(S.by - NET_Y) <= 16) {
+          bank = true; stun = 0.42; S.fire = 1;
+          ring(x, S.by, 10); out.cue("clang"); J.flash(INK.teal, 0.2);
+        }
         fx.spawn(x, S.by, 3, 25, P_STONE, P_STONE + 1, 0.3);
         out.cue("clack", 0.45);
       };
@@ -1877,6 +2003,7 @@
         think();
       };
       const hitRival = () => {
+        bank = false; stun = 0;
         const r = S.rival, smash = S.rSmash === 1, u = Math.max(-1, Math.min(1, (S.bx - S.rx) / (RV_W[r] / 2 + BALL_R)));
         S.speed = Math.min(SPEED_MAX, S.speed + SPEED_UP);
         const v = S.speed * RV_HIT[r] * (smash ? RIVAL_SMASH_K : 1), a = u * MAX_TILT;
@@ -1929,7 +2056,7 @@
       // multiplier, twice off a smash.
       const pointWon = () => {
         const smash = S.fire === 1, pts = 150 * status.mult * (smash ? 2 : 1);
-        S.on = 0; S.points++; S.hearts--; S.rHit = 0.9;
+        S.on = 0; S.points++; S.hearts = Math.max(0, S.hearts - (bank ? 2 : 1)); S.rHit = 0.9;
         status.target = S.hearts;
         addScore(pts);
         pop(S.bx, PONG_TOP + 5, pts);
@@ -1984,6 +2111,7 @@
       // wants to; otherwise it drifts back toward the middle, following the coconut a little.
       const stepRival = (h) => {
         const r = S.rival, half = RV_W[r] / 2;
+        if (stun > 0) { stun -= h; S.rv = 0; return; }
         let top = RV_SPEED[r];
         if (S.out > 0 || S.enter > 0) { S.rv = 0; return; }
         if (phase === "rally" && S.vy < 0) {
@@ -2164,7 +2292,7 @@
       status.left = PONG_LIVES; status.target = RV_HEARTS[0];
       return {
         kind: "pong", name: "Ooga Pong", aims: true, status,
-        help: "Drag, arrows or A and D move your Ooga; the club's ends angle the coconut. Space or tap smashes as it lands. Beat four rivals.",
+        help: "Drag, arrows or A and D move your Ooga; the club's ends angle the coconut. Space or tap smashes. Bank off a teal rail to stun your rival and score two hearts.",
         coach: ["A and D move, Space smashes as it lands", "Drag to move, tap Smash as it lands"],
         stars: [1500, 5500, 12000], tickets: (score) => Math.floor(score / 375),
         get playing() { return phase !== "idle" && phase !== "done"; },
@@ -2194,8 +2322,33 @@
           drawTorches(ctx);
           if (phase === "idle") { drawAttract(ctx); return; }
           if (S.vsT > 0 && S.vsT < VS_S - VS_WAIT) drawVs(ctx);
+          if (phase === "rally" || phase === "serve") {
+            for (let d = -1; d <= 1; d += 2) {
+              const x = d < 0 ? COURT_L : COURT_R - 1;
+              ctx.fillStyle = bank ? INK.banana : INK.teal;
+              ctx.fillRect(x, NET_Y - 16, 1, 33);
+              for (let k = -2; k <= 2; k++) {
+                const y = NET_Y + k * 7;
+                ctx.fillRect(x - d, y - 2, 1, 5); ctx.fillRect(x - d * 2, y - 1, 1, 3);
+              }
+            }
+            if (stun > 0) text(ctx, "STUN", Math.round(S.rx) - 12, RIVAL_FACE + 4, TEXT.gold);
+          }
           J.begin(ctx);
           if (S.ban && (S.banT > 2 || (S.clock * 8 | 0) % 2)) blit(ctx, art.banana, S.banX, S.banY + Math.round(Math.sin(S.clock * 3)));
+          if (phase === "rally" && S.vy > 0 && S.by <= PLAYER_FACE - BALL_R) {
+            const y = PLAYER_FACE - BALL_R;
+            predict(y);
+            const x = Math.round(S.cross);
+            const covered = Math.abs(x - S.px) < CLUB_W / 2 + BALL_R;
+            const now = covered && S.recover <= 0 && (y - S.by) <= S.vy * SWING;
+            ctx.fillStyle = covered ? "#35756e" : "#9c5335";
+            for (let j = Math.ceil(S.by) + 5; j < y; j += 4) {
+              predict(j);
+              ctx.fillRect(Math.round(S.cross), j, 1, 2);
+            }
+            brackets(ctx, x, y - 3, 5, now ? INK.banana : covered ? INK.teal : INK.ember);
+          }
           drawRival(ctx);
           drawBall(ctx);
           drawOoga(ctx);
@@ -2233,7 +2386,7 @@
   // a close shave, and caves reached in a row without losing an Ooga multiply what a cave pays. Each crossing runs
   // against the clock under the field, and the time left pays at the cave. Three Oogas, one more at MS_EXTRA_AT;
   // three herds; lose them all and it is over.
-  // Act hops forward (never back), `aim.steps` steps aside a column a press, and a held key keeps stepping.
+  // Act hops forward, Down retreats, `aim.steps` steps aside a column a press, and a held key keeps stepping.
   const MS_ROWS = 13, MS_PER = 6, MS_LANE = 8, MS_Y0 = 107, MS_MID = 6, MS_HOME = 12, MS_PW = 7, MS_START_X = 76, MS_SIDE = 8;
   const MS_HOP_T = 0.1, MS_SIDE_T = 0.07, MS_REPEAT = 0.24, MS_REPEAT_EVERY = 0.12, MS_TIME = 25, MS_LIVES = 3, MS_EXTRA_AT = 6000, MS_LEVELS = 3;
   const MS_DEAD_S = 1.1, MS_HOME_S = 0.35, MS_CLEAR_S = 2, MS_OVER_S = 1.8, MS_BANNER = 1.6, MS_CLOSE_S = 0.3, MS_SHAVE = 3, MS_DIVE = 5, MS_GAP = 17;
@@ -2396,7 +2549,7 @@
     // crossing `shaved`, a bit a row, so a lane's shave pays once a crossing), the crossing's `time`, the
     // phase's `timer`, the level's banner, how the last Ooga went down and where, the lanes' own clock `lt`, and
     // the run's tally.
-    const S = { x: MS_START_X, row: 0, hopT: 0, side: 0, offX: 0, offY: 0, far: 0, steps: 0, holdT: 0, banana: 0, closeT: 0, shaved: 0, time: MS_TIME, timer: 0, banner: 0,
+    const S = { x: MS_START_X, row: 0, hopT: 0, side: 0, offX: 0, offY: 0, far: 0, steps: 0, stepsY: 0, holdT: 0, banana: 0, closeT: 0, shaved: 0, time: MS_TIME, timer: 0, banner: 0,
       dead: 0, how: 0, dx: 0, dy: 0, lt: 0, clock: 0, lives: MS_LIVES, level: 1, streak: 0, extra: 0, won: 0, seed: 0, homes: 0, bananas: 0 };
     // The stampede (`state` 0 waiting, 1 warning, 2 running), the python on the stones, the golden coconut in a cave
     // and the banana bunch on a log.
@@ -2502,9 +2655,13 @@
       return near;
     };
 
+    // Either winch lowers a bridge, once per crossing. At full speed
+    // it is enough time to cross, but not enough to wait for a free cave.
+    let bridge = -1, bridgeT = 0;
     const respawn = () => {
+      bridge = -1; bridgeT = 0;
       S.row = 0; S.x = MS_START_X; S.hopT = S.offX = S.offY = 0; S.far = 0; S.time = MS_TIME; S.dead = 0; S.banana = 0; S.closeT = 0;
-      S.steps = aim.steps; S.holdT = 0; S.shaved = 0;
+      S.steps = aim.steps; S.stepsY = aim.stepsY; S.holdT = 0; S.shaved = 0;
       phase = "play";
       setVerb();
       fx.spawn(S.x + 3.5, msRowY(0) + 6, 6, 22, M_LEAF, M_LEAF + 1, 0.4);
@@ -2603,6 +2760,13 @@
     const landed = () => {
       const r = S.row;
       if (r > S.far) { S.far = r; addScore(10); }
+      if (r === MS_MID && bridge < 0) {
+        const x = S.x + MS_PW / 2;
+        if (Math.abs(x - 48) <= 5 || Math.abs(x - 112) <= 5) {
+          bridge = x < W / 2 ? 48 : 112; bridgeT = 3.5;
+          out.cue("roll"); out.popup("Bridge down!", true);
+        }
+      }
       if (r === MS_HOME) {
         const cx = S.x + 3.5;
         for (let c = 0; c < CV.length; c++) {
@@ -2655,6 +2819,7 @@
       if (r >= 1 && r <= 5) { if (beastNear(r) === 2) down(MS_TRAMPLE); return; }
       if (r === MS_MID) { if (SN.on && S.x + 1 < SN.x + 13 && S.x + MS_PW - 1 > SN.x + 1) down(MS_BITE); return; }
       if (r < 7 || r > 11) return;
+      if (bridgeT > 0 && Math.abs(S.x + MS_PW / 2 - bridge) <= 6) return;
       const o = floatAt(r);
       if (o < 0) { down(MS_SPLASH); return; }
       S.x += LN.v[r] * h;
@@ -2686,6 +2851,17 @@
         pop(S.x + 3.5, msRowY(S.row) - 3, pts);
         fx.spawn(S.x + 3.5, msRowY(S.row) + 4, 8, 40, M_STONE, M_GOLD + 1, 0.4);
         out.cue("swish", 0.7);
+      }
+      // One row of retreat per downward gesture. The furthest-row and
+      // close-shave records survive it, so a second crossing cannot pay twice.
+      if (S.stepsY !== aim.stepsY) {
+        const retreat = aim.stepsY > S.stepsY;
+        S.stepsY = aim.stepsY;
+        if (retreat && S.row > 0) {
+          S.row--; S.offX = 0; S.offY = -MS_LANE; S.hopT = MS_HOP_T; S.side = 0;
+          out.cue("flip", 0.4);
+          return;
+        }
       }
       // A step aside: one a press (a queue of two at most), and while a key is held, again and again.
       let d = aim.steps - S.steps;
@@ -2738,6 +2914,7 @@
       if (phase === "play") {
         S.banner = Math.max(0, S.banner - h);
         stepBonus(h);
+        bridgeT = Math.max(0, bridgeT - h);
         stepOoga(h);
         return;
       }
@@ -2894,8 +3071,8 @@
     status.left = MS_LIVES;
     return {
       kind: "stampede", name: "Mammoth Stampede", aims: true, status,
-      help: "Space or tap hops forward; A and D, the arrows or a swipe step aside. Ride logs and turtles into the five caves. Three herds.",
-      coach: ["Space hops, A and D step aside", "Tap hops, swipe steps aside"],
+      help: "Space or tap hops forward. Steer sideways or press Down or swipe down to retreat. Reach all five caves. Use a winch on the island to lower a bridge for 3.5 seconds.",
+      coach: ["Space hops, A/D dodge, Down retreats", "Tap hops, swipe sideways or back"],
       stars: [800, 2500, 9000], tickets: (score) => Math.floor(score / 300),
       get playing() { return phase !== "idle" && phase !== "done"; },
       get seed() { return S.seed; },
@@ -2926,6 +3103,32 @@
         drawCaves(ctx);
         drawWarn(ctx);
         drawLanes(ctx);
+        if (phase === "play") {
+          if (bridge < 0) for (let x = 48; x <= 112; x += 64) {
+            const y = msRowY(MS_MID);
+            ctx.fillStyle = INK.night; ctx.fillRect(x - 6, y, 12, 8);
+            ctx.fillStyle = INK.teal; ctx.fillRect(x - 5, y + 5, 10, 2);
+            ctx.fillStyle = INK.white; ctx.fillRect(x - 1, y + 2, 2, 3);
+            ctx.fillStyle = INK.banana; ctx.fillRect(x - 2, y, 4, 3);
+          }
+          if (bridgeT > 0) {
+            const y = msRowY(11);
+            ctx.fillStyle = INK.ochre; ctx.fillRect(bridge - 5, y, 10, MS_LANE * 5);
+            for (let j = 0; j < MS_LANE * 5; j += 4) {
+              ctx.fillStyle = INK.gold; ctx.fillRect(bridge - 6, y + j, 12, 2);
+              ctx.fillStyle = INK.night; ctx.fillRect(bridge - 6, y + j + 2, 12, 1);
+            }
+            ctx.fillStyle = bridgeT < 1 ? INK.red : INK.teal;
+            ctx.fillRect(bridge + 7, y, 2, Math.ceil(bridgeT * MS_LANE * 5 / 3.5));
+          }
+          for (let r = 1; r < MS_HOME; r++) {
+            if (r === MS_MID || !LN.v[r] || (HD.state && HD.row === r)) continue;
+            const dir = LN.v[r] > 0 ? 1 : -1, x = dir > 0 ? 2 : W - 3, y = msRowY(r) + 3;
+            ctx.fillStyle = r > MS_MID ? INK.sky : INK.banana;
+            for (let k = -2; k <= 2; k++) ctx.fillRect(x + dir * (2 - Math.abs(k)), y + k, 1, 1);
+          }
+          if (!S.hopT) brackets(ctx, Math.round(S.x) + 3, msRowY(S.row + 1) + 4, 5, INK.teal);
+        }
         if (SN.on) ctx.drawImage(art.snake[SN.dir > 0 ? 0 : 1][(S.lt * 5 | 0) & 1].canvas, Math.round(SN.x), msRowY(MS_MID) + 3);
         drawHerd(ctx);
         if (phase !== "idle") { drawOoga(ctx); drawFx(ctx); }
@@ -3158,6 +3361,9 @@
     // A gate at the right edge: its kind by the cave's odds, its gap where the last one's can be reached from, and
     // what it carries: a banana on its centre line or a bunch by a lip, a line of bananas from the last gate, or
     // the cave's golden coconut down by the lava between the two.
+    // Fork gates trade a high protective bubble for a low cache of points.
+    const fork = new Uint8Array(FL_GATES);
+    let bubble = false;
     const spawnGate = () => {
       const c = FL_CAVES[S.zone], k = S.zoneGates;
       let i = 0;
@@ -3171,7 +3377,8 @@
       const cx = W + 4 + FL_COL / 2, back = S.spacing;
       if (k === S.goldAt) nana(cx - back / 2, FL_LAVA - 10, 2);
       else if (k > 0 && R.chance(0.45)) for (let n = 1; n <= 3; n++) nana(cx - back + back * n / 4, S.lastGy + (y - S.lastGy) * n / 4, 0);
-      if (kind !== 1) {
+      fork[i] = k % 3 === 0 && kind !== 2 ? 1 : 0;
+      if (kind !== 1 && !fork[i]) {
         if (S.zone > 0 && R.chance(0.35)) nana(cx, y + (R.chance(0.5) ? -1 : 1) * (half - 7), 1);
         else if (R.chance(0.65)) nana(cx, y, 0);
       }
@@ -3201,6 +3408,11 @@
     // A hurt: bone (0), lava (1) or fire (2). The streak breaks, a life goes, and the ptero is thrown up (hard off
     // the lava) and untouchable a moment; the last life sends it tumbling into the lava.
     const hurt = (how) => {
+      if (bubble) {
+        bubble = false; S.inv = FL_INV; S.vy = how === 1 ? -175 : Math.min(S.vy, -70);
+        ring(FL_PX, S.py, 14); out.cue("crack"); J.flash(INK.teal, 0.25);
+        return;
+      }
       S.lives--; status.left = S.lives; S.hits++; S.clean = 0;
       setStreak(0);
       fx.spawn(FL_PX, S.py, 16, 60, FLS_FEATHER, FLS_FEATHER + 1, 0.8);
@@ -3264,7 +3476,12 @@
       G.passed[i] = 1; S.passed++;
       const cx = G.x[i] + FL_COL / 2, y = G.y[i];
       if (!G.broke[i] && !G.ghost[i]) {
-        if (Math.abs(S.py - y) <= FL_BULL) {
+        if (fork[i] && Math.abs(S.py - y) > FL_BULL) {
+          const high = S.py < y, pts = high ? FL_PTS.gate : 75 * status.mult;
+          if (high) bubble = true;
+          status.score += pts; pop(cx, S.py - 8, pts); ring(cx, S.py, 10);
+          out.cue(high ? "bell" : "big"); setStreak(0);
+        } else if (Math.abs(S.py - y) <= FL_BULL) {
           setStreak(S.streak + 1);
           S.bulls++;
           const pts = (FL_PTS.gate + FL_PTS.bull) * status.mult;
@@ -3444,6 +3661,22 @@
       for (let i = 0; i < FL_GATES; i++) {
         if (!G.alive[i]) continue;
         const x = Math.round(G.x[i]), yt = Math.round(G.y[i] - G.gap[i] / 2), yb = Math.round(G.y[i] + G.gap[i] / 2), cap = G.kind[i] === 2 ? art.jaw : art.knob, inset = (cap[0].w - FL_COL) >> 1;
+        if (phase === "fly" && !G.passed[i] && !G.broke[i] && !G.ghost[i]) {
+          const mid = Math.round(G.y[i]), cx = x + FL_COL / 2;
+          if (fork[i]) {
+            const dy = Math.round(G.gap[i] / 4);
+            ctx.fillStyle = INK.teal;
+            for (let d = -1; d <= 1; d += 2) {
+              ctx.fillRect(cx + d * 4, mid - dy - 2, 1, 5); ctx.fillRect(cx - 2, mid - dy + d * 4, 5, 1);
+              ctx.fillRect(cx + d * 3, mid - dy - 3, 1, 7);
+            }
+            ctx.fillStyle = INK.white; ctx.fillRect(cx - 1, mid - dy - 2, 2, 2);
+            ctx.fillStyle = INK.gold; ctx.fillRect(cx - 4, mid + dy - 2, 9, 5); ctx.fillRect(cx - 2, mid + dy - 4, 5, 9);
+            ctx.fillStyle = INK.banana; ctx.fillRect(cx - 2, mid + dy - 2, 5, 5);
+          } else brackets(ctx, cx, mid, 6, INK.teal);
+          ctx.fillStyle = INK.banana;
+          ctx.fillRect(cx - 1, mid - 1, 2, 2);
+        }
         if (G.broke[i] & 1) ctx.drawImage(art.col, 0, FL_COL_H - 6, FL_COL, 6, x, FL_TOP, FL_COL, 6);
         else {
           const len = yt - cap[1].h + 1 - FL_TOP;
@@ -3567,7 +3800,7 @@
     };
 
     const reset = () => {
-      G.alive.fill(0); N.alive.fill(0); F.state.fill(0); PN.t.fill(0); RG.t.fill(0);
+      bubble = false; G.alive.fill(0); N.alive.fill(0); F.state.fill(0); PN.t.fill(0); RG.t.fill(0);
       fx.clear(); embers.clear(); J.reset();
       S.py = 60; S.vy = 0; S.flapT = 1; S.inv = S.hurtT = S.bonkT = 0; S.scroll = 0; S.zone = 0; S.banner = 0; S.landed = 0;
       S.speed = 0; S.lastGy = 60;
@@ -3578,7 +3811,7 @@
     status.left = FL_LIVES;
     return {
       kind: "flap", name: "Ptero Flap", aims: true, taps: true, status,
-      help: "Space or tap flaps. Fly the bone gates through five caves to the nest; dead centre is a bullseye, and bullseyes in a row multiply.",
+      help: "Space or tap flaps. At split gates fly high for a shield, low for points or through the centre to chain bullseyes.",
       coach: ["Space flaps: through the bone gates", "Tap to flap through the bone gates"],
       stars: [600, 1400, 3500], tickets: (score) => Math.floor(score / 110),
       get playing() { return phase !== "idle" && phase !== "done"; },
@@ -3621,12 +3854,27 @@
           return;
         }
         J.begin(ctx);
+        if (phase === "fly") {
+          // A short trail ahead under gravity if the player skips the next flap.
+          ctx.fillStyle = INK.sky;
+          let y = S.py, v = S.vy;
+          for (let k = 1; k <= 48; k++) {
+            v = Math.min(FL_FALL, v + FL_GRAV * STEP);
+            y += v * STEP;
+            if (y - FL_HH < FL_CEIL || y + FL_HH > FL_LAVA) break;
+            if (k >= 24 && k % 8 === 0) ctx.fillRect(Math.round(FL_PX + S.speed * STEP * k), Math.round(y), 1, 1);
+          }
+        }
         drawGates(ctx);
         flTile(ctx, art.ceil, S.scroll, 10);
         drawNest(ctx);
         drawNanas(ctx);
         drawFires(ctx);
         drawPtero(ctx);
+        if (bubble && flying()) {
+          ctx.fillStyle = INK.teal;
+          for (let i = 0; i < 28; i++) ctx.fillRect(FL_PX + Math.round(Math.cos(i * FL_TAU / 28) * 12), Math.round(S.py + Math.sin(i * FL_TAU / 28) * 11), 2, 1);
+        }
         drawChicks(ctx);
         flTile(ctx, art.lava[(S.clock * 8 | 0) & 3], S.scroll, FL_LAVA - 3);
         embers.draw(ctx);
@@ -3835,7 +4083,18 @@
     };
     const power = () => { const u = R.next(); return u < 0.36 ? BK_P_TRIPLE : u < 0.7 ? BK_P_TUSK : BK_P_FIRE; };
     // A rock broken: its points times the chain's multiplier, chips, a number, what it drops, and an ember's blast.
+    // Each wall has a pair of keystones. Break both to stop the
+    // advancing ceiling and burn a path through the remaining bricks.
+    let keyL = -1, keyR = -1;
     const destroy = (k) => {
+      if (k === keyL || k === keyR) {
+        if (k === keyL) keyL = -1;
+        else keyR = -1;
+        if (keyL < 0 && keyR < 0) {
+          S.creepT += 8; S.fire = BK_FIRE_S; status.fire = true;
+          out.popup("Wall stopped · fire!", true); out.cue("ding"); J.flash(INK.teal, 0.3);
+        } else out.cue("chirp");
+      }
       const kind = KIND[k], r = Math.floor(k / BK_COLS), c = k - r * BK_COLS, cx = BK_X0 + c * BK_PX + BK_BW / 2, cy = S.fy + r * BK_PY + BK_BH / 2;
       KIND[k] = 0; HP[k] = 0; FUSE[k] = 0;
       if (kind !== BK_BONE) S.left--;
@@ -3899,9 +4158,10 @@
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const k = r * BK_COLS + c; if (KIND[k] && hit(k, i)) bounce = 1; }
       return bounce;
     };
-    // Up at angle `a` from straight up (plus a touch of the seeded draw, so no path repeats) at speed `sp`.
-    const angleTo = (i, a, sp) => {
-      a += (R.next() - 0.5) * BK_JITTER;
+    // Seeded variation on returns keeps paths from repeating. An aimed
+    // launch uses the angle the player saw on the guide.
+    const angleTo = (i, a, sp, aimed = false) => {
+      if (!aimed) a += (R.next() - 0.5) * BK_JITTER;
       B.sp[i] = sp; B.vx[i] = sp * Math.sin(a); B.vy[i] = -sp * Math.cos(a);
     };
     // Off the log at `o` (-1 its left end, 1 its right): never straight up, so a coconut caught in the middle keeps
@@ -4058,7 +4318,7 @@
     };
     const ready = () => {
       B.alive.fill(0); B.pierce.fill(0);
-      B.alive[0] = 1; B.x[0] = S.lx; B.y[0] = BK_LOG_Y - BK_BALL; S.auto = BK_AUTO;
+      B.alive[0] = 1; B.x[0] = S.lx; B.y[0] = BK_LOG_Y - BK_BALL; S.auto = BK_AUTO; S.stick = 0;
       phase = "ready";
       setVerb();
     };
@@ -4066,6 +4326,13 @@
       const L = BK_WALLS[w - 1];
       S.wall = w; status.round = w;
       KIND.set(L.cells);
+      keyL = keyR = -1;
+      for (let k = BK_N - 1; k >= 0; k--) {
+        if (!KIND[k] || KIND[k] === BK_BONE) continue;
+        const c = k % BK_COLS;
+        if (keyL < 0 && c < BK_COLS / 2) keyL = k;
+        if (keyR < 0 && c >= BK_COLS / 2) keyR = k;
+      }
       for (let k = 0; k < BK_N; k++) HP[k] = BK_HP[KIND[k]];
       FLASH.fill(0); FUSE.fill(0); D.kind.fill(0);
       S.left = L.left; S.fy = BK_WALL_Y; S.creepT = S.creepEvery = L.creep; S.tempo = L.speed; S.wallT = 0; S.warned = 0; S.pt = 0; S.ptT = 8 + R.next() * 6; S.looseT = BK_LOOSE_S;
@@ -4105,10 +4372,11 @@
       out.cue(S.won ? "big" : "buzzer");
       out.onEnd(status.score);
     };
-    // Launch the coconut riding the log: up and away to the side the log is moving, or either side from still.
+    // The ball rocks across the log. Release toward a gap, at the exact
+    // angle of the guide, even when the log itself is stationary.
+    const launchAngle = () => 0.86 * S.stick / (S.lw / 2 - 4);
     const launch = () => {
-      const side = S.vel > 20 ? 1 : S.vel < -20 ? -1 : R.chance(0.5) ? 1 : -1;
-      angleTo(0, side * (0.42 + R.next() * 0.17), S.tempo);
+      angleTo(0, launchAngle(), S.tempo, true);
       S.boom = S.boomed = 0; S.cool = 0.2;
       phase = "play";
       setVerb();
@@ -4138,7 +4406,7 @@
       }
       if (phase === "ready") {
         S.intro = Math.max(0, S.intro - h);
-        S.stick = Math.sin(S.clock * 2.6) * (S.lw / 2 - 4);
+        S.stick = Math.sin((BK_AUTO - S.auto + h) * 2.6) * (S.lw / 2 - 4);
         B.x[0] = S.lx + S.stick; B.y[0] = BK_LOG_Y - BK_BALL;
         if ((S.auto -= h) <= 0) launch();
       } else if (phase === "play") {
@@ -4203,6 +4471,15 @@
         ctx.drawImage(art.bricks[kind][f].canvas, BK_X0 + c * BK_PX + (S.left <= BK_LOOSE && kind !== BK_BONE ? Math.floor(S.clock * 30 + k) & 1 : 0), fy + r * BK_PY);
       }
       ctx.fillStyle = INK.white;
+      for (let j = 0; j < 2; j++) {
+        const k = j ? keyL : keyR;
+        if (k < 0) continue;
+        const x = BK_X0 + (k % BK_COLS) * BK_PX + (BK_BW >> 1), y = fy + Math.floor(k / BK_COLS) * BK_PY;
+        ctx.fillStyle = INK.night; ctx.fillRect(x - 4, y, 9, BK_BH);
+        ctx.fillStyle = keyL < 0 || keyR < 0 ? INK.banana : INK.teal;
+        ctx.fillRect(x - 3, y + 1, 3, 3); ctx.fillRect(x, y + 2, 4, 1); ctx.fillRect(x + 2, y + 3, 1, 1);
+      }
+      ctx.fillStyle = INK.white;
       const blink = Math.floor(S.clock * 24) & 1;
       for (let k = 0; k < BK_N; k++) {
         if (!KIND[k] || !(FLASH[k] > 0 || (FUSE[k] > 0 && blink))) continue;
@@ -4239,6 +4516,26 @@
       const lit = Math.floor(S.clock * 5) & 1;
       for (let d = 0; d < BK_DROPS; d++) if (D.kind[d]) ctx.drawImage(art.drops[D.kind[d]][lit].canvas, Math.round(D.x[d] - 4 + Math.sin(D.t[d] * 5) * 1.5), Math.round(D.y[d] - 4));
       if (S.pt) { const p = inv.kinds[0][Math.floor(S.pwalk * 6) & 1]; ctx.drawImage(p.canvas, Math.round(S.px), Math.round(S.py)); }
+      if (phase === "ready") {
+        const dx = Math.tan(launchAngle());
+        ctx.fillStyle = INK.teal;
+        for (let y = 5; y < 35 && BK_LOG_Y - y > S.bottom; y += 4) {
+          const x = B.x[0] + dx * y;
+          if (x < BK_L + BK_BALL || x > BK_R - BK_BALL) break;
+          ctx.fillRect(Math.round(x), BK_LOG_Y - BK_BALL - y, 2, 2);
+        }
+      } else if (phase === "play") {
+        // Only project in the open space below the last row of bricks.
+        const span = BK_R - BK_L - 2 * BK_BALL;
+        for (let i = 0; i < BK_BALLS; i++) {
+          if (!B.alive[i] || B.vy[i] <= 0 || B.y[i] < S.bottom || B.y[i] >= BK_LOG_Y - BK_BALL) continue;
+          const t = (BK_LOG_Y - BK_BALL - B.y[i]) / B.vy[i];
+          const offset = Math.abs((B.x[i] - BK_L - BK_BALL + B.vx[i] * t) % (2 * span));
+          const x = BK_L + BK_BALL + Math.min(offset, 2 * span - offset);
+          const safe = Math.abs(x - S.lx) <= S.lw / 2 + BK_BALL;
+          brackets(ctx, Math.round(x), BK_LOG_Y - 5, 4, safe ? INK.teal : INK.ember);
+        }
+      }
       if (!S.caved || S.bottom < BK_LOG_Y) drawLog(ctx);
       drawBalls(ctx);
       fx.draw(ctx);
@@ -4305,8 +4602,8 @@
     status.left = BK_LIVES;
     return {
       kind: "breaker", name: "Rock Breaker", aims: true, status,
-      help: "The mouse, a drag, arrows or A and D move the log; Space, a click or Smash! launches, then smashes the coconut as it lands. Break the rock before it caves in.",
-      coach: ["Mouse or A and D move, Space or click as it lands", "Drag to move, tap Smash! as it lands"],
+      help: "The mouse, a drag, arrows or A and D move the log; Space, a click or Smash! launches, then smashes the coconut as it lands. Smash both keys to delay the wall and ignite your ball.",
+      coach: ["Move with A/D, Space launches along the dots", "Drag to move, tap to launch along the dots"],
       stars: [2500, 12000, 21000], tickets: (score) => Math.floor(score / 550),
       get playing() { return phase !== "idle" && phase !== "done"; },
       get seed() { return S.seed; },
@@ -4593,7 +4890,8 @@
         metres: 0, metreAcc: 0, nextT: 0, dealt: 0, gold: 0, hearts: HEARTS, streak: 0, dead: 0, won: 0, hx: 0, hy: 0, hvy: 0, timer: 0, fade: 0, from: 0, banner: 0, multT: 0, multN: 2, clock: 0, seed: 0,
         bananas: 0, stomps: 0, closes: 0, smashes: 0, golds: 0 };
       let phase = "idle";
-      const setVerb = () => { status.verb = phase === "play" ? "Jump!" : ""; };
+      let plunge = false;
+      const setVerb = () => { status.verb = phase !== "play" ? "" : plunge ? "" : S.air ? "Dive!" : "Jump!"; };
       const addScore = (n) => { status.score = Math.min(CAP, status.score + n); };
       // Points floating up. A number landing on the last one while it is fresh adds to it and floats on from where
       // it is, so an arc of bananas counts up in one place rather than piling its numbers on each other.
@@ -4688,14 +4986,25 @@
         }
         // An air jump, unless the dino is all but down, when the press waits for the landing (the carnival holds a
         // press a game does not take for a moment and tries it again) and jumps from the ground.
-        if (S.air || (S.vy > 0 && GROUND - S.y < NEAR_GROUND)) return;
-        S.air = 1; S.vy = -AIR_V;
+        if (plunge || (S.vy > 0 && GROUND - S.y < NEAR_GROUND)) return;
+        if (S.air) {
+          // Trade the rest of the jump for a single ground strike.
+          plunge = true; S.vy = 275; setVerb(); out.cue("chirp"); return;
+        }
+        S.air = 1; S.vy = -AIR_V; setVerb();
         ring(DINO_X + 9, S.y - 2, 7);
         fx.spawn(DINO_X + 9, S.y - 1, 5, 40, SP_WHITE, SP_BANANA, 0.3);
         out.cue("swish", 0.6);
       };
       const land = () => {
         S.y = GROUND; S.vy = 0; S.ground = 1; S.air = 0; S.chain = 0;
+        if (plunge) {
+          plunge = false;
+          ring(DINO_X + 9, GROUND, 17); J.shake(2); out.cue("knock");
+          for (let i = 0; i < OBS; i++) if (O.alive[i] === 1 && O.y[i] + OB_H[O.kind[i]] >= GROUND - 4 &&
+              Math.abs(O.x[i] + OB_W[O.kind[i]] / 2 - DINO_X - 9) < 19) smash(i);
+        }
+        setVerb();
         fx.spawn(DINO_X + 6, GROUND - 1, 5, 34, SP_DUST, SP_DUST + 1, 0.4);
         fx.spawn(DINO_X + 13, GROUND - 1, 3, 26, SP_DUST, SP_DUST + 1, 0.3);
         out.cue("tap", 0.3);
@@ -4728,7 +5037,7 @@
       const stomp = (i) => {
         const k = O.kind[i], cx = O.x[i] + OB_W[k] / 2;
         O.alive[i] = 2; O.vy[i] = k === 5 ? -30 : -10; O.t[i] = 0;
-        S.vy = -STOMP_V; S.air = 0; S.chain++; S.stomps++;
+        S.vy = -STOMP_V; S.air = 0; S.chain++; S.stomps++; setVerb();
         const pts = STOMP_PAYS[k] * (1 << Math.min(S.chain - 1, 4)) * status.mult;
         addScore(pts);
         pop(cx, O.y[i] - 6, pts, 0);
@@ -4791,7 +5100,7 @@
           else if (hy0 >= oy1) { if (O.clear[i] >= 0) O.clear[i] = Math.min(O.clear[i], hy0 - oy1); }
           else {
             O.clear[i] = -1;
-            if (S.fire > 0) smash(i);
+            if (S.fire > 0 || plunge) smash(i);
             else if (STOMPS[k] && S.vy > 0 && S.prevY <= oy0 + 3) stomp(i);
             else if (S.hurt <= 0) { hurt(i); if (phase !== "play") return; }
           }
@@ -4948,8 +5257,27 @@
           const a = O.alive[i];
           if (!a) continue;
           const k = O.kind[i], t = O.t[i], frames = A.kinds[k];
+          if (a === 1 && STOMPS[k] && !S.fire) {
+            const x = Math.round(O.x[i] + OB_W[k] / 2), y = Math.round(O.y[i]) - 5;
+            ctx.fillStyle = INK.lime;
+            ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x - 1, y + 1, 3, 1); ctx.fillRect(x, y + 2, 1, 1);
+          }
           const s = a === 2 && t < 0.12 ? A.whites[k] : frames.length === 1 ? frames[0] : k === 3 ? frames[(t * 10 | 0) % 3] : frames[(t * (k === 4 ? 7 : 6) | 0) & 1];
           ctx.drawImage(s.canvas, Math.round(O.x[i]), Math.round(O.y[i]) + (k === 4 && a === 1 ? Math.round(Math.sin(t * 4) * 1.5) : 0));
+        }
+        if (phase === "play") {
+          if (plunge) {
+            ctx.fillStyle = INK.ember;
+            for (let k = 0; k < 5; k++) ctx.fillRect(DINO_X + 2 + k * 4, Math.round(S.y) - 23 - (k & 1) * 4, 2, 16);
+            ctx.fillStyle = INK.banana; ctx.fillRect(DINO_X - 10, GROUND, 38, 2);
+          }
+          // A stomp restores the second jump. Two feathers follow the rider.
+          const y = Math.max(11, Math.round(S.y) - DINO_H - 6);
+          for (let k = 0; k < 2; k++) {
+            const x = DINO_X + 4 + k * 6;
+            ctx.fillStyle = S.ground || (k && !S.air && !(S.vy > 0 && GROUND - S.y < NEAR_GROUND)) ? INK.teal : INK.stoneDk;
+            ctx.fillRect(x, y + 2, 4, 1); ctx.fillRect(x + 1, y + 1, 3, 1); ctx.fillRect(x + 3, y, 2, 1);
+          }
         }
         drawDino(ctx);
         fx.draw(ctx);
@@ -5015,6 +5343,7 @@
       const reset = () => {
         O.alive.fill(0); P.alive.fill(0); PN.t.fill(0); RG.t.fill(0);
         fx.clear(); J.reset();
+        plunge = false;
         S.y = S.prevY = GROUND; S.vy = 0; S.ground = 1; S.air = 0; S.hurt = S.stumble = S.fire = 0; S.chain = 0; S.stride = S.dust = 0;
         S.run = S.landT = 0; S.land = 1; S.speed = V0; S.scroll = 0; S.metres = 0; S.metreAcc = 0; S.dealt = 0; S.gold = 0; S.hearts = HEARTS; S.dead = S.won = 0;
         S.fade = 0; S.from = 0; S.banner = S.multT = 0;
@@ -5025,8 +5354,8 @@
       return {
         // Nothing steers: every press is the jump, taken as the finger goes down (`taps`); the HUD's round is the land.
         kind: "dash", name: "Dino Dash", aims: true, taps: true, roundLabel: "Land", status,
-        help: "Space or tap jumps, and again in the air. Bananas in a row multiply, a golden coconut sets the dino on fire. Three bonks and the run is over.",
-        coach: ["Space jumps, again in the air", "Tap to jump, again in the air"],
+        help: "Space or tap jumps. Press again to double jump, then a third time to dive and smash nearby obstacles.",
+        coach: ["Space twice to leap, once more to dive", "Tap twice to leap, once more to dive"],
         stars: [1500, 4500, 10000], tickets: (score) => Math.min(75, Math.floor(score / 200)),
         get playing() { return phase === "play" || phase === "over"; },
         get seed() { return S.seed; },
@@ -5192,6 +5521,16 @@
       // The well (0 empty, 1-7 a stone, 8 and 9 rubble), each cell's landing flash, the rows crumbling, and the bag
       // the stones are dealt from, all seven in a seeded shuffle before any comes again.
       const B = new Uint8Array(N), FL = new Float32Array(N), CLR = new Uint8Array(ROWS), BAG = new Uint8Array(7);
+      // A seal travels with its rubble row. Three free a relic and
+      // cancel the next rise. Every subsequent rise contains a new seal.
+      const seals = new Uint8Array(ROWS);
+      let gems = 0, relics = 0, wards = 0;
+      const gem = (ctx, x, y, on) => {
+        ctx.fillStyle = INK.night; ctx.fillRect(x, y, 7, 7);
+        ctx.fillStyle = on ? INK.teal : INK.rule;
+        for (let k = -3; k <= 3; k++) ctx.fillRect(x + Math.abs(k), y + k + 3, 7 - Math.abs(k) * 2, 1);
+        ctx.fillStyle = on ? INK.white : INK.night; ctx.fillRect(x + 2, y + 1, 2, 2);
+      };
       // The run on one object, written in place: the falling stone (`t` type, `r` turn, `x`, `y`), the next and its
       // turn (`pre`), the bag's place, the fall and lock clocks, the slide's charge (`dasDir`, `dasT`, `arr`), the
       // steps read and whether up was held (`up`), the rows dropped fast (`dropped`), the tally (rows, level and its
@@ -5199,7 +5538,7 @@
       // clocks, the stack's top row, the callout (`call` the rows it names or 5 a swept cave, its points, clock and row,
       // and `levelUp` when its clear also raised the level) and the Ooga's cheer. The clocks start at -0, zero but a
       // double, so V8 lays them out as doubles from the start and never has to change their fields while a run plays.
-      const S = { t: 0, r: 0, x: 0, y: 0, next: 0, pre: 0, bag: 7, fall: -0, lock: -0, resets: 0, grounded: 0, dasDir: 0, dasT: -0, arr: -0, steps: 0, up: 0, soft: 0, dropped: 0,
+      const S = { t: 0, r: 0, x: 0, y: 0, next: 0, pre: 0, bag: 7, fall: -0, lock: -0, resets: 0, grounded: 0, dasDir: 0, dasT: -0, arr: -0, steps: 0, up: 0, soft: 0, dropped: 0, stepsY: 0, dropT: 0,
         lines: 0, level: 1, speed: FALL0, combo: 0, fire: 0, rumbleT: -0, warned: 0, gap: 0, clearT: -0, overT: -0, top: ROWS, call: 0, callPts: 0, callT: -0, callY: 0,
         levelUp: 0, rumbleCall: -0, cheer: -0, stomp: -0, stompT: -0, wob: -0, beatT: -0, emberT: -0, clock: -0, pieces: 0, oogas: 0, bestCombo: 0, seed: 0 };
       let phase = "idle";
@@ -5245,7 +5584,7 @@
       const finish = () => {
         phase = "done";
         setVerb();
-        status.note = `Rows ${S.lines} · OOGA clears ${S.oogas} · best combo ${S.bestCombo}`;
+        status.note = `Relics ${relics} · rows ${S.lines} · OOGA clears ${S.oogas} · best combo ${S.bestCombo}`;
         out.cue("buzzer");
         out.onEnd(status.score);
       };
@@ -5257,7 +5596,7 @@
         S.r = r; S.x = 2; S.y = LIFT[S.t * 4 + r];
         if (r && hit(S.t, r, S.x, S.y)) { S.r = 0; S.y = LIFT[S.t * 4]; }
         S.fall = S.lock = S.resets = 0; S.pieces++;
-        S.soft = aim.y > 0 ? 2 : 0;
+        S.soft = aim.y > 0 ? 2 : 0; S.stepsY = aim.stepsY; S.dropT = 0;
         phase = "fall";
         setVerb();
         if (hit(S.t, S.r, S.x, S.y)) { topple(false); return; }
@@ -5355,6 +5694,11 @@
           spawn();
           return;
         }
+        for (let w = 0; w < ROWS; w++) if (CLR[w] && seals[w] && ++gems === 3) {
+          gems = 0; relics++; wards++;
+          add(500 * S.level); out.cue("win"); out.crack(true);
+          J.flash(INK.teal, 0.35);
+        }
         scored(n, rubble, first);
         phase = "clear"; S.clearT = CLEAR + CLEAR_MORE * (n - 1);
         setVerb();
@@ -5364,10 +5708,11 @@
         let w = ROWS - 1;
         for (let r = ROWS - 1; r >= 0; r--) {
           if (CLR[r]) { CLR[r] = 0; continue; }
+          seals[w] = seals[r];
           if (w !== r) { B.copyWithin(w * COLS, r * COLS, r * COLS + COLS); FL.copyWithin(w * COLS, r * COLS, r * COLS + COLS); }
           w--;
         }
-        if (w >= 0) { B.fill(0, 0, (w + 1) * COLS); FL.fill(0, 0, (w + 1) * COLS); }
+        if (w >= 0) { seals.fill(0, 0, w + 1); B.fill(0, 0, (w + 1) * COLS); FL.fill(0, 0, (w + 1) * COLS); }
         measure();
         if (S.top === ROWS) {
           add(SWEPT_PAY * S.level);
@@ -5379,10 +5724,16 @@
       };
       // The mammoth's stomp: everything rises a row and rubble comes up under it, its gap most often over the last.
       const rumble = () => {
+        if (wards) {
+          wards--; out.cue("fire"); J.flash(INK.teal, 0.3);
+          out.popup("Relic blocked the stomp!", true);
+          return;
+        }
         for (let c = 0; c < COLS; c++) if (B[c]) { topple(true); return; }
         B.copyWithin(0, COLS, N); FL.copyWithin(0, COLS, N);
         if (!R.chance(SAME_GAP)) S.gap = R.int(COLS);
         for (let c = 0; c < COLS; c++) { B[N - COLS + c] = c === S.gap ? 0 : R.chance(0.25) ? BONE : RUBBLE; FL[N - COLS + c] = 0; }
+        seals.copyWithin(0, 1); seals[ROWS - 1] = 1 + (S.gap + 4) % COLS;
         if (hit(S.t, S.r, S.x, S.y)) S.y--;
         settle();
         measure();
@@ -5410,6 +5761,18 @@
           if (hold && S.dasT >= DAS) {
             S.arr += h;
             while (S.arr >= ARR) { S.arr -= ARR; if (!shift(hold)) { S.arr = 0; break; } }
+          }
+          // Two down presses or a deep swipe commit this piece now. Credit
+          // only the same rows as a soft drop. Never carry the gesture into spawn.
+          const down = aim.stepsY - S.stepsY;
+          S.stepsY = aim.stepsY; S.dropT = Math.max(0, S.dropT - h);
+          if (down > 0 && S.soft !== 2) {
+            if (down > 1 || S.dropT > 0) {
+              while (!hit(S.t, S.r, S.x, S.y + 1)) { S.y++; S.dropped++; }
+              land();
+              return;
+            }
+            S.dropT = 0.26;
           }
           // A drop held from before this stone came in waits to be let go, so it never carries on into the next one.
           if (!(aim.y > 0)) S.soft = 0;
@@ -5450,9 +5813,10 @@
         const grey = phase === "done" ? ROWS : (S.overT / PETRIFY) | 0;
         for (let w = 0; w < ROWS; w++) {
           const y = WY + w * C, gone = crumbling && CLR[w], dead = stone && ROWS - 1 - w < grey;
+          if (seals[w] && !dead && !gone) gem(ctx, WX + (seals[w] - 1) * C, y, true);
           for (let c = 0; c < COLS; c++) {
             const i = w * COLS + c, v = B[i];
-            if (!v) continue;
+            if (!v || seals[w] === c + 1 && !dead && !gone) continue;
             ctx.drawImage(gone ? (flash ? A.white : A.cells[v]) : dead ? A.grey : FL[i] > 0 ? A.white : A.cells[v], WX + c * C, y);
           }
         }
@@ -5461,6 +5825,19 @@
         while (!hit(S.t, S.r, S.x, gy + 1)) gy++;
         const px = WX + S.x * C + (S.wob > 0 ? ((S.clock * 60 | 0) & 1 ? 1 : -1) : 0);
         if (gy > S.y + 1) drawStone(ctx, S.t, S.r, px, WY + gy * C, A.ghost);
+        // Mark the footprint against the floor and show the time remaining
+        // to slide a grounded stone before it locks.
+        const o = (S.t * 4 + S.r) * 8;
+        for (let k = 0; k < 8; k += 2) {
+          const x = px + SHAPE[o + k] * C, y = WY + (gy + SHAPE[o + k + 1]) * C;
+          if (y < WY) continue;
+          ctx.fillStyle = S.grounded ? INK.ember : INK.teal;
+          ctx.fillRect(x, y + C - 1, C - 1, 1);
+        }
+        if (S.grounded) {
+          ctx.fillStyle = INK.ember;
+          ctx.fillRect(WX, WY - 2, Math.ceil(COLS * C * (1 - S.lock / LOCK)), 2);
+        }
         const blink = S.grounded && S.lock > LOCK * 0.55 && (S.clock * 24 | 0) % 2;
         drawStone(ctx, S.t, S.r, px, WY + S.y * C, blink ? A.white : A.cells[S.t + 1]);
       };
@@ -5525,6 +5902,8 @@
         ctx.fillRect(118, 28, full, 3);
         if (S.combo > 1) { text(ctx, "X", 124, 44, S.fire ? TEXT.ember : TEXT.bone, 2); number(ctx, S.combo, 138, 44, S.fire ? TEXT.ember : TEXT.bone, 2); }
         if (S.fire && (S.clock * 4 | 0) % 2) text(ctx, "FIRE!", 121, 62, TEXT.ember);
+        for (let i = 0; i < 3; i++) gem(ctx, 120 + 11 * i, 71, i < gems || wards);
+        text(ctx, wards ? "GUARD" : "RELIC", 121, 80, wards ? TEXT.gold : TEXT.teal);
         // The Ooga: arms up at a clear, jittery near the top, idle otherwise.
         const scared = S.top < 4 && phase === "fall", of = S.cheer > 0 ? 2 : scared ? (S.clock * 10 | 0) & 1 : (S.clock * 1.5 | 0) & 1;
         ctx.drawImage(inv.ooga[of].canvas, 125 + (scared ? (S.clock * 20 | 0) & 1 : 0), 92 - (S.cheer > 0.2 ? 3 : 0), 22, 22);
@@ -5547,7 +5926,7 @@
       };
 
       const reset = () => {
-        B.fill(0); FL.fill(0); CLR.fill(0);
+        B.fill(0); FL.fill(0); CLR.fill(0); seals.fill(0); gems = relics = wards = 0;
         fx.clear(); J.reset();
         S.combo = S.fire = S.warned = S.pre = S.wob = S.cheer = S.stomp = S.callT = S.levelUp = S.rumbleCall = S.overT = S.soft = S.dropped = 0;
         S.dasDir = aim.hold; S.dasT = S.arr = 0; S.steps = aim.steps; S.up = aim.y < 0 ? 1 : 0; S.top = ROWS;
@@ -5556,8 +5935,8 @@
       reset();
       return {
         kind: "stacker", name: "Stone Stacker", aims: true, status, roundLabel: "Level", notch: 1.5 * C / W,
-        help: "A and D, the arrows or a swipe move the stone, S or down drops it; Space, W or a tap turns it. Full rows crumble; four at once is an OOGA clear.",
-        coach: ["A and D move, S drops, Space turns", "Swipe moves, pull down drops, tap turns"],
+        help: "A and D, the arrows or a swipe move the stone, S or Down drops it. Double Down or swipe down firmly to slam. Space, W or a tap turns it. Clear three gem rows to block a stomp.",
+        coach: ["A/D move, Space turns, double Down slams", "Swipe moves, tap turns, swipe down far to slam"],
         stars: [1000, 2500, 12000], tickets: (score) => Math.min(60, Math.floor(score / 250)),
         get playing() { return phase !== "idle" && phase !== "done"; },
         get seed() { return S.seed; },
@@ -5574,6 +5953,9 @@
             const c = i % COLS, open = i < N - COLS ? c === wide || c === wide + 1 : c === S.gap;
             B[i] = open ? 0 : R.chance(0.25) ? BONE : RUBBLE;
           }
+          seals[ROWS - 3] = 1 + (wide + 5) % COLS;
+          seals[ROWS - 2] = 1 + (wide + 3) % COLS;
+          seals[ROWS - 1] = 1 + (S.gap + 4) % COLS;
           S.bag = 7; deal(); S.bag = 0;
           for (let i = 0; i < 7; i++) if (BAG[i] === 1) { BAG[i] = BAG[0]; BAG[0] = 1; }
           S.next = deal();
