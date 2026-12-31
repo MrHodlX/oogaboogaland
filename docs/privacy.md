@@ -223,6 +223,13 @@ The optional [personal pet collection](character-repos.md#personal-pets) is publ
 
 The optional [personal movement file](character-repos.md#personal-movements) contains public joint angles and timing. The island keeps the last validated loops with the published handle in `character_published`. The public character list includes them on request. Withdrawal, removing the flag or deleting the publication clears them. A player's generator stays in their own repository.
 
+## Native land rehearsal
+
+The offline [Valhodl and DSB Land rehearsal](native-land-rehearsal.md) uses synthetic saves only.
+The test discards its private temporary stores and backups on teardown. A separate local source export
+retains Git author and committer details, messages and earlier revisions of the selected files.
+Keep each export private, never upload it and discard it after review, including partial exports.
+
 ## Breakwater staging
 
 For [builder release review](breakwater-pilot.md#inspect-a-builder-release), the operator keeps a
