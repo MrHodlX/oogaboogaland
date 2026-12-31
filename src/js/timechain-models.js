@@ -377,7 +377,13 @@
     }
     return geo;
   };
-  const keyFace = (w, h, text, pixel, color, ink, emissive = 0) => merge(
+  // Canvas sorts the cap and its print together. Otherwise the tilt down to the keypad hides rows of pixels.
+  const printedKey = (cap, print) => {
+    for (const f of cap.faces) f.layer = 0;
+    for (const f of print.faces) f.layer = 1;
+    return merge(cap, print);
+  };
+  const keyFace = (w, h, text, pixel, color, ink, emissive = 0) => printedKey(
     box({ w, h, d: 0.02, color, emissive }), keyLabel(text, pixel, ink, emissive ? 0.75 : 0.45)
   );
   const DIGIT_KEYS = Array.from({ length: 9 }, (_, i) => keyFace(0.085, 0.085, String(i + 1), 0.011, "#3a3430", "#f2d39a"));
@@ -395,7 +401,7 @@
   const DIM_ZERO_KEY = keyFace(0.085, 0.07, "0", 0.0105, "#221e1b", "#4e463e");
   // A number over which a locked room's padlock hangs.
   const PADLOCK = [".###.", "#...#", "#...#", "#####", "##.##", "#####"];
-  const LOCKED_KEY = merge(box({ w: 0.085, h: 0.085, d: 0.02, color: "#5a1c14", emissive: 0.35 }), (() => {
+  const LOCKED_KEY = printedKey(box({ w: 0.085, h: 0.085, d: 0.02, color: "#5a1c14", emissive: 0.35 }), (() => {
     const geo = { verts: [], faces: [], lines: [], castShadow: false }, pixel = 0.011, z = 0.0115;
     PADLOCK.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (row[c] === "#") {
       const x = (c - 2.5) * pixel, y = (2 - r) * pixel;
