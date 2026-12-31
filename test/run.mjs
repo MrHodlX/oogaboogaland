@@ -52792,7 +52792,8 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
   record("timechain keypad phone: in first person every physical key, 1–9, 0, Back, Enter and Directory, is on screen with nothing over it", keys.length === 13 && keys.every((k) => k.on && k.free), JSON.stringify(keys));
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
-for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: kind === "invaders" ? [carnivalPhone(kind), carnivalEnd(kind, "Coconut Invaders"), cardsInReach] : [carnivalPhone(kind)] });
+for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: [carnivalPhone(kind)] });
+scene("invaders", { label: "result cards phone", opts: PHONE_SIZE, steps: [carnivalEnd("invaders", "Coconut Invaders"), cardsInReach] });
 // The prize counter walked up to and opened with the act button, the phone then turned on its side.
 const prizeTouch = { name: "arcade phone prize counter", why: "regression: on a phone on its side the counter's Ooga done was off the bottom of the screen, and JUMP! stood over the panel", run: async (b) => {
   const tap = async (q) => { const p = await b.evaluate(`(() => { const r = document.querySelector("${q}").getBoundingClientRect(); return { x: r.x + r.width * 0.9, y: r.y + r.height / 2 }; })()`); await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] }); await b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await b.sleep(200); };
