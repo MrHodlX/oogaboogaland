@@ -764,9 +764,15 @@
       if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
       if (!actionHandler) return;
       if (attack) actionHandler(cancel ? "weapon-attack-cancel" : "weapon-attack-up");
-      else if (!cancel && canSwitch) actionHandler(el.weapon.dataset.action);
+      else if (!cancel && canSwitch && button === el.weapon) actionHandler(el.weapon.dataset.action);
     };
     let weaponOwner = null, primaryGeometry = null, rifle = false, canSwitch = false, weaponName = "AK-47";
+    // The thumb button under Jump: the driven Ooga's attack, or a gorilla's chest beat.
+    const syncAttack = () => {
+      el.attack.hidden = gorillaEntry ? gorillaCombatEnabled : !weaponOwner;
+      el.attack.textContent = gorillaEntry ? "Beat chest" : rifle ? "Shoot!" : "Hit!";
+      el.attack.setAttribute("aria-label", gorillaEntry ? "Beat chest" : rifle ? "Shoot" : "Hit");
+    };
     let weaponAmmo = -1, weaponLevel = "", weaponFilled = 0;
     let magazineCount = 0, magazineHigh = -1, magazineLow = -1, magazineCanSwap = false;
     let magazineHighReloading = false, magazineLowReloading = false;
@@ -807,9 +813,8 @@
         if (geometry && geometry !== primaryGeometry) renderPrimaryIcon(el.primaryIcon, geometry, BL.characterLegacy.get(cave.traits.name)?.fit?.tallIcon);
         primaryGeometry = geometry;
         el.weapon.dataset.weapon = gun ? "rifle" : "melee";
-        el.weapon.hidden = el.attack.hidden = !owner || !!gorillaEntry;
-        el.attack.textContent = gun ? "Shoot!" : "Hit!";
-        el.attack.setAttribute("aria-label", gun ? "Shoot" : "Hit");
+        el.weapon.hidden = !owner || !!gorillaEntry;
+        syncAttack();
         syncMagazine();
       }
       // Mirror the held AK from the receiver down. The last burst leaves no bananas visible in the magazine.
@@ -903,7 +908,8 @@
       gorillaCombat = combat;
       gorillaCombatEnabled = combatEnabled;
       el.gorillaSmash.hidden = !entry || !combatEnabled;
-      el.weapon.hidden = el.attack.hidden = !weaponOwner || !!entry;
+      el.weapon.hidden = !weaponOwner || !!entry;
+      syncAttack();
       el.jetpack.hidden = !jetpackShown || jetpackBlocked || !!entry;
       syncMagazine();
       setMode(null);
@@ -1842,7 +1848,8 @@
         e.preventDefault(); e.stopPropagation();
         weaponButton = button; weaponPointer = e.pointerId;
         if (e.isTrusted && !document.pointerLockElement) button.setPointerCapture(e.pointerId);
-        if (button === el.attack) startAttack();
+        if (button === el.attack && gorillaEntry) { if (actionHandler) actionHandler("gorilla-beat"); }
+        else if (button === el.attack) startAttack();
         else if (e.pointerType === "mouse" && !touch.matches) weaponTimer = window.setTimeout(startAttack, 220);
       } else if (button === weaponButton && e.pointerId === weaponPointer) {
         e.preventDefault(); e.stopPropagation();

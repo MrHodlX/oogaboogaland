@@ -1058,8 +1058,10 @@
     const controlsHelp = touch => {
       const H = BL.controlsHelp, rows = [touch ? H.row([], "Walk / climb", "Left stick") : H.movement("Walk / climb")];
       rows.push(H.row(touch ? [] : [" "], clankers.sleeping(player) ? "Wake up" : "Jump / double jump", touch ? "Action button" : ""));
-      if (touch) rows.push(H.row([], "Run", "Left stick, past its ring"));
-      else {
+      if (touch) {
+        rows.push(H.row([], "Run", "Left stick, past its ring"));
+        if (!clankers.combatEnabled) rows.push(H.row([], "Beat chest", "Beat chest button"));
+      } else {
         rows.push(H.row(["shiftleft"], "Run"), H.row(BL.controls.keysFor("yawLeft", "yawRight"), "Turn the view"));
         if (!isCombat()) rows.push(H.row(BL.controls.keysFor("pitchDown", "pitchUp"), "Tilt the view"));
         if (view === "birds-eye") rows.push(H.row(BL.controls.shortcutKeys("north"), "Face north"));
