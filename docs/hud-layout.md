@@ -41,8 +41,8 @@ other invitations in place. Select the host to see the title and **Not now**, or
   in reach as you scroll the form. **Review errors** opens the first section that needs attention and
   focuses the field.
 - **Another player's profile** links to GitHub beside their name. **Their room** shows their
-  public room number when they have one. On the main island, **Show on map** highlights the door
-  without moving you or granting entry. Below the bio, the action to give or revoke access to
+  public room number when they have one. On the main island, **Show on map** opens the room's
+  HQ or B1 floor plan and highlights the room without moving you or granting entry. Below the bio, the action to give or revoke access to
   your own room sits with voice and duel controls. Each appears when available. Links, Bitcoin
   tips and Sayings expand independently. Links and tips start open on wider screens. Copy and QR
   are separate actions. The local appearance setting follows the player's collection, before moderation.
@@ -77,6 +77,8 @@ other invitations in place. Select the host to see the title and **Not now**, or
   - the bell, with every notification (`docs/review-notices.md`); signed out it shows too, and its list says what signing
     in brings, with Sign in where the page can
   - Menu, which includes Map where destinations are available
+- **Map** lets you preview HQ, B1 or Disc on the main island. **Recenter** returns to your floor.
+  The corner radar follows your Ooga regardless of the floor you preview.
 - **Touch minimap** shows just the round radar, aligned with Menu’s right edge. It shrinks to fit above
   Jump when combat or the drawer lifts the controls. Tap it to open the full map. The controls beside
   the Corner minimap switch change the radar’s range independently of the full map.
