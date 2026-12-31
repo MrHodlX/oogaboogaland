@@ -3934,9 +3934,9 @@ body.game-mode .weapon-equipment-row > :not(.weapon-hud) {
   cursor: pointer;
 }
 .view-hud-icon { width: 26px; height: 26px; color: rgba(243, 239, 228, 0.78); }
-.view-hud[data-combat="true"] .view-hud-icon { color: var(--accent); }
+.view-hud[data-combat="true"] .view-hud-icon, .pet-hud[aria-pressed="true"] .view-hud-icon { color: var(--accent); }
 @media not (pointer: coarse) {
-  #view-hud { display: none; }
+  #view-hud, #pet-hud { display: none; }
 }
 
 #jetpack-hud { width: 52px; }
@@ -9810,7 +9810,7 @@ body[data-poker-seated="true"] #joy-move, body[data-poker-seated="true"] #joy-lo
 body[data-poker-table-view="true"] #joy-move, body[data-poker-table-view="true"] #joy-look, body[data-poker-table-view="true"] #act { visibility: hidden; }
 /* At a card table (seated at poker or blackjack, or a poker table's 2D view) the view is the table's, so the face
    button, which switches between carry and combat, has nothing to do. */
-body:is([data-poker-seated="true"], [data-poker-table-view="true"], :has(#blackjack-panel[data-shown="blackjack"])) :is(#mode-hud, #view-hud) { display: none; }
+body:is([data-poker-seated="true"], [data-poker-table-view="true"], :has(#blackjack-panel[data-shown="blackjack"])) :is(#mode-hud, #view-hud, #pet-hud) { display: none; }
 @media (max-width: 1080px) {
   .poker-rail { padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; }
 }
@@ -10330,7 +10330,7 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
 .mode-roster-icon { width: 34px; height: 44px; }
 #mode-hud[data-selected="true"] .mode-roster-icon { display: none; }
 /* While the next place enters in slices (director.js `arriving` to `arrived`) its HUD has not been told whose face to show. */
-body[data-entering] :is(#mode-hud, #view-hud) { visibility: hidden; }
+body[data-entering] :is(#mode-hud, #view-hud, #pet-hud) { visibility: hidden; }
 .cloud-hopper-panel {
   position: fixed;
   inset: auto;
@@ -10595,7 +10595,7 @@ body[data-entering] :is(#mode-hud, #view-hud) { visibility: hidden; }
 #cabinet-backdrop[hidden], #cabinet-foreground[hidden] { display: none; }
 #cabinet-foreground { width: 100vw; height: 100vh; max-width: none; max-height: none; pointer-events: none; z-index: 200; margin: 0; padding: 0; }
 .stage.cabinet-display { position: absolute; overflow: hidden; isolation: isolate; background: #080604; container-type: inline-size; --safe-top: 0px; --safe-bottom: 0px; --safe-left: 0px; --safe-right: 0px; }
-.cabinet-display :is(.topbar, .bottom-bar, .joysticks, #equipment-hud, #mode-hud, #view-hud, #act, #position-debug) { visibility: hidden; }
+.cabinet-display :is(.topbar, .bottom-bar, .joysticks, #equipment-hud, #mode-hud, #view-hud, #pet-hud, #act, #position-debug) { visibility: hidden; }
 body[data-cabinet-phase]:not([data-cabinet-phase="idle"]):not([data-cabinet-phase="playing"]) :is(#position-debug, .equipment-hud, .mode-hud, .view-hud, .joysticks) { visibility: hidden; }
 body[data-cabinet-phase]:not([data-cabinet-phase="idle"]):not([data-cabinet-phase="playing"]) .sheet { visibility: hidden; }
 .cabinet-display .race:has(.game-intro:not([hidden])) :is(.race-hud, .carnival-coach, .carnival-touch) { visibility: hidden; }
