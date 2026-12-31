@@ -434,6 +434,8 @@ message frames or partner data from this relay enter the panel, Inspector, attac
 The optional staging voice bridge adds link availability, voice, mute and call marks for public rows. The
 source Room name, publication generation and listener eligibility stay internal to the registered Rooms.
 No such marks or route are supplied for held sessions, transfer placeholders or poker suites.
+The private roster carries link pauses separately even then. Only the Rooms use them to enforce
+consent. A roster update never puts the private pause list on the public player rows.
 
 The two underwater floors share a separate room. By default, player positions and voice sessions stay in that room. The optional [cross-Room bridge](#voice-across-public-rooms) excludes private suites. In a private B1 suite, only other occupants of the same session receive your poses, reactions, voice and room chat, except that a player you have a mutual voice link with hears you, and you them, from anywhere in the aquarium. While a suite is unlocked the aquarium's room keeps who is in it (account ids, and for a minute anyone whose connection dropped). Suite chat is excluded from gallery history. A private game's guest list (account ids: whoever was in the room as it locked, and whoever its host allows or an invitation admits) is kept with the suite until its table empties; a page hears only whether its own player is on it. Its table also keeps the game's standings (the account id, name and login of up to 100 players who bought in, and the chips each brought and took away) until the next game is opened there: everyone in the room sees them while the game goes on, and afterwards only its players. Deleting an account removes it from both. The aquarium roster shows your name and suite number. The World Map includes each suite under the same visibility rules as the gallery. Public viewers see counts and signed-in viewers can also see names. The map receives no player coordinates. The aquarium stores the latest trip of each lift and shares it with the island room. Each record contains only the two stops, start time and travel duration.
 
@@ -664,7 +666,9 @@ Camera setup and unconfirmed framing changes stay on the host device. During pub
 
 Starting gameplay invites mutual links by default. Hosts can pause links during setup or while live.
 Only linked players receive the room title, code, host ID and stream key through private island link
-updates. The island sorts invitations using the existing public chat start time in its internal
+updates. Without the site voice bridge, the island and aquarium privately read the other Room’s
+current stream host IDs and pause flags. These flags stay in memory for the active streams.
+The island sorts invitations using the existing public chat start time in its internal
 membership record. The invitation carries no timestamp. The page shows the banner only in island
 voice and remembers dismissal in memory for this broadcast. An invitation never adds a roster
 entry or starts microphone capture. **Join** opens

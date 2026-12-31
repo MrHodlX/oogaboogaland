@@ -53,8 +53,10 @@ Withdrawing all requests or losing the directory lookup triggers a refresh in
 occupied Rooms. The roster receives no partner IDs. An empty canonical island can read the
 directory’s current pause flags for a host’s private Links panel. Only the island matches
 those flags to saved links. A roster outage withholds remote invitations until the roster
-returns. During normal operation a private room or a crossing can have no audio route without
-interrupting invitations.
+returns. A private pause flag stays with the account during a crossing or a visit to a private
+room even though neither has a public audio route. When the site voice bridge is off, the island
+and aquarium check each other’s current stream host pauses directly. A waking copy resends
+link state, including withdrawals, after its first successful chat sync.
 
 A link can change while neither player is in a Room that somebody else keeps running (#1996). So every
 admission to a numbered home or a venue, a resumed connection's included, compares the island's link

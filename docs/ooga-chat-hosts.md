@@ -175,7 +175,8 @@ the default for new links and clear individual host choices. Personal pauses and
 **Refresh** looks up the current list, including partners who paused their own links. If the island
 cannot verify a partner’s pause, the panel shows **Link status unknown**. While voice spans homes,
 a roster outage withholds remote invitations. Travel or a private room can omit a voice route
-from a working roster without interrupting invitations. Removed players
+from a working roster without interrupting invitations. Personal pauses still apply in both places.
+When the site voice bridge is off the island and aquarium check host pauses directly. Removed players
 receive no invitations until a moderator allows them back. A pause withdraws invitations, keeps current participants in the
 chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera
 pause keeps the same broadcast. Stopping the stream or changing host ends the temporary choices.

@@ -36,7 +36,7 @@ const player = (id, zone, joinedAt = 1) => ({ id, display: "Ooga " + id, zone, j
 
 test("contract: every staging partition and casino relay shares one panel without leaking private voice routes", async () => {
   const env = { ENVIRONMENT: "staging", MOVEMENT_HOST: "partitioned", DESTINATION_ADMISSION: "1", DESTINATION_CASINO: "1",
-    DESTINATION_SPHERE: "1", DESTINATION_STUDIO: "1", DESTINATION_ARCADE: "1" };
+    DESTINATION_SPHERE: "1", DESTINATION_STUDIO: "1", DESTINATION_ARCADE: "1", SITE_VOICE: "1" };
   const names = rosterSources(env);
   assert.equal(names.length, 38);
   assert.deepEqual(names.slice(-4), ["emberden-casino", "timechain-sphere", "dsb-studio", "arcade"]);
@@ -107,6 +107,16 @@ test("contract: every staging partition and casino relay shares one panel withou
   assert.equal(panel.rows.get(peer.id).outfit, undefined);
   assert.equal(up.roster.voices().has(peer.id), false);
   assert.equal(panel.rows.size, id - 1);
+  const heldRevision = up.roster.view().revision;
+  peer.linksPaused = true;
+  await flush(source);
+  assert.equal(up.roster.linkPaused(peer.id), true, "a private pause needs no route");
+  assert.equal(up.roster.view().revision, heldRevision);
+  source.players.delete(peer.id);
+  source.roster.depart(peer, true);
+  await flush(source);
+  assert.equal(up.roster.linkPaused(peer.id), true, "the pause travels with the crossing hold");
+  assert.doesNotMatch(JSON.stringify(up.sent), /"paused"|island:32/);
 });
 
 test("regression #1483: two rooms share a single arrival across a lift, suite entry and replacement", async () => {

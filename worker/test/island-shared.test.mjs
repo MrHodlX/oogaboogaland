@@ -553,6 +553,12 @@ test("regression: the aquarium follows stream invitations without numbered homes
   w.env.MOVEMENT_HOST = "off";
   const island = await w.open("island");
   assert.ok(!island.partitionedIsland && !island.shared?.owner);
+  const host = await w.join(1, "island");
+  const pause = async (player, on) => {
+    player.p.linksPaused = player.p.manualPause = on;
+    player.room().bedroomVoiceChanged();
+    await w.settle();
+  };
   island.links.set(1, new Set([2]));
   island.links.set(2, new Set([1]));
   const publish = linked => island.chatMembers(chat, "Fireside", 1, 0, [], [], "gh:1",
@@ -563,11 +569,32 @@ test("regression: the aquarium follows stream invitations without numbered homes
   await q.room().refreshLinks();
   const invitation = () => q.heard("links").at(-1).invites?.[0]?.id;
   assert.equal(invitation(), chat, "a late arrival hears about an existing stream");
+  await pause(host, true);
+  assert.equal(invitation(), undefined, "a personal pause on the island reaches the aquarium");
+  await pause(host, false);
+  assert.equal(invitation(), chat);
+  const reverse = "b".repeat(16);
+  const other = () => host.heard("links").at(-1).invites?.[0]?.id;
+  await pause(q, true);
+  island.chatMembers(reverse, "Other", 1, 0, [], [], "gh:2",
+    { host: "gh:2", key: "other", linked: true, paused: [], startedAt: Date.now() });
+  await w.settle();
+  assert.equal(other(), undefined, "a paused host in the aquarium never invites the island");
+  await pause(q, false);
+  assert.equal(other(), reverse);
+  assert.equal(invitation(), chat);
+  await pause(q, true);
+  assert.equal(other(), undefined);
+  island.chatMembers(reverse, "", 0, 0, []);
+  await pause(q, false);
+  assert.equal(invitation(), chat);
+  w.down.add("emberden-aquarium");
   publish(false);
   await w.settle();
-  assert.equal(invitation(), undefined);
-  assert.equal(protocol.voiceLinked(q.room().audibleLinks, 2, 1), false);
+  assert.equal(invitation(), chat, "the sleeping page still has the old invitation");
+  w.down.delete("emberden-aquarium");
   await w.wake("emberden-aquarium");
+  assert.equal(invitation(), undefined, "wake clears a previously visible card");
   assert.equal(protocol.voiceLinked(q.room().audibleLinks, 2, 1), false, "the pause survives a wake");
   publish(true);
   await w.settle();

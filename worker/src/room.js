@@ -1408,7 +1408,10 @@ export class Room extends DurableObject {
   // contributor's repository. Every live page fetches the file once and swaps that Ooga in place (character-live.js).
   // The editor and furniture hosts use these on the island binding only.
   bedroomVoiceChanged(synced = false) {
-    if (!synced && this.streamMasks?.size) chatMembersRoom.syncLinks(this);
+    if (!synced) {
+      if (this.env.SITE_VOICE === "1") this.roster?.changed();
+      if (this.streamMasks?.size) chatMembersRoom.syncLinks(this);
+    }
     audienceRoom.world(this);
   }
   bedroomRecipients(key) { return this.bedrooms?.occupants(key) || []; }
@@ -2817,6 +2820,7 @@ export class Room extends DurableObject {
     step("pm", () => this.privateLeave(p));
     if (this.pendingSeats && this.arrivals.has(p.id)) this.pendingSeats.add(p.id);
     this.players.delete(p.id);
+    if (this.streamMasks?.has(p.id) && this.shared?.syncPauses) chatMembersRoom.syncLinks(this);
     this.motion?.changed(p);
     this.sockets.delete(p.ws);
     step("bedroom", () => this.bedrooms?.leave(p, false));
@@ -3289,7 +3293,7 @@ export class Room extends DurableObject {
       for (const id of this.links.get(p.id) || []) {
         if (!this.links.get(id)?.has(p.id)) continue;
         const local = this.players.get(id);
-        if (local ? local.linksPaused : this.roster?.voices?.().get(id)?.paused) paused.push(id);
+        if (local ? local.linksPaused : this.roster?.linkPaused?.(id) ?? this.roster?.voices?.().get(id)?.paused) paused.push(id);
       }
       const packet = JSON.stringify({ t: "link-pause", paused, manual: !!p.manualPause,
         auto: !!p.autoPause, quiet: !!p.linksPaused });
@@ -3335,7 +3339,7 @@ export class Room extends DurableObject {
     const partners = new Map(), routes = this.roster?.voices?.();
     for (const id of linkView(this.links, host).linked) {
       const p = this.players.get(id);
-      const quiet = p ? !!p.linksPaused : routes?.get(id)?.paused ?? pauses?.get(id) ?? null;
+      const quiet = p ? !!p.linksPaused : this.roster?.linkPaused?.(id) ?? routes?.get(id)?.paused ?? pauses?.get(id) ?? null;
       partners.set(id, { id: "gh:" + id, display: p?.display || p?.login || "", quiet });
     }
     for (const m of this.community?.values() || []) {
@@ -4911,6 +4915,7 @@ export class Room extends DurableObject {
       }
       await commonsRoom.sweep(this, now, (login, id) => !!ownedBody(this.cast, login, true, id), STALE_MS);
         // A chat that ended without its last word reaching here leaves every page's Online Oogas.
+        if (this.streamMasks?.size) this.shared?.readPauses?.();
         if (this.shared?.home) this.shared.sweep();
         else if (this.players.size) await chatMembersRoom.sweep(this);
     }
@@ -5096,6 +5101,8 @@ export class Room extends DurableObject {
   // Private calls between `island` and the other Rooms (island-shared.js).
   occupied() { return occupiedRooms(this.env); }
   sharedSync(home, held) { return this.shared.sync(home, held); }
+  sharedHostPauses() { return this.shared?.localPauses?.(); }
+  refreshHostPauses() { this.shared?.readPauses?.(); }
   sharedAsk(home, asks, known) { return this.shared.ask(home, asks, known); }
   sharedSeat(home, seat) { return this.shared.seat(home, seat); }
   sharedSeats(home, seats) { return this.shared.seatsOf(home, seats); }

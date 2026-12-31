@@ -110,12 +110,13 @@ export const chatMembersRoom = {
     // A healthy roster omits routes during travel and in private rooms. Only an
     // outage makes the absence of a remote route suppress invitations.
     const unavailable = streams.length > 0 && room.env.SITE_VOICE === "1" && !room.roster?.summary().ready;
-    const quiet = n => room.players.get(n)?.linksPaused ?? routes?.get(n)?.paused ?? unavailable;
+    const quiet = n => room.players.get(n)?.linksPaused ??
+      (room.roster?.linkPaused?.(n) || routes?.get(n)?.paused || unavailable);
     for (const { id, title, stream: s } of streams) {
       const invite = { id, title, host: s.host, key: s.key };
       const host = Number(s.host.slice(3)), allowed = new Set();
       masks.set(host, allowed);
-      const silent = quiet(host) || s.removed === null;
+      const silent = quiet(host) || s.removed === null || (!room.players.has(host) && room.shared?.hostPaused?.(host));
       for (const other of room.links.get(host) || []) {
         if (!room.links.get(other)?.has(host) || !chatMembersRoom.allows(s, "gh:" + other)) continue;
         allowed.add(other);
@@ -127,7 +128,8 @@ export const chatMembersRoom = {
     }
     room.liveInvites = invites;
     room.streamMasks = masks;
-    if (room.linksReady === false) return;
+    room.shared?.syncPauses?.();
+    if (room.linksReady === false || room.chatsReading) return;
     for (const n of new Set([...(before?.keys() || []), ...invites.keys()])) {
       const was = before?.get(n) || [], next = invites.get(n) || [];
       if (n === welcoming || JSON.stringify(was) === JSON.stringify(next)) continue;

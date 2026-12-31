@@ -278,12 +278,17 @@ function home(room, tools) {
     if (!room.players.size) { last = null; given++; return; }
     const skipped = !last || last.epoch !== reply.epoch || last.seq !== reply.seq;
     last = { epoch: known, seq: whole ? reply.seq : reply.chatSeq };
-    const chats = new Map(reply.chats);
+    const chats = new Map(reply.chats), before = room.liveInvites;
     room.chatsReading = true;
     try {
       for (const chat of [...room.chatRosters?.keys() || []]) if (!chats.has(chat)) chatIs(chat, null);
       for (const [chat, e] of chats) chatIs(chat, e);
     } finally { room.chatsReading = false; }
+    // Deliver only the final snapshot. Restored sockets may still show a card that
+    // disappeared while this Room slept, even if the new invitation set is empty.
+    if (woken || before !== room.liveInvites) for (const p of room.players.values()) {
+      if (!p.held && !p.awaitingWelcome && (woken || room.links.has(p.id))) room.sendLinks(p);
+    }
     // Its pages may still hold the number and names from before it slept.
     if (woken) {
       woken = false;
@@ -437,6 +442,7 @@ function home(room, tools) {
       room.chatRosters = new Map();
       room.liveInvites?.clear();
       room.streamMasks?.clear();
+      room.shared?.syncPauses?.();
       tools.chats.keep(room);
     },
     // Not while someone writes: strokes on their way would look like a difference and end the line, and a lost one shows
@@ -467,15 +473,67 @@ function home(room, tools) {
   };
 }
 
+// Without the site roster the island and aquarium are the two voice owners.
+// Only a stream host's current pause crosses. A change tells the other Room to
+// read again, never to trust a delayed value from before a move or a new stream.
+function paired(room, tools, shared) {
+  if (room.env.SITE_VOICE === "1") return shared;
+  const other = () => room.env.ROOM.getByName(room.aquarium ? "island" : "emberden-aquarium");
+  let sent = "[]", wanted = "", reading = false, again = false, remote = null;
+  function localPauses() {
+    const flags = new Map();
+    for (const id of room.streamMasks.keys()) {
+      const p = room.players.get(id);
+      if (p) flags.set(id, !!p.linksPaused);
+    }
+    return flags;
+  }
+  async function read() {
+    reading = true;
+    do {
+      again = false;
+      const key = wanted;
+      let flags;
+      try { flags = await bounded(other().sharedHostPauses()); }
+      catch { flags = null; } // The ordinary sweep retries. Nothing remote is invited until verified.
+      if (wanted && key === wanted && !again) {
+        remote = flags;
+        tools.chats.syncLinks(room);
+      }
+    } while (wanted && again);
+    reading = false;
+  }
+  function readPauses() {
+    if (!wanted) return;
+    if (reading) again = true;
+    else room.background(read());
+  }
+  function syncPauses() {
+    const local = JSON.stringify([...localPauses()]);
+    if (local !== sent) {
+      sent = local;
+      room.background(bounded(other().refreshHostPauses()).catch(() => {}));
+    }
+    const missing = [];
+    if (room.players.size) for (const id of room.streamMasks.keys()) if (!room.players.has(id)) missing.push(id);
+    const key = missing.join();
+    if (key === wanted) return;
+    wanted = key;
+    remote = null;
+    readPauses();
+  }
+  return { ...shared, localPauses, readPauses, syncPauses, hostPaused: id => remote?.get(id) !== false };
+}
+
 export function islandShared(room, tools) {
   if (!room.env?.ROOM) return null;
   if (!room.partitionedIsland) {
     if (!tools.chats.features(room).length) return null;
-    if (room.aquarium) return home(room, tools);
+    if (room.aquarium) return paired(room, tools, home(room, tools));
     if (room.ctx.id?.name !== "island") return null;
     // Only chat reports cross to the aquarium. Seats, wallets, chalk and Tess stay local.
     const { cast, sync } = owner(room, tools);
-    return { cast, sync };
+    return paired(room, tools, { cast, sync });
   }
   if (room.ctx.id?.name === "island") return owner(room, tools);
   return room.islandName || room.venue || room.aquarium || room.casino && room.splitCasino ? home(room, tools) : null;

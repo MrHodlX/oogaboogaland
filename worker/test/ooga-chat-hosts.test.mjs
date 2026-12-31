@@ -1541,7 +1541,7 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   room.ctx.id = { name: "island:2" };
   room.roster = protocol.roomRoster(room);
   room.siteBridge = () => ({ changed() {} });
-  const roster = (revision, routes) => room.roster.apply({ full: true, revision, changes: [{ id: 1 }], routes });
+  const roster = (revision, routes, paused = []) => room.roster.apply({ full: true, revision, changes: [{ id: 1 }], routes, paused });
   roster(1, [{ id: 1, paused: true }]);
   assert.equal(packet().invites, undefined);
   assert.equal((await room.streamPartners(2))[0].quiet, true);
@@ -1556,6 +1556,11 @@ test("the island room keeps each chat's title, counts and app accounts for Onlin
   assert.equal(packet().invites, undefined, "an outage still matters when the previous list had no routes");
   roster(4, []);
   assert.equal(packet().invites[0].key, stream.key, "a healthy roster restores it even without a voice route");
+  roster(4, [], [1]);
+  assert.equal(packet().invites, undefined, "a host's personal pause survives a route-less room");
+  assert.equal((await room.streamPartners(2))[0].quiet, true);
+  roster(4, []);
+  assert.equal(packet().invites[0].key, stream.key);
   delete room.siteBridge;
   delete room.roster;
   delete room.ctx.id;

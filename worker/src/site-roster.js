@@ -39,7 +39,7 @@ export class SiteRoster extends DurableObject {
     if (!this.directory.lastBatch && !await this.schedule(true)) return null;
     const pauses = new Map();
     for (const [id, p] of this.directory.rows) {
-      if (p.route && !this.directory.repair.has(p.source)) pauses.set(id, p.route.paused);
+      if (p.quiet !== undefined && !this.directory.repair.has(p.source)) pauses.set(id, p.quiet);
     }
     return pauses;
   }
