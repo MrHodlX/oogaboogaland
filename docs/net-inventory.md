@@ -3,7 +3,8 @@
 The opt-in [Breakwater pilot](breakwater-pilot.md) keeps the island connection, adds one sandboxed frame
 request after consent and opens a separate same-origin room socket only after the player opts into sharing.
 During loading and play, even solo, the host periodically posts to `/api/land-travel/check` on the
-island. Each check finishes before the next is scheduled. A remote body missing locally can trigger
+island. The page carries the current consent version through these checks and requests for frame and
+room access. Each check finishes before the next is scheduled. A remote body missing locally can trigger
 a download from the island with a bounded number of retries. The disabled production
 candidate also downloads scenery once from the isolated host after consent. The sandbox has no network
 access. Return cancels pending requests, closes the socket and restores the island zone. The land

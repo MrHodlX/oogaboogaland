@@ -228,15 +228,18 @@ body or default, active look and equipment, companion and movement choices, held
 The frame sees its viewport and a one-use frame URL. It receives no island login, raw session, grant proof or
 private account record. The [separate host](external-sources.md#breakwater-staging) sees ordinary request metadata.
 
-Joining the shared room is an additional opt-in. The island owns the socket. The private room receives the
-account ID, session hash, handle and body digest and checks the current look through an island service binding.
+Joining the shared room, when offered, is an additional opt-in. The island owns the socket.
+The private room receives the account ID, session hash, handle, body digest and a hash of the
+reviewed visit terms. It checks the terms and current look through an island service binding.
+The terms hash describes the offer and invitation window. It contains no player identity and stays
+out of the sandbox. A changed offer ends both solo and shared visits on recheck.
 The other participant can see a temporary room ID, handle, public appearance, movement and actions.
 The room keeps the latest pose and look in memory while connected. Shared switches clear when the room empties.
 Logout, account removal, a ban, loss of the current appearance or closing admission ends room access on recheck.
 Returning closes the port and socket and removes the frame. The chamber rechecks access during both solo and shared visits. Losing the session or withdrawing the invitation ends access on recheck. A sustained outage also ends the visit.
 
 The island D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
-with hashes of the session and code, destination, public appearance revision and expiry. It expires after
+with hashes of the session and code, the terms hash and grant type, public appearance revision and expiry. It expires after
 30 seconds. Exchange consumes it, replacement supersedes it, deleting the session cascades and scheduled
 cleanup removes expired rows. The isolated room briefly keeps hashed frame and scenery passes with release and expiry
 until consumed or cleared by alarm. The pilot writes no movement history, chat, voice or land save.

@@ -7,6 +7,23 @@ covers a local [larger room](movement-ownership.md#independent-land-rooms). Brea
 and session checks. Both deployment profiles still use the direct room socket and the same invitation rules.
 The hosted coordinator has no deployment bindings. Keep crowd and failure drills on local fixtures.
 
+## Reviewed visits
+
+The [visit decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8245087927)
+covers the shared chamber flow. Only Breakwater has an entry in `worker/src/land/visits.js`.
+Each entry names a trusted release selector, invitation and isolated room binding. A link such as
+`/x/breakwater` can only select a reviewed entry. It cannot supply an origin, grant or service.
+Adding a land requires a separate review and its own private bindings.
+
+The island renders the reviewed description and asks before loading the frame. Sharing starts
+unchecked. A private invitation can narrow the offer to solo with `rooms: false`. This removes the
+choice and blocks room tickets, upgrades and refreshes. A change in either direction ends existing
+visits on recheck so the player can read the new offer before choosing again.
+
+Keep the pilot closed when updating the chamber and both Workers together. A page or grant from
+before consent checks cannot be reused. Open the original direct link again for a fresh decision.
+For rollback, close admission and restore the previous matched versions before any new invitation.
+
 ## Release boundary
 
 [The multiplayer prerelease](https://github.com/w-s-bitcoin/breakwater/releases/tag/v0.2.0-pilot.1) contains the builder package and a separate, preassembled frame. The frame uses the [pinned SDK](https://github.com/w-s-bitcoin/oogaboogaland/commit/943f5542d8ba2c2ac65d122f6ce4ce4c575e91db), Three.js 0.188.0 with its MIT notice and [credited CC0 assets](https://github.com/w-s-bitcoin/breakwater/blob/91e754a6082e4ae3f9035f7e62608ed24fce6fd6/README.md). The SDK connects the land through a message port. Replacing either release file on GitHub cannot update a deployed version.
@@ -66,7 +83,7 @@ each asset before launching the original game. A bad or missing asset cancels en
 ### Monitor, stop and recover
 
 The chamber posts to `/api/land-travel/check` while the visit is open. The island checks the current
-session and appearance, then privately confirms the room's release and expiry. The response exposes
+session, appearance and consent terms, then privately confirms the room's release and expiry. The response exposes
 no roster. A closed window, expired session or withdrawn invitation returns the visitor to ₿IFRÖST.
 Two consecutive failed service checks also end a visit. A room disconnect uses fresh admission on
 reconnect. A failed remote body download shows the fallback and retries with backoff. Departure or

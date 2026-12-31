@@ -162,7 +162,7 @@ export default {
     if (url.pathname.startsWith("/poker/")) return handlePoker(request, env);
     if (url.pathname.startsWith("/auth/x/")) return handleXLink(request, env, url, ctx);
     if (url.pathname.startsWith("/auth/")) return handleAuth(request, env, url);
-    if (url.pathname.startsWith("/api/land-travel/") || url.pathname === "/x/breakwater")
+    if (url.pathname.startsWith("/api/land-travel/") || url.pathname.startsWith("/x/"))
       return handleLandTravel(request, env, url);
     if (url.pathname.startsWith("/api/totems/")) return handleTotems(request, url, env, ctx);
     if (url.pathname === "/api/repo-totems") return handleRepoTotems(request, url, env, ctx);
