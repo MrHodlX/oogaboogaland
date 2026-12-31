@@ -2,7 +2,7 @@
 // replies. Use synthetic sources and never run a downloaded package.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -13,6 +13,7 @@ import { githubRelease, pin } from "./land-github.mjs";
 import { asset } from "../../scripts/native-owner/package.mjs";
 const { scanOwner, scanOwners } = await import("../../scripts/native-land-intake.mjs");
 const { releaseDesk } = await import("../../scripts/native-land-release.mjs");
+const { handoff } = await import("../../scripts/native-land-handoff.mjs");
 const { DatabaseSync } = await import("node:sqlite");
 
 const page = readFileSync(new URL("../../src/index.html", import.meta.url), "utf8");
@@ -170,7 +171,7 @@ function published(source, repository, tag) {
   return { repository, asset, commit, tag, bytes, tree: { truncated: false, tree } };
 }
 
-test("contract: owner exports package stable releases for separate review without activating a game", async t => {
+function ownerFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "obl-owner-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const core = repository(join(dir, "core"), Object.keys(scenes));
@@ -178,7 +179,70 @@ test("contract: owner exports package stable releases for separate review withou
   for (const path of ["scripts/native-land-source.mjs", "scripts/native-land-owner.mjs",
     "scripts/native-owner/package.mjs", "scripts/native-owner/release.yml", "LICENSE", "CREDITS.md"])
     core.write(path, readFileSync(new URL("../../" + path, import.meta.url)));
-  const start = core.commit();
+  return { dir, core, start: core.commit() };
+}
+
+test("contract: each history-free starter verifies against the approved commit and stages an unchanged first release", async t => {
+  const { dir, core, start } = ownerFixture(t);
+  core.write("scripts/native-owner/package.mjs", "throw Error('uncommitted tool')");
+  core.write("src/index.html", "uncommitted page");
+  for (const [land, login] of [["valhodl", "rules-without-rulers"], ["dsb", "YellowBrokeIt"]]) {
+    core.write(scenes[land], "uncommitted scene");
+    const owner = checkout(join(dir, land));
+    const prepare = () => handoff("prepare", land, start, owner.dir, core.dir);
+    const verify = (commit = start) => handoff("verify", land, commit, owner.dir, core.dir);
+    const receipt = prepare();
+    assert.deepEqual(verify(), receipt);
+    assert.throws(prepare, /EEXIST/);
+    assert.throws(() => verify("HEAD"), /full reviewed commit/);
+    assert.throws(() => verify(core.first), /approved OBL commit/);
+    assert.throws(() => handoff("verify", land === "dsb" ? "valhodl" : "dsb", start, owner.dir, core.dir), /starter/);
+    for (const path of [scenes[land], "native.json", ".github/workflows/native-release.yml"]) {
+      const original = readFileSync(join(owner.dir, path));
+      const changed = Buffer.from(original);
+      changed[0] ^= 1;
+      owner.write(path, changed);
+      assert.throws(verify, /Changed starter file/);
+      owner.write(path, original);
+    }
+    const credits = join(owner.dir, "CREDITS.md");
+    unlinkSync(credits);
+    assert.throws(verify, /missing starter/);
+    symlinkSync(join(core.dir, "CREDITS.md"), credits);
+    assert.throws(verify, /Changed starter file/);
+    unlinkSync(credits);
+    owner.write("CREDITS.md", readFileSync(join(core.dir, "CREDITS.md")));
+    const src = join(owner.dir, "src"), moved = join(dir, land + "-src");
+    renameSync(src, moved);
+    symlinkSync(moved, src, "dir");
+    assert.throws(verify, /Expected starter directory/);
+    unlinkSync(src);
+    renameSync(moved, src);
+    owner.write("src/js/.local", "extra");
+    assert.throws(verify, /Unexpected or missing/);
+    unlinkSync(join(src, "js/.local"));
+    assert.deepEqual(verify(), receipt);
+    owner.node("package.mjs", "check");
+    owner.git("init", "--quiet", "--template=", "--initial-branch=rock");
+    assert.throws(verify, /Unexpected or missing/);
+    owner.commit();
+    assert.equal(owner.git("rev-list", "--count", "HEAD"), "1");
+    assert.equal(owner.git("remote"), "");
+    const expected = [...pathsFor(land, page), "package.mjs", "LICENSE", "CREDITS.md", "native.json",
+      "README.md", ".github/workflows/native-release.yml"];
+    assert.deepEqual(owner.git("ls-files").split("\n"), expected.sort());
+    const repository = login + "/fixture";
+    writeFileSync(join(dir, land + ".owner.json"), JSON.stringify({ ...pin, repository }));
+    const first = published(owner, repository, "v1.0.0");
+    const review = await scanOwner(dir, land, { core: core.dir, ...githubRelease(first) });
+    assert.equal(review.status, "pending");
+    assert.deepEqual(review.changes, []);
+    assert.equal(releaseDesk(land, dir, core.dir).status().active, null);
+  }
+});
+
+test("contract: owner exports package stable releases for separate review without activating a game", async t => {
+  const { dir, core, start } = ownerFixture(t);
   const desk = land => releaseDesk(land, dir, core.dir);
   const offline = options => ({ core: core.dir, ...githubRelease(options) });
   const invite = (land, repo) => writeFileSync(join(dir, land + ".owner.json"), JSON.stringify({ ...pin, repository: repo }));

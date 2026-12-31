@@ -88,8 +88,37 @@ node untracked/dsb-owner/dsb/package.mjs check
 
 Review the same source and history receipts as above. The new repository has no remote.
 The manifest, packager, release workflow, README, license and credits are uncommitted for
-review. The owner would commit those files after an approved handoff. Keep the first game
-files identical to the agreed OBL baseline. The scene still needs OBL to play.
+review. Keep this history private. For a new owner repository use the starter below.
+
+## Prepare and verify an owner starter
+
+Use a trusted OBL checkout at the agreed commit. Get its full SHA from the maintainer's decision,
+independently of any copy you receive. Set `approved` to that SHA, `land` to `valhodl` for Rules
+or `dsb` for Yellow, and `starter` to a fresh private path outside any repository, site or synced
+folder. The parent directory must exist. Run from the OBL root with Node 22.13 or newer and Git.
+
+```sh
+node scripts/native-land-handoff.mjs prepare "$land" "$approved" "$starter"
+```
+
+This writes the selected game files, license, credits, packager, workflow, manifest and README.
+It reads committed inputs, ignores working changes and checks the result. It creates no Git history
+or remote. Keep the printed receipt separately. The [approval for this tooling](https://github.com/OogaBoogaX/oogaboogaland/issues/2192#issuecomment-8266837895)
+covers offline preparation only. Review attribution, rights and the workflow before approving a handoff.
+
+To check a copy, set `starter` to the received directory. From your own trusted OBL checkout at
+the same commit, run this before executing anything in the starter or initializing a repository.
+
+```sh
+node scripts/native-land-handoff.mjs verify "$land" "$approved" "$starter"
+```
+
+Verification rebuilds the expected paths and bytes from OBL. Extra entries (including `.git`),
+missing files, links, executable files and changed bytes fail the check. Compare the land, commit,
+file count and SHA-256 with the separately agreed receipt. On failure, discard the copy and
+start fresh. After verification, run `node package.mjs check` in the starter. The scene still
+needs OBL to play. Once authorized, initialize a new repository with only these files. Keep
+the first game files identical to the agreed OBL baseline.
 
 After onboarding, a stable tag such as `v1.0.0` in the owner's repository would trigger
 the workflow. Its read-only job checks JavaScript syntax and packages the declared files.
@@ -100,7 +129,7 @@ run `node package.mjs pack` with no existing archive. Keep the archive out of Gi
 ## Check owner releases
 
 For the offline rehearsal use `node --test worker/test/native-land-release.test.mjs worker/test/land-release.test.mjs`.
-It exercises both owner exports, packaging, App replies and rollback with temporary repositories.
+It exercises private exports, history-free starters, packaging, App replies and rollback with temporary repositories.
 
 The following operator setup is for a separately authorized connection. Keep a trusted OBL
 checkout at the baseline for the life of the review directory. Use a fresh owner-only directory
