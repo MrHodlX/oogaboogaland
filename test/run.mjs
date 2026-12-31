@@ -52377,6 +52377,74 @@ const studioPhone = { name: "studio panel phone", why: "regression: on a phone h
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
   record("studio panel phone: upright and sideways the open panel leaves the Ooga's head and the messages in view and every wardrobe tile, Save, the offer to reload and each group of buttons in reach, and folding it brings the act button back", out.every((r) => !r.bad.length), JSON.stringify(out));
 } };
+const petTouch = { name: "pet ride touch", why: "regression: riding and driving a pet started only from the P key, so nobody on a phone could do either, though the stick, the act button and the way off all worked", run: async (b) => {
+  const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const at = (q) => b.evaluate(`(() => { const e = document.querySelector("${q}"), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, hit = document.elementFromPoint(x, y);
+    return { x, y, ok: !!hit && (hit === e || e.contains(hit)) && r.width >= 44 && r.height >= 44 && r.x >= 0 && r.right <= innerWidth }; })()`);
+  const tap = async (q) => { const p = await at(q); await touch("touchStart", [p]); await touch("touchEnd"); return p.ok; };
+  const drag = async (from, dx, dy, held) => { await touch("touchStart", [from]); for (let i = 1; i <= 4; i++) await touch("touchMove", [{ x: from.x + dx * i / 4, y: from.y + dy * i / 4 }]); const r = await held(); await touch("touchEnd"); return r; };
+  const look = () => b.evaluate(`(() => { const B = __ooga, c = B.studio.cave, p = c.pet || {}, n = document.getElementById("pet-note"), h = document.getElementById("pet-hud");
+    return { mounted: p.mount?.t === 1, solo: !!p.solo, x: p.x, z: p.z, own: [c.root.position.x, c.root.position.z], hop: c.hop + (p.solo?.hop || 0), yaw: B.pilot.orbit.tYaw, note: n.hidden ? "" : n.lastElementChild.textContent, label: h.hidden ? "" : h.getAttribute("aria-label"), pressed: h.getAttribute("aria-pressed") }; })()`);
+  const wait = (s) => b.evaluate(`__ooga.advance(${s}, 1 / 60)`);
+  const wear = (item) => b.evaluate(`(() => { const B = __ooga, pet = document.getElementById("studio-slot-pet"), o = pet.querySelector('option[data-value="${item}"]'); if (!o) return [...pet.options].map((x) => x.dataset.value).join();
+    B.studio.place("stand"); pet.value = o.value; pet.dispatchEvent(new Event("change", { bubbles: true })); document.activeElement.blur(); const f = document.getElementById("studio-features"); if (f.dataset.folded !== "true") f.querySelector(".panel-fold").click(); B.advance(1.5, 1 / 60); return true; })()`);
+  const far = (a, c) => Math.hypot(a.x - c.x, a.z - c.z);
+  const out = {};
+  out.worn = await wear("crocodile");
+  if (out.worn !== true || !await b.evaluate("!!document.getElementById('pet-hud')")) { record("pet ride touch: the pet can be ridden with a finger", false, JSON.stringify(out)); return; }
+  out.reach = [];
+  for (const [width, height] of [[390, 664], [320, 568], [844, 340], [568, 320]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(350);
+    out.reach.push((await at("#pet-hud")).ok);
+  }
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
+  await b.sleep(350);
+  out.before = await look();
+  await tap("#pet-hud"); await wait(1.2);
+  out.on = await look();
+  const stick = await at("#joy-move");
+  await drag(stick, 0, -40, () => wait(0.8));
+  out.rode = await look();
+  await drag({ x: 195, y: 300 }, 80, 0, () => wait(0.1));
+  out.turned = await look();
+  // A finger already on the view as the ride starts, the other thumb tapping the paw: it turns the view by its own travel
+  // alone, never by the last drag's (the review of #2115).
+  await tap("#pet-hud"); await wait(1.2); await wait(1);
+  const held = { x: 195, y: 300, id: 1 };
+  await touch("touchStart", [held]); await b.evaluate("document.getElementById('pet-hud').click()"); await wait(1.2);
+  out.heldOn = await look();
+  for (let i = 1; i <= 4; i++) await touch("touchMove", [{ ...held, x: held.x - 15 * i }]);
+  await wait(0.1); out.heldTurn = await look(); await touch("touchEnd");
+  await tap("#act"); await wait(0.15);
+  out.jumped = await look();
+  await wait(1.5);
+  out.noteReach = await tap("#pet-note"); await wait(1.2);
+  out.off = await look();
+  // The paw itself gets off too, and a small pet is driven alone.
+  await wait(2); await tap("#pet-hud"); await wait(1.2); out.again = await look();
+  await tap("#pet-hud"); await wait(1.2); out.pawOff = await look();
+  // The Ooga's own small dog is driven alone, its Ooga left where it stands; with no pet there is no paw.
+  await wear("original"); out.small = await look();
+  await tap("#pet-hud"); await wait(0.3); out.solo = await look();
+  await drag(stick, 0, -40, () => wait(0.8)); out.drove = await look();
+  await tap("#pet-hud"); await wait(0.3); out.home = await look();
+  await wear("none"); out.none = await look();
+  record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off; a small pet is driven alone, and without a pet there is no paw",
+    out.none.label === "" && out.reach.every(Boolean) && out.before.label === "Ride your pet" && out.on.mounted && out.on.note === "Dismount" && out.on.pressed === "true"
+    && far(out.on, out.rode) > 0.5 && Math.hypot(out.rode.own[0] - out.on.own[0], out.rode.own[1] - out.on.own[1]) > 0.5 && Math.abs(out.turned.yaw - out.rode.yaw) > 0.1 && out.jumped.hop > 0.05
+    && out.heldOn.mounted && out.heldTurn.yaw - out.heldOn.yaw > 0.05 && out.heldTurn.yaw - out.heldOn.yaw < 0.25 && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
+    && out.small.label === "Drive your pet" && out.solo.solo && out.solo.note === "Return to Ooga" && far(out.solo, out.drove) > 0.5 && out.solo.own.join() === out.drove.own.join() && !out.home.solo, JSON.stringify(out));
+} };
+// A device that keeps the island while its visitor is elsewhere gives the pilot back by `resume`, the paw with it.
+const petPawKept = { name: "pet paw kept island", why: "regression: (the review of #2115) on a phone that keeps the island, the paw stood after a trip away and back but a tap did nothing", run: async (b) => {
+  const go = async (to) => { await b.evaluate(`__ooga.go("${to}")`); if (!await untilPage(b, `__ooga.scene === "${to}" && !__ooga.transitioning`)) throw Error(`No arrival at ${to}`); };
+  const tap = () => b.evaluate(`(() => { const B = __ooga, paw = document.getElementById("pet-hud"), on = () => paw.getAttribute("aria-pressed") === "true" && !document.getElementById("pet-note").hidden;
+    if (!B.crew.player) B.pilot.possess([...B.cavemen.values()].find((o) => o.pet?.node.visible)); B.advance(2, 1 / 60); const shown = !paw.hidden && !on();
+    paw.click(); B.advance(0.2, 1 / 60); const started = on(); paw.click(); B.advance(1.5, 1 / 60); return { shown, on: started, off: !on() }; })()`);
+  const before = await tap(); await go("lab"); await go("hub"); const after = await tap();
+  record("pet paw kept island: the paw gets on and off the pet before a trip to another place and after it", [before, after].every((r) => r.shown && r.on && r.off), JSON.stringify({ before, after }));
+} };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   // Clears whatever fingers a case left down; a cancel with none down is refused, which is fine here.
@@ -52463,7 +52531,7 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
     at.act.shown && thumbs.length === 4 && thumbs.every(t => t.both.d > 0.3 && t.both.live && stopped(t.afterWalk) && (!t.afterOther || t.afterOther.d > 0.3 && t.afterOther.live))
       && thumbs[0].afterWalk.look, JSON.stringify(thumbs));
 } };
-scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, touchRelease] });
+scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, petTouch, touchRelease] });
 scene("race", { query: "pos=0&rain=0&draw=0", opts: PHONE_SIZE, steps: [phone("race", { card: '[data-intro="race"]', play: "window.__ooga.race.startRace()", required: ["#joy-move", "#act", "#item-btn", "#race-garage-btn", PHONE_LEAVE] })] });
 scene("drop", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("drop", { card: '[data-intro="drop"]', play: "window.__ooga.drop.start()", required: ["#joy-move", "#joy-look", "#act", PHONE_LEAVE] })] });
 // The new layout's phone screen (the one visitors get) with a block held, upright, sideways and narrow: Drop, the scores and
@@ -52732,6 +52800,7 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
   record("timechain keypad phone: in first person every physical key, 1–9, 0, Back, Enter and Directory, is on screen with nothing over it", keys.length === 13 && keys.every((k) => k.on && k.free), JSON.stringify(keys));
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
+scene("hub", { label: "pet paw phone", query: "character=Bitcoin-Bill&hubcache=keep&pos=0", opts: PHONE_SIZE, steps: [petPawKept] });
 for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: [carnivalPhone(kind)] });
 scene("arcade", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] })] });
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });
@@ -66017,7 +66086,7 @@ const qualityFramebufferChecks = async () => {
 // a sky feather and a found jetpack each named a key: every line that tells the visitor to use the keyboard has its touch
 // words in the same statement, or says the tap as well. `KEYED_ONLY` holds the lines nobody can meet without a keyboard.
 const KEY_WORDS = /\b[Pp]ress(?:ing)? (?:Space|Esc|Escape|[A-Z])\b(?!’)|\bSpace Bar\b|\bWASD\b|\bW and S\b|\byour mouse\b|(?:^|· )(?:Hold )?(?:Space|Esc) |\bHold Space\b/;
-const KEYED_ONLY = { "agent.js": /^You are the Agent · /, "pilot.js": /^(?:Riding|Flying|Driving) pet · /, "scene-studio.js": /^Press P to /, "scene-hub.js": /^(?:Continuous rage|Gorilla selected|Click to redirect) · |^A newly mined block .* With poolblock enabled, press P /,
+const KEYED_ONLY = { "agent.js": /^You are the Agent · /, "scene-studio.js": /^Press P to /, "scene-hub.js": /^(?:Continuous rage|Gorilla selected|Click to redirect) · |^A newly mined block .* With poolblock enabled, press P /,
   "hud.js": /^Click or press R to use the fullest spare/ };
 const keyWordsOnly = (file, source) => {
   const lines = source.split("\n"), found = [];

@@ -318,14 +318,17 @@
     // The pet branch takes every pointer before interact.js sees it, so it reads a two-finger pinch itself;
     // its gesture ids are negative, apart from interact.js's wheel ids.
     const petFingerA = { id: -1, x: 0, y: 0 }, petFingerB = { id: -1, x: 0, y: 0 };
-    let petPinchDist = 0, petPinchGesture = 0, petZoomSpent = null;
+    let petDragX = 0, petDragY = 0, petPinchDist = 0, petPinchGesture = 0, petZoomSpent = null;
     const petPinch = (e) => {
       const a = petFingerA, b = petFingerB;
       const f = a.id === e.pointerId ? a : b.id === e.pointerId ? b : null;
-      if (e.type === "pointerdown") {
+      petDragX = petDragY = 0;
+      // A finger already down when the ride began is taken up at its first move, which turns nothing.
+      if (e.type === "pointerdown" || !f && e.type === "pointermove" && e.buttons) {
         const free = f || (a.id < 0 ? a : b.id < 0 ? b : null);
         if (free) { free.id = e.pointerId; free.x = e.clientX; free.y = e.clientY; }
       } else if (f && e.type === "pointermove") {
+        petDragX = e.clientX - f.x; petDragY = e.clientY - f.y;
         f.x = e.clientX; f.y = e.clientY;
       } else if (f) f.id = -1;
       if (a.id < 0 || b.id < 0) { petPinchDist = 0; return false; }
@@ -1575,10 +1578,12 @@
       const pinching = petCamera() && active && e.pointerType !== "mouse" && petPinch(e);
       if (petCamera() && !menuOpen && active) {
         if (!pinching && e.type === "pointermove" && (e.buttons || document.pointerLockElement === canvas)) {
-          if (!petView.third) petView.turn(-e.movementX * .004, -e.movementY * .004);
+          // A finger's own travel: a touch screen's browser may report none.
+          const finger = e.pointerType !== "mouse", dx = finger ? petDragX : e.movementX, dy = finger ? petDragY : e.movementY;
+          if (!petView.third) petView.turn(-dx * .004, -dy * .004);
           else {
-            orbit.tYaw -= e.movementX * 4e-3;
-            orbit.tPitch = clamp(orbit.tPitch + e.movementY * 3.5e-3, TRAILING_PITCH[0], TRAILING_PITCH[1]);
+            orbit.tYaw -= dx * 4e-3;
+            orbit.tPitch = clamp(orbit.tPitch + dy * 3.5e-3, TRAILING_PITCH[0], TRAILING_PITCH[1]);
           }
         }
         e.preventDefault(); e.stopImmediatePropagation(); return;
@@ -1700,7 +1705,8 @@
         if (e.button === 2) { mouseAds = false; ads = padAds; }
       }
     };
-    const petNote = document.getElementById("pet-note");
+    const petNote = document.getElementById("pet-note"), petButton = document.getElementById("pet-hud");
+    const canRide = () => !firstOnly && !ctx.combatOnly?.() && BL.petControl.rideable(player().pet);
     const leavePet = () => {
       if (!active || menuOpen || externalControl || !petView.active) return;
       petNote.blur();
@@ -1721,6 +1727,43 @@
       petNote.onclick = on ? leavePet : null;
       if (on) petNote.lastElementChild.textContent = petView.mounted ? "Dismount" : "Return to Ooga";
       BL.hud.placeMic();
+      syncPetHud(!fly && !ctx.combatOnly?.());
+    };
+    // On the pet's back (`ride`) or driving it alone, from P or the touch button.
+    const startPet = ride => {
+      if (player().hop) captureControl(controlTransition);
+      if (!crew.sleeping && petView.start(player(), !closeWanted, ride)) {
+        if (petCamera() && petView.third) petOrbitFromView();
+        petFingerA.id = petFingerB.id = -1; petPinchDist = 0;
+        if (!ride && !player().pet.solo.flight) controls.reset();
+        releaseTriggerButton(); handoff.cancel(); restoreHead();
+        crew.stopBurst(player()); crew.releaseSwing(player(), true);
+        crew.steer(0, 0);
+        if (player().hop) handoff.begin(controlTransition);
+        else if (!ride) crew.thrust(false);
+        crew.holdRocketJump(false);
+        if (coarse) hud.toast(ride ? "Riding pet · Left stick steers · Tap Dismount to get off" : `${player().pet.solo.flight ? "Flying" : "Driving"} pet · Left stick steers · Tap Return to Ooga when done`);
+        else hud.toast(ride ? "Riding pet · Space jumps or jets · P to get off" : player().pet.solo.flight ? "Flying pet · Hold Space to climb · P to return" : "Driving pet · Space jumps · P to return");
+      } else hud.toast(!ride ? "Stand on the ground beside your pet first" : coarse ? "Move beside your pet with room above" : "Move beside your pet with room above · Shift+P to drive alone");
+    };
+    const petTap = () => {
+      petButton.blur();
+      if (!active || menuOpen || externalControl) return;
+      if (petView?.active) leavePet();
+      else if (player()?.pet) startPet(canRide());
+    };
+    if (coarse && petView && petButton) petButton.onclick = petTap;
+    // The button stands while the driven Ooga has a pet in sight, wherever the view's button does.
+    const syncPetHud = (shown) => {
+      if (!coarse || !petButton) return;
+      const pet = shown && petView && player()?.pet, on = !!pet && !!petView.active, show = !!pet && (on || pet.node.visible && !pet.keeping);
+      if (petButton.hidden === show) petButton.hidden = !show;
+      if (!show) return;
+      const label = on ? petView.mounted ? "Get off your pet" : "Return to your Ooga" : canRide() ? "Ride your pet" : "Drive your pet";
+      if (petButton.title === label) return;
+      petButton.title = label;
+      petButton.setAttribute("aria-label", label);
+      petButton.setAttribute("aria-pressed", String(on));
     };
     const aimKey = (e) => {
       if (externalControl || menuOpen || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1740,20 +1783,7 @@
         e.preventDefault(); e.stopImmediatePropagation();
         if (e.repeat) return;
         if (petView.active) { leavePet(); return; }
-        const ride = !e.shiftKey && !firstOnly && !ctx.combatOnly?.() && BL.petControl.rideable(player().pet);
-        if (player().hop) captureControl(controlTransition);
-        if (!crew.sleeping && petView.start(player(), !closeWanted, ride)) {
-          if (petCamera() && petView.third) petOrbitFromView();
-          petFingerA.id = petFingerB.id = -1; petPinchDist = 0;
-          if (!ride && !player().pet.solo.flight) controls.reset();
-          releaseTriggerButton(); handoff.cancel(); restoreHead();
-          crew.stopBurst(player()); crew.releaseSwing(player(), true);
-          crew.steer(0, 0);
-          if (player().hop) handoff.begin(controlTransition);
-          else if (!ride) crew.thrust(false);
-          crew.holdRocketJump(false);
-          hud.toast(ride ? "Riding pet · Space jumps or jets · P to get off" : player().pet.solo.flight ? "Flying pet · Hold Space to climb · P to return" : "Driving pet · Space jumps · P to return");
-        } else hud.toast(ride ? "Move beside your pet with room above · Shift+P to drive alone" : "Stand on the ground beside your pet first");
+        startPet(!e.shiftKey && canRide());
         return;
       }
       if (petView?.active) {
@@ -2114,6 +2144,7 @@
       // nothing to switch, and stands aside.
       const w = player()?.weapon;
       if (hud.setMode) hud.setMode(player(), armed(), viewMode(), !fly && !ctx.combatOnly?.(), !!crew?.weaponsEnabled && (!w || w.primaryOwned || w.secondaryOwned));
+      syncPetHud(!fly && !ctx.combatOnly?.());
     };
     let reloadPrompt = false;
     const syncWeaponHud = () => {
@@ -4300,6 +4331,7 @@
       hud.setWeapon(null);
       hud.setMagazine(0, 0, 0, false);
       if (hud.setMode) hud.setMode(null, false, "detached", false);
+      if (petButton?.onclick === petTap) { petButton.hidden = true; petButton.onclick = null; }
       controls.dispose();
       if (!keep) { crew = fx = input = null; const i = livePilots.indexOf(settle); if (i >= 0) livePilots.splice(i, 1); }
     };
@@ -4308,6 +4340,7 @@
       disposed = false;
       active = true;
       resetPad();
+      if (coarse && petView && petButton) petButton.onclick = petTap;
       controls.resume(); carryCursor.resume();
       window.addEventListener("mousemove", aimMouseMove);
       window.addEventListener("pointerup", aimMouseUp);
@@ -4441,6 +4474,7 @@
         ? "Ride / get off · Space jump or jet · X combat · Shift+P drive pet alone" : "Drive pet / return · Q/E turn · R/F look"));
       const add = (action, text, gesture) => rows.push(H.row(touch ? [] : BL.controls.shortcutKeys(action), text, touch ? gesture : ""));
       if (touch) {
+        if (cave?.pet && petButton && !petButton.hidden) rows.push(H.row([], canRide() ? "Ride your pet, or get off" : "Drive your pet, or return", "Tap the paw"));
         rows.push(H.row([], "Walk", "Left stick"), H.row([], "Look around", "Drag"), H.row([], "Change camera distance", "Pinch"));
       } else {
         rows.push(H.movement("Walk"));

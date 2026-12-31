@@ -765,6 +765,12 @@
           <path fill="currentColor" d="M6 2h1v3H6zM6 8h1v3H6zM2 6h3v1H2zM8 6h3v1H8zM6 6h1v1H6z"/>
         </svg>
       </button>
+      <!-- On a touch screen, where there is no P key, the pet's own button (pilot.js): on and off its back, or its drive. -->
+      <button type="button" class="view-hud pet-hud" id="pet-hud" aria-pressed="false" aria-label="Ride your pet" title="Ride your pet" hidden>
+        <svg class="view-hud-icon" viewBox="0 0 13 13" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="currentColor" d="M4 0h2v3H4zM7 0h2v3H7zM1 3h2v3H1zM10 3h2v3h-2zM5 5h3v1H5zM4 6h5v1H4zM3 7h7v2H3zM2 9h9v2H2zM3 11h3v1H3zM7 11h3v1H7z"/>
+        </svg>
+      </button>
       <button type="button" class="jetpack-hud" id="jetpack-hud" data-action="jetpack-toggle"
         data-equipped="false" aria-label="Put on jetpack" aria-pressed="false" hidden>
         <svg class="jetpack-icon" id="jetpack-fuel-compact" viewBox="0 0 40 40" shape-rendering="crispEdges"
