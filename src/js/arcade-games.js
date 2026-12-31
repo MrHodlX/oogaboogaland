@@ -8,7 +8,7 @@
 // crack(lx, ly, lz, big), flop() } where `glow` is the machine's lit node (flashed on a score) and `burst` takes a
 // point in the machine's frame; the last five are optional, for the scene's HUD, sound, camera and juice: `crack`
 // splits a coconut at a point on a big moment (husk chips fly on an ordinary score) and `flop` is a miss or a near
-// thing the watchers groan at. The popups speak as the Oogas do.
+// thing. The popups speak as the Oogas do.
 // Each game returns { kind, name, help, verbs, stars, tickets(score), status, playing, start(), act(), stop(),
 // update(dt), attract(dt, k), tease() }. `status` is one object written in place for the HUD: score, left (balls,
 // seconds or throws) and its label, round, target, meter (0..1, or -1 when none shows) with its green window, streak,
@@ -27,6 +27,9 @@
   const ease = (k) => k * k * (3 - 2 * k);
   const place = (n, x, y, z) => { n.position.x = x; n.position.y = y; n.position.z = z; };
   const hooks = (host) => ({ popup: host.popup || noop, cue: host.cue || noop, shake: host.shake || noop, crack: host.crack || noop, flop: host.flop || noop });
+  // An arrow or a drag takes over the current sweep exactly where it is.
+  // The next axis or new shot starts on automatic again for one-button play.
+  const trim = (v, delta, range) => Math.max(-range, Math.min(range, v + delta * range));
   const makeStatus = (label) => ({ score: 0, left: 0, label, round: 1, target: 0, meter: -1, window0: 0.63, window1: 0.77, streak: 0, fire: false, verb: "" });
 
   // A scoreboard hung at `at` in the machine's frame, crowned with a lashed bamboo pole and feathers (`bulbFrame`)
@@ -37,7 +40,9 @@
     addChild(node, ...cells);
     if (header) addChild(node, createNode({ position: { x: 0, y: 0, z: 0.05 }, geometry: AM.bulbFrame(b.w + 0.1, b.h + 0.1), sightHidden: true }));
     addChild(parent, node);
+    let shown = 0;
     const show = (value) => {
+      shown = value;
       let v = Math.max(0, Math.floor(value));
       for (let i = cells.length - 1; i >= 0; i--) {
         cells[i].visible = i === cells.length - 1 || v > 0;
@@ -45,7 +50,91 @@
         v = Math.floor(v / 10);
       }
     };
-    return { node, show };
+    return { node, show, get value() { return shown; } };
+  };
+  // Only the named moving pieces and digits of this machine travel with its picture.
+  // All transforms are relative to the machine. Never traverse the scene (which can include players),
+  // accept a remote model, or put display data into a scoring or physics variable.
+  const exhibit = (boards, nodes, variants = null, variantCount = 0, rider = false) => {
+    const turn = 2 * Math.PI, length = boards.length + 10 * nodes.length, idle = new Array(length);
+    const packet = new Array(length + (rider ? 12 : 2)).fill(0);
+    let gesture = 0, started = -Infinity;
+    let live = false;
+    const write = a => {
+      let k = 0;
+      for (let i = 0; i < boards.length; i++) a[k++] = Math.floor(boards[i].value);
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i], p = n.position, r = n.rotation, s = n.scale;
+        a[k++] = n.visible ? i < variantCount ? variants.indexOf(n.geometry) + 1 : 1 : 0;
+        a[k++] = Math.round(p.x * 1000); a[k++] = Math.round(p.y * 1000); a[k++] = Math.round(p.z * 1000);
+        a[k++] = Math.round(r.x % turn * 1000); a[k++] = Math.round(r.y % turn * 1000); a[k++] = Math.round(r.z % turn * 1000);
+        a[k++] = Math.round(s.x * 1000); a[k++] = Math.round(s.y * 1000); a[k++] = Math.round(s.z * 1000);
+      }
+      return a;
+    };
+    const read = a => {
+      let k = 0;
+      for (let i = 0; i < boards.length; i++) boards[i].show(a[k++]);
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i], p = n.position, r = n.rotation, s = n.scale, face = a[k++];
+        n.visible = face > 0;
+        if (i < variantCount && face > 0) n.geometry = variants[face - 1];
+        p.x = a[k++] / 1000; p.y = a[k++] / 1000; p.z = a[k++] / 1000;
+        r.x = a[k++] / 1000; r.y = a[k++] / 1000; r.z = a[k++] / 1000;
+        s.x = a[k++] / 1000; s.y = a[k++] / 1000; s.z = a[k++] / 1000;
+      }
+    };
+    return {
+      player: 0, get live() { return live; },
+      // Timestamp only accepted actions. Send their age so dropped packets and a late
+      // arrival cannot replay an old throw. A rider already has a fully posed body.
+      act(code) { gesture = code; started = performance.now(); },
+      get gesture() { return gesture; },
+      get age() { return performance.now() - started; },
+      get clawX() { return nodes[0].position.x; },
+      get saddle() { return nodes[0]; },
+      get seat() { return AM.RIDE_SEATS[packet[0] - 1]; },
+      angle(i) { return packet[length + i] / 1000; },
+      pose(body, p) {
+        let i = length;
+        packet[i++] = Math.round(body.rotation.x * 1000); packet[i++] = Math.round(body.rotation.z * 1000);
+        packet[i++] = Math.round(p.armL.rotation.x * 1000); packet[i++] = Math.round(p.armL.rotation.z * 1000);
+        packet[i++] = Math.round(p.armR.rotation.x * 1000); packet[i++] = Math.round(p.armR.rotation.z * 1000);
+        packet[i++] = Math.round(p.legL.rotation.x * 1000); packet[i++] = Math.round(p.legR.rotation.x * 1000);
+        packet[i++] = Math.round(p.head.rotation.x * 1000); packet[i++] = Math.round(p.head.rotation.y * 1000);
+        packet[i++] = Math.round((p.forearmL?.rotation.x || 0) * 1000);
+        packet[i] = Math.round((p.forearmR?.rotation.x || 0) * 1000);
+      },
+      capture() {
+        if (!rider) {
+          packet[length] = gesture;
+          packet[length + 1] = Math.min(1000, Math.round(this.age));
+        }
+        return write(packet);
+      },
+      present(a) {
+        if (a.length !== packet.length) return;
+        for (let i = 0, k = boards.length; i < nodes.length; i++, k += 10) {
+          if (a[k] < 0 || a[k] > (i < variantCount ? variants.length : 1) ||
+              Math.abs(a[k + 1]) > 2500 || a[k + 2] < -2000 || a[k + 2] > 5500 || a[k + 3] < -8000 || a[k + 3] > 1800) return;
+          for (let j = 7; j <= 9; j++) if (a[k + j] < 0 || a[k + j] > 3000) return;
+        }
+        if (rider) {
+          if (!a[0]) return;
+          for (let i = length; i < a.length; i++) if (Math.abs(a[i]) > 4000) return;
+          packet[0] = a[0];
+          for (let i = length; i < a.length; i++) packet[i] = a[i];
+        } else {
+          if (a[length] < 0 || a[length] > 4 || a[length + 1] < 0 || a[length + 1] > 1000) return;
+          gesture = a[length]; started = performance.now() - a[length + 1];
+        }
+        if (!live) write(idle);
+        live = true;
+        read(a);
+        return true;
+      },
+      release() { if (live) read(idle); live = false; }
+    };
   };
   // A post under a free-standing scoreboard whose middle is at `y`, from the floor to its frame.
   const standOn = (parent, x, y, z) => addChild(parent, createNode({ position: { x, y: 0, z }, scale: { x: 1, y: Math.max(0.05, y - 0.31), z: 1 }, geometry: AM.boardPost() }));
@@ -64,22 +153,23 @@
   // off the bamboo guard. The meter swings, faster each coconut, with the arrow over the board where the coconut would
   // land and the green on the best cup in its line: act sets the power and rolls it. It spins up the alley (clacking
   // off the guard on a bank), hops the hump and lands where aim and power put it: the 100 cups, the 50 cup, then the
-  // rings from 40 out to 10; over the top it drops back into the 10. Doubles add up: the hot cup (it burns, a new one
-  // each coconut) and a golden coconut each pay the cup once more. A trick shot, banked across the lane into the far
+  // rings from 40 out to 10; over the top it drops back into the 10. Doubles add up: the burning cups (collect all three values
+  // to relight them) and a golden coconut each pay the cup once more. A trick shot, banked across the lane into the far
   // 100 (the beads swell and light up when the aim is on it), pays 50 on top; but a coconut coming in off the guard drops only
   // dead centre (`SKEE_TRICK_R`, the green narrowing to match): off it, it rattles out into the 10.
   // Popups built once per value and kept, so a score builds no string in play.
   const worded = (pre) => { const said = []; return (n) => said[n] || (said[n] = `${pre}${n}`); };
-  const SKEE_HOT = [40, 50, 100, 50, 100, 40, 100, 40, 50];
+  const SKEE_LIT = ["40 · 50 · 100", "50 · 100", "40 · 100", "100", "40 · 50", "50", "40"];
   const SKEE_AIM = [0.42, 0.5, 0.58], SKEE_TRICK = 50, SKEE_TRICK_R = 0.045;
   // Where along its sweep each coconut's aim starts, and which way it runs: between the cups' lines, never twice the
   // same, so the beads are read and not a beat learned.
   const SKEE_START = [0.29, 0.79, 0.11, 0.61, 0.21, 0.89, 0.39, 0.71, 0.07];
   const SKEE_SAY = {
     ooga: worded("OOGA! +"), goldOoga: worded("Golden OOGA! +"), trick: worded("Trick shot! +"), cup: worded("Coconut in hole! +"), goldCup: worded("Golden cup! +"),
-    hot: worded("Hot cup! +"), close: worded("So close! +"), plus: worded("+"), far: worded("Too far! +"), rattle: worded("Rattled out! +")
+    set: worded("Full set! +"), hot: worded("Hot cup! +"), close: worded("So close! +"), plus: worded("+"), far: worded("Too far! +"), rattle: worded("Rattled out! +")
   };
   const skeeball = (host) => {
+    let manual = false;
     // `WALL` is how far across the coconut's middle goes before it banks; the aim sweeps a run of `REACH` either way,
     // a little past a bank into the far 100, so that one is a shot to time and not a rest at the sweep's end.
     const S = AM.SKEE, g = host.node, R = 0.075, BALLS = 9, WALL = 0.31, REACH = 1.05, DOTS = 7, out = hooks(host);
@@ -96,7 +186,7 @@
     const aim = createNode({ geometry: AM.arrow(), scale: { x: 1.6, y: 1.6, z: 1.6 }, visible: false, sightHidden: true });
     const dots = [], hot = [];
     for (let i = 0; i < DOTS; i++) dots.push(createNode({ geometry: AM.skeeDot(), visible: false, sightHidden: true }));
-    for (let i = 0; i < 2; i++) hot.push(createNode({ geometry: AM.hoop().fire, rotation: { x: S.tilt, y: 0, z: 0 }, visible: false, sightHidden: true }));
+    for (let i = 0; i < 4; i++) hot.push(createNode({ geometry: AM.hoop().fire, rotation: { x: S.tilt, y: 0, z: 0 }, visible: false, sightHidden: true }));
     const tray = S.tray.map(([x, z], i) => createNode({ geometry: i < 3 ? gold.geometry : AM.balls(1), position: { x, y: S.trayY + R, z }, sightHidden: true }));
     addChild(g, husk, gold, aim, ...dots, ...hot, ...tray);
     const at = AM.skeeLane().boardAt, board = scoreboard(g, "THRO-BALL", 4, "#ffb347", at, true);
@@ -105,7 +195,7 @@
     board.show(host.best);
     left.show(0);
     // `across` when the aim banks across into the far side, `rattled` when such a coconut came in off centre.
-    let phase = "idle", t = 0, cur = husk, sweep = 0, run = 0, lastRun = 0, lap = 0, power = 0, u = 0, v = 0, balls = 0, lastZ = 0, hotCup = 50, golden = false, across = false, rattled = false;
+    let phase = "idle", t = 0, cur = husk, sweep = 0, run = 0, lastRun = 0, lap = 0, power = 0, u = 0, v = 0, balls = 0, lastZ = 0, cups = 0, golden = false, across = false, rattled = false;
     const acrossOf = (x) => banks(x) > 0 && (fold(x) < 0) !== (x < 0);
     const scoreAt = (pu, pv) => {
       if (pv > S.top) return 10;
@@ -143,13 +233,12 @@
     };
     // The aim `t` seconds into the coconut's sweep.
     const sweepAt = (t) => (tri(t * SKEE_AIM[status.round - 1] + SKEE_START[BALLS - balls]) * 2 - 1) * REACH;
-    // Flames round the hot cup: both 100s, the 50, or the 40 ring.
+    // The two corner cups share a flame. The player chooses the order of the three shots.
     const burn = () => {
-      const two = hotCup === 100;
-      for (let i = 0; i < 2; i++) {
-        const n = hot[i], s = two ? 0.5 : hotCup === 50 ? 0.6 : 1;
-        n.visible = i === 0 || two;
-        S.at(two ? (i ? S.hundred.u : -S.hundred.u) : 0, two ? S.hundred.v : hotCup === 50 ? S.fifty.v : 0, AT);
+      for (let i = 0; i < hot.length; i++) {
+        const n = hot[i], s = i >= 2 ? 0.5 : i ? 0.6 : 1;
+        n.visible = !(cups & 1 << Math.min(2, i));
+        S.at(i >= 2 ? (i === 2 ? S.hundred.u : -S.hundred.u) : 0, i >= 2 ? S.hundred.v : i ? S.fifty.v : 0, AT);
         place(n, AT.x, AT.y + 0.01, AT.z);
         n.scale.x = n.scale.y = n.scale.z = s;
       }
@@ -164,7 +253,7 @@
     };
     const nextBall = () => {
       const k = BALLS - balls;
-      phase = "aim"; t = 0; hotCup = SKEE_HOT[k]; golden = k >= 6;
+      phase = "aim"; t = 0; golden = k >= 6;
       cur = golden ? gold : husk;
       husk.visible = !golden; gold.visible = golden; aim.visible = false;
       cur.scale.x = cur.scale.y = cur.scale.z = 1;
@@ -175,7 +264,7 @@
       fillTray(balls - 1);
       left.show(balls);
       status.left = balls; status.round = Math.floor(k / 3) + 1; status.meter = -1; status.verb = "Aim";
-      sweep = sweepAt(0);
+      manual = false; sweep = sweepAt(0);
       layDots();
       if (k === 3) { out.popup("Round 2", true); out.cue("round"); }
       else if (k === 6) { out.popup("Golden coconuts! Double!", true); out.cue("fire"); }
@@ -184,26 +273,31 @@
     const land = () => {
       phase = "sink"; t = 0;
       rattled = across && v <= S.top && Math.hypot(Math.abs(u) - S.hundred.u, v - S.hundred.v) >= SKEE_TRICK_R && scoreAt(u, v) === 100;
-      const cup = rattled ? 10 : scoreAt(u, v), isHot = cup === hotCup, trick = cup === 100 && across, times = 1 + (isHot ? 1 : 0) + (golden && cup >= 50 ? 1 : 0);
-      const value = cup * times + (trick ? SKEE_TRICK : 0), big = cup >= 50 || times > 1;
+      const cup = rattled ? 10 : scoreAt(u, v), bit = cup === 100 ? 4 : cup === 50 ? 2 : cup === 40 ? 1 : 0,
+        isHot = bit && !(cups & bit), trick = cup === 100 && across, times = 1 + (isHot ? 1 : 0) + (golden && cup >= 50 ? 1 : 0);
+      cups |= bit;
+      const full = cups === 7;
+      if (full) cups = 0;
+      burn();
+      const value = cup * times + (trick ? SKEE_TRICK : 0) + (full ? 20 : 0), big = cup >= 50 || times > 1;
       status.score += value;
       board.show(status.score);
       flash.hit(cup >= 100 ? 3 : cup >= 50 ? 2 : times > 1 ? 1.4 : 0.8);
       host.burst(POINT.x, POINT.y + 0.1, POINT.z, cup >= 100 ? 28 : cup >= 50 ? 18 : 8);
       out.cue(big ? "big" : "thunk");
       if (big) out.shake(times > 2 ? 0.75 : times > 1 ? 0.55 : 0.35);
-      // The cups and every double crack a coconut; over the top it drops back into the 10, and a near thing on a
-      // cup's lip, and the watchers groan.
+      // A shot over the top drops back into the 10. A near miss rattles the lip.
       if (v > S.top) { out.flop(); out.popup(SKEE_SAY.far(value), false); return; }
       if (rattled) { out.cue("clang"); out.flop(); out.popup(SKEE_SAY.rattle(value), false); return; }
       out.crack(POINT.x, POINT.y + 0.1, POINT.z, big);
-      if (cup >= 100) out.popup(trick ? SKEE_SAY.trick(value) : golden ? SKEE_SAY.goldOoga(value) : SKEE_SAY.ooga(value), true);
+      if (full) out.popup(SKEE_SAY.set(value), true);
+      else if (cup >= 100) out.popup(trick ? SKEE_SAY.trick(value) : golden ? SKEE_SAY.goldOoga(value) : SKEE_SAY.ooga(value), true);
       else if (cup >= 50) out.popup(golden ? SKEE_SAY.goldCup(value) : SKEE_SAY.cup(value), true);
       else if (isHot) out.popup(SKEE_SAY.hot(value), true);
       else if (lipped(u, v)) { out.flop(); out.popup(SKEE_SAY.close(value), false); }
       else out.popup(SKEE_SAY.plus(value), false);
     };
-    const hide = () => { husk.visible = gold.visible = aim.visible = hot[0].visible = hot[1].visible = false; showDots(false); fillTray(tray.length); left.show(0); status.meter = -1; };
+    const hide = () => { husk.visible = gold.visible = aim.visible = false; for (let i = 0; i < hot.length; i++) hot[i].visible = false; showDots(false); fillTray(tray.length); left.show(0); status.meter = -1; };
     // The hall's show while nobody plays: now and then (`tease`) a lone coconut leaves the basket, rolls up the alley,
     // hops the hump and drops into a cup (the 100s, the 50, the rings in turn), scoring nothing.
     const SHOW = [[S.hundred.u, S.hundred.v], [0, S.fifty.v], [-S.hundred.u, S.hundred.v], [0.1, 0.12]];
@@ -240,10 +334,16 @@
       out.cue("roll");
     };
     return {
-      kind: "skee", name: "Thro-ball", help: "Space or tap sets the aim, then the power. Bank across into the far 100 for a trick shot.",
+      guide: show => show(status.verb === "Aim" ? "Lock direction" : status.verb ? "Set power" : "Rolling…",
+        SKEE_LIT[cups], golden ? "Gold · used" : "Balls used", BALLS - balls, BALLS),
+      adjust: (x, y) => {
+        if (phase === "aim" && x) { manual = true; sweep = trim(sweep, x, REACH); layDots(); }
+      },
+      exhibit: exhibit([board, left], [husk, gold, aim, ...dots, ...hot, ...tray]),
+      kind: "skee", name: "Thro-ball", help: "Steer with arrows or drag. Tap to aim, then set power. Hit the burning 40, 50 and 100 in any order for doubles and a 20 point set bonus.",
       stars: [150, 330, 700], tickets: (score) => Math.floor(score / 16), status, attract, tease,
       get playing() { return phase !== "idle"; },
-      start: () => { status.score = 0; balls = BALLS; board.show(0); nextBall(); },
+      start: () => { status.score = cups = 0; balls = BALLS; board.show(0); nextBall(); },
       stop: () => { phase = "idle"; hide(); board.show(host.best); status.round = 1; },
       act: () => {
         if (phase === "aim") {
@@ -267,7 +367,7 @@
         if (phase === "idle") return;
         t += dt;
         if (phase === "aim") {
-          sweep = sweepAt(t);
+          if (!manual) sweep = sweepAt(t);
           layDots();
         } else if (phase === "power") {
           power = tri(t * (0.6 + (BALLS - balls) * 0.07));
@@ -314,7 +414,7 @@
   // over the rim lights while a throw would, and a resting hoop trembles once it will be gone before a coconut gets
   // there. Three baskets in a row set the rim on fire: every basket after is worth one more until a miss. The last
   // seconds of every round are the money rack: the coconuts turn golden and every basket pays double. Reaching the
-  // round's target rings the bell.
+  // round's target rings the bell. The second basket holds still but has a narrower scoring window.
   // Makes swish the net, drop through and come straight back; misses clang off the rim or the board, or drop past
   // where the hoop was, and roll home slowly. The button waits while no coconut is on the rack.
   // `move`: 0 still, 1 sliding (`slide` radians a second), 2 stopping and going (`hold` s at each stop, `glide` s
@@ -341,7 +441,21 @@
     const net = createNode({ geometry: parts.net, position: { x: 0, y: H.y, z: H.z }, sightHidden: true });
     const fire = createNode({ geometry: parts.fire, visible: false, sightHidden: true }), halo = createNode({ geometry: parts.halo, visible: false, sightHidden: true });
     addChild(rim, fire, halo);
-    addChild(g, rim, net);
+    // Choose the moving hoop or a tighter shot at the burning side basket.
+    const side = createNode({ position: { x: 0.42, y: H.y - 0.42, z: H.z + 0.52 },
+      scale: { x: 0.82, y: 0.82, z: 0.82 }, visible: false, sightHidden: true });
+    const sideNet = createNode({ geometry: parts.net }), sideLight = createNode({ geometry: parts.halo, visible: false, sightHidden: true });
+    addChild(side, createNode({ geometry: parts.rim }), sideNet,
+      createNode({ geometry: parts.fire }), createNode({ geometry: parts.bracket }), sideLight);
+    addChild(g, rim, net, side);
+    let risky = false, sign = 1;
+    const selectHoop = (bonus) => {
+      risky = bonus;
+      status.window0 = bonus ? 0.66 : rules.w0;
+      status.window1 = bonus ? 0.71 : rules.w1;
+      sideLight.visible = bonus;
+      halo.visible = !bonus && holds();
+    };
     const at = AM.hoopMachine().boardAt, board = scoreboard(g, "HOOP", 3, "#ffd23a", { x: at.x - 0.47, y: at.y, z: at.z }, true);
     const clock = scoreboard(g, "TIME", 2, "#f3e6c8", { x: at.x + 0.47, y: at.y, z: at.z }, true);
     const flash = flasher(host), status = makeStatus("Time");
@@ -352,9 +466,9 @@
     const shots = H.rack.map(([x, y, z]) => {
       const node = createNode({ geometry: AM.balls(0), position: { x, y, z }, sightHidden: true }), gold = createNode({ geometry: GOLD, position: { x, y, z }, visible: false, sightHidden: true });
       addChild(g, node, gold);
-      return { node, gold, cur: node, home: { x, y, z }, t: -1, x: 0, y: 0, z: 0, make: false, moved: false, short: false, swish: false, golden: false, points: 0 };
+      return { node, gold, cur: node, home: { x, y, z }, t: -1, x: 0, y: 0, z: 0, make: false, moved: false, short: false, side: false, swish: false, golden: false, points: 0 };
     });
-    let phase = "idle", left = 0, shown = -1, meterT = 0, cool = 0, hoopX = 0, swish = 0, round = 0, slideT = 0, money = false, rules = HOOP_ROUNDS[0];
+    let phase = "idle", left = 0, shown = -1, meterT = 0, cool = 0, hoopX = 0, swish = 0, sideSwish = 0, round = 0, slideT = 0, money = false, rules = HOOP_ROUNDS[0];
     // `fromX` is where the hoop hung as the round began and `easeT` how far it has eased from there; `reached` marks
     // the round's target made, and `hailT` counts down to the bell's callout, after the basket's own.
     let fromX = 0, easeT = 1, reached = false, hailT = 0;
@@ -388,7 +502,8 @@
       round = r; rules = HOOP_ROUNDS[r]; left = rules.time; shown = -1; money = false; hailT = 0;
       slideT = rules.move === 2 ? (hoopX > 0.16 ? 1 : hoopX < -0.16 ? 3 : 0) * (rules.hold + rules.glide) : 0;
       fromX = hoopX; easeT = r ? 0 : 1;
-      status.round = r + 1; status.target = rules.target; status.window0 = R().w0; status.window1 = R().w1;
+      status.round = r + 1; status.target = rules.target;
+      sign = r % 2 ? -1 : 1; side.position.x = sign * 0.42; side.visible = true; selectHoop(false);
       reached = status.score >= rules.target;
       if (r) { out.popup(reached ? HOOP_SAY.ahead[r] : HOOP_SAY.round[r], true); out.cue("round"); }
     };
@@ -423,13 +538,18 @@
       out.cue("throw");
     };
     return {
-      kind: "hoops", name: "Hoop Shot", help: "Space or tap throws: stop the meter in the green while the hoop's square glows. Reach the target to play on.",
+      adjust: dx => { if (dx && phase === "play") selectHoop(dx * sign > 0); },
+      guide: show => show(!status.verb ? "Reloading…" : risky ? "Fire hoop · 5" : !halo.visible ? "Wait for rim" : sign > 0 ? "Right for 5" : "Left for 5",
+        reached ? "Qualified" : "Target", reached ? "Keep scoring" : "Round points", Math.min(status.score, rules.target), rules.target),
+      ready: () => (risky || halo.visible) && cool <= 0,
+      exhibit: exhibit([board, clock], [rim, net, side, sideNet, fire, halo, sideLight, ...shots.flatMap(b => [b.node, b.gold])]),
+      kind: "hoops", name: "Hoop Shot", help: "Steer toward the fire hoop for five points or away for the main rim. Space or tap in the green to shoot.",
       stars: [20, 45, 140], tickets: (score) => score, status, attract, tease,
       get playing() { return phase !== "idle"; },
       start: () => { phase = "play"; status.score = status.streak = 0; status.fire = false; cool = meterT = 0; board.show(0); status.verb = "Shoot!"; startRound(0); },
       stop: () => {
         phase = "idle"; rim.position.x = net.position.x = hoopX = rim.rotation.z = net.rotation.z = 0; status.streak = 0; status.fire = fire.visible = money = false;
-        halo.visible = false; hailT = 0;
+        side.visible = halo.visible = false; hailT = 0;
         clock.show(0); board.show(host.best); settle(); status.meter = -1; status.verb = "";
         ready();
       },
@@ -440,16 +560,16 @@
         if (!s) return;
         // Long enough to keep a doubled press from throwing two, short enough to take the meter's way back down.
         cool = 0.15;
-        const r = R(), m = tri(meterT), aimed = m >= r.w0 && m <= r.w1, stays = holds();
-        s.make = aimed && stays;
+        const r = R(), m = tri(meterT), aimed = m >= status.window0 && m <= status.window1, stays = risky || holds();
+        s.side = risky; s.make = aimed && stays;
         s.moved = aimed && !stays;
-        s.short = m < r.w0;
         status.streak = s.make ? status.streak + 1 : 0;
-        s.swish = s.make && Math.abs(m - (r.w0 + r.w1) / 2) < (r.w1 - r.w0) * 0.15;
-        s.points = s.make ? ((r.move ? 3 : 2) + (status.streak > 3 ? 1 : 0) + (s.swish ? 1 : 0)) * (s.golden ? 2 : 1) : 0;
-        s.x = hoopX;
-        s.y = aimed ? H.y : s.short ? H.y - 0.02 : H.y + 0.45;
-        s.z = aimed ? H.z : s.short ? H.z + H.r : H.z - 0.22;
+        s.swish = !risky && s.make && Math.abs(m - (r.w0 + r.w1) / 2) < (r.w1 - r.w0) * 0.15;
+        s.points = s.make ? ((risky ? 5 : r.move ? 3 : 2) + (status.streak > 3 ? 1 : 0) + (s.swish ? 1 : 0)) * (s.golden ? 2 : 1) : 0;
+        s.short = m < status.window0;
+        s.x = risky ? side.position.x : hoopX;
+        s.y = (risky ? side.position.y : H.y) + (aimed ? 0 : s.short ? -0.02 : 0.45);
+        s.z = (risky ? side.position.z : H.z) + (aimed ? 0 : s.short ? H.r : -0.22);
         s.t = 0;
         out.cue("throw");
       },
@@ -457,6 +577,8 @@
         flash.update(dt);
         swish = Math.max(0, swish - dt * 3);
         net.scale.y = 1 + swish * 0.35;
+        sideSwish = Math.max(0, sideSwish - dt * 3);
+        sideNet.scale.y = 1 + sideSwish * 0.35;
         const burning = status.streak >= 3;
         if (burning !== status.fire) {
           status.fire = fire.visible = burning;
@@ -480,12 +602,13 @@
               status.score += s.points;
               board.show(status.score);
               if (!reached && status.score >= status.target) { reached = true; hailT = 0.5; flash.hit(3); }
-              swish = 1;
+              if (s.side) sideSwish = 1;
+              else swish = 1;
               flash.hit(big ? 2.4 : 1.2);
-              host.burst(s.x, H.y, H.z, big ? 22 : 12);
+              host.burst(s.x, s.y, s.z, big ? 22 : 12);
               out.cue(s.swish ? "swish" : "score");
               // A swish, a golden or a fire basket cracks a coconut under the net.
-              out.crack(s.x, H.y - 0.2, H.z, big);
+              out.crack(s.x, s.y - 0.2, s.z, big);
               out.popup(s.golden ? HOOP_SAY.gold(s.points) : s.swish ? HOOP_SAY.dunk(s.points) : s.points > 3 ? HOOP_SAY.fire(s.points) : HOOP_SAY.plus(s.points), big);
               if (big) out.shake(s.golden ? 0.55 : 0.4);
             } else if (s.moved) { out.cue("thunk"); out.flop(); out.popup("Hoop moved!", false); }
@@ -516,7 +639,7 @@
         // The hoop's light shows while a throw would find it still there; a resting hoop trembles once it would not,
         // harder as it is about to go. The button waits while no coconut is on the rack.
         const lit = holds(), rest = restLeft(slideT);
-        halo.visible = lit;
+        halo.visible = !risky && lit;
         rim.rotation.z = net.rotation.z = rest > 0 && !lit ? Math.sin(slideT * 60) * (0.03 + 0.05 * Math.max(0, 1 - rest / FLIGHT)) : 0;
         if (hailT > 0 && (hailT -= dt) <= 0) { out.popup(HOOP_SAY.made[round], true); out.cue("bell"); }
         status.verb = left > 0 && home ? "Shoot!" : "";
@@ -535,7 +658,7 @@
           if (made && round < HOOP_ROUNDS.length - 1) startRound(round + 1);
           else {
             phase = "idle"; status.meter = -1; status.streak = 0; status.fire = fire.visible = money = false; status.verb = "";
-            halo.visible = false; rim.rotation.z = net.rotation.z = 0;
+            side.visible = halo.visible = false; rim.rotation.z = net.rotation.z = 0;
             if (made) { out.popup("Five rounds! Ooga champion!", true); out.cue("win"); }
             else out.cue("buzzer");
             host.onEnd(status.score);
@@ -547,19 +670,19 @@
 
   // ---- the coconut shy ------------------------------------------------------------------------------------
   // Twenty-five throws for five racks of five coconuts on the posts, the throws left carried from rack to rack. The
-  // marker swings along the posts without stopping, faster each rack, and glows over a coconut dead on: act throws at
+  // marker swings along the posts until steered and glows over a coconut dead on. Act throws at
   // it, and the next throw can follow while one is still in the air. Dead on, a coconut tumbles off its cup; a
   // glancing hit only rocks it, and a second one brings it down (a throw at one already going down flies past it into
   // the screen). Coconuts knocked off throw after throw are a combo: from the third each is worth one more, from the
   // sixth two more, until a throw only rocks one or hits nothing. A golden coconut on a post is worth three; the fifth
   // rack is all golden. From the second rack a golden coconut swings on a vine in front of the posts: throw as the
-  // marker crosses it (it lights up) for five points and two throws back, the only way to spare a miss and still clear
-  // all five. Clear the posts for a rack bonus (two for each rack so far) and the next rack; clear the fifth and the
+  // marker crosses it (it lights up) for five points and two throws back. A red coconut brings down its neighbours. Clear the posts for a rack bonus (two for each rack so far) and the next rack; clear the fifth and the
   // game is won, a point for each throw left. Run out of throws with coconuts standing and it is over. A miss thuds
   // into the reed screen and drops.
   const SHY_POOL = 25, SHY_SPEED = [1.15, 1.35, 1.55, 1.75, 1.95], SHY_COMBO = [0, 0, 0, 1, 1, 1, 2], SHY_SWING = 5;
-  const SHY_SAY = { bonk: worded("Bonk! +"), big: worded("Big bonk! +"), combo: worded("Combo! +"), clear: worded("All coconut down! +"), won: worded("Five racks! Ooga champion! +") };
+  const SHY_SAY = { blast: worded("Chain burst! +"), bonk: worded("Bonk! +"), big: worded("Big bonk! +"), combo: worded("Combo! +"), clear: worded("All coconut down! +"), won: worded("Five racks! Ooga champion! +") };
   const coconutShy = (host) => {
+    let manual = false, fuse = 0;
     const Y = AM.SHY, W = Y.swing, g = host.node, FLIGHT = 0.45, DIRECT = 0.1, GLANCE = 0.22, CATCH = 0.16, SWING = 0.44, OMEGA = 2.05, REACH = W.len + 0.12, RACKS = SHY_SPEED.length, out = hooks(host);
     const nuts = Y.posts.map((x) => {
       const node = createNode({ geometry: AM.coconut(0), position: { x, y: Y.cup + 0.06, z: Y.z }, sightHidden: true });
@@ -600,7 +723,7 @@
       for (let i = 0; i < nuts.length; i++) {
         const n = nuts[i];
         n.up = true; n.fall = -1; n.hits = 0; n.wobble = 0; n.doomed = false; n.golden = all || i === g1 || i === g2;
-        n.node.geometry = AM.coconut(n.golden ? 1 : 0);
+        n.node.geometry = AM.coconut(i === fuse && phase === "aim" ? 2 : n.golden ? 1 : 0);
         n.node.visible = true; n.node.rotation.x = n.node.rotation.z = 0;
         n.node.scale.x = n.node.scale.y = n.node.scale.z = 1;
         place(n.node, n.x, Y.cup + 0.06, Y.z);
@@ -612,6 +735,7 @@
     const land = () => { for (let i = 0; i < balls.length; i++) { balls[i].t = -1; balls[i].node.visible = false; } flying = 0; };
     const startRound = (r) => {
       round = r; phase = "aim"; t = 0; rounds++; popT = 0;
+      manual = false; fuse = 1 + (round + 1) % (nuts.length - 2);
       setUp();
       left.show(throws);
       status.left = throws; status.round = r + 1; status.target = 0; status.verb = "Throw!";
@@ -650,14 +774,25 @@
         if (b.knock) {
           n.up = false; n.fall = 0; n.wobble = 0;
           chain(combo + 1);
-          const points = (n.golden ? 3 : 1) + SHY_COMBO[Math.min(combo, SHY_COMBO.length - 1)], big = n.golden || combo >= 3;
+          let points = (n.golden ? 3 : 1) + SHY_COMBO[Math.min(combo, SHY_COMBO.length - 1)];
+          // Knocking off the fuse also topples its neighbours. Leave any confirmed hits in flight alone.
+          const blast = n === nuts[fuse], big = blast || n.golden || combo >= 3;
+          if (blast) {
+            for (let j = fuse - 1; j <= fuse + 1; j += 2) {
+              const near = nuts[j];
+              if (!near.up || near.doomed) continue;
+              near.up = false; near.fall = 0; near.wobble = 0;
+              points += near.golden ? 3 : 1;
+              host.burst(near.x, Y.cup + 0.2, Y.z, 10);
+            }
+          }
           status.score += points;
           board.show(status.score);
           flash.hit(big ? 2.5 : 1.2);
           host.burst(n.x, Y.cup + 0.2, Y.z, big ? 24 : 12);
           out.cue("bonk");
           out.crack(n.x, Y.cup + 0.2, Y.z, big);
-          out.popup(n.golden ? SHY_SAY.big(points) : combo >= 3 ? SHY_SAY.combo(points) : SHY_SAY.bonk(points), big);
+          out.popup(blast ? SHY_SAY.blast(points) : n.golden ? SHY_SAY.big(points) : combo >= 3 ? SHY_SAY.combo(points) : SHY_SAY.bonk(points), big);
           out.shake(big ? 0.5 : 0.25);
         } else { chain(0); n.wobble = 0.8; out.cue("thunk"); out.flop(); out.popup("Coconut wobble...", false); }
       } else { chain(0); host.burst(b.x, Y.cup + 0.2, Y.back + 0.1, 4); out.cue("miss"); out.flop(); out.popup("Whoa...", false); }
@@ -704,7 +839,12 @@
       out.cue("throw");
     };
     return {
-      kind: "shy", name: "Coconut Toss", help: "Space or tap throws at the marker. Knock them off in a row for a combo; clear five racks to win.",
+      guide: show => show(phase === "clear" ? "Rack clear" : bob.visible && bob.glow === 3 ? "Bonus in sight" : marker.glow > 1 ? "On target" : "Track the light",
+        "Rack", "Knocked down", nuts.length - standing(), nuts.length),
+      ready: () => marker.glow > 1 && phase === "aim",
+      adjust: x => { if (phase === "aim" && x) { manual = true; markX = trim(markX, x, 1.5); } },
+      exhibit: exhibit([board, left], [...nuts.map(n => n.node), ...balls.map(b => b.node), marker, vine, bob], [0, 1, 2].map(i => AM.coconut(i)), nuts.length),
+      kind: "shy", name: "Coconut Toss", help: "Steer with arrows or drag. Space or tap throws. Knock off a red coconut to topple its neighbours. Clear five racks.",
       stars: [15, 45, 115], tickets: (score) => Math.floor(score / 2.5), status, attract, tease,
       get playing() { return phase !== "idle"; },
       start: () => { status.score = 0; chain(0); board.show(0); markT = 0; marker.visible = true; land(); throws = SHY_POOL; startRound(0); },
@@ -781,7 +921,7 @@
         if (phase === "idle") return;
         t += dt;
         markT += dt * SHY_SPEED[round];
-        markX = Math.sin(markT) * 1.5;
+        if (!manual) markX = Math.sin(markT) * 1.5;
         marker.position.x = markX;
         // The marker glows over a standing coconut dead on; the swinging coconut lights up while a throw would take it.
         let on = false;
@@ -810,13 +950,14 @@
   // soon, too late or not at all and it slips back onto the heap. The window narrows the further off centre the grab.
   // A gorilla idol pays 20, a banana 12, a coconut 8 and the golden coconut the jackpot, `CLAW_POT` and `CLAW_GROW`
   // more for every prize won before it; a grab on the dot (`CLEAN`) adds 5, each prize in a row after the first 2 more
-  // (to 10), and a round with all three tries won 15. The best run there is (two idols a round, then the golden
-  // coconut, every grab dead centre) makes 390, under the save's 400.
+  // (to 10), and a round with all three tries won 15. The jackpot needs one of each kind across the three rounds.
   const CLAW_PAYS = [20, 12, 8], CLAW_POT = 25, CLAW_GROW = 3, CLAW_ROUNDS = 3, CLAW_TRIES = 3, CLAW_SWEEP = 15;
   // Each lay: the spot in `CLAW.prizes` each prize stands on, the golden coconut first.
   const CLAW_LAYS = [[0, 1, 2, 3, 4, 5, 6, 7], [3, 6, 5, 0, 7, 2, 1, 4], [4, 7, 0, 6, 2, 1, 3, 5]];
-  const CLAW_SAY = { won: ["Idol! +", "Nana! +", "Coconut! +"].map((w) => worded(w)), jackpot: worded("JACKPOT! +"), clean: worded("Dead centre! +"), streak: worded("Streak! +"), sweep: worded("Clean sweep! +"), round: ["", "Round 2!", "Last round!"] };
+  const CLAW_NEED = ["All 3 kinds", "Nana + nut", "Idol + nut", "Coconut", "Idol + nana", "Banana", "Idol", "Unlocked"];
+  const CLAW_SAY = { unlock: worded("Gold unlocked! +"), won: ["Idol! +", "Nana! +", "Coconut! +"].map((w) => worded(w)), jackpot: worded("JACKPOT! +"), clean: worded("Dead centre! +"), streak: worded("Streak! +"), sweep: worded("Clean sweep! +"), round: ["", "Round 2!", "Last round!"] };
   const clawGame = (host) => {
+    let manual = false;
     const C = AM.CLAW, g = host.node, B = -C.back, HOLD = 0.065, GRAB = 0.12, CLEAN = 0.03, NUDGE = 0.045, SLIDE = 0.08, GRIP = 0.7, DROP = 0.55, LIFT = 0.75, out = hooks(host);
     const claw = createNode({ geometry: AM.claw(), position: { x: 0, y: C.y, z: B }, sightHidden: true });
     const cable = createNode({ geometry: AM.chainLink(), position: { x: 0, y: C.y + 0.15, z: B }, scale: { x: 1, y: 0.3, z: 1 }, sightHidden: true });
@@ -827,6 +968,13 @@
     const board = scoreboard(g, "CLAW", 3, "#ffd98a", { x: -1, y: 1.75, z: B + 0.08 });
     standOn(g, -1, 0.95, B + 0.04);
     const left = scoreboard(g, "TRIES", 1, "#f3e6c8", { x: -1, y: 0.95, z: B + 0.08 });
+    // Keep a trophy for each kind between the score and tries counters, even through restocks.
+    const trophies = [0, 1, 2].map(k => {
+      const shelf = createNode({ geometry: AM.clawMark(), position: { x: -0.975 + (k - 1) * 0.205, y: 1.26, z: B + 0.18 }, sightHidden: true });
+      const prize = createNode({ geometry: AM.clawPrize(k), scale: { x: 0.72, y: 0.72, z: 0.72 }, visible: false, sightHidden: true });
+      addChild(shelf, prize); addChild(g, shelf);
+      return prize;
+    });
     const flash = flasher(host), status = makeStatus("Tries");
     board.show(host.best);
     left.show(0);
@@ -843,7 +991,17 @@
     // `slipT` into a slip (-1 none), and a nudge sliding it to (`nx`, `nz`) over `nt` seconds more (-1 none).
     const N = { t: 0, cx: 0, cz: 0, d: 0, close: 0, ph: 0, speed: 1, drop: 0, off: 0, grabOff: 0, gx: 0, gz: 0, slipT: -1, nx: 0, nz: 0, nt: -1 };
     let phase = "idle", tries = 0, round = 0, clean = false, lost = false, nudged = false, streak = 0, won = 0, wins = 0, games = 0;
-    let target = null, held = null, slip = null;
+    let target = null, held = null, slip = null, collection = 0;
+    // A gold coconut enters the case once all three ordinary kinds have made it down the chute.
+    const pot = prizes.find(p => p.k === 3);
+    const stock = () => {
+      pot.node.visible = collection === 7;
+      for (let i = 0; i < trophies.length; i++) trophies[i].visible = !!(collection & 1 << i);
+      for (let i = 0; i < prizes.length; i++) {
+        const p = prizes[i];
+        p.node.highlight = collection & 1 << p.k ? 0 : 1;
+      }
+    };
     // The claw, its cable and anything it holds at (`N.cx`, `N.cz`), `N.d` down.
     const at = () => {
       const x = N.cx, z = N.cz + B, d = N.d;
@@ -886,9 +1044,14 @@
       }
     };
     const grow = (s) => { for (let i = 0; i < prizes.length; i++) { const n = prizes[i].node; n.scale.x = n.scale.y = n.scale.z = s; } };
-    const reset = () => { lay(0); grow(1); target = held = slip = null; N.slipT = N.nt = -1; N.close = N.cx = N.cz = N.d = 0; at(); };
+    const reset = () => {
+      lay(0); grow(1); collection = 0;
+      for (let i = 0; i < trophies.length; i++) trophies[i].visible = false;
+      for (let i = 0; i < prizes.length; i++) prizes[i].node.highlight = 0;
+      target = held = slip = null; N.slipT = N.nt = -1; N.close = N.cx = N.cz = N.d = 0; at();
+    };
     const nextTry = () => {
-      phase = "x"; N.t = 0; N.close = 0; N.nt = -1; lost = nudged = false; N.ph = from(N.cx, C.x); N.speed = 1 + 0.25 * round + 0.14 * (CLAW_TRIES - tries);
+      manual = false; phase = "x"; N.t = 0; N.close = 0; N.nt = -1; lost = nudged = false; N.ph = from(N.cx, C.x); N.speed = 1 + 0.25 * round + 0.14 * (CLAW_TRIES - tries);
       status.verb = "Stop"; status.meter = -1; status.left = tries; left.show(tries);
       mark.visible = true; aimMark();
       if (tries === 1 && round === CLAW_ROUNDS - 1) out.popup("Last try!", true);
@@ -898,7 +1061,7 @@
       round = r; status.round = r + 1; tries = CLAW_TRIES; wins = 0;
       if (!r) { nextTry(); return; }
       phase = "restock"; N.t = 0; status.verb = ""; status.meter = -1; status.left = tries; left.show(tries); mark.visible = false;
-      lay(games + r); grow(0.01); out.cue("whirr");
+      lay(games + r); stock(); grow(0.01); out.cue("whirr");
     };
     const finish = () => { phase = "idle"; status.verb = ""; status.meter = -1; mark.visible = false; out.cue("buzzer"); host.onEnd(status.score); };
     // A try spent, counted off at once (the last shows 0 on the results): the next, or the round's end (all three won
@@ -938,13 +1101,21 @@
     };
     const tease = () => { if (I.dip < 0) { I.dip = 0; out.cue("whirr"); } };
     return {
-      kind: "claw", name: "Claw Machine", help: "Space or tap stops the claw across, then front to back, and it drops: tap in the green to nudge it on. Gold ring holds; grip in the green.",
+      guide: show => show(phase === "x" ? "Lock across" : phase === "z" ? "Lock depth" : status.verb === "Nudge!" ? "Nudge to center" :
+        status.verb === "Grip!" ? "Hold the prize" : phase === "restock" ? "Restocking" : "Claw moving", CLAW_NEED[collection], "Step",
+        phase === "x" ? 1 : phase === "z" ? 2 : phase === "drop" ? 3 : 4, 4),
+      adjust: (x, y) => {
+        if (phase === "x" && x) { manual = true; N.cx = trim(N.cx, x, C.x); }
+        if (phase === "z" && y) { manual = true; N.cz = trim(N.cz, y, C.z); }
+      },
+      exhibit: exhibit([board, left], [claw, cable, mark, ...prizes.map(p => p.node), ...trophies]),
+      kind: "claw", name: "Claw Machine", help: "Win an idol, banana and coconut to unlock gold. Steer with arrows or drag. Tap twice to drop, then nudge or grip in the green.",
       stars: [70, 180, 320], tickets: (score) => Math.floor(score / 7), status, attract, tease,
       get playing() { return phase !== "idle"; },
-      start: () => { games++; reset(); lay(games); status.score = 0; streak = status.streak = won = 0; status.fire = false; board.show(0); startRound(0); },
+      start: () => { games++; reset(); lay(games); stock(); status.score = 0; streak = status.streak = won = 0; status.fire = false; board.show(0); startRound(0); },
       stop: () => { phase = "idle"; reset(); mark.visible = false; status.meter = -1; status.verb = ""; streak = status.streak = 0; status.fire = false; left.show(0); board.show(host.best); },
       act: () => {
-        if (phase === "x") { phase = "z"; N.t = 0; N.ph = from(N.cz, C.z); status.verb = "Drop!"; out.cue("lock"); }
+        if (phase === "x") { manual = false; phase = "z"; N.t = 0; N.ph = from(N.cz, C.z); status.verb = "Drop!"; out.cue("lock"); }
         else if (phase === "z") {
           // It drops as deep as the prize it may be nudged onto; over one, the meter runs its fall for the nudge.
           phase = "drop"; N.t = 0; out.cue("whirr");
@@ -984,7 +1155,7 @@
         if (phase === "x" || phase === "z") {
           // The sweep, a triangle wave from -1 to 1 across the case (or front to back).
           const w = N.ph + N.t * 0.45 * N.speed, f = w - Math.floor(w), s = f < 0.5 ? 4 * f - 1 : 3 - 4 * f;
-          if (phase === "x") N.cx = s * C.x; else N.cz = s * C.z;
+          if (!manual) { if (phase === "x") N.cx = s * C.x; else N.cz = s * C.z; }
           N.d = 0; at(); aimMark();
         } else if (phase === "restock") {
           // The heap restocked in the round's lay, each prize popping up in turn, the round called as it fills.
@@ -1042,6 +1213,8 @@
           if (N.t >= 0.5) {
             const p = held, jackpot = p.k === 3, value = (jackpot ? CLAW_POT + CLAW_GROW * won : CLAW_PAYS[p.k]) + (clean ? 5 : 0) + 2 * Math.min(5, streak), big = jackpot || clean || streak >= 2;
             held = null; p.node.visible = false;
+            const fresh = !jackpot && !(collection & 1 << p.k);
+            if (fresh) { collection |= 1 << p.k; stock(); }
             won++; wins++; streak++; status.streak = streak; status.fire = streak >= 3;
             status.score += value; board.show(status.score); flash.hit(big ? 2.5 : 1.4);
             host.burst(C.chute.x, C.floor, C.chute.z + B, big ? 24 : 12);
@@ -1049,7 +1222,7 @@
             // coconut; anything else throws husk chips.
             out.crack(C.chute.x, C.floor + 0.12, B + C.z + 0.3, big);
             out.cue(big ? "big" : "score");
-            out.popup(jackpot ? CLAW_SAY.jackpot(value) : clean ? CLAW_SAY.clean(value) : streak >= 3 ? CLAW_SAY.streak(value) : CLAW_SAY.won[p.k](value), big);
+            out.popup(fresh && collection === 7 ? CLAW_SAY.unlock(value) : jackpot ? CLAW_SAY.jackpot(value) : clean ? CLAW_SAY.clean(value) : streak >= 3 ? CLAW_SAY.streak(value) : CLAW_SAY.won[p.k](value), big);
             out.shake(big ? 0.5 : 0.25);
             N.cx = C.chute.x; N.cz = C.chute.z; N.close = 0; at();
             spent();
@@ -1061,12 +1234,11 @@
 
   // ---- air hockey ---------------------------------------------------------------------------------------
   // First to seven. Shared games are untimed; local practice ends after HOCKEY_SAND seconds (level is a draw). The table runs away from the player along -z in the machine's frame (`HOCKEY`
-  // long, its near goal `NEAR` in front of the player). The player's mallet follows the aim across the table
-  // (`host.aim.x`, -1 to 1: drag, arrows or A and D), comes up behind a loose coconut in its half, and act lunges
-  // it forward for a smash. While the coconut comes at the mallet the meter runs down its approach and an ember ring
+  // long, its near goal `NEAR` in front of the player). The player's mallet tracks the aim across and along its own half.
+  // In solo play a smash lunges it forward. While the coconut comes at the mallet the meter runs down its approach and an ember ring
   // on the ice marks where it will cross the mallet's line: a smash in the green is a power smash, and the coconut
   // flies off burning; one try an approach, so mashing never finds the green. A coconut left sitting `STILL` seconds
-  // goes to the other side. The sand left shows in the HUD's third box (`status.target`). The Ooga plays three ways, one a
+  // goes to the other side. The practice clock sits between the scores (`status.target`). The Ooga plays three ways, one a
   // round, the round turning at `HOCKEY_TURN` goals between you (`HOCKEY_STYLES`): the Wall keeps to its goal and reads
   // only the straight line (bank it off a rail), the Basher charges out and hits hard (catch it out of its goal), and
   // the Wild reads the rails, charges and banks its own hits. It eases off ahead and presses behind. Every goal
@@ -1087,14 +1259,33 @@
   ];
   // Each way's name, called big as its round starts, and the tip that follows it.
   const HOCKEY_SAY = [["Wall Ooga!", "Bank it off a rail"], ["Basher Ooga!", "Catch it out of goal"], ["Wild Ooga!", "Watch the rails"]];
-  const HOCKEY_GOAL = ["OOGA GOAL! +1", "FIRE GOAL! +1", "Bank shot! +1", "Fire bank! +1"];
+  const HOCKEY_GOAL = ["You scored!", "Power goal!", "Bank shot!", "Power bank!"];
   const airHockey = (host) => {
     const AH = AM.HOCKEY, g = host.node, L = AH.w, W = AH.d, NEAR = 0.65, SCALE = AH.scale, Y = AH.y + 0.005, out = hooks(host), aim = host.aim || { x: 0 };
     const PR = 0.05, MR = 0.07, GOAL = 0.19, EDGE = W / 2 - PR, REST = 0.2, LUNGE = 0.28, ASSIST = 0.05, SMASH = 0.18, APPROACH = 0.6, STILL = 3, STILL_V = 0.15, LOOSE_V = 0.6, BURN = 1.4, RALLY = 5, pieces = AM.hockeyPieces();
     const puck = createNode({ geometry: pieces.puck, sightHidden: true }), mine = createNode({ geometry: pieces.mallet, sightHidden: true }), theirs = createNode({ geometry: pieces.mallet, sightHidden: true });
+    const near = createNode({ geometry: pieces.near, sightHidden: true }), far = createNode({ geometry: pieces.far, sightHidden: true });
+    addChild(mine, near); addChild(theirs, far);
     const mark = createNode({ geometry: AM.clawMark(), position: { x: 0, y: Y + 0.003, z: 0 }, visible: false, sightHidden: true });
+    const band = createNode({ geometry: pieces.target, visible: false, sightHidden: true });
+    addChild(mark, band);
+    const showCrossing = (v, hot) => {
+      mark.position.x = (flipped ? -N.fu : N.fu) * SCALE;
+      mark.position.z = -NEAR - (flipped ? L - v : v) * SCALE;
+      mark.glow = hot ? 1 : 0.5;
+      mark.scale.x = mark.scale.z = SCALE;
+      band.visible = hot;
+    };
+    const trail = Array.from({ length: 4 }, (_, i) => {
+      const r = SCALE * (1 - i * 0.21);
+      return createNode({ geometry: pieces.trail, position: { x: 0, y: Y + 0.001, z: 0 },
+        scale: { x: r, y: 1, z: r }, visible: false, sightHidden: true });
+    });
     for (const node of [puck, mine, theirs]) node.scale.x = node.scale.z = SCALE;
-    addChild(g, puck, mine, theirs, mark);
+    const banks = [-1, 1].map(side => createNode({ geometry: pieces.bank, visible: false, sightHidden: true,
+      position: { x: side * (W / 2 - 0.022) * SCALE, y: Y + 0.005, z: 0 } }));
+    for (const pad of banks) pad.scale.x = pad.scale.z = SCALE;
+    addChild(g, puck, mine, theirs, mark, ...banks, ...trail);
     const flash = flasher(host), status = makeStatus("Ooga");
     // Table coordinates: u across (-W/2..W/2), v along from the player's goal (0) to the Ooga's (L).
     // A mallet carries how hard it hits (`mass`) and the fastest it sends the coconut (`cap`), set before each hit.
@@ -1104,7 +1295,7 @@
     // `acc` the time not yet stepped, `rivalArm` the Ooga's swing, `burn` how long the coconut stays alight and
     // `trailT` to its next ember, `still` how long it has sat, `sayT` and `tipT` the waits to announce the Ooga's new
     // way and its tip, `sand` the seconds left, and `fu` the point `fold` works on.
-    const N = { smash: 0, serve: 0, acc: 0, rivalArm: 0, burn: 0, trailT: 0, still: 0, sayT: 0, tipT: 0, sand: 0, fu: 0 };
+    const N = { sample: 0, smash: 0, serve: 0, acc: 0, rivalArm: 0, burn: 0, trailT: 0, still: 0, sayT: 0, tipT: 0, sand: 0, fu: 0 };
     // `power` arms a smash made in the green and `tried` spends the approach's one try at it; `by` is who hit the
     // coconut last (1 the player, 2 the Ooga), `banked` whether it came off a side rail since the player hit it, `round`
     // the Ooga's way (0 to 2), `streak` the player's goals in a row, `rally` the Ooga's hits since the coconut was last
@@ -1161,7 +1352,7 @@
         if (a[17] !== remoteClacks) clack();
         if (a[11] > N.burn * 1000 + 100) out.cue("fire");
         const scored = a[side ? 9 : 8] > (side ? theirGoals : mineGoals), conceded = a[side ? 8 : 9] > (side ? mineGoals : theirGoals);
-        if (scored || conceded) { out.cue(scored ? "big" : "buzzer"); out.popup(scored ? "OOGA GOAL!" : "Opponent scores", scored); }
+        if (scored || conceded) { out.cue(scored ? "big" : "buzzer"); out.popup(scored ? "You scored!" : "Rival scores", scored); }
         if (!a[16] && remotePlaying) out.popup(a[side ? 9 : 8] > a[side ? 8 : 9] ? "You win!" : a[8] === a[9] ? "Draw!" : "Opponent wins", true);
       }
       remoteClacks = a[17]; remotePlaying = !!a[16]; remoteSide = side;
@@ -1183,9 +1374,15 @@
       M.u = lerp(4); M.v = lerp(5); A.u = lerp(6); A.v = lerp(7);
       puck.ember = Math.min(1, N.burn * 1.5);
       mark.visible = remotePlaying && status.meter >= 0;
-      if (mark.visible) { const v = remoteSide ? A.v : M.v; N.fu = P.u + (Math.abs(P.dv) > 0.15 ? P.du * (v - P.v) / P.dv : 0); fold(); mark.position.x = (flipped ? -N.fu : N.fu) * SCALE; mark.position.z = -NEAR - (flipped ? L - v : v) * SCALE; const hot = status.meter >= .7 && status.meter <= .93; mark.glow = hot ? 2.4 : 1.2; mark.highlight = hot ? 1 : 0; mark.scale.x = mark.scale.z = (hot ? 1.2 : 1) * SCALE; }
-      place3();
+      if (mark.visible) {
+        const v = remoteSide ? A.v : M.v;
+        N.fu = P.u + (Math.abs(P.dv) > 0.15 ? P.du * (v - P.v) / P.dv : 0); fold();
+        showCrossing(v, status.meter >= status.window0 && status.meter <= status.window1);
+      }
+      place3(dt);
     };
+    // Both ends see the same moving rail targets from the existing practice clock.
+    const bankAt = i => L * 0.5 + (i ? 1 : -1) * 0.27 * Math.sin(N.sand * 1.65);
     const put = (n, o) => { n.position.x = (flipped ? -o.u : o.u) * SCALE; n.position.y = Y; n.position.z = -NEAR - (flipped ? L - o.v : o.v) * SCALE; };
     const reset = (towards) => { P.u = 0; P.v = towards > 0 ? L * 0.3 : L * 0.7; P.du = P.dv = 0; N.serve = 0.8; N.still = N.burn = 0; by = rally = 0; banked = tried = false; };
     const hit = (m) => {
@@ -1208,7 +1405,8 @@
     const end = (sand) => {
       const won = mineGoals > theirGoals;
       phase = "idle"; localSide = -1; status.verb = ""; status.meter = -1; mark.visible = false;
-      out.popup(HOCKEY_END[(sand > 0 ? 3 : 0) + (won ? 0 : mineGoals < theirGoals ? 1 : 2)], true);
+      out.popup(peer.on ? (won ? "You win!" : "Opponent wins") :
+        HOCKEY_END[(sand > 0 ? 3 : 0) + (won ? 0 : mineGoals < theirGoals ? 1 : 2)], true);
       if (sand > 0) out.cue("buzzer");
       host.onEnd(status.score);
     };
@@ -1220,7 +1418,7 @@
         flash.hit(k ? 2.6 : 1.8); out.popup(HOCKEY_GOAL[k], true); out.cue(k ? "fire" : "big"); out.shake(k ? 0.55 : 0.4);
         const goalZ = -NEAR - (flipped ? 0 : L) * SCALE;
         host.burst(0, Y + 0.2, goalZ, k ? 28 : 18); out.crack(0, Y + 0.2, goalZ, true);
-      } else { theirGoals++; streak = status.streak = 0; status.fire = false; out.popup("Whoa... Ooga score", false); out.cue("buzzer"); out.flop(); }
+      } else { theirGoals++; streak = status.streak = 0; status.fire = false; out.popup("Rival scores", false); out.cue("buzzer"); out.flop(); }
       status.left = theirGoals;
       if (mineGoals >= HOCKEY_TO || theirGoals >= HOCKEY_TO) { end(-1); return; }
       reset(player ? -1 : 1);
@@ -1305,14 +1503,16 @@
       // slower than `LOOSE_V` and not coming at the mallet (so no meter runs for it) is loose, and the mallet comes up
       // behind it. One coming at the mallet, however slowly, it waits for.
       const S = HOCKEY_STYLES[round], sp2 = P.du * P.du + P.dv * P.dv, moving = sp2 > STILL_V * STILL_V, loose = P.v < L / 2 && P.dv > -0.15 && sp2 < LOOSE_V * LOOSE_V;
-      // The player's mallet: across to the aim, up behind a loose coconut, a lunge further on a smash. A lunge reaches
-      // up to `ASSIST` across for the coconut.
+      // Aiming in depth lets a player take a shot from anywhere on their half.
+      // A smash lunges from there without ever crossing the centre line.
       const across = aim.x * (W / 2 - MR), want = N.smash > 0 ? across + Math.max(-ASSIST, Math.min(ASSIST, P.u - across)) : across, mu = M.u, mv = M.v;
-      const rest = loose ? Math.max(REST, Math.min(L / 2 - MR - LUNGE, P.v - 0.25)) : REST;
+      const rest = aim.depth === undefined ? (loose ? Math.max(REST, Math.min(L / 2 - MR - LUNGE, P.v - 0.25)) : REST)
+        : MR + aim.depth * BL.hockeyWire.MALLET_DEPTH;
+      const depth = N.smash > 0 ? Math.min(L / 2 - MR, rest + LUNGE) : rest;
       {
         M.u += Math.max(-4 * h, Math.min(4 * h, want - M.u));
         M.u = Math.max(MR - W / 2, Math.min(W / 2 - MR, M.u));
-        M.v += Math.max(-6 * h, Math.min(6 * h, (N.smash > 0 ? rest + LUNGE : rest) - M.v));
+        M.v += Math.max(-6 * h, Math.min(6 * h, depth - M.v));
         M.du = (M.u - mu) / h; M.dv = (M.v - mv) / h;
       }
       // The Ooga: out to a coconut in its reach that is not flying at its goal, round it if it is on the wrong side,
@@ -1354,7 +1554,20 @@
       P.u += P.du * h; P.v += P.dv * h;
       const drag = Math.max(0, 1 - 0.25 * h);
       P.du *= drag; P.dv *= drag;
-      if (P.u < -EDGE || P.u > EDGE) { P.u = P.u < 0 ? -EDGE : EDGE; P.du = -P.du * 0.92; clack(); if (by === 1 || peer.on && by === 2) banked = true; }
+      if (P.u < -EDGE || P.u > EDGE) {
+        P.u = P.u < 0 ? -EDGE : EDGE; P.du = -P.du * 0.92; clack();
+        if (by === 1 || peer.on && by === 2) banked = true;
+        // Bank into the moving teeth on an outgoing shot. Early and late hits aim at opposite posts.
+        if (!shared && !peer.on && by === 1 && P.dv > 0) {
+          const offset = P.v - bankAt(P.u > 0 ? 1 : 0);
+          if (Math.abs(offset) <= 0.24) {
+            const slope = (offset * 0.64 - P.u) / (L - P.v);
+            P.dv = (N.burn > 0 ? 7.5 : 5.8) / Math.sqrt(1 + slope * slope);
+            P.du = P.dv * slope; N.burn = BURN; N.trailT = 0;
+            out.cue("fire"); flash.hit(1.2); out.popup("Rocket bank!", false);
+          }
+        }
+      }
       if (P.v < PR) { if (Math.abs(P.u) < GOAL) { if (P.v < -0.03) { goal(false); return; } } else { P.v = PR; P.dv = -P.dv * 0.92; clack(); } }
       if (P.v > L - PR) { if (Math.abs(P.u) < GOAL) { if (P.v > L + 0.03) { goal(true); return; } } else { P.v = L - PR; P.dv = -P.dv * 0.92; clack(); } }
       // A lunge hits harder; one made in the green sets the coconut burning, fast.
@@ -1374,7 +1587,24 @@
       if (moving) N.still = 0;
       else if ((N.still += h) > STILL) { const mineSide = P.v < L / 2; out.popup(mineSide ? "Too slow! Ooga's coconut" : "Your coconut!", false); out.cue("whirr"); reset(mineSide ? -1 : 1); }
     };
-    const place3 = () => {
+    const place3 = (dt = 0) => {
+      // A short history of displayed positions, including interpolated banks. A
+      // serve, reset or changed orientation must never leave a line across the ice.
+      if (host.still || !dt || P.du * P.du + P.dv * P.dv < 0.64) {
+        N.sample = 0;
+        for (let i = 0; i < trail.length; i++) trail[i].visible = false;
+      } else if ((N.sample -= dt) <= 0) {
+        N.sample = Math.max(0, N.sample + 0.024);
+        for (let i = trail.length - 1; i >= 0; i--) {
+          const prev = i ? trail[i - 1] : puck;
+          trail[i].visible = prev.visible;
+          trail[i].position.x = prev.position.x; trail[i].position.z = prev.position.z;
+        }
+      }
+      for (let i = 0; i < 2; i++) {
+        banks[i].visible = !shared && !peer.on && (phase === "play" || following);
+        banks[i].position.z = -NEAR - bankAt(i) * SCALE;
+      }
       put(puck, P); put(mine, M); put(theirs, A);
       // Presentation only. Neither guest prediction nor host substep remainder changes authoritative
       // puck state or snapshot mallets. A late snapshot must never pull the local hand off its cursor.
@@ -1402,7 +1632,8 @@
       // The rendered handle includes local pointer prediction and spectator interpolation. Presentation must
       // follow it, not the previous authoritative frame. Walk the short transform chain without scratch nodes.
       mallet(side, out) {
-        out.x = 0; out.y = 0.105; out.z = 0;
+        // Rest the palm on the enamel cap, above the end rail even on a close block.
+        out.x = 0; out.y = 0.12; out.z = 0;
         for (let n = side ? theirs : mine; n; n = n.parent) {
           BL.scene.updateLocal(n);
           const m = n.local, x = out.x, y = out.y, z = out.z;
@@ -1411,7 +1642,12 @@
           out.z = m[2] * x + m[6] * y + m[10] * z + m[14];
         }
       },
-      capture, receive, follow, orientation: side => { flipped = side === 1; place3(); }, remoteAct: () => out.cue("throw"),
+      capture, receive, follow, orientation: side => {
+        flipped = side === 1;
+        near.geometry = flipped ? pieces.far : pieces.near;
+        far.geometry = flipped ? pieces.near : pieces.far;
+        place3();
+      }, remoteAct: () => out.cue("throw"),
       shared: on => { shared = !!on; },
       multiplayer: (on, side = 0) => { clearHostPath(); clearPeerPath(); peer.on = !!on; localSide = on ? side : -1; peer.x = 0; peer.depth = (REST - MR) / (L / 2 - 2 * MR); },
       localPoint: (x, depth) => queueHost(x, depth),
@@ -1424,7 +1660,9 @@
       },
       peerIdle: () => { clearPeerPath(); peer.x = -A.u / (W / 2 - MR); peer.depth = (L - A.v - MR) / (L / 2 - 2 * MR); },
       get following() { return following; },
-      kind: "hockey", name: "Air Hockey", help: "Drag, arrows or A and D slide your mallet; Space or tap smashes, in the green for fire. One point per goal. First to seven; local practice also has three minutes.",
+      guide: show => show(peer.on ? "Move to strike" : N.serve > 0 ? "Face off" : status.meter >= 0 ? "Time smash" : mark.visible ? "Block the puck" : "Guard goal",
+        "Race to 7", status.score === HOCKEY_TO - 1 ? "Match point" : status.left === HOCKEY_TO - 1 ? "Defend" : "Your goals", status.score, HOCKEY_TO),
+      kind: "hockey", name: "Air Hockey", help: "Move on your half with the mouse, a drag, WASD or arrows. Click, tap or press Space to smash. Strike when the ring lights up for a power shot. Bank off the gold strips for a boost. First to seven or the lead after three minutes wins.",
       stars: [1, 4, 7], tickets: (score) => Math.floor(score / 5), status, aims: true, attract, tease,
       get playing() { return phase !== "idle"; },
       get rivalArm() { return N.rivalArm; },
@@ -1502,17 +1740,16 @@
         if (phase === "idle") return;
         // The meter runs down the coconut's approach to the mallet, the ring where it will cross the mallet's line.
         // Once the approach's try is spent the meter goes and the ring stays, dim.
-        if (peer.on) { status.meter = peer.meter = -1; mark.visible = false; place3(); return; }
+        if (peer.on) { status.meter = peer.meter = -1; mark.visible = false; place3(dt); return; }
         const gap = P.v - M.v - PR - MR, reach = -P.dv * APPROACH;
         if (N.serve <= 0 && P.dv < -0.15 && gap > 0 && gap < reach) {
           const m = 1 - gap / reach, hot = !tried && m >= status.window0 && m <= status.window1;
           status.meter = tried ? -1 : m;
           N.fu = P.u + P.du * gap / -P.dv; fold();
-          mark.visible = true; mark.position.x = (flipped ? -N.fu : N.fu) * SCALE; mark.position.z = -NEAR - (flipped ? L - M.v : M.v) * SCALE;
-          mark.glow = hot ? 2.4 : 1.2; mark.highlight = hot ? 1 : 0; mark.scale.x = mark.scale.z = (hot ? 1.2 : 1) * SCALE;
+          mark.visible = true; showCrossing(M.v, hot);
         } else { status.meter = -1; mark.visible = false; tried = false; }
         peer.meter = -1;
-        place3();
+        place3(dt);
       }
     };
   };
@@ -1543,6 +1780,7 @@
     clear: Array.from({ length: POOL_SHOTS + 1 }, (_, n) => `Table clear! OOGA! +${n * 5}`)
   };
   const poolGame = (host) => {
+    let manual = false;
     const T = AM.POOL, g = host.node, D = -1.35, N = 9, R = T.r, out = hooks(host), NP = T.pockets.length, TAU = Math.PI * 2;
     const x = new Float64Array(N), z = new Float64Array(N), vx = new Float64Array(N), vz = new Float64Array(N), down = new Uint8Array(N), sink = new Float64Array(N);
     // This shot: which coconut first struck each (-1 none, 0 the cue coconut) and whether it has met a cushion since.
@@ -1570,7 +1808,7 @@
     // The running values, fields of one object so that writing one each frame never boxes a number: the phase's
     // clock, the swing's middle (`base`) and the aim's offset from it (`rel`), the power, the fixed step's store, and
     // the two aims (`e0` sinks, `e1` not) a stretch's edge lies between.
-    const V = { t: 0, base: 0, rel: 0, power: 0, acc: 0, e0: 0, e1: 0 };
+    const V = { t: 0, base: 0, rel: 0, power: 0, acc: 0, e0: 0, e1: 0, spin: 0 };
     // This shot's tally: coconuts sunk, the first coconut the cue coconut met, tricks and fouls, and a pure stroke.
     let sunk = 0, first = -1, banked = false, combo = false, scratch = false, foul = false, pure = false;
     const rack = () => {
@@ -1644,8 +1882,12 @@
             const fa = Math.abs(vx[a]) + Math.abs(vz[a]), fb = Math.abs(vx[b]) + Math.abs(vz[b]);
             if (by[b] < 0 && fa >= fb) by[b] = a;
             if (by[a] < 0 && fb > fa) by[a] = b;
+            // Draw or follow acts once at the first impact, after the
+            // normal component has transferred to the object ball.
+            const spin = a === 0 && first < 0 ? V.spin * 0.42 : 0;
             if (a === 0 && first < 0) first = b;
-            vx[a] -= rel * nx; vz[a] -= rel * nz; vx[b] += rel * nx; vz[b] += rel * nz;
+            vx[a] -= rel * nx * (1 - spin); vz[a] -= rel * nz * (1 - spin);
+            vx[b] += rel * nx; vz[b] += rel * nz;
             if (rel > 0.3) out.cue("clack");
           }
           x[a] += vx[a] * back; z[a] += vz[a] * back; x[b] += vx[b] * back; z[b] += vz[b] * back;
@@ -1882,15 +2124,16 @@
       const cs = Math.cos(AIM.a), sn = Math.sin(AIM.a), hit = on && AIM.hit >= 0;
       beads(0, 10, x[0], z[0], cs, sn, Math.max(0, AIM.reach - 0.03), 0, 0, 0, on);
       beads(10, 16, hit ? x[AIM.hit] : 0, hit ? z[AIM.hit] : 0, AIM.nx, AIM.nz, AIM.len1, AIM.rx, AIM.rz, AIM.len2, hit);
-      const ul = Math.sqrt(AIM.ux * AIM.ux + AIM.uz * AIM.uz), glance = 0.05 + ul * 0.22;
-      beads(26, 4, AIM.gx, AIM.gz, ul > 1e-6 ? AIM.ux / ul : 0, ul > 1e-6 ? AIM.uz / ul : 0, glance, 0, 0, 0, hit && ul > 0.05);
+      const ux = AIM.ux + AIM.nx * AIM.cos * V.spin * 0.42, uz = AIM.uz + AIM.nz * AIM.cos * V.spin * 0.42;
+      const ul = Math.sqrt(ux * ux + uz * uz), glance = 0.05 + ul * 0.22;
+      beads(26, 4, AIM.gx, AIM.gz, ul > 1e-6 ? ux / ul : 0, ul > 1e-6 ? uz / ul : 0, glance, 0, 0, 0, hit && ul > 0.05);
       ghost.visible = hit;
       ghost.position.x = AIM.gx; ghost.position.y = T.y + 0.004; ghost.position.z = D + AIM.gz;
       ring.visible = on && gold;
       if (gold) { ring.position.x = PX[AIM.pocket]; ring.position.y = T.y + 0.09 + Math.sin(V.t * 6) * 0.008; ring.position.z = D + PZ[AIM.pocket]; }
       cue.visible = on;
       const back = 0.06 + (phase === "power" ? V.power * 0.25 : 0) + 1.46;
-      cue.position.x = x[0] - cs * back; cue.position.y = T.y + R + 0.02; cue.position.z = D + z[0] - sn * back;
+      cue.position.x = x[0] - cs * back; cue.position.y = T.y + R + 0.02 + V.spin * R * 0.55; cue.position.z = D + z[0] - sn * back;
       cue.rotation.y = Math.atan2(cs, sn);
     };
     const nextShot = () => {
@@ -1902,7 +2145,7 @@
       }
       phase = "aim"; V.t = 0; status.verb = "Aim"; status.meter = -1;
       plan();
-      V.rel = dir * -POOL_RANGE;
+      manual = false; V.spin = 0; V.rel = dir * -POOL_RANGE;
       AIM.a = V.base + V.rel; gold = trace() && onGold();
     };
     // The shot has stopped rolling: fouls put their coconut back and end the run; a potting shot adds to the run and
@@ -1948,7 +2191,16 @@
     };
     const tease = () => { if (I.s < 0) I.s = 0; };
     return {
-      kind: "billiards", name: "Pool", help: "Space or tap stops the swinging cue, on a gold pocket if you can, then the power in the green.",
+      guide: show => show(phase === "roll" ? "In motion" : phase === "power" ? gold ? "Sink in green" : "Set power" : gold ? "Pocket lined up" : "Find a pocket",
+        V.spin < 0 ? "Draw" : V.spin > 0 ? "Follow" : phase === "power" ? "Up / down spin" : "Centre", "Potted", potted, 8),
+      adjust: (x, y) => {
+        if (phase === "power" && y) { V.spin = trim(V.spin, -y * 3, 1); return; }
+        if (phase !== "aim" || !x) return;
+        manual = true; V.rel = trim(V.rel, x, POOL_RANGE);
+        AIM.a = V.base + V.rel; gold = trace() && onGold();
+      },
+      exhibit: exhibit([board, left], [...balls, cue, ring, ghost]),
+      kind: "billiards", name: "Pool", help: "Set aim, then use Up for follow or Down for draw during power. Drag vertically for spin. Space or tap takes the shot.",
       stars: [30, 60, 95], tickets: (score) => Math.floor(score / 4), status, attract, tease,
       get playing() { return phase !== "idle"; },
       start: () => {
@@ -1978,7 +2230,7 @@
         V.t += dt;
         if (phase === "aim") {
           // The swing runs `POOL_RANGE` either side of `base`, quicker with each shot taken.
-          V.rel += dir * POOL_SWING * (1 + (POOL_SHOTS - shots) * 0.04) * swingAt() * dt;
+          if (!manual) V.rel += dir * POOL_SWING * (1 + (POOL_SHOTS - shots) * 0.04) * swingAt() * dt;
           if (V.rel > POOL_RANGE) { V.rel = POOL_RANGE; dir = -1; } else if (V.rel < -POOL_RANGE) { V.rel = -POOL_RANGE; dir = 1; }
           AIM.a = V.base + V.rel;
           gold = trace() && onGold();
@@ -1995,31 +2247,18 @@
   };
 
   // ---- darts --------------------------------------------------------------------------------------------
-  // Three visits of three darts, each a round of its own, its target ringed on the board. A dart is aimed in two
-  // taps: a line sweeps across the board and act stops it, then a line sweeps up it and act throws where the two
-  // cross. Visit one hunts the treble 20 (its number lit in gold): every bed scores as marked, the thin inner ring
-  // trebles, the outer doubles, the outer bull is 10 and the bull 25. Visit two is the bull round: the bull is 50 and
-  // one straight after another bull 60, the outer bull 25, and every other bed scores its number once. Visit three is
-  // the checkout: the double by the gold number pays 60 and lights the next, the bulls pay 25 and 10 again and the
-  // rest their number once. The third target in a row sets the fire, +10 once; so a game of all targets makes the
-  // board's 540 and nothing more. After a round's call the lines wait `DART_CALL` s so the call never hides the board;
-  // the bull round sweeps fastest, and the checkout no faster than a 30 fps frame steps over a painted double. A dart
-  // lands in the bed the board shows it in (`DART.hand`), and the darts stay in the board until the visit ends.
-  const DART_SWEEP = 0.26, DART_SPEED = [0.3, 0.35, 0.3], DART_CALL = 1.2, DART_OUTS = [16, 20, 8, 10, 12, 18, 4, 14, 6, 2, 3, 19, 7, 11, 13, 15, 17, 9, 5, 1];
-  // Every line a dart says, built once: each bed with its score, each round's call and each visit's total.
-  const DART_SAY = {
-    single: Array.from({ length: 21 }, (_, n) => `Single ${n} +${n}`), double: Array.from({ length: 21 }, (_, n) => `Double ${n}! +${n * 2}`),
-    treble: Array.from({ length: 21 }, (_, n) => n === 20 ? "OOGA! Treble 20! +60" : `Treble ${n}! +${n * 3}`),
-    bull: "OOGA! Bull! +50", bulls: "Bull streak! OOGA! +60", outer: "Outer bull +25", bull25: "Bull +25", outer10: "Outer bull +10", out: "Checkout! OOGA! +60", miss: "Whoa... off the board",
-    fire: { treble: "ON FIRE! Treble 20! +70", bull: "ON FIRE! Bull! +60", bulls: "ON FIRE! Bull streak! +70", out: "ON FIRE! Checkout! +70" },
-    round: ["", "Bull round!", "Checkout!"],
-    visit: Array.from({ length: 181 }, (_, s) => s === 180 ? "ONE HUNDRED EIGHTY! OOGA!" : `Visit ${s}`)
-  };
+  // Nine darts at 101. A bust erases only the current visit. Any legal checkout counts.
+  const DART_SWEEP = 0.26, DART_SPEED = [0.3, 0.35, 0.3], DART_CALL = 1.2;
+  const DART_NEED = Array.from({ length: 102 }, (_, n) => n ? n + " left" : "Checked out");
+  const DART_OUT = Array.from({ length: 21 }, (_, n) => "Double " + n);
+  const DART_SET = Array.from({ length: 21 }, (_, n) => "Single " + n);
+  const DART_THROW = Array.from({ length: 61 }, (_, n) => n ? "Hit " + n : "Miss");
   const dartsGame = (host) => {
+    let manual = false;
     const B = AM.DART, g = host.node, DZ = -B.oche, out = hooks(host), SIGHT = AM.dartSight(), TAU = Math.PI * 2;
     const darts = [0, 1, 2].map(() => createNode({ geometry: AM.dart(), visible: false, sightHidden: true }));
     // The sights: the line sweeping across (stood upright), the one sweeping up, the ring where they cross, the lit
-    // number and the ring on the round's target (the same ring, so one draw).
+    // number and the ring on a suggested checkout route.
     const across = createNode({ geometry: SIGHT.line, rotation: { x: 0, y: 0, z: Math.PI / 2 }, visible: false, sightHidden: true });
     const up = createNode({ geometry: SIGHT.line, visible: false, sightHidden: true });
     const cross = createNode({ geometry: SIGHT.ring, scale: { x: 0.45, y: 0.45, z: 0.45 }, visible: false, sightHidden: true });
@@ -2029,7 +2268,8 @@
     const board = scoreboard(g, "DARTS", 3, "#ffd98a", { x: -0.5, y: B.y + 0.8, z: DZ + 0.08 }), left = scoreboard(g, "LEFT", 1, "#f3e6c8",{ x: 0.5, y: B.y + 0.8, z: DZ + 0.08 });
     const flash = flasher(host), status = makeStatus("Darts");
     board.show(host.best); left.show(0);
-    let phase = "idle", visit = 0, thrown = 0, bed = 0, num = 0, visitSum = 0, lastBull = false, checkout = 20, outs = 0, games = 0;
+    let phase = "idle", visit = 0, thrown = 0, bed = 0, num = 0;
+    let need = 101, opened = 101, busted = false, route = "";
     // The running values, fields of one object so that writing one each frame never boxes a number: the phase's
     // clock, the line's place, where the first tap stopped it, where the dart flies and how far it has come.
     const V = { t: 0, sweep: 0, lockX: 0, tx: 0, ty: 0, fly: 0 };
@@ -2052,14 +2292,28 @@
       place(mark, Math.sin(a) * r, B.y + Math.cos(a) * r, DZ + 0.017);
       mark.scale.x = mark.scale.y = mark.scale.z = 0.62; mark.visible = true;
     };
-    const aim = () => { phase = "x"; V.t = 0; across.visible = true; up.visible = cross.visible = false; status.verb = "Aim"; };
-    const startVisit = () => {
-      thrown = 0; visitSum = 0; lastBull = false;
-      for (const d of darts) d.visible = false;
+    const aim = () => { manual = false; phase = "x"; V.t = 0; across.visible = true; up.visible = cross.visible = false; status.verb = "Aim"; };
+    const target = () => {
       lit.visible = mark.visible = false;
-      if (visit === 0) light(20, B.tIn, B.tOut);
-      else if (visit === 1) { place(mark, 0, B.y, DZ + 0.017); mark.scale.x = mark.scale.y = mark.scale.z = 1; mark.visible = true; }
-      else { checkout = DART_OUTS[(games * 3 + outs) % DART_OUTS.length]; light(checkout, B.dIn, B.dOut); }
+      status.target = need; board.show(need);
+      if (!need) { route = "Checkout!"; return; }
+      if (need === 50) {
+        route = "Bull"; place(mark, 0, B.y, DZ + 0.017);
+        mark.scale.x = mark.scale.y = mark.scale.z = 1; mark.visible = true;
+      } else if (need <= 40 && !(need & 1)) {
+        route = DART_OUT[need / 2]; light(need / 2, B.dIn, B.dOut);
+      } else if (need > 60) {
+        const n = need === 61 ? 19 : 20;
+        route = n === 19 ? "Treble 19" : "Treble 20"; light(n, B.tIn, B.tOut);
+      } else {
+        const single = need > 40 ? need - 40 : 1;
+        route = DART_SET[single]; light(single, B.tOut, B.dIn);
+      }
+    };
+    const startVisit = () => {
+      thrown = 0; opened = need; busted = false;
+      for (const d of darts) d.visible = false;
+      target();
       left.show(3); status.left = 3; status.round = visit + 1;
       if (visit) { phase = "call"; V.t = 0; status.verb = ""; } else aim();
     };
@@ -2089,13 +2343,20 @@
       out.cue("throw");
     };
     return {
-      kind: "darts", name: "Darts", help: "Space or tap stops the line across, then the line up: the dart flies where they cross.",
-      stars: [100, 160, 260], tickets: (score) => Math.floor(score / 9), status, attract, tease,
+      guide: show => show(phase === "x" ? "Lock across" : phase === "y" ? "Lock height" : phase === "fly" ? "In flight" : !need ? "Finished" : busted ? "Bust" : "Visit over",
+        DART_NEED[need], route, 101 - need, 101),
+      adjust: (x, y) => {
+        if (phase === "x" && x) { manual = true; V.sweep = trim(V.sweep, x, DART_SWEEP); }
+        if (phase === "y" && y) { manual = true; V.sweep = trim(V.sweep, -y, DART_SWEEP); }
+      },
+      exhibit: exhibit([board, left], [...darts, across, up, cross, lit, mark]),
+      kind: "darts", name: "Darts", help: "Clear 101 in nine darts. Finish on a double or bull. Going below two without checking out loses the visit. Arrows or drag aim. Tap or Space locks each line.",
+      stars: [60, 201, 301], tickets: (score) => Math.floor(score / 9), status, attract, tease,
       get playing() { return phase !== "idle"; },
-      start: () => { visit = 0; outs = 0; games++; status.score = status.streak = 0; status.fire = false; board.show(0); startVisit(); },
+      start: () => { visit = 0; need = 101; status.note = ""; status.score = status.streak = 0; status.fire = false; startVisit(); },
       stop: () => { phase = "idle"; status.verb = ""; across.visible = up.visible = cross.visible = lit.visible = mark.visible = false; for (const d of darts) d.visible = false; left.show(0); board.show(host.best); },
       act: () => {
-        if (phase === "x") { V.lockX = V.sweep; phase = "y"; V.t = 0; up.visible = cross.visible = true; status.verb = "Throw!"; out.cue("lock"); }
+        if (phase === "x") { V.lockX = V.sweep; manual = false; V.sweep = -DART_SWEEP; phase = "y"; V.t = 0; up.visible = cross.visible = true; status.verb = "Throw!"; out.cue("lock"); }
         else if (phase === "y") {
           phase = "fly"; V.fly = 0; V.tx = V.lockX; V.ty = V.sweep; status.verb = "";
           across.visible = up.visible = cross.visible = false;
@@ -2107,10 +2368,10 @@
         if (phase === "idle") return;
         V.t += dt;
         if (phase === "x") {
-          sweepAt(thrown & 1 ? 0.5 : 0);
+          if (!manual) sweepAt(thrown & 1 ? 0.5 : 0);
           place(across, V.sweep, B.y, DZ + 0.022);
         } else if (phase === "y") {
-          sweepAt(0);
+          if (!manual) sweepAt(0);
           place(up, 0, B.y + V.sweep, DZ + 0.024);
           place(cross, V.lockX, B.y + V.sweep, DZ + 0.026);
         } else if (phase === "fly") {
@@ -2120,37 +2381,30 @@
           place(d, 0.22 + (tx - 0.22) * k, 1.55 + (B.y + ty - 1.55) * k + Math.sin(k * Math.PI) * 0.12, -0.3 + (DZ + 0.005 + 0.3) * k);
           if (k >= 1) {
             land();
-            // What it pays in this round, and whether it hit the round's target.
-            let value = 0, word = DART_SAY.miss, target = false;
-            if (bed === 5 && visit === 1) { value = lastBull ? 60 : 50; word = lastBull ? DART_SAY.bulls : DART_SAY.bull; target = true; }
-            else if (bed === 5) { value = 25; word = DART_SAY.bull25; }
-            else if (bed === 4) { value = visit === 1 ? 25 : 10; word = visit === 1 ? DART_SAY.outer : DART_SAY.outer10; }
-            else if (bed === 2 && visit === 2 && num === checkout) { value = 60; word = DART_SAY.out; target = true; }
-            else if (bed && visit === 0) { value = num * (bed === 3 ? 3 : bed === 2 ? 2 : 1); word = bed === 3 ? DART_SAY.treble[num] : bed === 2 ? DART_SAY.double[num] : DART_SAY.single[num]; target = bed === 3 && num === 20; }
-            else if (bed) { value = num; word = DART_SAY.single[num]; }
-            lastBull = bed === 5;
-            status.streak = target ? status.streak + 1 : 0;
-            status.fire = status.streak >= 3;
-            // The third on target in a row sets the fire: +10, said with the dart.
-            const lights = status.streak === 3;
-            if (lights) word = visit === 0 ? DART_SAY.fire.treble : visit === 2 ? DART_SAY.fire.out : value === 60 ? DART_SAY.fire.bulls : DART_SAY.fire.bull;
-            status.score += lights ? value + 10 : value; visitSum += value; board.show(status.score);
-            out.cue(lights ? "fire" : value >= 50 ? "big" : value ? "knock" : "miss");
-            out.popup(word, value >= 50);
-            if (value >= 50) { flash.hit(2); host.burst(tx, B.y + ty, DZ + 0.1, 16); out.shake(0.3); }
-            // A 50 or 60 cracks a coconut on the board; any other hit throws husk chips off it.
-            if (value) out.crack(tx, B.y + ty, DZ + 0.1, value >= 50); else out.flop();
-            if (value === 60 && visit === 2) { outs++; checkout = DART_OUTS[(games * 3 + outs) % DART_OUTS.length]; light(checkout, B.dIn, B.dOut); }
-            thrown++; left.show(3 - thrown); status.left = 3 - thrown;
-            if (thrown < 3) aim(); else { phase = "pull"; V.t = 0; }
+            const value = bed === 5 ? 50 : bed === 4 ? 25 : num * bed, after = need - value;
+            busted = after < 0 || after === 1 || after === 0 && bed !== 2 && bed !== 5;
+            need = busted ? opened : after;
+            thrown++;
+            const spare = 9 - visit * 3 - thrown;
+            status.score = need ? 101 - need : 201 + spare * 25;
+            status.left = busted || !need ? 0 : 3 - thrown;
+            target(); left.show(status.left);
+            out.cue(busted ? "miss" : !need ? "win" : value ? "knock" : "miss");
+            out.popup(busted ? "Bust! Visit reset" : !need ? "Checkout!" : DART_THROW[value], !need || value >= 50);
+            if (!busted && value) {
+              out.crack(tx, B.y + ty, DZ + 0.1, value >= 50 || !need);
+              if (!need) { flash.hit(2); host.burst(tx, B.y + ty, DZ + 0.1, 16); }
+            } else out.flop();
+            if (status.left) aim(); else { phase = "pull"; V.t = 0; }
           }
-        } else if (phase === "pull" && V.t > 0.5) {
-          // The last dart's call has had its moment: the visit's total, then the next round.
-          phase = "total"; V.t = 0; out.popup(DART_SAY.visit[visitSum], visitSum >= 100); if (visitSum >= 100) out.cue("win");
-        } else if (phase === "total" && V.t > 0.9) {
-          visit++;
-          if (visit < 3) { out.popup(DART_SAY.round[visit], true); out.cue("round"); startVisit(); }
-          else { phase = "idle"; lit.visible = mark.visible = false; for (const d of darts) d.visible = false; host.onEnd(status.score); }
+        } else if (phase === "pull" && V.t > 1.2) {
+          if (need && visit < 2) { visit++; out.popup(DART_NEED[need], true); out.cue("round"); startVisit(); }
+          else {
+            status.note = need ? DART_NEED[need] + " · no checkout" : "Checked out in " + (visit * 3 + thrown) + " darts";
+            phase = "idle"; lit.visible = mark.visible = false;
+            for (const d of darts) d.visible = false;
+            host.onEnd(status.score);
+          }
         } else if (phase === "call" && V.t > DART_CALL) aim();
       }
     };
@@ -2159,7 +2413,7 @@
   // ---- pinball ------------------------------------------------------------------------------------------
   // Three coconuts. While one waits in the shooter lane the plunger's meter swings: act lets it go, harder the
   // higher the meter, and a pull stopped in the window is a skill shot: the coconut arcs over into the blinking top
-  // lane for 1000 (lighting no other on its way over). Then act flips both flippers. A coconut on a flipper as it
+  // lane for 1000 (lighting no other on its way over). Then act flips both, or press either side independently. A coconut on a flipper as it
   // swings up flies off the flipper's face once a flip, harder and further across the nearer the tip it sits, so the
   // moment of the flip aims it: a late flip crosses, the left flipper to the mammoth ramp's mouth on the right and the
   // right one to the teeth on the left; a flip pressed again too soon is weak. The coconut rolls on the tilted playfield (`PIN`), off the walls, the slopes to the flippers, the three
@@ -2228,20 +2482,20 @@
     const tally = { bumps: 0, teeth: 0, lanes: 0, ramps: 0 };
     // The numbers a frame or a substep moves, on one object so a write changes them in place (a double in a closure's
     // `let` is boxed afresh on every write, and so is one handed to a call the compiler does not inline, so the
-    // collisions take their segment's array and read the coconut and `SEG` rather than numbers): `flip` the flip's
-    // time left, `flipA` the flippers' swing (0 down, 1 up) and `downT` how long they have lain down, `acc` the time
+    // collisions take their segment's array and read the coconut and `SEG` rather than numbers): `acc` the time
     // not yet stepped, `impact` the coconut's speed into the last thing it hit, `saveT` its ball save's time left,
     // `skillT` how long a skill shot's arc may still reach its lane, `meterT` and `blink` the plunger's and the lights'
     // clocks, `teethT` the wait to stand the teeth again, `clickT` the walls' clicks kept from piling up, `grav` the
     // table's slope pull, `ballT` how long the coconut in play has been up and `rampT` how long the next ramp still
     // combos.
-    const N = { flip: 0, flipA: 0, downT: 9, acc: 0, impact: 0, saveT: 0, skillT: 0, meterT: 0, blink: 0, teethT: 0, clickT: 0, grav: G, ballT: 0, rampT: 0 };
+    const bats = [0, 1].map(() => ({ t: 0, swing: 0, rest: 9, weak: false, id: 0 }));
+    const N = { acc: 0, impact: 0, saveT: 0, skillT: 0, meterT: 0, blink: 0, teethT: 0, clickT: 0, grav: G, ballT: 0, rampT: 0 };
     // `B` is the coconut being stepped. `mult` multiplies every score for the coconut in play, `skill` is the lane a
-    // skill shot aims at. `flips` counts the flips and `weak` marks the last one weak, `combo` the ramps in a row, `lit`
+    // skill shot aims at. `flips` gives each swing its own impact id, `combo` the ramps in a row, `lit`
     // whether the ramp's combo is lit, `jack` whether its jackpot is (`bonks` bumpers relight it), `jackpots` this
     // multiball's.
     let B = balls[0];
-    let phase = "idle", coconuts = 0, flips = 0, weak = false, mult = 1, multi = false, canSave = true;
+    let phase = "idle", coconuts = 0, flips = 0, mult = 1, multi = false, canSave = true;
     let skill = 0, launches = 0, combo = 0, jackpots = 0, bonks = 0, lit = true, jack = true;
     // Husk chips fly off the playfield at (u, v) when something there scores; a big moment cracks a coconut there.
     const chip = (u, v, big = false) => { AM.pinAt(u, v, HIT); out.crack(HIT.x, HIT.y + 0.04, HIT.z + D, big); };
@@ -2398,16 +2652,16 @@
       }
       for (let i = 0; i < teeth.length; i++) { const k = teeth[i]; if (k.up && segment(k.seg, 0.45) && N.impact > 0.4) knock(k); }
       for (let i = 0; i < 2; i++) {
-        const s = i ? -1 : 1, pu = PIV[i][0], pv = PIV[i][1], a = -0.5 + N.flipA * 0.95, ca = Math.cos(a), sa = Math.sin(a);
+        const bat = bats[i], s = i ? -1 : 1, pu = PIV[i][0], pv = PIV[i][1], a = -0.5 + bat.swing * 0.95, ca = Math.cos(a), sa = Math.sin(a);
         FLIP[0] = pu; FLIP[1] = pv; FLIP[2] = pu + s * ca * FL; FLIP[3] = pv + sa * FL;
         if (!segment(FLIP, 0.3)) continue;
         // Struck from above as the flipper swings up, once a flip: off its face as it stands (`-a` from straight up
         // toward the far side), harder and turned further across the nearer the tip; a weak flip, softer.
-        if (N.flip > 0 && N.flipA < 1 && B.kick !== flips && SEG.nv * ca - SEG.nu * s * sa > 0.5) {
-          const turn = -a + SHOT_TURN * (SEG.k - 0.4), speed = (SHOT + SHOT_TIP * SEG.k) * (weak ? WEAK : 1);
-          B.kick = flips; B.du = s * Math.sin(turn) * speed; B.dv = Math.cos(turn) * speed;
+        if (bat.t > 0 && bat.swing < 1 && B.kick !== bat.id && SEG.nv * ca - SEG.nu * s * sa > 0.5) {
+          const turn = -a + SHOT_TURN * (SEG.k - 0.4), speed = (SHOT + SHOT_TIP * SEG.k) * (bat.weak ? WEAK : 1);
+          B.kick = bat.id; B.du = s * Math.sin(turn) * speed; B.dv = Math.cos(turn) * speed;
         }
-        if (N.flip > 0 && N.clickT <= 0) { out.cue("clack"); N.clickT = 0.06; }
+        if (bat.t > 0 && N.clickT <= 0) { out.cue("clack"); N.clickT = 0.06; }
       }
       for (let i = 0; i < lanes.length; i++) {
         const l = lanes[i];
@@ -2448,15 +2702,16 @@
     // Per frame: the coconuts, the flippers' swing and the teeth sinking or standing; the rest never moves.
     const pose = () => {
       for (let i = 0; i < balls.length; i++) { const b = balls[i]; b.node.visible = b.on; if (b.on) { if (b.ramp >= 0) onRamp(b); else seat(b.node, b); } }
-      const a = -0.5 + N.flipA * 0.95;
-      flippers[0].rotation.y = a; flippers[1].rotation.y = Math.PI - a;
+      flippers[0].rotation.y = -0.5 + bats[0].swing * 0.95;
+      flippers[1].rotation.y = Math.PI + 0.5 - bats[1].swing * 0.95;
       for (let i = 0; i < teeth.length; i++) { const k = teeth[i]; k.lift = -0.045 * k.drop; seat(k.node, k); k.node.visible = k.drop < 1; }
     };
     // At rest: the teeth standing, the lanes cold, the ramp waiting, no coconut out.
     const rest = () => {
       for (let i = 0; i < lanes.length; i++) { lanes[i].lit = false; lanes[i].node.geometry = LIT[0]; }
       for (let i = 0; i < teeth.length; i++) { teeth[i].up = true; teeth[i].drop = 0; }
-      mult = 1; multi = weak = false; N.skillT = N.saveT = N.teethT = N.ballT = N.rampT = N.flip = N.flipA = 0; N.downT = 9; combo = jackpots = bonks = launches = 0; canSave = true; N.grav = G; lit = jack = true;
+      for (let i = 0; i < 2; i++) { const bat = bats[i]; bat.t = bat.swing = 0; bat.rest = 9; bat.weak = false; }
+      mult = 1; multi = false; N.skillT = N.saveT = N.teethT = N.ballT = N.rampT = 0; combo = jackpots = bonks = launches = 0; canSave = true; N.grav = G; lit = jack = true;
       tally.bumps = tally.teeth = tally.lanes = tally.ramps = 0;
       toLane(balls[0]); balls[0].on = balls[1].on = false; balls[1].ramp = -1;
       arrow.geometry = LIT[0];
@@ -2486,9 +2741,25 @@
       flippers[0].rotation.y = -0.5 + twitch(I.l) * 0.95 * k;
       flippers[1].rotation.y = Math.PI + 0.5 - twitch(I.r) * 0.95 * k;
     };
+    const flip = (bat) => {
+      if (bat.t <= 0) { bat.id = ++flips; bat.weak = bat.rest < RECHARGE; }
+      bat.t = 0.25;
+    };
     const tease = () => { I.l = I.r = 0; I.all = 0.9; out.cue("flip"); };
     return {
-      kind: "pinball", name: "Pinball", help: "Space or tap launches, green for a skill shot, then flips: flip late to shoot across. Ramps in a row combo; teeth start multiball.",
+      guide: show => {
+        let down = 0;
+        for (let i = 0; i < teeth.length; i++) if (!teeth[i].up) down++;
+        show(status.meter >= 0 ? "Skill launch" : multi ? "Hit the ramp" : N.saveT > 0 ? "Ball save" : lit ? "Ramp lit" : "Flip late",
+          multi ? "Double" : "Multiball", status.meter >= 0 ? "Skill lane" : "Teeth down", status.meter >= 0 ? skill + 1 : down, teeth.length);
+      },
+      flipper: side => {
+        if (phase !== "play" || status.meter >= 0) return false;
+        flip(bats[side]); out.cue(bats[side].weak ? "click" : "flip");
+        return true;
+      },
+      exhibit: exhibit([board], [arrow, ...lanes.map(l => l.node), ...balls.map(b => b.node), ...flippers, ...teeth.map(t => t.node)], LIT, 4),
+      kind: "pinball", name: "Pinball", help: "Launch in green. A and D or tap each side for one flipper. Space flips both. Rest a flipper to recharge it.",
       stars: [20000, 40000, 130000], tickets: (score) => Math.min(60, Math.floor(score / 2500)), status, attract, tease,
       get playing() { return phase !== "idle"; },
       start: () => { rest(); coconuts = 3; status.score = 0; status.left = 3; status.round = 1; status.target = 0; board.show(0); phase = "play"; serve(balls[0]); },
@@ -2496,16 +2767,18 @@
       act: () => {
         if (phase !== "play") return;
         for (let i = 0; i < balls.length; i++) if (balls[i].on && !balls[i].launched) { launch(balls[i]); return; }
-        if (N.flip <= 0) { flips++; weak = N.downT < RECHARGE; }
-        N.flip = 0.25; out.cue(weak ? "click" : "flip");
+        flip(bats[0]); flip(bats[1]); out.cue(bats[0].weak && bats[1].weak ? "click" : "flip");
       },
       update: (dt) => {
         flash.update(dt);
         if (phase === "idle") return;
         N.clickT -= dt; N.blink += dt; N.skillT = Math.max(0, N.skillT - dt); N.saveT = Math.max(0, N.saveT - dt);
-        N.flip = Math.max(0, N.flip - dt);
-        N.flipA = N.flip > 0 ? Math.min(1, N.flipA + dt * (weak ? 7 : 14)) : Math.max(0, N.flipA - dt * 8);
-        N.downT = N.flipA > 0 ? 0 : N.downT + dt;
+        for (let i = 0; i < 2; i++) {
+          const bat = bats[i];
+          bat.t = Math.max(0, bat.t - dt);
+          bat.swing = bat.t > 0 ? Math.min(1, bat.swing + dt * (bat.weak ? 7 : 14)) : Math.max(0, bat.swing - dt * 8);
+          bat.rest = bat.swing > 0 ? 0 : bat.rest + dt;
+        }
         let waiting = false;
         for (let i = 0; i < balls.length; i++) if (balls[i].on && !balls[i].launched) waiting = true;
         if (waiting) { N.meterT += dt; const w = N.meterT * 0.8, f = w - Math.floor(w); status.meter = f < 0.5 ? f * 2 : 2 - f * 2; }
@@ -2531,189 +2804,174 @@
     };
   };
 
-  // ---- the beast rides ------------------------------------------------------------------------------------
-  // Ride to the beast's own drum. The song is five phrases of two bars, eight steps a bar with a note on some of
-  // them, each phrase busier than the last and a little quicker: the silverback thumps slow and heavy on the beat,
-  // the monkey dashes quick and off it, the dino stomps in pairs, the baby mammoth marches left, right on the hand
-  // drum's two skins. A bamboo beat pole drops in front of the ride as it
-  // starts, a golden coconut in a cup for each note of the bar, the next one swelling as its moment comes; the meter
-  // is the same bar, its green on the next note. The beast rears up before every note and slams down on it, and
-  // sounds it. Act on a note: dead on is perfect (3), near it good (1), and the ride bucks; a tap with no note
-  // under it, or a note let pass, breaks the streak, and a tap up to `RIDE_EARLY` s too soon spends its note as a
-  // miss, so tapping all the time pays nothing (taps in the lead-in before the first note are let be). Eight in a row
-  // doubles each note, sixteen triples it and sets the beast on fire, twenty-four quadruples it; a phrase without a
-  // miss is a roar bonus. The rocker is the game's own node (`rocker`, which a host may seat a rider on); the pole
-  // shows only while a ride is on.
-  const RIDE_PERFECT = 0.045, RIDE_GOOD = 0.1, RIDE_EARLY = 0.25, RIDE_LEAD = 5, RIDE_PHRASES = 5, RIDE_BARS = RIDE_PHRASES * 2, RIDE_NOTES = RIDE_BARS * 8;
-  // Each beast: its name, tempo (beats a minute, two steps a beat) and its climb a phrase, the sound it makes on a
-  // note, and a bar for each phrase ("x" a note).
-  const RIDE_BEASTS = [
-    { name: "Silverback Thump", bpm: 94, climb: 5, voice: "knock", bars: ["x...x...", "x...x.x.", "x.x.x.x.", "x.x.xxx.", "xx.xx.xx"] },
-    { name: "Monkey Dash", bpm: 118, climb: 5, voice: "bonk", bars: ["x.x.x.x.", "x..x..x.", ".x.x.x.x", "x.xx.xx.", "xx.x.xxx"] },
-    { name: "Dino Stomp", bpm: 104, climb: 5, voice: "thunk", bars: ["x...x...", "xx..xx..", "x..xx..x", "xx.xxx..", "x.xxx.xx"] },
-    { name: "Mammoth March", bpm: 100, climb: 5, voice: "tap", bars: ["x.x.x...", "x.x.x.x.", "x.x.xx..", "x.xx.xx.", "xx.xxx.x"] }
-  ].map((b) => ({ ...b, masks: b.bars.map((s) => [...s].reduce((m, c, k) => c === "x" ? m | 1 << k : m, 0)) }));
-  // What the ride says, built once: a hit at each multiplier, the streak's steps, each phrase's roar and start.
-  const RIDE_SAY = {
-    perfect: [0, 1, 2, 3, 4].map((m) => `Perfect! +${3 * m}`), good: [0, 1, 2, 3, 4].map((m) => `Good +${m}`),
-    streak: ["", "Streak! Double!", "On fire! Triple!", "OOGA! Quadruple!"], off: "Off the beat!", missed: "Whoa... missed",
-    roar: Array.from({ length: RIDE_PHRASES }, (_, p) => `Clean phrase! ROAR +${10 + p * 5}`),
-    phrase: Array.from({ length: RIDE_PHRASES }, (_, p) => p === RIDE_PHRASES - 1 ? "Last phrase! Go wild!" : `Phrase ${p + 1} · faster!`)
-  };
+  // ---- Beast Ride -----------------------------------------------------------------------------------------
+  // One saddle, four eight-second heats. A pull winds up on the beast's shoulder before it moves the saddle.
+  // Signed directions are screen directions. A sustained pull, a double kick, a sharp stomp and a long sweep
+  // take different corrections. Releasing the controls brakes the lean, with a little momentum left to catch.
+  const HEAT = 8 * 120, TRICK = 120, CHARGE = 240, GREEN_START = 0.34, GREEN_END = 0.16, RED = 0.8;
+  // Rotate the mount order by station. The pull strength and timing still build from the same first heat.
+  const MOUNTS = [
+    { name: "Silverback", voice: "knock" }, { name: "Monkey cart", voice: "bonk" },
+    { name: "Dino", voice: "thunk" }, { name: "Mammoth", voice: "tap" }
+  ];
+  const PULLS = [
+    { period: 222, width: 132, pull: 0.9, turns: [1, 1, -1, -1] },
+    { period: 174, width: 110, pull: 1.25, turns: [-1, 1, 1, -1, -1] },
+    { period: 153, width: 72, pull: 1.74, turns: [1, -1, -1, 1, 1, -1] },
+    { period: 144, width: 118, pull: 1.38, turns: [-1, -1, 1, -1, 1, 1] }
+  ];
+  const TRICK_FILL = Array.from({ length: 101 }, (_, i) => `Trick ${i}%`);
+  const TRICKS = ["No hands! +35", "No hands! +40", "No hands! +45", "No hands! +50"];
   const rideGame = (host) => {
-    const i = host.index || 0, g = host.node, out = hooks(host), BEAST = RIDE_BEASTS[i], S = AM.RIDE_BEAT.step, POLE = { y: 1.74, z: 1.6 }, PIP = 0.72;
-    const rocker = createNode({ position: { x: 0, y: AM.RIDE_Y, z: 0 }, geometry: AM.ride(i).body });
-    // The pole's cups run from the rider's left to right: the view looks along +z, so that is +x to -x.
-    const pole = createNode({ position: { x: 0, y: POLE.y, z: POLE.z }, geometry: AM.rideBeat(), visible: false, sightHidden: true });
-    const pips = [], pop = new Float32Array(8), mark = new Int8Array(8);
-    for (let k = 0; k < 8; k++) pips.push(createNode({ position: { x: (3.5 - k) * S, y: -0.02, z: 0 }, geometry: AM.coconut(1), scale: { x: PIP, y: PIP, z: PIP }, visible: false, sightHidden: true }));
-    addChild(pole, ...pips);
-    addChild(g, rocker, pole);
-    const flash = flasher(host), status = makeStatus("Notes");
-    // The song, laid once for the beast: each note's time, bar and step; each bar's start and step length; the first
-    // note of each phrase after it.
-    const noteT = new Float64Array(RIDE_NOTES), noteBar = new Uint8Array(RIDE_NOTES), noteStep = new Uint8Array(RIDE_NOTES);
-    const barT = new Float64Array(RIDE_BARS + 1), barStep = new Float64Array(RIDE_BARS), phraseEnd = new Uint16Array(RIDE_PHRASES);
-    let count = 0;
-    for (let b = 0, at = 0; b < RIDE_BARS; b++) {
-      const p = b >> 1, step = 30 / (BEAST.bpm + p * BEAST.climb), mask = BEAST.masks[p];
-      barT[b] = at; barStep[b] = step;
-      for (let k = 0; k < 8; k++) if (mask >> k & 1) { noteT[count] = at + k * step; noteBar[count] = b; noteStep[count] = k; count++; }
-      at += step * 8;
-      barT[b + 1] = at;
-      if (b & 1) phraseEnd[p] = count;
-    }
-    let phase = "idle", next = 0, voiced = 0, bar = -1, streak = 0, phrase = 0, clean = true, side = 1;
-    // The running values, fields of one object so that writing one each frame never boxes a number: the song's clock,
-    // the last note sounded, the pole's drop, the buck of your hits, the idle rock's clock, and the pose's rear and slam.
-    const V = { t: 0, lastNote: -9, poleT: 1, buck: 0, idleT: 0, rear: 0, slam: 0 };
-    // The bar on the pole: a coconut in each note's cup. A new phrase is called small, so the pole stays readable.
-    const showBar = (b) => {
-      bar = b; status.round = (b >> 1) + 1;
-      const mask = BEAST.masks[b >> 1];
-      for (let k = 0; k < 8; k++) { const p = pips[k]; p.visible = (mask >> k & 1) === 1; p.position.y = -0.02; p.scale.x = p.scale.y = p.scale.z = PIP; mark[k] = 0; pop[k] = 0; }
-      if (b > 0 && !(b & 1)) { out.popup(RIDE_SAY.phrase[b >> 1], false); out.cue("round"); }
+    const out = hooks(host), status = makeStatus("Sec"), aim = host.aim;
+    const first = host.index;
+    status.mount = first;
+    const rocker = createNode({ position: { x: 0, y: AM.RIDE_Y, z: 0 }, geometry: AM.ride(first).body });
+    addChild(host.node, rocker);
+    // Both the rider and the hall can see this plinth switch mounts during a run.
+    const bodies = MOUNTS.map((_, i) => AM.ride(i).body);
+    const v = { idle: 0, show: 0, lag: 0, x: 0, speed: 0, wind: 0, buck: 0, pull: 0, lean: 0 };
+    let running = false, tick = 0, heat = 0, grip = 3, danger = 0, recover = 0, charge = 0, trick = 0, chain = 0;
+    let green = GREEN_START, balanced = true;
+    const mount = i => {
+      heat = i; status.round = i + 1;
+      status.mount = (first + i) % MOUNTS.length;
+      rocker.geometry = bodies[status.mount];
+      v.x = v.speed = v.wind = v.pull = v.buck = v.lean = 0;
+      danger = recover = 0; balanced = true;
     };
-    // A note judged: 2 perfect, 1 good, -1 missed; its golden coconut pops and is gone, or shrinks into its cup.
-    const judge = (n, how) => {
-      if (noteBar[n] === bar) { const k = noteStep[n]; mark[k] = how; pop[k] = 1; }
-      next = n + 1;
-      status.left = count - next;
-      // A phrase whose notes are all judged: clean pays its roar.
-      while (phrase < RIDE_PHRASES && next >= phraseEnd[phrase]) {
-        if (clean) {
-          const bonus = 10 + phrase * 5;
-          status.score += bonus; flash.hit(2.4); out.cue("big"); out.shake(0.45); out.popup(RIDE_SAY.roar[phrase], true);
-          out.crack(0, 1.45, 1.15, true);
-        }
-        phrase++; clean = true;
-      }
+    const stop = () => {
+      running = false; trick = charge = chain = tick = 0;
+      green = GREEN_START;
+      status.trick = status.lean = status.danger = 0;
+      v.lag = v.show = 0; mount(0);
+      status.meter = -1; status.verb = "";
+      rocker.rotation.x = rocker.rotation.z = 0; rocker.position.y = AM.RIDE_Y;
     };
-    const broke = () => { streak = 0; status.streak = 0; status.fire = false; clean = false; };
-    // The beast's body on the beat: it rears as a note comes (`V.rear`, 0 to 1 over the lead-in) and slams on it
-    // (`V.slam`, 1 on the note, dying away), each in its own way; your hits buck it on top.
-    const pose = () => {
-      const rear = V.rear, slam = V.slam, buck = V.buck, t = V.t, kick = buck * Math.sin(t * 31) * 0.05;
-      if (i === 0) {
-        rocker.rotation.x = -rear * 0.13 + slam * 0.2 + kick; rocker.rotation.z = Math.sin(t * 1.7) * 0.02 + buck * 0.03;
-        rocker.position.y = AM.RIDE_Y + rear * 0.035 - slam * 0.02;
-      } else if (i === 1) {
-        rocker.rotation.z = side * (rear * 0.09 - slam * 0.13) + kick; rocker.rotation.x = slam * 0.07 - rear * 0.03;
-        rocker.position.y = AM.RIDE_Y + rear * 0.07 - slam * 0.02;
+    const end = () => {
+      running = false; trick = 0; v.lag = 0;
+      status.verb = ""; status.meter = -1;
+      host.onEnd(status.score);
+    };
+    const canTrick = () => running && !recover && !trick && charge === CHARGE && Math.abs(v.x) <= green && HEAT - tick % HEAT >= TRICK;
+    const act = () => {
+      if (!canTrick()) return;
+      charge = 0; trick = TRICK;
+      out.cue("round");
+    };
+    // At the red edge there is still half a second to pull back. A slip resets the saddle,
+    // cancels this kick and grants a brief reprieve. A missed trick alone never costs a grip.
+    const step = () => {
+      const m = PULLS[heat], frame = tick % HEAT, beat = Math.floor(frame / m.period);
+      // The centre closes across the whole ride. Keep both edges on the HUD's tenth-percent grid.
+      const progress = (tick + 1) / (HEAT * MOUNTS.length);
+      green = Math.round((GREEN_START + (GREEN_END - GREEN_START) * progress) * 500) / 500;
+      const t = frame % m.period, side = frame - t + 64 >= HEAT ? 0 : m.turns[beat % m.turns.length], u = (t - 64) / m.width;
+      const wave = u < 0 || u > 1 ? 0 : Math.sin(Math.PI * u);
+      const input = aim.hold || 0;
+      v.wind = recover || t >= 64 ? 0 : side * Math.sin(t * Math.PI / 64);
+      v.pull = recover ? 0 : side * wave * m.pull;
+      v.buck = recover ? 0 : heat === 1 ? wave * (1 + Math.cos(4 * Math.PI * u)) : wave;
+      if (heat === 1) v.pull *= 1 + Math.cos(4 * Math.PI * u);
+      if (t === 64 && side && !recover) out.cue(MOUNTS[status.mount].voice);
+      if (recover) {
+        recover--; v.x *= 0.93;
       } else {
-        rocker.rotation.x = -rear * 0.07 + slam * 0.11 + kick; rocker.rotation.z = Math.sin(t * 1.1) * 0.03;
-        rocker.position.y = AM.RIDE_Y + rear * 0.09 - slam * 0.055;
+        // Short corrections are fine near centre, with leverage at the edges to save a late recovery.
+        const leverage = 1.48 + Math.abs(v.x) * 0.65;
+        const drive = input * leverage * (trick ? 0.76 : 1) + v.pull + v.x * 0.26;
+        v.speed += (drive - v.speed) * 0.09;
+        v.x = Math.max(-1, Math.min(1, v.x + v.speed / 120));
+        const offset = Math.abs(v.x);
+        // One outward impulse per miss. Settle inside the band before another one can fire,
+        // so brushing the edge on the way back in can't chain kicks.
+        if (offset <= green * 0.75) balanced = true;
+        else if (balanced && offset > green) {
+          balanced = false;
+          v.speed += Math.sign(v.x) * (2.2 + 1.4 * progress);
+          out.cue("clack", 0.75);
+        }
+        danger = offset >= RED ? danger + 1 : 0;
+        if (trick) {
+          if (offset >= RED) {
+            trick = chain = 0;
+            out.cue("miss"); out.popup("Trick lost", false);
+          } else if (--trick === 0) {
+            const bonus = Math.min(3, chain++);
+            status.score += 35 + 5 * bonus;
+            out.popup(TRICKS[bonus], false); out.cue("big"); out.crack(0, 1.65, 0.6, false);
+          }
+        } else if (offset <= green) {
+          if (charge < CHARGE && ++charge === CHARGE) out.cue("coin");
+          if (tick % 30 === 29) status.score += 2;
+        }
+        if (danger === 60) {
+          grip--; recover = 105; charge = chain = danger = 0; v.speed = 0;
+          out.flop(); out.cue("miss"); out.shake(0.35);
+          out.popup(grip === 2 ? "Slipped! Two grips left" : grip ? "Last grip!" : "Bucked off!", false);
+          if (!grip) { end(); return; }
+        }
+      }
+      tick++;
+      if (tick % HEAT === 0) {
+        status.score += 20;
+        if (heat === MOUNTS.length - 1) {
+          out.popup("All four ridden! +20", true); out.cue("big"); end(); return;
+        }
+        mount(heat + 1);
+        out.cue("round"); out.popup("Heat clear! +20", false);
+        host.burst(0, 0.8, 0, 16);
       }
     };
-    // The hall's show while nobody plays, over the idle rock: now and then (`tease`) the beast dances a bar of its third
-    // phrase to its own drum, rearing before each note and slamming down on it; k 0 stops it.
-    const I = { t: -1, n: 0, last: -9 };
-    const attract = (dt, k) => {
-      if (I.t < 0) return;
-      if (k <= 0) { I.t = -1; return; }
-      const step = barStep[4], mask = BEAST.masks[2];
-      I.t += dt;
-      while (I.n < 8 && I.t >= I.n * step) { if (mask >> I.n & 1) { I.last = I.n * step; side = -side; out.cue(BEAST.voice); } I.n++; }
-      let next = 9;
-      for (let s = I.n; s < 8; s++) if (mask >> s & 1) { next = s * step; break; }
-      V.t = I.t; V.rear = ease(Math.max(0, Math.min(1, 1 - (next - I.t) / Math.min(0.32, step * 1.5)))); V.slam = Math.exp(-(I.t - I.last) * 9);
-      pose();
-      if (I.t > 8 * step + 0.3) I.t = -1;
+    const sync = () => {
+      status.left = Math.ceil((HEAT * MOUNTS.length - tick) / 120);
+      status.grip = grip; status.trick = trick; status.danger = danger;
+      status.window0 = 0.5 - green / 2; status.window1 = 0.5 + green / 2;
+      status.meter = running ? 0.5 + 0.5 * v.x : -1;
+      status.verb = !running ? "" : trick ? "No hands!" : canTrick() ? "Trick!" :
+        charge < CHARGE ? TRICK_FILL[Math.floor(100 * charge / CHARGE)] : HEAT - tick % HEAT < TRICK ? "Heat end" : "Centre it";
+      status.lean = v.lean;
     };
-    const tease = () => { if (I.t < 0) { I.t = 0; I.n = 0; I.last = -9; } };
+    const guide = show => {
+      const tip = recover ? "Back in the saddle" : v.x > green ? "← Lean left" : v.x < -green ? "Lean right →" :
+        trick ? "Stay out of red" : v.wind > 0 ? "← Brace left" : v.wind < 0 ? "Brace right →" :
+        canTrick() ? "Trick ready" : "Stay in green";
+      show(tip, MOUNTS[status.mount].name, "Grip", grip, 3);
+    };
+    sync();
     return {
-      kind: "ride", name: BEAST.name, help: "Space or tap as the bone crosses a coconut, in the green. Keep the streak going.",
-      stars: [60, 160, 340], tickets: (score) => Math.floor(score / 10), status, attract, tease, rocker,
-      get playing() { return phase !== "idle"; },
+      exhibit: exhibit([], [rocker], bodies, 1, true),
+      kind: "ride", name: "Beast Ride", opening: MOUNTS[first].name, stars: [60, 200, 400], tickets: score => Math.floor(score / 10),
+      help: "Steer into the shrinking green zone. Stray outside and the saddle kicks you farther out. Half a second in red costs a grip. When Trick lights up, go hands-free for a second and steer clear of red.",
+      status, rocker, guide, act, stop, ready: canTrick, roundLabel: "Heat",
+      get playing() { return running; },
+      get charge() { return Math.floor(100 * (trick ? 1 - trick / TRICK : charge / CHARGE)); },
       start: () => {
-        phase = "play"; V.t = -RIDE_LEAD * barStep[0]; next = voiced = 0; bar = -1; streak = 0; phrase = 0; clean = true; V.lastNote = -9; V.buck = 0;
-        status.score = 0; status.streak = 0; status.fire = false; status.left = count; status.round = 1; status.target = 0; status.verb = "Bump!";
-        pole.visible = true; V.poleT = 0; pole.position.y = POLE.y + 1.6;
-        showBar(0);
+        stop(); running = true; grip = 3; status.score = 0;
+        sync();
       },
-      stop: () => { phase = "idle"; status.meter = -1; status.verb = ""; pole.visible = false; rocker.rotation.x = rocker.rotation.z = 0; rocker.position.y = AM.RIDE_Y; },
-      act: () => {
-        if (phase !== "play" || next >= count) return;
-        const e = V.t - noteT[next];
-        if (next === 0 && e < -RIDE_EARLY) return;
-        if (Math.abs(e) > RIDE_GOOD) {
-          broke(); out.cue("miss"); out.flop(); out.popup(RIDE_SAY.off, false);
-          if (e < 0 && e > -RIDE_EARLY) judge(next, -1);
+      tease: () => { v.show = 1.6; },
+      attract: (dt, k) => {
+        if (!k) v.show = 0;
+        if (v.show <= 0) return;
+        v.show = Math.max(0, v.show - dt);
+        rocker.rotation.z = Math.sin(v.show * 8) * Math.sin(v.show * Math.PI / 1.6) * 0.2 * k;
+      },
+      update: dt => {
+        if (!running) {
+          v.idle += dt;
+          rocker.rotation.x = Math.sin(v.idle * 3) * 0.04;
+          rocker.rotation.z *= Math.max(0, 1 - dt * 6);
+          rocker.position.y = AM.RIDE_Y;
           return;
         }
-        const perfect = Math.abs(e) <= RIDE_PERFECT;
-        streak++; status.streak = streak; status.fire = streak >= 16;
-        const mult = 1 + Math.min(3, Math.floor(streak / 8)), pts = (perfect ? 3 : 1) * mult;
-        status.score += pts;
-        V.buck = Math.min(1, V.buck + (perfect ? 0.55 : 0.3)); flash.hit(perfect ? 1.6 : 0.8);
-        out.cue(perfect ? "score" : "click");
-        // Each eighth in a row steps the multiplier and cracks a coconut on the beast's nose; a perfect throws husk.
-        if (streak % 8 === 0 && streak <= 24) { out.popup(RIDE_SAY.streak[streak / 8], true); out.cue(streak === 16 ? "fire" : "big"); out.crack(0, 1.45, 1.15, true); }
-        else { out.popup(perfect ? RIDE_SAY.perfect[mult] : RIDE_SAY.good[mult], false); if (perfect) out.crack(0, 1.45, 1.15, false); }
-        judge(next, perfect ? 2 : 1);
-      },
-      update: (dt) => {
-        flash.update(dt);
-        V.buck = Math.max(0, V.buck - dt * 1.8);
-        if (phase === "idle") {
-          V.idleT += dt;
-          rocker.rotation.x = Math.sin(V.idleT * 3) * 0.04; rocker.rotation.z = 0; rocker.position.y = AM.RIDE_Y;
-          return;
-        }
-        const t = V.t += dt;
-        // The pole drops in on its lianas.
-        if (V.poleT < 1) { V.poleT = Math.min(1, V.poleT + dt / 0.5); pole.position.y = POLE.y + (1 - ease(V.poleT)) * 1.6; }
-        // The beast sounds each note as it comes; a note let pass is a miss.
-        while (voiced < count && t >= noteT[voiced]) { V.lastNote = noteT[voiced]; side = -side; out.cue(BEAST.voice); voiced++; }
-        while (next < count && t > noteT[next] + RIDE_GOOD) { broke(); out.flop(); out.popup(RIDE_SAY.missed, false); judge(next, -1); }
-        // The bar shown, each step's cell centred on its note so a note's green never runs off the bar's ends.
-        let b = Math.max(0, bar);
-        while (b < RIDE_BARS - 1 && t >= barT[b + 1] - barStep[b + 1] / 2) b++;
-        if (b !== bar) showBar(b);
-        const step = barStep[bar], p = ((t - barT[bar]) / step + 0.5) / 8, m = p < 0 ? Math.max(0, p + 1) : Math.min(1, p);
-        status.meter = m;
-        if (next < count) {
-          const c = (noteStep[next] + 0.5) / 8, w = RIDE_GOOD / barStep[noteBar[next]] / 8;
-          status.window0 = c - w; status.window1 = c + w;
-        }
-        for (let k = 0; k < 8; k++) {
-          if (!mark[k]) continue;
-          const pip = pips[k];
-          pop[k] = Math.max(0, pop[k] - dt * 3.5);
-          const f = pop[k], s = mark[k] > 0 ? PIP * (f > 0.5 ? 1 + (1 - f) * (mark[k] > 1 ? 1.2 : 0.7) : f * 2 * (mark[k] > 1 ? 1.6 : 1.35)) : PIP * (0.5 + f * 0.5);
-          pip.scale.x = pip.scale.y = pip.scale.z = s;
-          pip.visible = mark[k] < 0 || f > 0;
-          if (mark[k] < 0) pip.position.y = -0.02 - (1 - f) * 0.035;
-        }
-        // The next note's coconut swells as its moment comes.
-        if (next < count && noteBar[next] === bar) {
-          const pip = pips[noteStep[next]], near = 1 - Math.min(1, Math.max(0, (noteT[next] - t) / 0.45));
-          pip.scale.x = pip.scale.y = pip.scale.z = PIP * (1 + near * near * 0.45);
-        }
-        const lead = Math.min(0.32, barStep[bar] * 1.5), toNext = voiced < count ? noteT[voiced] - t : 9;
-        V.rear = ease(Math.max(0, Math.min(1, 1 - toNext / lead))); V.slam = Math.exp(-(t - V.lastNote) * 9);
-        pose();
-        if (next >= count && t > barT[RIDE_BARS]) { phase = "idle"; status.meter = -1; status.verb = ""; host.onEnd(status.score); }
+        v.lag += Math.min(0.05, dt) * 120;
+        while (v.lag >= 1 && running) { v.lag--; step(); }
+        v.lean += ((aim.hold || 0) - v.lean) * Math.min(1, 12 * dt);
+        rocker.rotation.z = -v.x * 0.44 - v.wind * 0.12 - v.pull * 0.05;
+        rocker.rotation.x = -Math.abs(v.wind) * 0.16 + v.buck * 0.12;
+        rocker.position.y = AM.RIDE_Y + Math.abs(v.wind) * 0.07 - v.buck * 0.036;
+        sync();
       }
     };
   };

@@ -1343,6 +1343,11 @@
       let progress = 0;
       if (phase === "running" && actor && course) { const a = actor.root.position, end = course.landings[course.landings.length - 1];
         progress = Math.max(0, Math.min(1, 1 - Math.hypot(a.x - end.x, a.z - end.z) / (Math.hypot(start.x - end.x, start.z - end.z) || 1))); }
+      if (phase === "running" && actor && course) {
+        overlay.courseStatus(progress, whirled ? "Caught in wind" : climbing ? "Ride the lift" :
+          actor.hopV > 0.02 ? "Rising" : actor.hopV < -0.02 ? "Line up landing" :
+          actor.hop > 0.02 ? "At the apex" : "Ready to jump");
+      }
       scenery.update(dt, camera, progress);
       if (phase === "lifting") {
         age += dt;

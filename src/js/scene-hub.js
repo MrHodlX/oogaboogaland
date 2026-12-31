@@ -14533,6 +14533,11 @@
     // The island reports its own zone as soon as an Ooga is driven (see `zoneOf`); until then it is nowhere.
     voiceZone: "none",
     micKey: true,
+    get arcadeShow() { return cloudHopper?.phase === "running" ? "cloud-hopper" : null; },
+    get arcadeSetup() { return cloudHopper?.phase === "ready" ? "cloud-hopper" : null; },
+    arcadeEnd() { cloudHopper.exit(); },
+    get arcadeScore() { return cloudHopper.time; },
+    get arcadeYard() { return arcadeMouth?.entrance.entries; },
     get cabinetMenu() { return cloudHopper && cloudHopper.phase === "intro"; },
     id: "hub", enter, enterSteps, update, overlay, onDonation, onKey,
     ownKey: e => BL.crew.signatureMatch(e, crew?.player),

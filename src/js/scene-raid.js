@@ -597,6 +597,10 @@
 
   // The scene's members, registered with its deferred shell (scene-deferred.js) at the foot of the file, with the rest.
   const definition = {
+    get arcadeShow() { return !introShown && campaign?.state.phase === CPHASE.PLAY ? "raid" : null; },
+    arcadeEnd() { go(home); },
+    get arcadeEndNote() { return players === 2 ? "This ends the raid for both players on this device." : null; },
+    get arcadeScore() { return runScore(); },
     id: "raid", renderOpts: RENDER_OPTS, root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
     // The gate (`refusalFor` below), which the arcade's back door asks too, so both doors keep one rule and one wording.
     refusalFor: (account) => refusalFor(account),
@@ -1291,6 +1295,10 @@
     raidHud.setWeapon(WEAPON_NAMES[s.pWeapon[0]], s.pRapid[0]);
     if (players === 2) raidHud.setTwo(livesOf(1), s.pScore[1], WEAPON_LINES[s.pRapid[1] ? 1 : 0][s.pWeapon[1]]);
     bossBar();
+    const order = bossSlot >= 0 ? "Focus fire on the boss" :
+      rooms ? s.roomPhase === ROOM_PHASE.OPEN ? "Push through the gate" : s.roomPhase === ROOM_PHASE.ADVANCE ? "Moving up" : "Break the targets" :
+      sim.stage.kind === "climb" ? "Climb to the top" : "Push right to the boss";
+    raidHud.route(stageNumber(campaign.state.stageIndex), STAGES.length, sim.stage.name, order, rooms ? s.room + 1 : 0);
   };
   // The boss bar: the first boss standing (`isBoss`, short of its destroyed routine, with hit points left), its hit
   // points left of those it started with, the most seen in its slot since that boss appeared there (so a second boss
@@ -1362,8 +1370,7 @@
     if (i > furthestCleared) furthestCleared = i;
   };
   // The campaign's phase moved: the stage card through a transition or the ending (the next stage's art built under
-  // it), game over waits for a press, the run's end is settled and shows its card. The calls go in the notice, kept on
-  // one line in the raid.
+  // it), game over waits for a press, the run's end is settled and shows its card.
   const onCampaign = (phase) => {
     const press = padsOn > 0 ? "A" : COARSE ? "Fire" : "Enter";
     if (phase === CPHASE.TRANSITION) {
@@ -1378,7 +1385,7 @@
       overFor = 0;
       raidHud.card(null);
       const left = sim.state.continues;
-      raidHud.notice(runBits & raidSim.CHEAT.CONTINUES ? `Game over · ${press} continues` : left > 0 ? `Game over · ${press} continues · ${left} left` : `Game over · ${press} ends the run`, 0);
+      raidHud.notice(runBits & raidSim.CHEAT.CONTINUES ? `Press ${press} to continue` : left > 0 ? `Press ${press} to continue · ${left} left` : `Press ${press} for results`, 0, true);
     } else if (phase === CPHASE.END) {
       settle();
       showResults();

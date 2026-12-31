@@ -995,6 +995,11 @@
       hud.show(st !== ST.IDLE && st !== ST.GATHER);
       drawLobby(t);
       if (st === ST.IDLE) { bannerKey = -1; return; }
+      if (st === ST.ACTIVE || st === ST.BOSS) {
+        let enemies = sim.alive() + sim.brutesAlive();
+        for (let i = 0; i < sim.lings.length; i++) if (sim.lings[i].on && !sim.lings[i].dying) enemies++;
+        hud.wave(S.round, SIM.ROUNDS.length, enemies, RIFLE_WORDS[rifleTier()] || "Blaster", st === ST.BOSS);
+      } else hud.wave(0);
       const bossShow = st === ST.BOSS && S.bossOn;
       hud.boss(bossShow ? S.bossHp / Math.max(1, S.bossMax) : -1);
       const secs = st === ST.COUNTDOWN || st === ST.BREAK ? Math.max(0, Math.ceil((S.endsAt - t) / 1000)) : 0;

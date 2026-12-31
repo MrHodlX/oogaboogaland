@@ -144,7 +144,7 @@
   // an air hockey table on each flank by the stairs; and under the deck, against the back wall behind a 3 m street,
   // the claw machines and the pinball pair in the post bays, a dart board in each outer bay and the locked back
   // door. The token totem and the ticket muncher flank the doorway with the prize counter beside the muncher (munch,
-  // then trade), and the kiddie rides stand side-on in a row right of the entry avenue, facing it.
+  // then trade), and Beast Ride faces the entry avenue from the right.
   // Score IDs belong to the physical machine. Keep them when moving or reordering the layout.
   const standAt = (x, z, turn, scoreId = null) => ({ x, z, turn, scoreId, play: { x, z, facing: turn + Math.PI } });
   const LAYOUT = {
@@ -167,9 +167,12 @@
     pools: [{ x: -7.8, z: -14.65, scoreId: "billiards-1" }, { x: 7.8, z: -14.65, scoreId: "billiards-2" }],
     darts: [{ x: -12.909, scoreId: "darts-1" }, { x: 12.909, scoreId: "darts-2" }],
     changers: [{ x: 3.4, z: 5.5, turn: Math.PI }, { x: -3.4, z: 5.5, turn: Math.PI }],
-    // The rides in the order of `ride`'s bodies: the silverback, the monkey cart, the dino and the baby mammoth, side-on
-    // in a row right of the entry avenue, each facing it and played from the avenue's side.
-    rides: [{ x: 5.5, z: 4.4, turn: -Math.PI / 2, scoreId: "ride-1" }, { x: 5.5, z: 2.6, turn: -Math.PI / 2, scoreId: "ride-2" }, { x: 5.5, z: 0.8, turn: -Math.PI / 2, scoreId: "ride-3" }, { x: 5.5, z: -1, turn: -Math.PI / 2, scoreId: "ride-4" }],
+    // Left to right from the entry aisle. Leave space between the stitched mats and clear of the token changer.
+    rides: [
+      { x: 5.5, z: -0.9, turn: -Math.PI / 2, scoreId: "ride-1" },
+      { x: 5.5, z: 1.7, turn: -Math.PI / 2, scoreId: "ride-2" },
+      { x: 5.5, z: 4.3, turn: -Math.PI / 2, scoreId: "ride-3" }
+    ],
     ropes: [[-5.8, 2.5, -5.8, 3.6], [-8.6, 2.5, -8.6, 3.6]],
     // Jungle planters, [x, z, plant (even a palm, odd a bush), y, turn]: on the floor unless `y` stands one on the
     // mezzanine's deck.
@@ -207,11 +210,11 @@
     stores: [[9.9, MEZZ.y, -18.9, 0, "wood", 0.375], [15.8, 0, -17.2, Math.PI / 2, "wood", 0.375], [-17.1, 0, 1.3, 0.4, "nuts", 0.31]],
     sign: { x: 0, y: 9, z: HALL.back + 0.62 }
   };
-  const TIMBER_DK = "#5c3a1e";
-  const TIMBER_LT = "#a8703e";
-  const BONE = "#efe6d2";
-  const BANANA = "#ffd23a";
-  const RED = "#e0452b";
+  const TIMBER_DK = "#412133";
+  const TIMBER_LT = "#c37b43";
+  const BONE = "#fff2ca";
+  const BANANA = "#ffce42";
+  const RED = "#ec5843";
   const GLASS_DK = "#0b0d10";
 
   const FLOOR_UP = [0, 1, 0];
@@ -284,6 +287,7 @@
     const parts = [box({ w: 7.8, h: 0.02, d: CAVE_EARTH_END - back, color: toDoors ? "#24130a" : "#3a1e0e", emissive: 1, offset: { x: 0, y: -0.006, z: (CAVE_EARTH_END + back) / 2 } }), stones];
     // On the island the bare rock runs a little further out on the left, from the opening along the foot of its pillar.
     if (!toDoors) parts.push(box({ w: 1.75, h: 0.02, d: 0.255, color: "#3a1e0e", emissive: 1, offset: { x: -3.125, y: -0.006, z: 0.1275 } }));
+    BL.arcadeCarving.bays(parts);
     const floor = merge(...parts);
     floor.castShadow = false;
     return floor;
@@ -306,13 +310,27 @@
     }
     posts.push(box({ w: W + 0.1, h: 0.06, d: 0.02, color: RED, emissive: 0.75, offset: { y: h + 0.1, z: deep + 0.04 } }));
     const n = 6, w = half / n;
-    for (let i = 0; i < n; i++) planks.push(doorPlank(w * (i + 0.5), w - 0.012, h - 0.05, i % 2 ? "#6e4726" : "#5e3c20"));
+    for (let i = 0; i < n; i++) planks.push(doorPlank(w * (i + 0.5), w - 0.012, h - 0.05, i % 2 ? "#7c4330" : "#5e2f2c"));
     for (const y of [0.42, h / 2, h - 0.5]) for (const face of [-1, 1]) iron.push(box({ w: half - 0.12, h: 0.09, d: 0.018, color: "#4a4644", emissive: 0.18, offset: { x: half / 2 + 0.03, y, z: face * deep * 0.2 } }));
     for (const face of [-1, 1]) iron.push(box({ w: 0.11, h: 0.11, d: 0.05, color: BANANA, emissive: 0.1, offset: { x: half - 0.26, y: h * 0.47, z: face * (deep * 0.2 + 0.03) } }));
+    // Studded crossbands and a split sun disc. The two inner halves meet on closure.
+    for (const side of [-1, 1]) {
+      for (const y of [0.42, h / 2, h - 0.5]) {
+        for (const x of [0.16, half - 0.14]) iron.push(moved(turnedZ(box({ w: 0.082, h: 0.082, d: 0.03,
+          color: BANANA, emissive: 0.56 }), Math.PI / 4), x, y, side * 0.062));
+      }
+      for (let k = 0; k < 11; k++) {
+        const angle = (k - 5) * Math.PI / 11;
+        iron.push(moved(turnedZ(box({ w: k % 2 ? 0.13 : 0.2, h: 0.055, d: 0.03,
+          color: k % 2 ? "#51efd0" : BANANA, emissive: 0.85 }), -angle),
+          half - 0.57 * Math.cos(angle), h / 2 + 0.57 * Math.sin(angle), side * 0.071));
+      }
+    }
     // A batten down the meeting edge, so nothing shows between the shut leaves.
     planks.push(doorPlank(half, 0.03, h - 0.05, "#2e1c0e"));
+    BL.arcadeCarving.gate(posts, iron);
     const leaf = merge(...planks, ...iron);
-    const stone = "#413a35", wallPieces = [];
+    const stone = "#333049", wallPieces = [];
     for (const s of [-1, 1]) wallPieces.push(box({ w: 1.4, h: 4.3, d: 0.4, color: stone, offset: { x: s * (half + post + 0.7), y: 2.15 } }));
     wallPieces.push(box({ w: W + post * 2, h: 0.5, d: 0.4, color: stone, offset: { y: h + 0.95 } }));
     return { frame: merge(...posts), leaf, wall: merge(...wallPieces) };
@@ -407,10 +425,10 @@
   // that runs the other way. Then the marks they draw, each `s` tall or long at (x, y): a banana, a coconut, a
   // footprint, a flame and a fire, an Ooga with a spear, dancing or carrying something over its head (`f` -1 turns
   // it to face left), a mammoth, and the four games as pictographs: a kart, a parachute, a rocket and a pick.
-  const EARTH_OCHRE = "#d9953a";
-  const EARTH_RED = "#b8472c";
-  const EARTH_BLACK = "#2b221d";
-  const EARTH_CHALK = "#eadfc6";
+  const EARTH_OCHRE = "#ffb643";
+  const EARTH_RED = "#eb5d42";
+  const EARTH_BLACK = "#231929";
+  const EARTH_CHALK = "#fff0c8";
   const EMBER_GLOW = "#ff8a2a";
   const daubPoly = (g, pts, color, e = 0, z = 0) => {
     face(g, ccw(pts).map(([x, y]) => pushVert(g, x, y, z)), hexToRgb(color), { emissive: e });
@@ -780,8 +798,8 @@
   const PLANKS = [0, 0.29, 0.56, 0.82, 1.08, 1.45, 1.8, 2.14];
   const SLABS = [0, 1.08, 1.8, 2.14];
   const PLANK_TONES = [1, 1.1, 0.92, 1.05, 0.96, 1.12, 0.94];
-  const BARK = "#46301e";
-  const ROPE = "#c9a36a";
+  const BARK = "#402232";
+  const ROPE = "#dfae62";
   const STONE_LT = "#6b6259";
   // A colour mixed t of the way to another, and a game's bright colour as cave paint (earthed toward sienna) and as a
   // leather hide, nearly all the natural hide `base` with a touch of the colour in it.
@@ -1001,6 +1019,8 @@
     deck.push(box({ w: 0.2, h: 0.004, d: 0.08, color: "#d8c09a", offset: { x: -0.02, y: 0.046, z: -0.1 } }));
     if (!bare) deck.push(moved(lever(), ...PANEL.pivot));
     BUTTON_INKS.forEach((color, k) => deck.push(moved(shellButton(0.052, color), PANEL.buttons[k * 2], 0.04, PANEL.buttons[k * 2 + 1])));
+    for(let k=0;k<3;k++) deck.push(moved(torus(0.061,0.009,"#f1bd66",0,10,4),PANEL.buttons[k*2],0.052,PANEL.buttons[k*2+1]));
+    deck.push(moved(torus(0.073,0.012,"#332039",0,10,4),-0.3,0.051,0.03));
     const controlPanel = moved(turnedX(merge(...deck), PANEL.lean), 0, PANEL.y, PANEL.z);
     parts.push(controlPanel);
     // The joystick's knob, a coconut, round so it shades smooth.
@@ -1015,6 +1035,22 @@
       box({ w: W * 2, h: H * 2, d: 0.02, color: GLASS_DK, offset: { z: -0.03 } })
     ];
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) bezel.push(moved(prism(ccw([[0, 0], [-sx * 0.14, 0], [0, -sy * 0.1]]), 0.012, inks[1]), sx * (W + 0.02), sy * (H + 0.02), 0.045));
+    // A line of fired enamel around the inner lip, matching the marquees and
+    // the inset platform markers. The moving lever still owns its own silhouette.
+    for (const side of [-1, 1]) {
+      bezel.push(box({ w: SCREEN.w, h: 0.017, d: 0.012, color: c.trim, emissive: 0.88,
+        offset: { y: side * (SCREEN.h / 2 + 0.017), z: 0.047 } }));
+      for (let j = -2; j <= 2; j++) bezel.push(box({ w: 0.028, h: 0.056, d: 0.016,
+        color: j === 0 ? BONE : c.trim, emissive: 0.78, offset: { x: side * 0.49, y: j * 0.094, z: 0.046 } }));
+      if (!c.service) {
+        parts.push(box({ w: 0.022, h: 0.024, d: 0.45, color: c.trim, emissive: 0.78,
+          offset: { x: side * 0.339, y: PLATFORM.h - 0.01, z: 1.125 } }));
+        parts.push(box({ w: 0.29, h: 0.032, d: 0.014, color: c.trim, emissive: 0.82,
+          offset: { x: side * 0.17, y: PLATFORM.h - 0.036, z: PLATFORM.z1 } }));
+      }
+      parts.push(box({ w: 0.036, h: 0.67, d: 0.026, color: c.trim, emissive: 0.65,
+        offset: { x: side * 0.51, y: 0.57, z: 0.463 } }));
+    }
     parts.push(moved(turnedX(merge(...bezel), SCREEN.lean), 0, SCREEN.y, SCREEN.z - 0.01));
     // The marquee: warm hide behind the carved sign, between two timber rails.
     parts.push(
@@ -1022,6 +1058,7 @@
       bevelBox({ w: 1.14, h: 0.05, d: 0.07, color: TIMBER_DK, bevel: 0.015, offset: { y: 2.125, z: 0.31 } }),
       bevelBox({ w: 1.14, h: 0.05, d: 0.07, color: TIMBER_DK, bevel: 0.015, offset: { y: 1.815, z: 0.31 } })
     );
+    parts.push(BL.arcadeCarving.cabinet(named.id || "cloud-hopper", c));
     const body = shaded(round, parts), rand = mulberry32(900 + i), v = i % 2 ? -1 : 1;
     const geo = J.withJungle(body, (g) => {
       // Side paint stays on the cabinet when its front panel is removed.
@@ -1321,7 +1358,7 @@
   // the fur: "leopard" broken rosettes round a darker heart, "tiger" stripes tapering in from its top and bottom
   // edges, "buck" a few soft darker patches. A round part for `shaded`; `seed` lays the markings. `HIDES` holds each
   // kind's [fur, markings, heart]; the cabinets' fronts keep their own `HIDE_TONES`, a game's colour mixed in.
-  const HIDES = { leopard: ["#d9a352", "#33200f", "#b8782e"], tiger: ["#dc8a34", "#23160c", "#f2cf98"], buck: ["#c49a64", "#94703f", "#dcb680"] };
+  const HIDES = { leopard: ["#f1bb61", "#271830", "#b85c32"], tiger: ["#ec7334", "#25152a", "#ffe1a1"], buck: ["#c49a64", "#94703f", "#dcb680"] };
   const hide = (w, h, kind, seed, { sag = 0, wrap = 0 } = {}) => {
     const [fur, ink, heart] = HIDES[kind].map(hexToRgb), suede = hexToRgb("#9c7648"), rand = mulberry32(seed), geo = geometry();
     const NX = Math.max(wrap ? 6 : 4, Math.min(10, Math.round(w / 0.25))), NY = Math.max(3, Math.min(8, Math.round(h / 0.25)));
@@ -1441,13 +1478,8 @@
   // and a stone mallet with a bone grip are apart (`hockeyPieces`) for the scene to play with.
   const HOCKEY = { w: 2.2, d: 1.1, y: 0.82, scale: BL.hockeyWire.SCALE };
 
-  // ---- the kiddie rides ------------------------------------------------------------------------------------
-  // The coin rides of the ride corral by the doorway, each built facing +z: `base` is the round plinth, `RIDE_R` round
-  // (a mottled stone drum under the gorilla, a sawn log slice streaked with bark under the others), in a rope band, a
-  // bamboo stub lashed at its top for the rocker's spring, a coin post of thick bamboo at its side (lashed, a coconut in
-  // its cut top and a timber plate on its front with a tiki's brow, sockets and nose carved in it and the slot for its
-  // mouth), and leaves sprouting on the plinth's front under the rider, where the ride hides them from its own camera
-  // behind; `body` what rides on it, apart so the scene can rock it about the spring's top at `RIDE_Y`: 0 a silverback
+  // ---- Beast Ride --------------------------------------------------------------------------------------
+  // Each plinth, coin post and bamboo spring faces +z. Four bodies share the pivot at RIDE_Y: 0 a silverback
   // gorilla on its knuckles, 1 a cheeky monkey pulling a coconut-shell cart with a banana steering wheel, 2 a friendly
   // triceratops, 3 a shaggy baby mammoth; all but the monkey carry a hide saddle under a leather seat and a bone
   // handlebar.
@@ -1464,10 +1496,6 @@
     { y: 0.84, z: -0.12, lean: -0.1, grip: [0.3, 0.7, 0.3], splay: 0.62, reach: 0.35, scale: 0.82 },
     { y: 0.85, z: -0.14, lean: -0.12, grip: [0.21, 0.94, 0.22], splay: 0.6, reach: 0.35, scale: 0.85 }
   ];
-  // A ride game's beat pole, hung in front of the ride while it runs: a bamboo pole on two lianas running up out of
-  // sight and `RIDE_BEAT.cups` coconut-shell cups along it, `RIDE_BEAT.step` apart about its middle, their rims at
-  // the origin. It casts no shadow: it hangs in the air, a draw saved.
-  const RIDE_BEAT = { step: 0.13, cups: 8 };
   // The hall of fame hung off the stage: each game's best brushed in earth paint on a slate, BIG OOGAS in chalk over
   // a red-earth zigzag, then a row a game: its name in ochre, the Ooga's initials in chalk and the score in ember
   // ochre, gold where the visitor holds it. `rows` are [game, initials, score, mine], laid out on the old board's grid
@@ -1516,7 +1544,7 @@
   // Where each machine of the newer games is played from, one frame per machine (the player at its origin facing
   // -z, `play` for the hall's station), shared by the hall and the game scenes: the claws from in front, the air
   // hockey tables from the end their `turn` faces, pool from the table's +z side, darts from the oche before the back
-  // wall, pinball from its foot and the rides from 1.4 m in front of their faces.
+  // wall, pinball from its foot and Beast Ride from 1.4 m in front of the platform.
   LAYOUT.frames = {
     claw: LAYOUT.claws.map(([x, z, scoreId]) => standAt(x, z + CLAW.back, 0, scoreId)),
     hockey: LAYOUT.hockeys.map((h) => standAt(h.x + Math.sin(h.turn) * (HOCKEY.w * HOCKEY.scale / 2 + 0.65), h.z + Math.cos(h.turn) * (HOCKEY.w * HOCKEY.scale / 2 + 0.65), h.turn, h.scoreId)),
@@ -1526,8 +1554,8 @@
     ride: LAYOUT.rides.map((r) => ({ ...r, play: { x: r.x + Math.sin(r.turn) * 1.4, z: r.z + Math.cos(r.turn) * 1.4, facing: r.turn + Math.PI } }))
   };
   BL.arcadeModels = {
-    DOOR, doorParts, caveFloor, HALL, STAGE, MEZZ, HANDRAIL, HANDRAILS, handrailAt, slideAt, HAUNT, BLOCK_HALL, MEZZ_POSTS, GAMES, CABINETS, LAYOUT, CAB, SCREEN, PANEL, PLATFORM, FRAMES, FPS, START_FRAMES, SKEE, HOOP, SHY, METER_LEN, METER_WINDOW, SIGN_FRAME, POSTER_SCALE, MARQUEE, PRIZES, SPOTS, SPOT_Y, SPOT_FIRE, spark, CLAW, PIN, HOCKEY, WHEEL_VALUES, WHEEL_COST, blaze, MAMMOTH_AT, RETRO, RIDE_Y, RIDE_SEATS, RIDE_BEAT, POOL, POOL_COLORS, DART, FAME, PRIZE_SHELF, MAT_Y, cabinet, cabinetBare, joystick, cabinetPanel, attractFrames, CLOUD_HOPPER, cloudHopperCabinet, cloudHopperFrames
+    DOOR, doorParts, caveFloor, HALL, STAGE, MEZZ, HANDRAIL, HANDRAILS, handrailAt, slideAt, HAUNT, BLOCK_HALL, MEZZ_POSTS, GAMES, CABINETS, LAYOUT, CAB, SCREEN, PANEL, PLATFORM, FRAMES, FPS, START_FRAMES, SKEE, HOOP, SHY, METER_LEN, METER_WINDOW, SIGN_FRAME, POSTER_SCALE, MARQUEE, PRIZES, SPOTS, SPOT_Y, SPOT_FIRE, spark, CLAW, PIN, HOCKEY, WHEEL_VALUES, WHEEL_COST, blaze, MAMMOTH_AT, RETRO, RIDE_Y, RIDE_SEATS, POOL, POOL_COLORS, DART, FAME, PRIZE_SHELF, MAT_Y, cabinet, cabinetBare, joystick, cabinetPanel, attractFrames, CLOUD_HOPPER, cloudHopperCabinet, cloudHopperFrames
   };
   // Private lexical bindings used by the scene-only extension; read once when that group evaluates.
-  BL.arcadeModelsSceneKit = { paving, flagstone, clipped, BANANA, BANANA_LEAF_TONES, BARK, BL, BONE, BONE_INK, CABINETS, CLAW, DART, DOT, EARTH_BLACK, EARTH_CHALK, EARTH_OCHRE, EARTH_RED, EMBER_GLOW, FAME, FAME_ROW, FAME_W, FRAMES, GAMES, GLASS_DK, GLYPH_H, GLYPH_W, GRID_H, GRID_W, HALL, HAUNT, BLOCK_HALL, HOCKEY, HOOP, LAYOUT, MAMMOTH_AT, MARK, MAT_Y, METER_LEN, METER_WINDOW, MEZZ, MEZZ_POSTS, NUTS, PALETTES, PICTOS, PIN, PIXEL, POOL, POOL_COLORS, POSTER_SCALE, PRIZES, PRIZE_SHELF, RETRO, RIDE_BEAT, RIDE_Y, ROPE, SCREEN, SHY, SIGN_FRAME, SKEE, SPOTS, SPOT_Y, STAGE, TIMBER_DK, TIMBER_LT, TRACKING, WHEEL_COST, WHEEL_VALUES, along, at, bake, bananaLeaf, band, beam, bevelBox, blaze, boneTusk, box, cached, ccw, centred, daubDot, daubHand, daubPoly, daubStroke, daubTaper, daubZigzag, dots, earth, face, facing, flame, geometry, grid, hexToRgb, hide, lathe, leafBlade, line, merge, mirror, moved, mulberry32, nut, oval, pictograph, prism, pushVert, rect, ring, scaled, shaded, sideShape, signBinding, stone, strip, text, textWidth, tikiMouth, tint, titleBones, torus, tuck, turn, turnedX, turnedY, turnedZ, unshadowed, packed, variants, zigzag };
+  BL.arcadeModelsSceneKit = { paving, flagstone, clipped, BANANA, BANANA_LEAF_TONES, BARK, BL, BONE, BONE_INK, CABINETS, CLAW, DART, DOT, EARTH_BLACK, EARTH_CHALK, EARTH_OCHRE, EARTH_RED, EMBER_GLOW, FAME, FAME_ROW, FAME_W, FRAMES, GAMES, GLASS_DK, GLYPH_H, GLYPH_W, GRID_H, GRID_W, HALL, HAUNT, BLOCK_HALL, HOCKEY, HOOP, LAYOUT, MAMMOTH_AT, MARK, MAT_Y, METER_LEN, METER_WINDOW, MEZZ, MEZZ_POSTS, NUTS, PALETTES, PICTOS, PIN, PIXEL, POOL, POOL_COLORS, POSTER_SCALE, PRIZES, PRIZE_SHELF, RETRO, RIDE_Y, ROPE, SCREEN, SHY, SIGN_FRAME, SKEE, SPOTS, SPOT_Y, STAGE, TIMBER_DK, TIMBER_LT, TRACKING, WHEEL_COST, WHEEL_VALUES, along, at, bake, bananaLeaf, band, beam, bevelBox, blaze, boneTusk, box, cached, ccw, centred, daubDot, daubHand, daubPoly, daubStroke, daubTaper, daubZigzag, dots, earth, face, facing, flame, geometry, grid, hexToRgb, hide, lathe, leafBlade, line, merge, mirror, moved, mulberry32, nut, oval, pictograph, prism, pushVert, rect, ring, scaled, shaded, sideShape, signBinding, stone, strip, text, textWidth, tikiMouth, tint, titleBones, torus, tuck, turn, turnedX, turnedY, turnedZ, unshadowed, packed, variants, zigzag };
 })();

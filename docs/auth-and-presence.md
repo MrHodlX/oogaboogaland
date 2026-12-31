@@ -52,6 +52,13 @@ ownership ends. Access alone never locks a room.
 
 While on the Aquarium Lounge floor a page follows `/game/slots/aquarium`. A signed-out socket watches. A signed-in socket can request a pull with the cabinet id, its last serial and a listed chip stake. The host rejects stale and overlapping pulls. It reserves the exact wager from the poker bank before drawing a ticket. A durable checkpoint keeps the new meter, result and pending cash instruction together. Replays use the same sitting id and operation number for the debit and cash-out. A balance read or stake never grants free chips. The public round timestamp lets a spectator arriving mid-spin see the remaining reel stops. The room's regular seated pose shows the player in the chair.
 
+## Arcade live viewing
+
+The [live guide](game-host.md#arcade-live-play) marks occupied machines. A visitor
+keeps their own controls and camera. Cabinets display the game on their glass.
+Physical machines move their own parts. The Room provides the players' poses.
+Air Hockey uses its Room match.
+
 ## Arcade cabinets
 
 The twelve available video cabinets use `arcade-cabinets-v1` in the room's welcome features. `src/js/arcade-cabinets.js` names each cabinet and its physical play spot; Rally remains out of order. Carnival machines, including multiplayer air hockey, keep their separate rules.

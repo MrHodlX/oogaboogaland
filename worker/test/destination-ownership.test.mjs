@@ -26,6 +26,7 @@ const blackjack = series("blackjack-", 4), roofBlackjack = series("hr-b", 2);
 const games = {
   island: [160, 0, ["crew"]],
   keep: [128, 0, ["keep"]],
+  "arcade-live": [128, 0, ["hall"]],
   "ghost-hunt": [32, 0, ["arena"]],
   poker: [48, 24, [...floor, ...privateTables, ...roof]],
   blackjack: [48, 24, [...series("blackjack-", 7), ...roofBlackjack]],

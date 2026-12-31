@@ -6433,6 +6433,71 @@ body.game-mode .weapon-hud[data-skin="ghost"] { display: flex; }
   color: var(--muted);
   font-size: 11px;
 }
+/* Play objectives live inside the game's own HUD, so hiding the strip or
+   leaving a scene removes its cues. Reserve the middle of the playfield. */
+.play-objective {
+  position: absolute; z-index: 2; top: calc(74px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 24px); padding: 7px 14px;
+  border: 1px solid var(--ui-edge); border-radius: var(--ui-r-in); background: var(--ui-glass);
+  box-shadow: 0 3px 10px #0005; color: var(--paper); text-align: center;
+  font: 600 13px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.play-objective[hidden] { display: none; }
+.play-objective b { display: block; color: var(--ui-gold-bright); font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
+.play-objective > i, .cloud-hopper-pace > i { display: block; height: 4px; margin-top: 5px; overflow: hidden; background: #43526a; border-radius: 3px; }
+.play-objective > i > i, .cloud-hopper-pace > i > i { display: block; height: 100%; background: #75edca; transform-origin: left; }
+#raid-route { top: calc(7px + var(--safe-top)); min-width: 195px; }
+#drop-route { min-width: 190px; }
+@media (max-width: 999px) {
+  #block-order { top: calc(124px + var(--safe-top)); }
+}
+@media (min-width: 711px) and (min-height: 471px) {
+  #drop-notice, #block-notice { top: calc(136px + var(--safe-top)); text-align: center; }
+}
+@media (min-width: 711px) and (max-width: 999px) and (min-height: 471px) {
+  #block-notice { top: calc(177px + var(--safe-top)); }
+}
+#block-side[data-team="blue"] { color: #84ceff; }
+#block-side[data-team="red"] { color: #ffa18e; }
+#ghost-wave { position: static; transform: none; max-width: none; }
+#ghost-wave b { color: #c6b8ff; }
+#wheel-info { top: auto; bottom: calc(75px + var(--safe-bottom)); }
+.wheel-result-head { display: none; }
+#wheel-info[data-result] { width: min(410px, 92vw); padding: 12px; }
+#wheel-info[data-result] .wheel-result-head {
+  display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px;
+}
+#wheel-info[data-result] .game-intro-coin { width: 32px; height: 32px; }
+#wheel-info[data-result] strong { min-width: 0; font-size: 24px; }
+#wheel-info[data-result] #wheel-cost { font: 800 18px/1.5 var(--ui-font); text-transform: none; letter-spacing: normal; }
+@media (max-height: 440px) {
+  #wheel-info[data-result] { padding: 6px; }
+  #wheel-info[data-result] .wheel-result-head { margin-bottom: 0; }
+}
+#wheel-catch {
+  pointer-events: auto; touch-action: manipulation; cursor: pointer; display: block; width: min(312px, 78vw);
+  padding: 8px 10px; margin-top: 6px; border-radius: var(--ui-r-in); border: 1px solid var(--ui-edge);
+  color: var(--paper); font: inherit; background: var(--ui-glass);
+}
+#wheel-catch[hidden] { display: none; }
+#wheel-catch i { display: block; position: relative; height: 12px; margin-top: 7px; background: #43526a; border-radius: 4px; }
+#wheel-catch i i { position: absolute; margin: 0; background: #75edca; }
+#wheel-catch b { position: absolute; width: 5px; height: 20px; top: -4px; margin-left: -2px; border-radius: 2px; background: var(--ui-gold-bright); box-shadow: 0 0 4px black; }
+#mine-pace { display: flex; grid-column: 1 / -1; justify-content: space-between; gap: 3px; font: 600 11px/1.25 var(--ui-font); }
+#mine-pace b { font: inherit; color: #91f0b3; }
+#mine-pace b[data-state="warn"] { color: var(--ui-gold-bright); }
+#orbit-undo:disabled { opacity: .55; }
+#orbit .orbit-preset-name { font-size: clamp(10px, 1vw, 12px); overflow-wrap: normal; }
+@media (max-width: 710px), (max-height: 470px) {
+  .play-objective { font-size: 11px; padding: 4px 8px; }
+  .play-objective b { font-size: 10px; letter-spacing: .04em; }
+  #drop-route { top: calc(128px + var(--safe-top)); }
+  #raid-route { top: auto; bottom: calc(6px + var(--safe-bottom)); min-width: 0; max-width: 49%; }
+  #block-order { top: var(--block-below, calc(142px + var(--safe-top))); max-width: 53%; }
+  #block:has(#block-notice:not([hidden])) #block-order,
+  #drop:has(#drop-notice:not([hidden])) #drop-route { visibility: hidden; }
+  #ghost-wave { max-width: 90vw; }
+}
 
 .orbit-ready-rockets h4 {
   display: flex;
@@ -6633,6 +6698,8 @@ body.orbit-dragging #tooltip {
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
 }
 
+#orbit-ring { display: block; border-top: 1px solid var(--ui-edge); margin-top: 8px; padding-top: 8px; font-size: 12px; color: var(--ui-gold-bright); }
+#orbit-ring[hidden] { display: none; }
 .orbit-mission-card {
   left: calc(16px + var(--safe-left));
   width: 290px;
@@ -7596,9 +7663,18 @@ body[data-active-scene] :is(.mic-note, .pet-note) { top: var(--hub-equipment-bot
   .orbit-mission-card {
     left: calc(8px + var(--safe-left));
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 3px 6px;
     width: min(320px, calc(100vw - 270px - var(--safe-left) - var(--safe-right)));
+  }
+
+  /* Keep the mission text wide enough to sit above the flight stick. */
+  #orbit-ring {
+    flex-basis: 100%;
+    margin-top: 0;
+    padding-top: 3px;
+    font: 650 11px/1.2 var(--ui-font);
   }
 
   .orbit-mission {
@@ -8444,6 +8520,13 @@ body[data-active-scene] :is(.mic-note, .pet-note) { top: var(--hub-equipment-bot
   color: #ff8a73;
 }
 
+#mine-vein { padding: 8px; background: var(--ui-glass); border: 1px solid var(--ui-gold-bright); border-radius: var(--ui-r-in); }
+#mine-vein > div:first-child { display: flex; justify-content: space-between; font-size: 11px; }
+#mine-vein b { color: var(--ui-gold-bright); }
+#mine-vein button { width: 48%; min-height: 36px; }
+#mine-cut { position: relative; height: 10px; margin: 9px 4px; background: #58363d; }
+#mine-cut i { position: absolute; height: 100%; background: #75edca; }
+#mine-cut b { position: absolute; width: 5px; height: 18px; top: -4px; margin-left: -2px; background: var(--ui-gold-bright); }
 .mine-step {
   display: flex;
   align-items: baseline;
@@ -9519,7 +9602,6 @@ body.mine-dragging #tooltip {
   align-items: baseline;
   gap: 12px;
 }
-.carnival-rows li[hidden] { display: none; }
 
 /* The goal bar: a groove cut in the stone that fills with ember gold as the score climbs, and the three star
    thresholds standing on it as pixel stars, dark until the score reaches each. */
@@ -9579,14 +9661,7 @@ body[data-raid-mirror] #overlay {
   gap: 2px;
 }
 
-.carnival-rows li {
-  grid-template-columns: 1fr auto;
-  text-align: left;
-}
-
-.carnival-rows li::before {
-  content: none;
-}
+.carnival-rows li::before { content: none; }
 
 /* The carnival title cards' rule tiles are tanned hide, not slate: dark leather stitched round its edge, the small
    print in bone. */
@@ -10624,10 +10699,6 @@ body[data-entering] :is(#mode-hud, #view-hud, #pet-hud) { visibility: hidden; }
   .pad-main { min-height: 596px; }
   .pad-settings[open] { overflow-y: auto; }
 }
-/* Players read shared hockey scores inside the goal half-circles. */
-#carnival[data-kind="hockey"][data-hockey-shared="true"] .carnival-scores,
-#carnival[data-kind="hockey"][data-hockey-shared="true"] .race-hud-right > .race-lap:nth-child(-n+2) { display: none; }
-
 /* Keep the avatar and exit on one mobile row, clear of both the score and the playfield. */
 @media (max-width: 720px) {
   body.arcade-game[data-cabinet-phase="playing"] #equipment-hud { top: calc(54px + var(--safe-top)); left: calc(8px + var(--safe-left)); }
@@ -10735,20 +10806,24 @@ body:is([data-cabinet-phase="shrinking"], [data-cabinet-phase="leaving"]) :is(.c
 /* The same palette on Block Frenzy's and The Ember Den's cards and the arcade hall's prize counter, none of them an
    arcade game's scene, so every game card's buttons match: gold plays, green chooses, light stone goes back, dark
    stone leaves. The Den's own button look stays off its title card. */
-:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button {
+:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button,
+#arcade-end-dialog .actions button {
   --arcade-button: linear-gradient(#a6d97f, #5f9e3f);
   --arcade-button-hover: linear-gradient(#c2e8a3, #a6d97f);
   background: var(--arcade-button); color: #13260b;
 }
-:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button:is(.game-intro-go, [data-action$="-start"], [data-action$="-again"], [data-action$="-next"]) {
+:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button:is(.game-intro-go, [data-action$="-start"], [data-action$="-again"], [data-action$="-next"]),
+#arcade-end-dialog .actions button.game-intro-go {
   --arcade-button: linear-gradient(#ffe27a, #f0b62a);
   --arcade-button-hover: linear-gradient(#fff0a8, #ffe27a); color: var(--accent-ink);
 }
-:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button[data-action="leave"] {
+:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button[data-action="leave"],
+#arcade-end-dialog .actions button#arcade-confirm {
   --arcade-button: linear-gradient(#77706a, #4a4541);
   --arcade-button-hover: linear-gradient(#8a837c, #77706a); color: var(--paper);
 }
-:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button:is(:hover, .virtual-hover):not(:disabled) { background: var(--arcade-button-hover); }
+:is(#block, #poker, #arcade-ui) :is(.race-results, .race-pause) .actions button:is(:hover, .virtual-hover):not(:disabled),
+#arcade-end-dialog .actions button:is(:hover, .virtual-hover):not(:disabled) { background: var(--arcade-button-hover); }
 .cabinet-exit { background: linear-gradient(#77706a, #4a4541); color: var(--paper); }
 .cabinet-exit:hover { background: linear-gradient(#8a837c, #77706a); }
 
@@ -12124,6 +12199,12 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   backdrop-filter: blur(10px);
 }
 :root body .rail > [hidden] { display: none !important; }
+:root body .rail > #arcade-end { width: auto; gap: 6px; padding: 0 12px; font: 700 14px var(--ui-font); white-space: nowrap; }
+:root body .rail > #arcade-end svg { width: 17px; height: 17px; color: var(--ui-gold-bright); }
+@media (max-width: 480px) {
+  :root body .rail > #arcade-end { padding: 0 9px; font-size: 13px; }
+  :root body .rail > #arcade-end svg { display: none; }
+}
 /* Ooga Mine keeps the resources visible above the operation tabs. */
 #mine :is(.panel-head,.orbit-head) { flex: none; min-height: 44px; padding-right: 46px; }
 #mine .orbit-head h2 { padding-right: 0; }
@@ -12163,7 +12244,7 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
 #mine .game-rules { row-gap: 0; }
 #mine .game-rules li { border-top: 1px solid var(--ui-edge); }
 #mine :is(.game-rules small,.game-rules b) { white-space: normal; }
-#mine .actions button, .cloud-hopper-panel .actions button {
+#mine .actions button, .cloud-hopper-panel .actions button, #arcade-end-dialog .actions button {
   min-height: 44px; min-width: 0; height: auto; margin: 0; padding-inline: 6px; border: 0; box-shadow: none;
   letter-spacing: normal; white-space: normal; overflow-wrap: anywhere;
 }
@@ -12213,13 +12294,13 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
 :is(#race,#drop,#orbit) .game-rules { row-gap: 0; }
 :is(#race,#drop,#orbit) .game-rules li { border-top: 1px solid var(--ui-edge); }
 :is(#race,#drop,#orbit) .game-rules :is(small,b) { white-space: normal; overflow-wrap: anywhere; }
-:is(#race-results,#drop-results,#orbit-results,#race-pause,#mine-results,#carnival-results,#carnival-pause,#prize-panel,#raid-results,#raid-secrets,#raid-pause) {
+:is(#race-results,#race-pause,#carnival-pause,#prize-panel,#raid-secrets,#raid-pause) {
   max-height: calc(100dvh - 96px - var(--safe-bottom) - var(--safe-top)); overflow: auto; overscroll-behavior: contain;
 }
 /* In a window too short for the card its buttons stay at the foot while the rest scrolls under them: a phone has no
    Escape, so a way out below the fold is no way out. */
 @media (max-height: 700px) {
-  :is(#drop-results,#orbit-results,#mine-results,#carnival-results,#prize-panel,#raid-results,#raid-secrets) > .actions {
+  :is(#prize-panel,#raid-secrets) > .actions {
     position: sticky; bottom: -18px; z-index: 1; margin: 14px -18px -18px; padding: 8px 18px 12px; background: #171a18;
   }
 }
@@ -13185,4 +13266,201 @@ body[data-active-scene="deep"] .message-line { padding: 0 9px; border-radius: 8p
 @media (max-width: 540px), (max-height: 480px) {
   #dsb-dive { font-size: 14px; top: calc(var(--safe-top) + 6px); padding: 6px 10px; }
   #dsb-dive small { font-size: 12px; }
+}
+
+/* Ooga Arcade. The two halves of the stage sign meet above the guide and each game's card. */
+#arcade-channel, #arcade-end-dialog, .arcade-game, #arcade-ui, #block {
+  --marquee: linear-gradient(90deg, #53dcc0 0 38%, #ffe08a 38% 62%, #ff8a60 62%);
+  --arcade-surface: radial-gradient(ellipse at 10% 0, #1e555449, transparent 56%),
+    radial-gradient(ellipse at 94% 0, #8d43352b, transparent 55%), #10171bef;
+}
+#arcade-channel {
+  box-sizing: border-box; width: 920px; max-width: min(96vw, 100vw - var(--safe-left) - var(--safe-right) - 16px);
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  padding: 18px; border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r);
+  background: var(--marquee) top / 100% 4px no-repeat, var(--arcade-surface);
+  font: 500 14px/1.4 var(--ui-font); color: var(--ui-text);
+}
+#arcade-channel[open], #arcade-browse:not([hidden]) {
+  display: flex; flex-direction: column; min-height: 0; gap: 12px;
+}
+#arcade-channel::backdrop { background: #06091299; }
+#arcade-channel :is(.panel-head, footer, nav) { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+#arcade-channel .panel-head { margin: 0; padding: 0; }
+#arcade-channel .panel-head > div { min-width: 0; overflow-wrap: anywhere; }
+#arcade-channel-place { color: var(--ui-gold-bright); font: bold 12px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+#arcade-channel-title { margin: 3px 0 0; font: 800 26px/1.1 var(--ui-font); letter-spacing: -.02em; }
+#arcade-channel .modal-close { width: 44px; height: 44px; }
+#arcade-channel nav button { flex: 1; min-height: 44px; min-width: 0; padding: 4px; }
+#arcade-channel .slab {
+  min-height: 84px; background: none; box-shadow: none; border: 0; border-radius: 0;
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px; margin: -4px;
+}
+#arcade-catalog { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+#arcade-catalog button, #arcade-streams button { display: flex; align-items: center; justify-content: start; gap: 10px; padding: 10px; text-align: left; }
+#arcade-catalog button { min-height: 62px; overflow-wrap: anywhere; }
+#arcade-catalog button:disabled { opacity: 1; cursor: default; }
+#arcade-catalog button[hidden] { display: none; }
+#arcade-catalog button > :first-child { flex: none; width: 32px; height: 32px; color: var(--ui-gold-bright); text-align: center; font: 26px/32px var(--ui-font); }
+#arcade-catalog small { display: block; margin-top: 4px; color: #bfccca; font: 500 12px/1.2 var(--ui-font); }
+#arcade-catalog strong { font-size: 14px; }
+#arcade-streams button { width: 100%; border-color: var(--ui-on); background: var(--ui-on-face); margin-bottom: 8px; min-height: 52px; }
+#arcade-streams b { padding: 4px 7px; border-radius: var(--ui-r-card); background: #ba342b; color: white; font: bold 12px var(--mono); }
+#arcade-streams span { overflow-wrap: anywhere; }
+#arcade-streams strong { margin-left: auto; flex: none; color: var(--ui-on-text); }
+#arcade-how { margin: 0; color: #c5cfcd; font-size: 13px; }
+#arcade-count { color: var(--ui-on-text); }
+#carnival-prize { margin: 8px auto 0; color: var(--ui-gold-bright); font: 600 13px/1.35 var(--ui-font); }
+body.arcade-game :is(#drop-board, #orbit-build, #orbit-rocket, #mine-shop, #mine-ops, #mine-card),
+#block #block-board {
+  background: var(--marquee) top / 100% 3px no-repeat, var(--arcade-surface);
+  color: var(--ui-text); border-color: var(--ui-face-edge); border-radius: var(--ui-r);
+}
+body.arcade-game :is(#mine, #orbit) .orbit-tab[aria-pressed="true"],
+body.arcade-game #drop-board .garage-list button[aria-pressed="true"] {
+  color: var(--ui-on-text); background: var(--ui-on-face); box-shadow: var(--ui-on-ring);
+}
+body.arcade-game :is(#mine, #orbit) .orbit-price { color: var(--ui-gold-bright); font-variant-numeric: tabular-nums; }
+body.arcade-game #drop-board .garage-list button { font: 600 14px/1.3 var(--ui-font); }
+body.arcade-game :is(#drop-board, #orbit-rocket, #mine-shop, #mine-ops) .help { color: #d4dfde; font: 500 13px/1.35 var(--ui-font); }
+@media (max-width: 850px) {
+  #arcade-catalog { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  #arcade-channel { padding: 14px 10px 10px; }
+  #arcade-channel nav { gap: 3px; }
+  #arcade-channel nav button { font-size: 12px; }
+  #arcade-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #arcade-catalog button { padding: 8px 6px; gap: 6px; }
+  #arcade-catalog button > :first-child { width: 24px; height: 24px; line-height: 24px; }
+  #arcade-catalog strong { font-size: 13px; }
+  #arcade-catalog small { font-size: 11px; }
+}
+@media (max-height: 480px) {
+  #arcade-channel { padding-block: 8px; }
+  #arcade-channel[open], #arcade-browse:not([hidden]) { gap: 6px; }
+  #arcade-channel-title { font-size: 18px; }
+}
+/* The game's art and primary control read first. Use normal text for the instructions. */
+body.arcade-game .race :is(.race-results, .race-pause),
+body.arcade-game .cloud-hopper-panel.game-intro,
+#arcade-ui :is(#prize-panel, .game-intro), #block .game-intro, #arcade-end-dialog,
+#wheel-info[data-result], #raid #raid-notice[data-over] {
+  background: var(--marquee) top / 100% 4px no-repeat, var(--arcade-surface);
+  border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r); color: var(--ui-text);
+}
+body.arcade-game .game-intro .game-intro-rays, #arcade-end-dialog .game-intro-rays { opacity: .46; }
+body.arcade-game .game-intro .game-intro-kicker, #arcade-end-dialog .game-intro-kicker { color: #bde8df; letter-spacing: .14em; }
+body.arcade-game .game-intro .game-intro-coin, #arcade-end-dialog .game-intro-coin { filter: drop-shadow(0 4px 0 #0a0f13) drop-shadow(0 0 12px #ffc96e56); }
+body.arcade-game .game-intro :is(.game-intro-goal, .game-rules, .actions button),
+body.arcade-game .race :is(.race-pause, .race-results) .actions button,
+#block .game-intro .game-rules, #arcade-ui .game-intro .game-rules {
+  font-family: var(--ui-font); text-shadow: none;
+}
+body.arcade-game .game-intro .game-rules b { color: var(--ui-gold-bright); }
+/* The results use each title's lettering and sprite. Keep controls in view when the breakdown is long. */
+.arcade-result-head {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  text-align: left; min-width: 0;
+}
+.arcade-result-head > div { min-width: 0; }
+.arcade-result-head .game-intro-kicker {
+  margin: 0 0 5px; color: #a2e7d9; font: 750 12px/1.25 var(--mono); letter-spacing: .12em;
+}
+.race-results .arcade-result-head .game-intro-title, .wheel-result-head strong, #raid-notice strong {
+  margin: 0; font-size: clamp(24px, 6vw, 36px); line-height: 1; color: var(--ui-gold-bright);
+  filter: drop-shadow(0 3px 0 #7a3f0c) drop-shadow(0 0 12px #ffc83c52);
+}
+.arcade-result-head .sign, .wheel-result-head .sign, #raid-notice .sign { display: block; max-width: 100%; }
+.result-art { display: grid; place-items: center; flex: none; }
+.result-art .game-intro-coin {
+  width: 56px; height: 56px; margin: 0; animation: none;
+  filter: drop-shadow(0 4px 0 #0a0f13) drop-shadow(0 0 12px #ffc96e56);
+}
+.race-results.arcade-result {
+  width: min(520px, calc(100% - 20px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  padding: 18px; overflow: auto; overscroll-behavior: contain;
+  font: 550 14px/1.35 var(--ui-font); text-shadow: none;
+}
+.arcade-result .arcade-result-head { margin: 0 0 14px; }
+.arcade-result .actions {
+  position: sticky; bottom: -18px; z-index: 1; margin: 0 -18px -18px;
+  padding: 12px 18px 18px; background: linear-gradient(transparent, #11191d 12px);
+}
+.arcade-result .help {
+  background: none; border: 0; box-shadow: none; padding: 0; margin: 10px auto 0;
+  font: 600 14px/1.35 var(--ui-font); color: var(--ui-text); text-align: center; text-wrap: balance;
+}
+.arcade-result .orbit-final {
+  grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 0 6px; gap: 10px;
+  padding: 8px 0; border-block: 1px solid var(--ui-edge); text-align: center;
+}
+.arcade-result .orbit-final-tags { justify-content: center; flex-wrap: wrap; gap: 4px; }
+.arcade-result .orbit-final-best { letter-spacing: .04em; text-wrap: balance; }
+.arcade-result .orbit-final b { font: 800 38px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+.race .arcade-result .drop-rows {
+  padding: 0; margin: 0; background: none; border: none; box-shadow: none; font: inherit;
+}
+.race .arcade-result .drop-rows li {
+  padding: 6px 4px; border-color: var(--ui-edge); box-shadow: none;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.arcade-result .drop-rows li > span { white-space: normal; overflow-wrap: anywhere; }
+.arcade-result .drop-rows li > span:last-child { color: var(--ui-gold-bright); font-weight: 750; }
+#raid-results .drop-rows li:first-child { font-weight: 750; }
+@media (max-width: 540px), (max-height: 540px) {
+  .arcade-result-head { gap: 10px; }
+  .result-art .game-intro-coin { width: 42px; height: 42px; }
+  .arcade-result-head .game-intro-kicker { font-size: 11px; }
+  .race-results.arcade-result { padding: 12px; }
+  .arcade-result .arcade-result-head { margin-bottom: 10px; }
+  .arcade-result .actions { bottom: -12px; padding: 8px 12px 12px; margin: 0 -12px -12px; }
+  .race .arcade-result .drop-rows li { padding-block: 4px; }
+  .arcade-result .orbit-final b { font-size: 30px; }
+}
+/* Same artwork and actions as the title card. The native dialog centres itself above the active game. */
+#arcade-end-dialog {
+  width: min(540px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px);
+  margin: auto; padding: 20px; animation: none; box-shadow: 0 10px 36px #0008;
+}
+#arcade-end-dialog::backdrop { background: #06091299; }
+#arcade-end-dialog .modal-close { position: absolute; z-index: 1; right: 4px; top: 4px; width: 44px; height: 44px; }
+#arcade-end-dialog .game-intro-kicker { padding: 0 28px; margin: 0 0 10px; font: bold 12px/1.35 var(--mono); letter-spacing: .1em; }
+#arcade-end-dialog .game-intro-title { margin: 0; font-size: clamp(24px, 7vw, 36px); line-height: 1; }
+#arcade-end-dialog .sign { display: block; max-width: 100%; margin: auto; }
+#arcade-end-dialog .game-intro-coin, #arcade-end-dialog .game-intro-go { animation: none; }
+#arcade-end-dialog #arcade-end-note {
+  margin: 0 auto; padding: 0; border: 0; background: none; box-shadow: none;
+  font: 650 15px/1.45 var(--ui-font); text-shadow: none; text-wrap: balance;
+}
+#arcade-end-dialog .actions { margin-top: 18px; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#arcade-end-dialog .actions button { font: 750 14px/1.25 var(--ui-font); padding-block: 6px; border-radius: var(--ui-r-in); }
+#arcade-end-dialog .actions button:focus-visible { outline: 2px solid var(--ui-gold-bright); outline-offset: 2px; }
+@media (max-width: 480px), (max-height: 360px) {
+  #arcade-end-dialog { padding: 16px 12px 12px; }
+  #arcade-end-dialog .game-intro-kicker { font-size: 11px; padding-inline: 32px; }
+  #arcade-end-dialog #arcade-end-note { font-size: 14px; }
+  #arcade-end-dialog .actions { margin-top: 12px; }
+}
+@media (max-height: 310px) {
+  #arcade-end-dialog .game-intro-coin { display: none; }
+  #arcade-end-dialog .game-intro-title { margin-bottom: 10px; font-size: 24px; }
+}
+
+body.arcade-game .race .actions button { font-size: 14px; font-weight: 750; }
+body.arcade-game .race .race-hud {
+  background: var(--ui-glass); border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r);
+  box-shadow: inset 0 2px var(--ui-on-face); font-variant-numeric: tabular-nums;
+}
+body.arcade-game .race .race-lap span { font-family: var(--ui-font); font-weight: 700; color: #bfdad4; }
+body[data-arcade-live] :is(.game-intro, #mine-intro):not([hidden]) .game-intro-kicker::before {
+  content: "● LIVE PLAY  /  "; color: #81f0cc;
+}
+body[data-arcade-live] .cabinet-display .game-intro:not(.cabinet-show-scores) .game-intro-goal::before {
+  content: "● Live to other players · "; color: #81f0cc;
+}
+@media (min-width: 651px) and (min-height: 560px) {
+  body.arcade-game .stage:not(.cabinet-display) .race .game-intro .game-rules b { font-size: 14px; }
+  body.arcade-game .stage:not(.cabinet-display) .race .game-intro .game-rules small { font-size: 13px; line-height: 1.35; }
 }

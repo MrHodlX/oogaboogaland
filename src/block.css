@@ -1175,6 +1175,8 @@ body[data-active-scene="block"] .view-hud {
    camera frames the winners' 3D podium in `#block-trophy-stage`, so the wood boards sit above and below it and the cave
    dims round the card. Cloud Hopper's results look: the gold pixel-block title, big glowing numbers, buttons coloured by
    what they do. The winning side's colour comes from `data-team`. */
+/* The trophy card owns the actions once the round ends. */
+body[data-active-scene="block"]:has(#block-results[data-shown="card"]) :is(.message-feed, .presets[data-scene="block"]) { visibility: hidden; }
 #block-results.block-trophy {
   --trophy: #3a8dff;
   --trophy-light: #9cc8ff;
@@ -1192,11 +1194,14 @@ body[data-active-scene="block"] .view-hud {
 #block-results.block-trophy[hidden] { display: none; }
 .block-trophy-head, .block-trophy-board {
   position: relative;
-  border: 3px solid var(--wood-edge);
-  background: var(--planks);
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--ui-face-edge);
+  background: var(--arcade-surface);
+  font-family: var(--ui-font); color: var(--ui-text);
 }
-.block-trophy-head { flex: none; padding: 10px 14px 8px; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+.block-trophy-head {
+  flex: none; padding: 12px 14px 10px; border-bottom: 0; border-radius: var(--ui-r) var(--ui-r) 0 0;
+  background: var(--marquee) top / 100% 4px no-repeat, var(--arcade-surface);
+}
 .block-trophy-head .game-intro-kicker { margin: 0 0 4px; }
 .block-trophy-head .game-intro-title {
   margin: 0;
@@ -1205,13 +1210,12 @@ body[data-active-scene="block"] .view-hud {
   filter: drop-shadow(0 3px 0 #7a3f0c) drop-shadow(0 3px 0 #4a2306) drop-shadow(0 0 16px rgba(255, 200, 60, 0.7));
   animation: block-trophy-drop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
 }
-/* The open window: only its sides are wood, so the podium shows through between the boards. */
+/* Keep the live trophy scene visible between the header and the team totals. */
 .block-trophy-stage {
   position: relative;
   flex: 1 1 0;
   min-height: 150px;
-  border-left: 3px solid var(--wood-edge);
-  border-right: 3px solid var(--wood-edge);
+  border-inline: 1px solid var(--ui-face-edge);
   /* A warm vignette over the view: the light reads as sunset gold and the sky darkens at the edges against either side. */
   background: radial-gradient(ellipse at 50% 52%, transparent 30%, rgba(120, 48, 6, 0.35) 72%, rgba(60, 20, 4, 0.7) 100%);
   box-shadow: inset 0 0 0 2px rgba(255, 216, 74, 0.35), inset 0 0 40px rgba(255, 200, 60, 0.25);
@@ -1257,7 +1261,7 @@ body[data-active-scene="block"] .view-hud {
   overscroll-behavior: contain;
   padding: 8px 14px 14px;
   border-top: 0;
-  border-radius: 0 0 var(--radius) var(--radius);
+  border-radius: 0 0 var(--ui-r) var(--ui-r);
   animation: block-trophy-rise 0.4s 0.1s ease-out both;
 }
 /* The score and the round's time share one row. */
@@ -1296,7 +1300,9 @@ body[data-active-scene="block"] .view-hud {
 .block-badge span { color: var(--accent-text); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
 .block-badge b { font-size: 13px; overflow-wrap: anywhere; }
 /* The buttons stay in view: if the board must scroll on a very short screen, they hold to its foot. */
-.block-trophy-board .actions { position: sticky; bottom: 0; z-index: 1; margin-top: 8px; padding-top: 4px; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--wood); box-shadow: 0 0 0 6px var(--wood); border-radius: 4px; }
+.block-trophy-board .actions { position: sticky; bottom: 0; z-index: 1; margin-top: 8px; padding: 8px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); background: linear-gradient(transparent, #11191d 8px);
+}
 .block-trophy-board .actions button[data-role="go"] { background: linear-gradient(#ffe27a, #f0b62a); color: var(--accent-ink); }
 .block-trophy-board .actions button[data-role="go"]:hover, .block-trophy-board .actions button[data-role="go"].virtual-hover { background: linear-gradient(#fff0a8, #ffe27a); }
 .block-trophy-board .actions button[data-role="choose"] { background: linear-gradient(#a6d97f, #5f9e3f); color: #13260b; }
@@ -1342,6 +1348,13 @@ body[data-active-scene="block"] .view-hud {
   .block-badge b { font-size: 11px; }
   .block-trophy-board .actions { margin-top: 8px; gap: 6px; }
   .block-trophy-board .actions button { min-height: 38px; padding: 4px; font-size: 12px; }
+}
+@media (max-width: 720px) {
+  /* Leave room above the title for the notification and menu buttons. */
+  #block-results.block-trophy {
+    top: calc(50% + (52px + var(--safe-top) - var(--safe-bottom)) / 2);
+    height: min(900px, calc(100dvh - 64px - var(--safe-top) - var(--safe-bottom)));
+  }
 }
 @media (max-width: 560px) {
   .block-trophy-sides { grid-template-columns: 1fr; }
@@ -1398,6 +1411,18 @@ body[data-active-scene="block"] .view-hud {
 #block-results .block-trophy-time { color: var(--ui-gold-bright); font: 650 20px/1.2 var(--ui-font); font-variant-numeric: tabular-nums; text-shadow: none; }
 #block-results .block-trophy-time::before { content: "Time "; font-size: 13px; }
 #block-results .block-final { text-shadow: none; }
+#block-results .block-trophy-board .help {
+  background: none; border: 0; box-shadow: none; padding: 4px; color: var(--ui-text);
+  font: 650 14px/1.3 var(--ui-font);
+}
+#block-results .block-badge { border: 1px solid var(--ui-edge); background: var(--ui-glass); box-shadow: none; }
+#block-results .block-badge span { color: #a2e7d9; }
+#block-results .block-badge b { color: var(--ui-text); }
+@media (max-height: 680px) {
+  #block-results .block-trophy-board .actions { margin-top: 0; padding-bottom: 0; }
+  #block-results .block-trophy-head .game-intro-coin { width: 40px; height: 40px; }
+  #block-results .block-trophy-head .game-intro-title { font-size: 28px; }
+}
 :is(#block-results,#block-tally-board) .block-side-panel { min-width: 0; background: none; border: none; box-shadow: none; padding-inline: 2px; }
 :is(#block-results,#block-tally-board) .block-side-panel :is(h3,li) { padding-inline: 3px; margin-inline: 0; }
 :is(#block-results,#block-tally-board) .block-side-panel h3 small { font: 600 10px/1.3 var(--ui-font); text-transform: none; letter-spacing: normal; }

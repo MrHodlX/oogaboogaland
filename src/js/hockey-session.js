@@ -28,12 +28,17 @@
     const command = k => net.sendHockey({ k, i: slot, s: table?.s });
     const receive = m => {
       if (dead) return;
-      if (m.k === "lost") { dead = true; closed("Connection lost — return to the Arcade to join again."); return; }
+      if (m.k === "lost") { dead = true; if (!finished) closed("Connection lost", "Return to the arcade to reconnect."); return; }
       if (m.i !== slot) return;
-      if (m.k === "busy") { dead = true; closed("This table is playing. Return to the Arcade to watch."); return; }
+      if (m.k === "busy") { dead = true; closed("Table in use", "Watch from the arcade or try another table."); return; }
       if (m.k === "table") {
         if (m.phase === "closed") {
-          if (table && (!m.s || m.s === table.s)) { dead = true; active = false; if (!finished) closed("A player left. The match ended for both players. Return to the Arcade to join again."); }
+          if (table && (!m.s || m.s === table.s)) {
+            dead = true; active = false;
+            if (finished) return;
+            if (table.phase === "lobby") closed("Table released", "Rejoin from the arcade to take a new seat.");
+            else closed("Match interrupted", "Play stopped before the final goal. No winner was declared.");
+          }
           return;
         }
         const nextSide = m.ids.indexOf(net.state.selfId);
@@ -42,7 +47,7 @@
         table = m;
         const nextFlip = m.e === 1 ? 1 : 0;
         if (side !== nextSide || flip !== nextFlip) { side = nextSide; flip = nextFlip; play.orientation?.(flip); sideChanged(side, flip); }
-        if (m.phase === "lobby") lobby(m.ids[1] ? (m.ready[side] ? "Ready — waiting for the other player." : "Two players seated. Both press Face off to begin.") : "Waiting for another Ooga. Face off starts solo against a Clanker.");
+        if (m.phase === "lobby") lobby(m, side);
         if (m.phase === "play" && !active) { active = true; play.shared(true); play.multiplayer(!!m.ids[1], side); start(); }
         if (m.a && side === 1 && m.q > lastQ) { lastQ = m.q; play.receive(m.a, side); }
         if (m.phase === "done" && side === 1 && active) { active = false; finished = true; end(m.a[15]); }
@@ -70,14 +75,14 @@
       get side() { return side; }, get table() { return table; }, get dead() { return dead; },
       get follower() { return side === 1; }, get human() { return !!table?.ids[1]; },
       point,
-      ready: () => { if (table && !dead) command("ready"); },
+      ready: () => { if (table?.phase === "lobby" && !table.ready[side] && !dead) command("ready"); },
       act: () => { if (!active || dead) return false; if (table?.ids[1]) return false; play.act(); return true; },
       tick(dt, playing) {
         if (dead) return;
         reportPose();
         if (!table && net.state.room === "live") {
           joinElapsed += dt; joinWait -= dt;
-          if (joinElapsed >= 10) { net.sendHockey({ k: "cancel", i: slot }); dead = true; closed("Could not reserve this table — return to the Arcade and try again."); return; }
+          if (joinElapsed >= 10) { net.sendHockey({ k: "cancel", i: slot }); dead = true; closed("Seat unavailable", "Return to the arcade and try joining again."); return; }
           if (joinWait <= 0) { joined = net.sendHockey({ k: "join", i: slot, e: preferredEnd }) || joined; joinWait = 1; }
         }
         beat += dt; sent += dt;

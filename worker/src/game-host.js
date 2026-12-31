@@ -367,7 +367,7 @@ export class GameHost extends DurableObject {
     if (changed) this.save(now);
     this.flush();
     if (changed) { if (!this.kind.stateOnTick) this.broadcastState(now); }
-    else if (said && said.relay) this.relay(p, said.relay);
+    else if (said && said.relay) this.relay(p, said.relay, said.recipients);
     this.schedule();
     return this.work();
   }
@@ -637,7 +637,17 @@ export class GameHost extends DurableObject {
   /** What one page said, handed on to the other pages of the instance: nothing kept. A page that reads several at once
    *  (`many`) is sent `{ t: "rs", a: [[id, m], ...] }` at most every `SAY_MS`, without what the game says it is too far
    *  off to show (`hears(id, m)`); any other, each at once as `{ t: "r", id, m }`. */
-  relay(from, m) {
+  relay(from, m, recipients) {
+    // A game may route a frame straight to its subscribers. Keep large cabinet
+    // pictures out of the shared batch and resolve the audience at send time.
+    if (recipients) {
+      const msg = JSON.stringify({ t: "r", id: from.id, m });
+      for (const id of recipients) {
+        const p = this.sockets.get(id);
+        if (p && p !== from) this.send(p.ws, msg);
+      }
+      return;
+    }
     let single = null, many = false;
     for (const p of this.sockets.values()) if (p !== from) {
       if (p.many) many = true;

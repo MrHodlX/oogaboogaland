@@ -15,7 +15,13 @@
   pointer-events: none;
   box-shadow: 0 5px 24px #05152645;
 }
-.cloud-hopper-hud[hidden] { display: none; }
+.cloud-hopper-hud[hidden], .cloud-hopper-pace { display: none; }
+.cloud-hopper-running .cloud-hopper-pace {
+  display: grid; grid-template-columns: 1fr auto; margin-top: 7px; text-align: left;
+  font: 600 12px/1.25 var(--ui-font); color: #e6f5ff;
+}
+.cloud-hopper-pace b { color: #8ff4dc; }
+.cloud-hopper-pace > i { grid-column: 1 / -1; }
 .cloud-hopper-name { margin: 0; color: #afdff5; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .cloud-hopper-time { display: block; margin: 5px 0; color: #fff; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .cloud-hopper-time[hidden] { display: none; }
@@ -274,4 +280,31 @@ body[data-cabinet-phase="menu"] .cloud-hopper-intro .cloud-hopper-scores-title {
   .cloud-hopper-panel .cloud-hopper-scores .race-podium { display: block; }
   .cloud-hopper-panel .cloud-hopper-scores .race-podium li { border-left: none; }
   .cloud-hopper-panel .actions button { padding-inline: 3px; font-size: 13px; }
+}
+
+/* Keep the illustration, time and leaderboard with the title. The fall still plays below its card. */
+.cloud-hopper-result:not(.cloud-hopper-picking) {
+  width: min(580px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  font-family: var(--ui-font);
+}
+.cloud-hopper-result .game-intro-kicker { font: 750 12px/1.3 var(--mono); }
+.cloud-hopper-panel.cloud-hopper-result .game-intro-title { font-size: clamp(24px, 6vw, 34px); margin: 4px auto 10px; }
+.cloud-hopper-result .game-intro-who { margin: 6px auto; font: 650 14px/1.35 var(--ui-font); }
+.cloud-hopper-result .cloud-hopper-time {
+  margin: 6px 0; font: 850 clamp(28px, 6vw, 40px)/1.15 var(--ui-font);
+  font-variant-numeric: tabular-nums; color: var(--ui-gold-bright);
+}
+.cloud-hopper-result .cloud-hopper-scores {
+  margin-top: 6px; border-top: 1px solid var(--ui-edge); font-family: var(--ui-font);
+}
+.cloud-hopper-result .cloud-hopper-scores-title { color: #a2e7d9; margin: 8px auto 4px; }
+.cloud-hopper-result :is(.cloud-hopper-personal-best, .cloud-hopper-scores-status) { margin: 3px 0; font-size: 13px; }
+.cloud-hopper-result .actions button { min-width: 0; min-height: 44px; font: 750 14px/1.2 var(--ui-font); letter-spacing: normal; }
+@media (min-height: 560px) {
+  .cloud-hopper-result.cloud-hopper-dq:not(.cloud-hopper-picking) .game-intro-title { display: block; font-size: 25px; margin: 3px auto 5px; }
+  .cloud-hopper-result.cloud-hopper-dq .game-intro-who { display: block; margin-block: 2px; }
+}
+@media (max-width: 520px) {
+  .cloud-hopper-result .actions button { font-size: 13px; }
+  .cloud-hopper-panel.cloud-hopper-result:not(.cloud-hopper-dq) .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -570,6 +570,7 @@
   // plays over (`overIsland`) and the meshes the old one readied for it (`carries`). Between two that swap `together`
   // they go when the next has arrived.
   const depart = (next) => {
+    window.BL.arcadeLive.depart();
     const leaving = active, early = !KEEP_HUB && !together(next);
     if (early) {
       live.clear();
@@ -891,7 +892,7 @@
     // Hold the fully black frame while resumable pure builders run; the old visit keeps its graph and controls.
     if (transition && transition.building) { drawFade(); return; }
     // The panels hold the scene, unless a live session needs it to keep stepping.
-    const panelHolds = helpHeld && !active.runsBehindPanels;
+    const panelHolds = (helpHeld || BL.arcadeLive.browsing && active.id !== "arcade") && !active.runsBehindPanels;
     if (panelHolds) dt = 0;
     if (!transition) holdInput(!!cabinetView.held);
     const sceneDt = cabinetView.held ? 0 : dt;
@@ -917,7 +918,7 @@
       positionDebugNext = now + 100;
       updatePositionDebug(false);
     }
-    if (!helpHeld) agentPlay.update(sceneDt);
+    if (!helpHeld && !BL.arcadeLive.browsing) agentPlay.update(sceneDt);
     updateWorldClock(now);
     // The view is final now: judge the driven heads from it, whatever moved it after the pilot did (pilot.js `settle`).
     if (!transition && firstPlayable) BL.gameplayCapture.prepare(active, sceneCanvas, renderer, activeMeshRigs, dt);
@@ -965,6 +966,7 @@
     active.input.update();
     active.overlay(sceneDt);
     if (!transition && firstPlayable) BL.gameplayCapture.frame(active, sceneCanvas, drawn);
+    if (!transition && firstPlayable) BL.arcadeLive.frame(active, sceneCanvas, game, drawn, now, openIntro());
     cabinetView.afterDraw();
     if (fade > 0 || transition && transition.instant && !transition.ready) drawFade();
   };
@@ -1061,6 +1063,13 @@
       e.stopImmediatePropagation();
       if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
         e.preventDefault();
+        // Dismissing the hockey card commits a seat. Escape leaves the
+        // table, and a pending or already confirmed seat cannot start again.
+        if (intro.dataset.intro === "hockey") {
+          const ready = intro.querySelector(".game-intro-go");
+          if (e.key === "Escape" || ready.hidden) { intro.querySelector('[data-action="leave"]').click(); return; }
+          if (ready.disabled || e.repeat) return;
+        }
         intro.hidden = true;
       }
       return;
@@ -1565,6 +1574,7 @@
     window.__ooga = ooga;
   }
   const destroy = () => {
+    window.BL.arcadeLive.dispose();
     cabinetView.dispose();
     arrival.stop();
     pulse.clear();

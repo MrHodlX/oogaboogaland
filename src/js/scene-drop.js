@@ -10,7 +10,8 @@
 // (`game.recordJump`, `game.state.drop.jumps`), so every jump has its own shape while staying flyable by
 // construction.
 //
-// Rings through the middle (`BULL`) are bullseyes and all eight a clean sweep; a miss within `NEAR_MISS`
+// Every other hoop offers a teal side loop to recover a miss or bank one save. The middle (`BULL`)
+// pays more immediately. Completing all eight earns the sweep. A miss within `NEAR_MISS`
 // says by how much. The next two rings are lit and the rest dim, and a `marker` hoop sits on the next
 // ring's plane where the fall is heading. Accuracy is to the nearer of the target and the pile's middle;
 // a canopy touchdown under `SOFT_SINK` and a pull under `LOW_PULL` pay bonuses; results say the distance
@@ -46,9 +47,11 @@
   // The dogleg's size, side and the pitch of the reference fall are drawn per jump, so every course has its own shape.
   const RING_COUNT = 8, RING_TOP = 300, RING_BOTTOM = 118, RING_STEP = (RING_TOP - RING_BOTTOM) / (RING_COUNT - 1), RING_R0 = 8, RING_R1 = 5, RING_WANDER = 3, TARGET_R = 11, AUTOPILOT = { pitch: [0.4, 0.6], yaw: 1.5, settle: 30, dogleg: [10, 24], doglegFrom: 250, doglegTo: 170 };
   // Off the island the fall is lost once it drops past LOST_Y; crashes and landings hold before the results.
+  const RING_LEGS = Array.from({ length: RING_COUNT }, (_, i) => `Ring ${i + 1} of ${RING_COUNT}`);
   const PULL_ALT = 90, LOST_Y = -8, LANDED_T = 1.9, LOST_T = 1.8;
   // BULL is the share of a ring's radius that counts as its middle; SOFT_SINK the sink under the canopy that lands softly; LOW_PULL the altitude a late pull is paid under.
   const SCORE = { ring: 100, bullseye: 150, sweep: 200, land: 500, landRadius: 10, stand: 200, stumble: 50, soft: 100, lowPull: 100, banana: 300 };
+  const LOOP_R = 0.245, LOOP_OFFSET = 0.66;
   const BULL = 0.4, SOFT_SINK = 3.5, LOW_PULL = 60, NEAR_MISS = 3;
   const STREAKS = 160, STREAK_BOX = 18, STREAK_MIN = 9;
   const CLOUD_HIGH = 36, CLOUD_LOW = 14;
@@ -220,20 +223,35 @@
     }
     for (const ring of rings) {
       setVec(ring.node.position, ring.x, ring.y, ring.z);
+      if (ring.loop) {
+        const r = LOOP_R * ring.r;
+        setVec(ring.loop.position, ring.x + ring.side * LOOP_OFFSET * ring.r, ring.y, ring.z);
+        setVec(ring.loop.scale, r, r, r);
+      }
       setVec(ring.node.scale, ring.r, ring.r, ring.r);
     }
     diver.hide();
   };
+  let spare = false;
   const resetRings = () => {
+    spare = false;
     for (const ring of rings) {
       ring.hit = false;
+      if (ring.loop) ring.loop.visible = ring.node.visible;
       ring.node.glow = 1;
       setVec(ring.node.scale, ring.r, ring.r, ring.r);
     }
   };
   let ringIndex = 0;
-  // Through the middle is a bullseye; all eight is a clean sweep on top.
-  const hitRing = (ring, i, d2) => {
+  const loopOpen = i => !spare && (i < RING_COUNT - 1 || ringsHit < ringIndex || i > ringIndex);
+  const inLoop = (ring, x, z) => ring.loop && loopOpen(ringIndex) && (x - ring.loop.position.x) ** 2 + (z - ring.z) ** 2 < (ring.r * LOOP_R) ** 2;
+  // One slot. Redeem immediately for an earlier miss, otherwise save the next miss.
+  // A restored ring earns base points only. It never counts twice or earns a bullseye.
+  const hitRing = (ring, i, d2, loop, saved) => {
+    const recovered = loop && ringsHit < i;
+    if (saved) spare = false;
+    if (recovered) { ringsHit++; score += SCORE.ring; }
+    else if (loop) spare = true;
     ring.hit = true;
     ring.node.glow = 0.2;
     ringsHit++;
@@ -241,7 +259,7 @@
     score += bull ? SCORE.bullseye : SCORE.ring;
     fx.burst(ring.x, ring.y, ring.z, bull ? 22 : 14, CONFETTI, bull ? 3.6 : 3);
     audio.cues.ring();
-    dhud.center(bull ? "BULLSEYE" : `+${SCORE.ring}`, 700);
+    dhud.center(saved ? "SAVED" : recovered ? "RING RESTORED" : loop ? "SAVE BANKED" : bull ? "BULLSEYE" : `+${SCORE.ring}`, 700);
     if (ringsHit === RING_COUNT) {
       score += SCORE.sweep;
       dhud.notice(`clean sweep · +${SCORE.sweep}`, 1600);
@@ -263,13 +281,15 @@
       const t = (pp.y - ring.y) / Math.max(1e-6, pp.y - p.y);
       const qx = pp.x + (p.x - pp.x) * t, qz = pp.z + (p.z - pp.z) * t;
       const d2 = (qx - ring.x) ** 2 + (qz - ring.z) ** 2;
-      if (d2 < ring.r * ring.r) hitRing(ring, ringIndex, d2);
+      const missed = d2 >= ring.r * ring.r;
+      if (!missed || spare) hitRing(ring, ringIndex, d2, inLoop(ring, qx, qz), missed);
       else {
         audio.cues.miss();
         setVec(ring.node.scale, ring.r, ring.r, ring.r);
         const by = Math.sqrt(d2) - ring.r;
         if (by < NEAR_MISS) dhud.notice(`missed by ${by.toFixed(1)}`, 1200);
       }
+      if (ring.loop) ring.loop.visible = false;
       ringIndex++;
     }
   };
@@ -330,7 +350,7 @@
     hud.setAct("Jump!");
     hud.setSubtitle("Ooga Drop · climbing");
     hud.hint("", 0);
-    dhud.notice(COARSE ? "hold Jump! to hurry the climb" : "hold Space to hurry the climb", 2600);
+    dhud.notice("", 1);
     fx.say(diver.cave, "Ooga fly!", 1.6);
   };
   const jump = () => {
@@ -693,15 +713,18 @@
       }
       if (open && !jumpOpen) {
         dhud.center("JUMP", 0);
-        dhud.notice(COARSE ? "Jump!" : "Space · jump", 0);
+        dhud.notice("", 1);
         audio.cues.mark();
         fx.say(diver.cave, "Now! Ooga now!", 1.4);
       } else if (!open && jumpOpen) {
         callStage = 0;
         dhud.center("", 0);
-        dhud.notice(COARSE ? "Round again · hold Jump! to hurry" : "Round again · hold Space to hurry", 3000);
       }
       jumpOpen = open;
+      const first = s.t < jumpT;
+      dhud.route(open ? "Jump now" : first ? "Climbing" : "Next pass",
+        open ? COARSE ? "Tap Jump" : "Press Space" : callStage ? "Get ready" : COARSE ? "Hold Jump to hurry" : "Hold Space to hurry",
+        open ? 1 : first ? s.t / jumpT : 1 - left / (2 * Math.PI));
       // A Space still held from hurrying the climb counts as the jump press.
       if (jumpOpen && a.up > 0) jump();
     } else if (phase === "air") {
@@ -710,7 +733,7 @@
       if (!pulled && s.phase === "free" && s.p.y < PULL_ALT) {
         pulled = true;
         dhud.center("PULL", 0);
-        dhud.notice(COARSE ? "tap Pull!" : "Space · chute", 0);
+        dhud.notice("", 1);
       }
       if (s.phase === "canopy") dhud.setChute(s.flaring ? "flare" : "canopy");
     } else if (phase === "down" || phase === "lost") {
@@ -739,6 +762,10 @@
         setVec(ring.node.scale, k, k, k);
       }
       for (let i = 0; i < RING_COUNT; i++) if (!rings[i].hit) rings[i].node.glow = i <= ringIndex + 1 ? 1 : 0.45;
+      // Hide redundant loops when the spare is filled or there is nothing left to save.
+      for (let j = ringIndex; j < RING_COUNT; j++) {
+        if (rings[j].loop) rings[j].loop.visible = loopOpen(j);
+      }
       if (s.v.y < -0.5) {
         const t = (s.p.y - ring.y) / -s.v.y;
         setVec(marker.position, s.p.x + s.v.x * t, ring.y + 0.05, s.p.z + s.v.z * t);
@@ -763,6 +790,20 @@
       dhud.setAlt(s.p.y - diver.FOOT - (ground === -Infinity ? 0 : Math.max(0, ground)));
       dhud.setSpeed(Math.max(0, -s.v.y));
       dhud.setRings(ringsHit, RING_COUNT);
+      if (phase !== "air") dhud.route(phase === "down" ? "Touchdown" : "Missed", "Scoring the dive", 1);
+      else if (s.phase === "canopy") dhud.route("Landing", s.flaring ? "Flare held" : "Steer to the target", 1 - s.p.y / PULL_ALT);
+      else if (pulled) dhud.route("Open chute", COARSE ? "Tap Pull" : "Press Space", 1);
+      else if (ringIndex >= RING_COUNT) dhud.route("Final approach", "Prepare to pull", 1);
+      else {
+        const ring = rings[ringIndex], p = marker.position;
+        const linedUp = marker.visible && Math.hypot(p.x - ring.x, p.z - ring.z) <= ring.r;
+        const rescue = ring.loop?.visible && ringsHit < ringIndex;
+        let action = linedUp ? "On course" : "Steer the marker inside";
+        if (spare) action = "Save ready";
+        else if (marker.visible && inLoop(ring, p.x, p.z)) action = rescue ? "Restore lined up" : "Save lined up";
+        else if (ring.loop?.visible) action = rescue ? "Teal restores a ring" : "Teal banks a save";
+        dhud.route(RING_LEGS[ringIndex], action, ringIndex / RING_COUNT);
+      }
       dhud.setTime(flightTime * 1000);
     } else if (phase === "climb") {
       dhud.setAlt(planeState.alt);
@@ -887,7 +928,8 @@
     place(createNode({ position: { x: signX, y: island.surfaceAt(signX, signZ), z: signZ }, rotation: { x: 0, y: roof.ry, z: 0 }, geometry: dropModels.roofSign() }));
     for (let i = 0; i < RING_COUNT; i++) {
       const node = place(createNode({ geometry: dropModels.hoop() }));
-      rings.push({ node, x: 0, y: 0, z: 0, r: 1, hit: false });
+      const loop = i & 1 ? place(createNode({ geometry: dropModels.rescueHoop() })) : null;
+      rings.push({ node, loop, side: i & 2 ? -1 : 1, x: 0, y: 0, z: 0, r: 1, hit: false });
     }
     const targetNode = place(createNode({ geometry: dropModels.target() }));
     marker = place(createNode({ geometry: dropModels.hoop(), scale: { x: MARKER_SCALE, y: MARKER_SCALE, z: MARKER_SCALE }, glow: 1.8, visible: false }));
@@ -904,7 +946,7 @@
     buildDiver();
     if (diver) layCourse(game.state.drop.jumps);
     else {
-      for (const ring of rings) ring.node.visible = false;
+      for (const ring of rings) { ring.node.visible = false; if (ring.loop) ring.loop.visible = false; }
       targetNode.visible = false;
     }
     // The Agent waits beside the landing target.
@@ -1086,6 +1128,10 @@
     return { visibleNodes: nodes, allNodes: all(root), tweens: tweenCount(), targets: input.targetCount, ...fx.stats(), phase, rings: ringsHit, streaks: streaks.node.instanceCount };
   };
   const dropScene = BL.deferred.scene("drop", {
+    get arcadeShow() { return phase !== "board" && phase !== "results" ? "drop" : null; },
+    get arcadeSetup() { return phase === "board" ? "drop" : null; },
+    arcadeEnd() { go(home); },
+    get arcadeScore() { return score; },
     id: "drop", padContext: "drop", renderOpts: RENDER_OPTS, root: null, camera: null, input: null, debug: null, agent: null, agentControls: null,
     // The bare island is the cold visit's largest build, sliced behind the black hold; enter then adopts the completed,
     // scene-owned cache entry.

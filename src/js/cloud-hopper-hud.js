@@ -199,7 +199,19 @@
     const instructions = node("div", "cloud-hopper-brief"), instructionLines = node("div");
     briefLines.append(title); brief.append(briefLines);
     instructionLines.append(help); instructions.append(instructionLines);
-    hud.append(name, timer, brief, record, instructions);
+    const pace = node("div", "cloud-hopper-pace"), distance = node("b", ""), action = node("span", ""), rail = node("i", ""), fill = node("i", "");
+    rail.append(fill); pace.append(action, distance, rail);
+    hud.append(name, timer, brief, pace, record, instructions);
+    let lastPercent = -1, lastAction = "";
+    const courseStatus = (fraction, motion) => {
+      const percent = Math.min(99, Math.floor(fraction * 100));
+      if (lastPercent !== percent) {
+        distance.textContent = `${percent}% across`;
+        fill.style.transform = `scaleX(${percent / 100})`;
+        lastPercent = percent;
+      }
+      if (lastAction !== motion) { action.textContent = motion; lastAction = motion; }
+    };
     scoresPanel.append(scoresTitle, scoresStatus, scoresList, uploads, personalBest);
     actions.append(back, next, play, cabinetScores, select, exit);
     panel.append(glow, kicker, panelTitle, goal, levels, introArt, guideArt, resultArt, panelHelp, resultTime, scoresPanel, actions);
@@ -459,6 +471,7 @@
       if (on) pickedFrom = selected;
       else if (selected !== pickedFrom) onSelect?.(pickedFrom);
       panel.classList.toggle("cloud-hopper-picking", on);
+      kicker.textContent = on ? "Choose a level" : phase === "won" ? "Level complete" : "Run over";
       const ended = phase === "won" || phase === "dq";
       // The level just played names the result; choosing another, the line says what the race is, as the intro's does.
       goal.textContent = on ? COPY.intro[0] : `Level ${pickedFrom} · ${LEVELS[pickedFrom - 1].name}`;
@@ -470,6 +483,7 @@
       select.hidden = on || !ended;
       next.hidden = !nextOpen();
       play.classList.toggle("game-intro-go", on || !nextOpen());
+      play.dataset.role = on || !nextOpen() ? "go" : "back";
       play.disabled = false;
       exit.textContent = on ? "Back" : "Return to arcade"; exit.dataset.role = on ? "back" : "leave";
       showScores(localScores, localLatest);
@@ -499,6 +513,7 @@
       cabinetScores.dataset.role = "choose"; cabinetScores.textContent = "Leaderboard"; cabinetScores.setAttribute("aria-expanded", "false");
       const copy = to === "dq" && dqKind === "tornado" ? COPY.swept : COPY[to], intro = to === "intro", briefing = to === "briefing";
       panel.classList.toggle("cloud-hopper-dq", to === "dq");
+      panel.classList.toggle("cloud-hopper-result", ended);
       panel.classList.toggle("cloud-hopper-intro", intro);
       panel.classList.toggle("cloud-hopper-guide", briefing);
       title.textContent = copy[0];
@@ -516,7 +531,7 @@
         // Equal times follow the earlier record, so only a new leader gets
         // the best-time illustration; the first clean finish sets that mark.
         const best = to === "won" && !!latest && latest.run === scores[0]?.run;
-        kicker.textContent = "Ooga Arcade";
+        kicker.textContent = to === "won" ? "Level complete" : to === "dq" ? "Run over" : "Ooga Arcade";
         if (letterSign) letterSign(panelTitle, "CLOUD HOPPER");
         else panelTitle.textContent = "CLOUD HOPPER";
         goal.textContent = ended ? `Level ${selected} · ${LEVELS[selected - 1].name}` : copy[0];
@@ -547,6 +562,7 @@
         next.hidden = !nextOpen();
         select.hidden = !ended;
         play.classList.toggle("game-intro-go", !nextOpen());
+        play.dataset.role = nextOpen() ? "back" : "go";
         if (intro) paintLevels();
         if (briefing) { guideIndex = 0; showGuide(); }
         if (!panel.open) {
@@ -611,7 +627,7 @@
       gustCue.dataset.state = state; gustCue.dataset.from = fromLeft ? "left" : "right";
       shownGust = state; shownFrom = fromLeft;
     };
-    return { show, update, setHighscores, setHighscoreStatus, setSubmissions, setReplayState, setLevels, setRunner, setGuide, setPowers, setGust, setDq, hide, dispose, get frameY() { return frameY; } };
+    return { show, update, courseStatus, setHighscores, setHighscoreStatus, setSubmissions, setReplayState, setLevels, setRunner, setGuide, setPowers, setGust, setDq, hide, dispose, get frameY() { return frameY; } };
   };
   BL.cloudHopperHud = { create };
 })();

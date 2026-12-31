@@ -1623,6 +1623,11 @@
     else if (action === "mine-pack") buy("pack", -1);
     else if (action === "mine-mode") setMode(!s.pool);
     else if (action === "mine-crack") crackNearest();
+    else if ((action === "mine-bank" || action === "mine-drill") && phase === "run" && s.vein >= 3 && !s.paused) {
+      const reward = sim.workVein(action === "mine-drill");
+      audio.cue(reward ? "crack" : "deny");
+      hud.toast(reward < 0 ? "Double! Bank now or drill the narrow seam." : reward ? `Banked ${money(reward)} bananas` : "Seam lost. You kept your rock earnings.");
+    }
     else if (action === "mine-loan") loan();
     else if (action === "mine-contract") contract();
     else if (action === "mine-curtail") {
@@ -1886,6 +1891,7 @@
       for (const lamp of lampNodes) lamp.glow = dark() ? 0.15 : dip;
       if (halvingDim <= 0) lightTimer = 0;
     }
+    mhud.setVein(s, sim);
     hudTimer -= dt;
     if (hudTimer <= 0) {
       hudTimer = 0.2;
@@ -2400,6 +2406,10 @@
       return { title: "Ooga Mine", rows };
     },
     controlsHelpHold() { pilot.controls.reset(); },
+    get arcadeShow() { return phase === "run" ? "mine" : null; },
+    arcadeEnd() { go(home); },
+    arcadeEndNote: "Your mine will be saved. Come back to resume this shift.",
+    get arcadeScore() { return s.minedSats; },
     get cabinetMenu() { return phase === "intro"; },
     id: "mine", padContext: "mine", enter, update, overlay, onDonation, onKey, renderOpts: RENDER_OPTS,
     leave, stats, liveGeometry,

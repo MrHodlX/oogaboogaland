@@ -807,7 +807,10 @@
   }));
   const banana = () => createNode({ geometry: bananaGeometry() });
   const magazineBananaGeometry = cached(() => {
-    const source = bananaGeometry();
+    // On a return visit the carried banana can outlive the magazine. Give the
+    // cropped mesh its own faces without materialising the original's face cache.
+    const banana = bananaGeometry(), C = BL.compactGeometry;
+    const source = C?.storageOf(banana) ? C.unpack(banana) : banana;
     // Crop the hidden ends of each oversized indicator so a lower row cannot
     // stick past the magazine's narrower curve above it.
     return characterGeometry({ ...source, verts: source.verts.map((v, i) => i % 3 === 0 ? Math.max(-0.3, Math.min(0.3, v)) : i % 3 === 1 ? Math.min(0.25, v) : v) });
