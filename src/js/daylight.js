@@ -264,12 +264,13 @@
     const baseDay = clamp(Number.isFinite(day) ? Math.round(day) : localDay(now), 1, 366);
     const running = !fixed && (daylen > 0 || !pinned);
     const rate = daylen > 0 ? 24 / daylen : 1 / 3600;
-    const start = performance.now();
+    // The system clock, as the footer's: performance.now() stands still while a computer sleeps.
+    const start = Date.now();
     const baseMs = !fixed && !pinned && !Number.isFinite(day) ? now.getTime()
       : new Date(now.getFullYear(), 0, baseDay).getTime() + baseHour * 3600000;
     const state = { hour: baseHour, continuousDay: baseDay - 1 + baseHour / 24, dayOfYear: baseDay, utcMs: baseMs, read: null };
     state.read = () => {
-      const elapsed = running ? (performance.now() - start) * 0.001 * rate : 0;
+      const elapsed = running ? (Date.now() - start) * 0.001 * rate : 0;
       const hours = baseHour + elapsed;
       state.hour = running ? wrap(hours, 24) : baseHour;
       state.continuousDay = baseDay - 1 + hours / 24;

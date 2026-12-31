@@ -8458,6 +8458,19 @@ const feedLifecycleChecks = async () => {
     window.BL.oogatronLive.dispose(); window.BL.repoFeed.dispose(); window.BL.chain.dispose(); window.BL.mempool.dispose();
   }
 };
+// Regression: the sky kept its own time with performance.now(), which stands still while a computer sleeps, so an island
+// opened at noon and woken at midnight stayed in daylight under a footer that read midnight.
+const skyClockChecks = async () => {
+  let now = new Date(2026, 11, 31, 14).getTime();
+  class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const context = { window: {}, Date: Clock, performance: { now: () => 1000 } };
+  for (const name of ["math", "daylight"]) runInNewContext(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
+  const clock = context.window.BL.daylight.createClock({ now: new Clock() }), frozen = context.window.BL.daylight.createClock({ time: "1200" });
+  const opened = clock.read();
+  now += 9.5 * 3600000;
+  const woken = clock.read(), held = frozen.read();
+  record("sky clock: the island's hour is the footer's after the computer has slept, and a frozen clock stays put", opened === 14 && Math.abs(woken - 23.5) < 1e-6 && held === 12, JSON.stringify({ opened, woken, held }));
+};
 // The chain snapshot in Node: real payload shapes from both providers, one code path, no sockets.
 const chainSnapshotChecks = async () => {
   const source = await readFile(new URL("../src/js/chain.js", import.meta.url), "utf8"), math = await readFile(new URL("../src/js/math.js", import.meta.url), "utf8");
@@ -8484,6 +8497,29 @@ const chainSnapshotChecks = async () => {
     for(let j=1;j<=154;j++)chain.noteHeaders([h(109+j,20+j,19+j)],"socket");
     record("chain: the Genesis display seeds quietly, joins its parent once, reconciles gaps and replacement tips and bounds its archive",
       quiet && joined && raced && duplicate && fork && gap && s.headers.length===153 && s.headers.at(-1).height===111);
+  }
+  // Regression: a tab shown again called the block from before it was hidden the latest until the next minute's poll, and
+  // a REST reply behind the socket took a new block's height back.
+  {
+    let feed = null;
+    const mempool = { state: { height: 0, tipHash: "", connected: true, lastAt: 0 }, subscribe(fn) { feed = fn; return () => {}; } };
+    const page = { window: { setTimeout() { return 1; }, clearTimeout() {}, BL: { mempool } }, location: { protocol: "https:", search: "" }, document: { visibilityState: "visible" },
+      fetch: () => new Promise(() => {}), AbortSignal: { timeout() {} }, sessionStorage: { getItem: () => null, setItem() {} }, WebSocket: class { close() {} } };
+    runInNewContext(math, page); runInNewContext(source, page);
+    const c = page.window.BL.chain, t = c.snapshot, id = n => n.toString(16).padStart(64, "0");
+    const rows = top => Array.from({ length: 7 }, (_, i) => ({ height: top - i, id: id(top - i), previousblockhash: id(top - i - 1), timestamp: 1700000000 + (top - i) * 600, tx_count: top - i }));
+    const seen = top => { mempool.state.height = top; mempool.state.tipHash = id(top); };
+    c.start();
+    c.readBlocks(rows(100));
+    seen(118); c.noteHeaders(rows(118), "baseline"); feed({ type: "stats", vsize: 1e6, count: 1 });
+    const back = t.height === 118 && t.tipHash === id(118) && t.lastBlockAt === (1700000000 + 118 * 600) * 1000 && t.lastTxCount === 118 && t.lastSize === 0;
+    seen(119); c.noteHeaders(rows(119).slice(0, 1), "socket"); feed({ type: "block", height: 119, txCount: 119 });
+    c.readBlocks(rows(118));
+    const held = t.height === 119 && t.tipHash === id(119);
+    c.readBlocks(rows(119));
+    const agreed = t.height === 119 && t.lastBlockAt === (1700000000 + 119 * 600) * 1000;
+    c.dispose();
+    record("chain: a tab shown again has the socket's tip at once, and a reply behind the socket never takes the height back", back && held && agreed, JSON.stringify({ back, held, agreed, height: t.height }));
   }
   // `/mempool` comes back byte-identical from mempool.space and from Esplora, so one reader serves both.
   const backlog = { count: 82783, vsize: 41199227, total_fee: 9242709, fee_histogram: [[6.042857, 50420], [4.227918, 53978], [2.0204725, 60149], [1.0109185, 57072], [0.3063063, 51000]] };
@@ -73013,7 +73049,7 @@ const unitChecks = async () => {
   const clearance = claimClearanceProof();
   record("hub footprint clearance: conservative rejection preserves circular boundaries, live reservations and exceptional numbers", clearance.failures === 0 && clearance.cases >= 4000, JSON.stringify(clearance));
   await unitPart("hopper", BL);
-  await deferredLoadingChecks(); await doorReadyChecks(); await propSyncChecks(); await hudNoticeChecks(); await characterChecks(); await contributorActivityChecks(); await mempoolFeedChecks(); await oogatronReplayChecks(); await mirrorRippleChecks(); await unitPart("sky", BL); await debugActivityStatusChecks(); await soloDebugChecks(); await adaptiveQualityChecks(); await chainSnapshotChecks(); await dsbSharedDataChecks(); await dsbRecordingChecks(); await timechainDataChecks(); await timechainCurveChecks(); await timechainRoomChecks(); await genesisVoiceChecks(); await genesisShowChecks(); await partyRadioChecks(); await timechainBlockChecks(); await environmentSoundChecks(); await weatherStepChecks(); await hammockChecks(); await poolLayoutChecks(); await unitPart("games", BL); await highscoreClientChecks(); await ghostHuntChecks(); await donationClientChecks(); await donationResumeCheck(); await poolWildlifeChecks(); await totemFeedChecks(); await unitPart("raid", BL);
+  await deferredLoadingChecks(); await doorReadyChecks(); await propSyncChecks(); await hudNoticeChecks(); await characterChecks(); await contributorActivityChecks(); await mempoolFeedChecks(); await oogatronReplayChecks(); await mirrorRippleChecks(); await unitPart("sky", BL); await debugActivityStatusChecks(); await soloDebugChecks(); await adaptiveQualityChecks(); await chainSnapshotChecks(); await skyClockChecks(); await dsbSharedDataChecks(); await dsbRecordingChecks(); await timechainDataChecks(); await timechainCurveChecks(); await timechainRoomChecks(); await genesisVoiceChecks(); await genesisShowChecks(); await partyRadioChecks(); await timechainBlockChecks(); await environmentSoundChecks(); await weatherStepChecks(); await hammockChecks(); await poolLayoutChecks(); await unitPart("games", BL); await highscoreClientChecks(); await ghostHuntChecks(); await donationClientChecks(); await donationResumeCheck(); await poolWildlifeChecks(); await totemFeedChecks(); await unitPart("raid", BL);
 
   // Scene state built directly instead of booted; seed 1 matches scene-hub.js.
   // Sealed cave guides need the hub's seal nodes, so probes reading them stay in the browser tier.
