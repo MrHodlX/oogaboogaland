@@ -8,8 +8,8 @@
 // view, birds drawn on the overlay), and both read how it ended in large letters.
 // Stray more than RADIUS from the flag for OUT_MS and you forfeit; Yield gives up.
 // `create` once a hub visit: `update(dt)` each frame after the crew, `draw(ctx, project)` in the overlay after the
-// nameplates, `shot(cave, from, to)` and `swing(cave, charge)` from the crew's hooks, `tap(ray)` for a click in the
-// world, `dispose` when the visit ends or is kept.
+// nameplates, `shot(cave, from, to)` and `swing(cave, charge)` from the crew's hooks, `tap` for the player card
+// (also available on the crew's offline Oogas), `dispose` when the visit ends or is kept.
 (() => {
   "use strict";
   const BL = window.BL;
@@ -113,7 +113,8 @@
     const challengeButton = targetBox.querySelector('[data-duel="challenge"]');
     const challengeLabel = targetBox.querySelector('[data-duel="challenge"] span'), face = targetBox.querySelector(".duel-face");
     const zap = targetBox.querySelector('[data-duel="zap"]'), mute = targetBox.querySelector('[data-duel="mute"]');
-    const profileButton = targetBox.querySelector('[data-duel="profile"]'), volumeValue = targetBox.querySelector("output");
+    const profileButton = targetBox.querySelector('[data-duel="profile"]'), volumeRow = targetBox.querySelector(".duel-volume");
+    const volumeValue = targetBox.querySelector("output");
     // Flags, one a duel under way anywhere on the island, from a fixed pool sharing two geometries.
     const flags = Array.from({ length: FLAG_MAX }, () => {
       const node = createNode({ visible: false, sightHidden: true, geometry: flagParts().pole });
@@ -149,7 +150,8 @@
     // Bind the shortcuts to the account, as Online Oogas does. A delayed profile reply belongs only
     // to this selection, even when the visitor picks the same player again after clearing it.
     let card = null;
-    const currentTarget = () => card && card.player === net.remotes.get(target) && card.login === card.player.login;
+    const currentTarget = () => card && (card.cave ? crew.cavemen.get(card.handle) === card.cave
+      : card.player === net.remotes.get(target) && card.login === card.player.login);
     const paintVoice = () => {
       const muted = BL.voice.mutedLocally(target), percent = Math.round(BL.voice.volumeOf(target) * 100), name = nameOf(target);
       if (card.muted === muted && card.percent === percent && card.name === name) return;
@@ -171,26 +173,15 @@
         paintVoice();
       }
     };
-    const bindTarget = (player) => {
-      if (card) {
-        card.request.abort();
-        card.volume.remove();
-        card.stopVoice(); card.stopRoster();
-        BL.profileIsland.dialog.closeTips();
-        card = null;
-      }
-      zap.hidden = true;
-      if (!player) return;
-      const login = player.login, own = net.characterOf(login, player.id);
-      // A login can spell a different account's reserved character handle.
-      const handle = own?.handle || (BL.characters.get(login) ? null : login);
-      const request = new AbortController();
+    const bindVoice = (player, request) => {
       // A drag in progress must not carry over when another finger selects a different Ooga.
       const volume = document.createElement("input");
       volume.type = "range"; volume.id = "duel-volume";
       volume.min = "0"; volume.max = String(BL.voice.VOLUME_MAX * 100); volume.step = "5";
       volumeValue.before(volume);
-      card = { player, login, handle, request, volume, tips: null, stopVoice: BL.voice.subscribe(paintVoice), stopRoster: net.subscribeRoster(refreshTarget) };
+      card.volume = volume;
+      card.stopVoice = BL.voice.subscribe(paintVoice);
+      card.stopRoster = net.subscribeRoster(refreshTarget);
       const release = () => volume.blur();
       volume.addEventListener("pointerup", release, { signal: request.signal });
       volume.addEventListener("pointercancel", release, { signal: request.signal });
@@ -200,12 +191,33 @@
         // Keep the thumb at the saved level if the local preference list is full.
         if (volume.valueAsNumber !== card.percent) volume.valueAsNumber = card.percent;
       }, { signal: request.signal });
-      const body = remotes.body(player.id);
-      face.hidden = !body || player.bodyKind !== "ooga";
-      if (!face.hidden) BL.hud.renderFaceIcon(face, body, null, 72);
-      targetName.textContent = nameOf(target);
-      targetName.title = "@" + (handle || login);
       paintVoice();
+    };
+    const bindTarget = (player, cave) => {
+      if (card) {
+        card.request.abort();
+        if (card.player) {
+          card.volume.remove();
+          card.stopVoice(); card.stopRoster();
+        }
+        BL.profileIsland.dialog.closeTips();
+        card = null;
+      }
+      zap.hidden = true;
+      if (!player && !cave) return;
+      const login = player?.login, own = player && net.characterOf(login, player.id);
+      // A live login can spell a different account's reserved character handle.
+      const handle = cave ? cave.traits.name : own?.handle || (BL.characters.get(login) ? null : login);
+      const request = new AbortController();
+      card = { player, cave, login, handle, request, tips: null };
+      const body = cave || remotes.body(player.id);
+      face.hidden = !body || !cave && player.bodyKind !== "ooga";
+      if (!face.hidden) BL.hud.renderFaceIcon(face, body, null, 72);
+      targetName.textContent = cave ? cave.traits.display : nameOf(target);
+      targetName.title = "@" + (handle || login);
+      volumeRow.hidden = !player;
+      challengeButton.hidden = !player || !net.state.duel;
+      if (player) bindVoice(player, request);
       profileButton.hidden = !handle;
       if (!handle) return;
       BL.profileIsland.tipAddresses(handle, request.signal).then(tips => {
@@ -215,13 +227,14 @@
         zap.hidden = false;
       });
     };
-    const showTarget = () => {
-      const player = target && !mine && net.state.duel ? net.remotes.get(target) : undefined;
-      if (card?.player !== player) bindTarget(player);
-      targetBox.hidden = !player;
-      if (!player) return;
-      challengeLabel.textContent = challenging === target ? "Sent…" : "Duel";
-      challengeButton.disabled = challenging === target;
+    const showTarget = (cave) => {
+      const player = target && !mine ? net.remotes.get(target) : undefined;
+      if (card?.player !== player || card?.cave !== cave) bindTarget(player, cave);
+      targetBox.hidden = !card;
+      if (player) {
+        challengeLabel.textContent = challenging === target ? "Sent…" : "Duel";
+        challengeButton.disabled = challenging === target;
+      }
       BL.hud.placeMic();
     };
     const showInvite = () => {
@@ -438,7 +451,7 @@
       }
       if (op === "challenging" && Number.isSafeInteger(msg.to)) {
         challenging = msg.to; if (quiet === msg.to) quiet = 0;
-        showTarget();
+        if (target) showTarget();
         BL.hud.toast(`You challenged ${nameOf(msg.to)} to a duel`);
         return;
       }
@@ -446,12 +459,12 @@
         if (msg.to === challenging) challenging = 0;
         // A blow that could not become a challenge (too far, someone busy) passes without a word.
         if (msg.to === quiet) { quiet = 0; if (target === msg.to) select(0); return; }
-        showTarget();
+        if (target) showTarget();
         BL.hud.toast(REFUSED[msg.reason] || "The duel was refused");
         return;
       }
       if (op === "declined" && msg.from === challenging) {
-        challenging = 0; showTarget();
+        challenging = 0; if (target) showTarget();
         BL.hud.toast(msg.reason === "left" ? `${nameOf(msg.from)} left` : `${nameOf(msg.from)} declined your duel`);
         return;
       }
@@ -490,24 +503,37 @@
       if (e.detail) button.blur();
       const what = button.dataset.duel;
       if (targetBox.contains(button) && !currentTarget()) return select(0);
-      if (what === "challenge") challenge(target);
-      else if (what === "profile" && card.handle) BL.profileOpen(card.handle, { player: target });
+      if (what === "challenge" && card.player) challenge(target);
+      else if (what === "profile" && card.handle) BL.profileOpen(card.handle, card.player ? { player: target } : undefined);
       else if (what === "zap" && card.tips) BL.profileIsland.dialog.openTips(card.tips);
-      else if (what === "mute") BL.voice.muteLocal(target, !BL.voice.mutedLocally(target));
-      else if (what === "clear") { if (challenging) { net.sendDuel("cancel"); challenging = 0; } select(0); }
+      else if (what === "mute" && card.player) BL.voice.muteLocal(target, !BL.voice.mutedLocally(target));
+      else if (what === "clear") { if (challenging && card.player) { net.sendDuel("cancel"); challenging = 0; } select(0); }
       else if (what === "accept") accept();
       else if (what === "decline") decline();
       else if (what === "yield" && mine) net.sendDuel("forfeit");
     };
     document.addEventListener("click", onClick);
 
-    // A click in the world: another player's Ooga under the pointer, nearer than `within`, becomes the target.
-    const tap = (ray, within = Infinity) => {
-      if (!net.state.duel || !remotes.pick(HIT, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, within, clear)) return false;
-      const id = HIT.owner && HIT.owner.id;
-      HIT.node = HIT.owner = null;
-      if (!Number.isSafeInteger(id)) return false;
-      select(id);
+    // A live body in front wins. A crew Ooga has a public handle even without a room or a live owner.
+    const tap = (ray, within = Infinity, cave = null) => {
+      if (remotes.pick(HIT, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, within, clear)) {
+        const id = HIT.owner && HIT.owner.id;
+        HIT.node = HIT.owner = null;
+        if (!Number.isSafeInteger(id)) return false;
+        select(id);
+        return true;
+      }
+      if (!cave || mine || cave.traits.name === net.preferredCharacter()?.handle) return false;
+      // This tap also gives the crew member its usual reply, including 2140data's Add an Ooga prompt.
+      crew.pokeCave(cave);
+      for (const player of net.remotes.values()) {
+        if (net.characterOf(player.login, player.id)?.handle === cave.traits.name) {
+          select(player.id);
+          return true;
+        }
+      }
+      target = 0;
+      showTarget(cave);
       return true;
     };
 
@@ -520,7 +546,7 @@
       provokeAt = performance.now() + PROVOKE_MS;
       if (invite === id) { accept(); return; }
       if (challenging === id) return;
-      if (target && target !== id) select(0);
+      if (card && target !== id) select(0);
       quiet = id; target = id;
       net.sendDuel("challenge", id, "hit");
     };

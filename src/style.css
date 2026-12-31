@@ -10854,8 +10854,7 @@ body:not(.dsb-active):has(#block-occasion[data-shown="occasion"]) #destination-w
 @media (max-height: 540px) and (max-width: 520px) { .destination-map-layout { grid-template-columns: 1fr; } }
 @media (max-width: 380px) { #destination-map-list { grid-template-columns: 1fr; } }
 
-/* Duels (duel.js): the target, a challenge heard and the duel's bars, in one column in the middle of the screen's
-   top, under the visible actions (hud.js `placeMic`). */
+/* The selected Ooga, a challenge heard and the duel's bars share one column (hud.js `placeMic`). */
 .duel-stack {
   position: absolute;
   left: var(--mic-x, 50%);
@@ -10898,6 +10897,10 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px;
 }
 .duel-actions button { flex: 1; min-width: 0; }
+@media (width > 760px) {
+  .duel-actions:has([data-duel="challenge"][hidden]) { width: auto; }
+  .duel-actions:has([data-duel="challenge"][hidden]) button { flex: none; width: 112px; }
+}
 .duel-target svg { flex: none; width: 18px; height: 18px; }
 .duel-target [aria-pressed="false"] .sound-off, .duel-target [aria-pressed="true"] .sound-on { display: none; }
 .duel-volume { flex: none; width: 210px; grid-template-columns: 44px minmax(0, 1fr) 36px; gap: 8px; padding: 0; }

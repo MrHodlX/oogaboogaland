@@ -42,12 +42,13 @@ If loading fails, the visitor can still retry or reload.
   your own room sits with voice and duel controls. Each appears when available. Links, Bitcoin
   tips and Sayings expand independently. Links and tips start open on wider screens. Copy and QR
   are separate actions. The local appearance setting follows the player's collection, before moderation.
-- **Top centre** starts level with the rail, inside the safe area. Music or Room controls comes first,
-  followed by the microphone note, pet control and player or duel controls. Selecting another player's
-  Ooga shows their name, Profile, Duel and a speaker button to mute them for yourself. The slider beside
-  the speaker changes their voice volume for you and shares the setting with their profile. On touch
-  and narrow screens, the speaker, slider and percentage stay together below the actions. Zap sats appears
-  between Profile and Duel when the player's profile lists a valid Bitcoin tip address. The QR dialog
+- **Top centre** starts level with the rail, inside the safe area. Music or Room controls comes first.
+  Selecting another Ooga shows their portrait, name and Profile above the microphone note, even when
+  they're offline. Zap sats appears beside Profile when they publish a valid Bitcoin tip address.
+  Live players also have a speaker button to mute them for yourself, a volume slider shared with
+  their profile and Duel where available. On touch and narrow screens, the speaker, slider and
+  percentage stay together below the actions. Pet control follows the microphone note. Duel invitations
+  and fights without a selected Ooga stay below both. The QR dialog
   keeps the payment choices above the code and the address below it, even in short windows.
   On phones the labelled actions sit below the name and close button. Each line centres where it fits
   between equipment and rail or drops under the controls. On touch screens the optional corner map
@@ -175,8 +176,8 @@ to reveal them while keeping the row below the tabs. Selecting bare ground or a 
 In short landscape windows the list sits beside the map
 with the switches below the map.
 
-Someone else's Ooga or gorilla, tapped, simply stays put: the refusal that it is not the visitor's own goes unsaid
-(`net.unsaid`, checked where `pilot.js`, `clanker-play.js` and the hub would toast it). Every other refusal is still said.
+Trying to take control of someone else's Ooga or gorilla leaves the visitor's own character in place.
+The ownership refusal stays silent (`net.unsaid`). Every other refusal is still said.
 
 ## Menu reference
 
