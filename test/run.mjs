@@ -32877,7 +32877,7 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
   // The header has a signed-in player's Sign out and mic, whose row can wrap and move the music bar down.
   const clash = [], rail = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
   await rail(false);
-  for (const [width, height] of [[390, 844], [390, 664], [320, 640], [375, 600], [360, 560], [320, 510], [844, 340], [667, 375]]) {
+  for (const [width, height] of [[390, 844], [390, 664], [320, 640], [320, 568], [375, 600], [360, 560], [320, 510], [844, 340], [667, 375]]) {
     await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
     await b.sleep(300);
     clash.push(...await b.evaluate(`(async () => {
@@ -32898,11 +32898,14 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
         const words = at("keep-quest-banner"), upright = innerHeight > innerWidth;
         BL.keepArea.banner("Quest updated", "Outpost Island held");
         for (const a of words.getAnimations()) { a.pause(); a.currentTime = 1800; }
+        // Only a skipper's two sets of badges, or a screen as short as 510 px, may leave no room for it.
+        const beside = words.hasAttribute("data-beside");
+        if (upright && !beside && !helm && innerHeight > 510) out.push(innerWidth + "x" + innerHeight + " " + who + ": no room for the banner");
         const lines = [...words.children].map((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); });
         if (lines.some((q) => q.left < 0 || q.right > innerWidth)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner off the screen");
         const badges = [...document.querySelectorAll(".keep-side > *, #keep-ship > *")].filter((el) => el.getClientRects().length);
         if (badges.length < 5) out.push(who + " badges " + badges.length);
-        for (const el of badges) { const q = el.getBoundingClientRect(), meets = (t) => t.width > 0 && q.right > t.left + 1 && q.left < t.right - 1 && q.bottom > t.top + 1 && q.top < t.bottom - 1; if (meets(bar)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the music bar on " + el.id); if (upright && lines.some(meets)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner on " + el.id); if (q.right > name.left && q.left < name.right && q.bottom > name.top && q.top < name.bottom) out.push(innerWidth + "x" + innerHeight + " " + who + ": a place's name on " + el.id); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight || thumbs.some((t) => q.right > t.left && q.left < t.right && q.bottom > t.top && q.top < t.bottom)) out.push(innerWidth + "x" + innerHeight + " " + who + " " + (el.id || el.title)); }
+        for (const el of badges) { const q = el.getBoundingClientRect(), meets = (t) => t.width > 0 && q.right > t.left + 1 && q.left < t.right - 1 && q.bottom > t.top + 1 && q.top < t.bottom - 1; if (innerHeight > 510) for (const other of badges) if (!el.contains(other) && !other.contains(el) && meets(other.getBoundingClientRect())) out.push(innerWidth + "x" + innerHeight + " " + who + ": " + (other.id || other.title) + " on " + (el.id || el.title)); if (meets(bar)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the music bar on " + el.id); if (upright && beside && lines.some(meets)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner on " + el.id); if (q.right > name.left && q.left < name.right && q.bottom > name.top && q.top < name.bottom) out.push(innerWidth + "x" + innerHeight + " " + who + ": a place's name on " + el.id); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight || thumbs.some((t) => q.right > t.left && q.left < t.right && q.bottom > t.top && q.top < t.bottom)) out.push(innerWidth + "x" + innerHeight + " " + who + " " + (el.id || el.title)); }
       }
       for (const id of ["keep-quests-open", "keep-bananas", "keep-level-card", "keep-map-open"]) at("keep-side").append(at(id));
       at("keep-sail-side").hidden = true;

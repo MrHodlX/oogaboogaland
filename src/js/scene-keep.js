@@ -7462,8 +7462,24 @@
     el.textContent = mark ? text.slice(0, -1) : text;
     if (mark) { const sup = document.createElement("span"); sup.className = "keep-mark"; sup.textContent = "®"; el.append(sup); }
   };
+  // On an upright touch screen the badges stand down its sides, as many columns as they need, so the words take the room
+  // between them (`--left`, `--right`), measured as they come. Under `BANNER_ROOM` pixels, as at a ship's helm on the
+  // smallest phones, no word fits there and they keep the middle.
+  const BANNER_ROOM = 110;
+  const besideBadges = (el) => {
+    const width = window.innerWidth;
+    let left = 0, right = 0;
+    if (COARSE && window.innerHeight > width) for (const badge of document.querySelectorAll(".keep-side > *, #keep-ship > *")) {
+      const q = badge.getBoundingClientRect();
+      if (!q.width) continue;
+      if (q.left + q.right < width) left = Math.max(left, q.right); else right = Math.max(right, width - q.left);
+    }
+    el.style.setProperty("--left", `${Math.ceil(left)}px`); el.style.setProperty("--right", `${Math.ceil(right)}px`);
+    el.toggleAttribute("data-beside", left + right > 0 && width - left - right - 20 >= BANNER_ROOM);
+  };
   const banner = (kicker, text, land = false) => {
     const el = document.getElementById("keep-quest-banner"), over = document.getElementById("keep-quest-banner-kicker");
+    besideBadges(el);
     el.dataset.land = String(land);
     over.textContent = kicker; over.hidden = !kicker;
     nameInto(document.getElementById("keep-quest-banner-name"), text);
