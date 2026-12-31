@@ -44,6 +44,49 @@ export const readCoverage = async (db, playerId, now = Date.now()) => {
   return coverageOf(results, now);
 };
 
+// Always add to the original day, even after a short month.
+const anniversary = (date, since, months) => {
+  date.setTime(since);
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + months + 1, 0);
+  const at = date.setUTCDate(Math.min(day, date.getUTCDate()));
+  if (!timestamp(at)) throw new RangeError("Ooga+ term out of range");
+  return at;
+};
+
+// Paid and gift terms reset on the coverage anniversary, including annual terms.
+// Independently eligible hosts without coverage use UTC calendar months.
+export const hostingMonth = (since, now) => {
+  const date = new Date(now);
+  if (since === null) {
+    date.setUTCDate(1);
+    since = date.setUTCHours(0, 0, 0, 0);
+  }
+  const anchor = new Date(since);
+  let n = (date.getUTCFullYear() - anchor.getUTCFullYear()) * 12 + date.getUTCMonth() - anchor.getUTCMonth();
+  if (anniversary(date, since, n) > now) n--;
+  return { start: anniversary(date, since, n), reset: anniversary(date, since, n + 1) };
+};
+
+// A change of grant can move the next boundary earlier. Carried usage clears at
+// the first new boundary at or after its original reset, even if no one starts again.
+export const hostingReset = (since, reset, row) => row?.reset_at > reset
+  ? hostingMonth(since, row.reset_at - 1).reset : reset;
+
+// The private menu can read a snapshot, never the reservation or its identifiers.
+export const readHostingUsage = async (db, id, now, since) => {
+  const { start, reset } = hostingMonth(since, now);
+  const { results } = await db.prepare(`SELECT action, limit_ms, limit_bytes, used_ms, used_bytes, reset_at,
+      CASE WHEN closed = 0 AND stop_at > ?2 THEN stop_at END AS stop
+    FROM ooga_plus_hosting WHERE player_id = ?1 AND period_start <= ?2 AND reset_at > ?3
+      AND action <> 'suite.host' ORDER BY action`).bind(id, now, start).all();
+  return results.map(row => {
+    const ms = row.limit_ms - row.used_ms, bytes = row.limit_bytes - row.used_bytes;
+    return { action: row.action, ms, bytes, resetAt: hostingReset(since, reset, row), stopAt: row.stop,
+      low: ms <= row.limit_ms / 10 || bytes <= row.limit_bytes / 10 };
+  });
+};
+
 const coverageOf = (results, now) => {
   let since = null, paidThrough = null, months = 0;
   const end = new Date(0);
@@ -53,11 +96,7 @@ const coverageOf = (results, now) => {
       months = 0;
     }
     months += term.months;
-    end.setTime(since);
-    const day = end.getUTCDate();
-    end.setUTCMonth(end.getUTCMonth() + months + 1, 0);
-    paidThrough = end.setUTCDate(Math.min(day, end.getUTCDate()));
-    if (!timestamp(paidThrough)) throw new RangeError("Ooga+ term out of range");
+    paidThrough = anniversary(end, since, months);
   }
   const active = paidThrough !== null && now < paidThrough;
   return { active, since: active ? since : null, paidThrough };

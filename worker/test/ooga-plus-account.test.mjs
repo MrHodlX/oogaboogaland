@@ -8,6 +8,7 @@ import { bindTerm, recordTermEvent } from "../src/ooga-plus.js";
 
 const { handleProfiles, profileOps } = await import("../src/profiles.js");
 const { castRows } = await import("../src/chat-public.js");
+const { createHostingMeter } = await import("../src/ooga-plus-hosting.js");
 
 test("contract: only the current island account can read its coverage, never through a stale tab or public surface", async t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url)), SITE_ORIGIN = "https://island.invalid";
@@ -64,6 +65,28 @@ test("contract: only the current island account can read its coverage, never thr
   }
   const free = await (await read(c, other)).json();
   assert.deepEqual(free, { version: 1, id: other, checkedAt: free.checkedAt, active: false, since: null, paidThrough: null });
+  const meter = createHostingMeter({ version: 1, limits: {
+    "chat.host": { slots: 1, ms: 60000, bytes: 100, windowBytes: 100, viewers: 2 },
+  }, clock: () => Date.now() - 1000 });
+  const ctx = { eligible: true, capacity: true, viewers: 1 };
+  const quote = await meter.preview(env, { id, action: "chat.host", session: "only-the-service-knows" }, ctx);
+  const reservation = await meter.reserve(env, quote, ctx);
+  assert.equal(reservation.state, "reserved");
+  assert.ok(!Object.hasOwn(await (await read(a)).json(), "hosting"));
+  env.OOGA_PLUS_USAGE = "1";
+  const personal = await (await read(b)).json();
+  assert.deepEqual(personal.hosting, [{ action: "chat.host", ms: 60000, bytes: 100, resetAt: quote.resetAt,
+    stopAt: reservation.stopAt, low: false }]);
+  assert.deepEqual((await (await read(c, other)).json()).hosting, []);
+  assert.equal((await read(c, id)).status, 409);
+  assert.deepEqual(await publicProfile(), before);
+  assert.deepEqual(await bridge.profile.run(env, { payload: { handle } }), before);
+  assert.ok(!Object.hasOwn(await me(), "hosting"));
+  assert.deepEqual(castRows([{ handle, ...personal }]), castRows([{ handle }]));
+  DB.raw.exec("DROP TABLE ooga_plus_hosting");
+  const missing = await (await read(b)).json();
+  assert.equal(missing.hosting, null);
+  assert.equal(missing.active, true);
   const put = (token, expected, value, headers) => read(token, expected, path,
     { method: "PUT", headers, body: JSON.stringify(value) });
   const share = { visible: true, revision: 0 };

@@ -32,8 +32,9 @@ Deleting the account removes the rows. Only the database sequence survives to pr
 No payment details or public profile fields are stored here. Live retention terms need approval
 before accepting real payments or gifts.
 
-The optional [My Ooga+ panel](ooga-plus.md#my-ooga) reads only the current island
-account’s ID, check time, coverage status, dates and optional sharing preference in a private, uncached response.
+The optional [My Ooga+ panel](ooga-plus.md#my-ooga) reads the current island
+account’s ID, check time, coverage status and dates in a private, uncached response.
+When enabled, the response includes the sharing preference and private hosting summary.
 It saves nothing in browser storage. Where supported, same-origin tabs send only
 a refresh signal on account discovery, a visibility change or sign-out so another
 window can clear old details. The Chat link carries no account or session information.
@@ -48,6 +49,16 @@ also hides the date until eligibility returns. A lapse keeps the choice for the 
 D1 stores the account ID, choice and revision in `ooga_plus_visibility` until
 account deletion. Keeping the revision after opt-out prevents an older window
 from making it public again.
+
+The [hosting meter](ooga-plus.md#reserving-hosting) currently uses only synthetic
+accounts. D1 keeps the current period, time and outbound byte totals and limits,
+the latest reservation's opaque session, lease and retry references, deadlines, aggregate
+audience size and delivery counters. The next window replaces the previous one.
+Each account has at most one row per action. Deleting the account removes its rows.
+Expired rows grant no capacity and expired periods disappear from the private view.
+Only the owner can read remaining allowances and deadlines. No recipient identities,
+listening history, room content or media are stored by the meter. Agree a retention
+period for inactive accounts before live metering.
 
 A signed-in player's achievements are kept in D1 by account id: each one earned and when (`player_achievements`), and how far they are toward one, such as which lesson pages of the EntropyLab hall they have opened, whether they have started a sweep of it, and when each was last added to (`achievement_steps`). What they earned and the date show to anyone who opens their Ooga's profile, signed in or not; their progress is answered to them alone. Nothing is kept for a signed-out visitor, nothing is kept in the browser, and both go with the account.
 

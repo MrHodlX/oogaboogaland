@@ -6,21 +6,61 @@
   const valid = (data, id) => data?.version === 1 && data.id === id && stamp(data.checkedAt) &&
     (data.active === true ? stamp(data.since) && data.since <= data.checkedAt && stamp(data.paidThrough) && data.checkedAt < data.paidThrough
       : data.active === false && data.since === null && (data.paidThrough === null || stamp(data.paidThrough) && data.paidThrough <= data.checkedAt));
-  const date = ms => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+  const date = (ms, timeStyle = "short") => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle, timeZone: "UTC" }) + " UTC";
+  const hostingNames = new Map([["chat.host", "Voice Only"], ["stream.host", "Go Live"], ["screen.host", "Room sharing"]]);
+  const duration = ms => {
+    const seconds = Math.floor(ms / 1000);
+    if (seconds < 60) return seconds ? seconds + "s" : "<1s";
+    const minutes = Math.floor(seconds / 60);
+    return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+  };
+  const showUsage = (box, rows, at) => {
+    if (rows === undefined || Array.isArray(rows) && !rows.length) return Infinity;
+    const section = document.createElement("section");
+    section.className = "slab";
+    const add = (tag, text) => {
+      const line = document.createElement(tag);
+      line.textContent = text;
+      section.append(line);
+    };
+    box.append(section);
+    add("h3", "Hosting allowance");
+    if (!Array.isArray(rows) || rows.length > hostingNames.size || rows.some(r => !hostingNames.has(r?.action) ||
+        !stamp(r.ms) || !Number.isSafeInteger(r.bytes) || r.bytes < 0 || !stamp(r.resetAt) || r.resetAt <= at ||
+        r.stopAt !== null && (!stamp(r.stopAt) || r.stopAt <= at || r.stopAt > r.resetAt) || typeof r.low !== "boolean")) {
+      add("p", "Hosting usage is unavailable.");
+      return Infinity;
+    }
+    let until = Infinity;
+    for (const row of rows) {
+      const empty = !row.ms || !row.bytes;
+      add("strong", hostingNames.get(row.action) + (empty ? " · Limit reached" : row.low ? " · Running low" : ""));
+      if (!empty) add("p", duration(row.ms) + " and " +
+        (row.bytes < 1000000 ? "<1 MB" : Math.floor(row.bytes / 1000000).toLocaleString() + " MB") + " left");
+      if (row.stopAt && !empty) add("p", "Stops by " + date(row.stopAt, "medium") + " unless extended.");
+      add("p", "Resets " + date(row.resetAt));
+      until = Math.min(until, row.stopAt ?? row.resetAt);
+    }
+    add("p", "Hosting stops at either limit. No extra charges.");
+    return until - at;
+  };
 
   const create = button => {
     const $ = id => document.getElementById(id);
     const dialog = $("ooga-plus"), details = $("ooga-plus-details"), retry = $("ooga-plus-retry");
     const status = $("ooga-plus-status"), dates = $("ooga-plus-date"), owner = $("ooga-plus-owner");
+    const hosting = $("ooga-plus-hosting");
     const panel = $("ooga-plus-profile"), visible = $("ooga-plus-visible"), save = $("ooga-plus-save"), preview = $("ooga-plus-preview");
     const listeners = new AbortController(), { signal } = listeners;
     const account = () => BL.net?.state.oogaPlus && BL.net.state.me;
-    let player = null, pending = null, deadline = 0, preference = null;
+    let player = null, pending = null, deadline = 0, usageDeadline = 0, preference = null;
     const clear = () => {
       clearTimeout(deadline);
+      clearTimeout(usageDeadline);
       pending?.abort();
       pending = null;
       preference = null;
+      hosting.replaceChildren();
       panel.hidden = save.disabled = true;
       visible.checked = false;
       preview.textContent = "";
@@ -74,10 +114,15 @@
         clearTimeout(deadline);
         pending = null;
         // Expire the displayed snapshot even if the tab stays open. Never decide access from this clock.
-        const remaining = data.active ? data.paidThrough - data.checkedAt - (performance.now() - started) : Infinity;
+        const elapsed = performance.now() - started;
+        const remaining = data.active ? data.paidThrough - data.checkedAt - elapsed : Infinity;
         const stale = () => unavailable("Refresh to see your latest membership details.");
         if (remaining <= 0) return stale();
         deadline = setTimeout(stale, Math.min(remaining, 5 * 60000));
+        const usage = showUsage(hosting, data.hosting, data.checkedAt) - elapsed;
+        const refreshUsage = () => { hosting.textContent = "Reopen My Ooga+ to refresh hosting usage."; };
+        if (usage <= 0) refreshUsage();
+        else if (usage < 5 * 60000) usageDeadline = setTimeout(refreshUsage, usage);
         status.textContent = data.active ? "Ooga+ active" : data.paidThrough === null ? "No active membership" : "Membership ended";
         if (data.active) dates.textContent = "Member since " + date(data.since) + "\nRenew by " + date(data.paidThrough) + "\nNo automatic charges.";
         else if (data.paidThrough !== null) dates.textContent = "Ended " + date(data.paidThrough);
