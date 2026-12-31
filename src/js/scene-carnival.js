@@ -1254,8 +1254,14 @@
       // Tight orthographic overhead: the board fills the view and heads are cropped at the ends.
       // Parallel rays keep mouse targeting and visible scale identical at every surface height.
       const center = BL.hockeyWire.TABLES[slot], aspect = renderer.size.width / renderer.size.height;
-      const span = Math.max(2 * BL.hockeyWire.SEAT, (AM.HOCKEY.d + 0.24) * AM.HOCKEY.scale / aspect);
-      camera.position.x = camera.target.x = center[0]; camera.position.z = camera.target.z = center[1];
+      const height = renderer.size.height;
+      let span = Math.max(2 * BL.hockeyWire.SEAT, (AM.HOCKEY.d + 0.24) * AM.HOCKEY.scale / aspect), drop = 0;
+      if (aspect < 1 && !hockeySession?.human) {
+        if (HOCKEY_FIT.height !== height) hockeyFit(height);
+        span = Math.max(span, (AM.HOCKEY.w + 0.24) * AM.HOCKEY.scale * height / Math.max(1, height - HOCKEY_FIT.top - HOCKEY_FIT.foot));
+        drop = (hockeySide ? -1 : 1) * (HOCKEY_FIT.foot - HOCKEY_FIT.top) / 2 * span / height;
+      }
+      camera.position.x = camera.target.x = center[0]; camera.position.z = camera.target.z = center[1] + drop;
       camera.target.y = AM.HOCKEY.y; camera.position.y = 6;
       camera.orthoMix = 1; camera.orthoHeight = span;
       HOCKEY_UP.z = hockeySide ? 1 : -1; camera.up = HOCKEY_UP;
@@ -1263,6 +1269,16 @@
     syncHud(dt);
     stepTweens(dt);
     fx.update(pace < 1 ? dt * pace : dt);
+  };
+  // On an upright screen the table stands whole between the header (`HOCKEY_TOP` pixels) and the action button
+  // (`HOCKEY_FOOT`), each past the screen's safe edge, so the button never lies over the player's own goal and mallet.
+  // The edges are read when the view's height changes, never each frame. A game between two people has no button.
+  const HOCKEY_TOP = 58, HOCKEY_FOOT = 104, HOCKEY_FIT = { height: 0, top: HOCKEY_TOP, foot: HOCKEY_FOOT };
+  const hockeyFit = (height) => {
+    const page = getComputedStyle(document.documentElement);
+    HOCKEY_FIT.height = height;
+    HOCKEY_FIT.top = HOCKEY_TOP + (parseFloat(page.getPropertyValue("--safe-top")) || 0);
+    HOCKEY_FIT.foot = HOCKEY_FOOT + (parseFloat(page.getPropertyValue("--safe-bottom")) || 0);
   };
   // ---- the retro screen -----------------------------------------------------------------------------------------
   // The view square onto a retro cabinet's glass, from as far out as lets the screen fill `RETRO_FILL_H` of the view's
