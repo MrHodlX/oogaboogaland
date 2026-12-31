@@ -9,6 +9,10 @@ candidate also downloads scenery once from the isolated host after consent. The 
 access. Return cancels pending requests, closes the socket and restores the island zone. The land
 receives only [the agreed data](privacy.md#breakwater-staging).
 
+The [independent room fixture](movement-ownership.md#independent-land-rooms) keeps a private socket
+between the coordinator and each occupied socket home. Membership and movement use private Durable
+Object calls. The last departure closes the link. The pilot opens none of these connections.
+
 ### Enlarged staging destinations
 
 The opt-in venue capacity in the combined checkout selects `venue-motion.js`.

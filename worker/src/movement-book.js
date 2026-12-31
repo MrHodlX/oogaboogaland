@@ -1,7 +1,8 @@
-// Movement authority for the outside-only staging pilot (#1485). One book, one account row, one committed owner.
+// Shared movement authority. One book per world, one account row, one committed owner.
 // A pending destination costs another seat but never another writer. All commands run synchronously in one SQLite
 // transaction. Only the private service calls this module. A session is a connection identity, never a login secret.
 import { LeaseClock } from "./lease-clock.js";
+import { outside } from "./movement-platform.js";
 import { place, OWNERS, SEATS } from "./partition-policy.js";
 
 const LIVE = 45000, HOLD = 10000, TRAVEL = 60000, RESERVE = 5000;
@@ -11,23 +12,27 @@ const token = s => typeof s === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(s);
 const body = s => typeof s === "string" && /^(?:gorilla:)?[A-Za-z0-9_.-]{1,40}$/.test(s);
 const fail = code => ({ ok: false, code });
 const same = (p, q) => p && p.session === q.session && p.owner === q.owner && p.generation === q.generation;
-const assignment = p => ({ ok: true, id: p.id, owner: p.owner, generation: p.generation, zone: "outside", body: p.body,
-  state: p.state, expiresAt: p.until, sequence: p.sequence, action: p.action, awaiting: !!p.checkpoint });
 const ongoing = (p, q) => p.transfer && p.transfer === q.transfer && p.destination === q.destination;
-const bounded = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
 
-// Do not keep arbitrary caller fields, even on the private boundary. Coordinates match protocol.js.
-const checkpoint = (p, q) => {
+// Do not keep arbitrary caller fields, even on the private boundary.
+const checkpoint = (p, q, platform) => {
   const m = q.motion;
-  if (!m || !bounded(m.x, 360) || !bounded(m.z, 360) || !Number.isFinite(m.y) || m.y < -130 || m.y > 100 ||
-      !Number.isFinite(m.yaw) || !serial(q.sequence) || q.sequence < p.sequence || !serial(q.action) || q.action < p.action) return null;
+  if (!m || !platform.position(m) || !serial(q.sequence) || q.sequence < p.sequence ||
+      !serial(q.action) || q.action < p.action) return null;
   return JSON.stringify({ x: m.x, y: m.y, z: m.z, yaw: m.yaw });
 };
 
 export class MovementBook {
   #counted = null;
 
-  constructor(storage, count = 2, ahead = 0) {
+  assignment(p) {
+    return { ok: true, id: p.id, owner: p.owner, generation: p.generation, zone: this.platform.zone, body: p.body,
+      state: p.state, expiresAt: p.until, sequence: p.sequence, action: p.action, awaiting: !!p.checkpoint };
+  }
+
+  constructor(storage, count = 2, ahead = 0, platform = outside) {
+    this.platform = platform;
+    this.place = place;
     if (!Number.isInteger(count) || count < 2 || count > OWNERS) throw new Error("Invalid movement owner count");
     this.count = count;
     this.storage = storage;
@@ -59,7 +64,7 @@ export class MovementBook {
   // Synchronous fence for colocated encounter decisions. No handoff tickets leave the book.
   current(id) {
     const p = this.row(id);
-    return p && !p.stopping ? { ...assignment(p), session: p.session } : undefined;
+    return p && !p.stopping ? { ...this.assignment(p), session: p.session } : undefined;
   }
 
   // Called inside the same transaction as the receipt. The next transfer inherits this action.
@@ -122,7 +127,7 @@ export class MovementBook {
           and not exists (select 1 from repair where id=member.id and generation=member.generation and stop is not null)
           order by id`)) {
           p.until = this.leases.until(p, now);
-          (p.state === "held" ? held : members).push({ ...assignment(p), session: p.session });
+          (p.state === "held" ? held : members).push({ ...this.assignment(p), session: p.session });
         }
         return { ok: true, epoch: this.next(), revision: this.revision(), members, held };
       }
@@ -153,7 +158,7 @@ export class MovementBook {
         if (!p.receipt || p.receipt !== q.transfer) return fail("receipt");
         sql.exec("update member set checkpoint=null where id=?", p.id);
         if (p.checkpoint) this.changed();
-        return assignment(this.row(p.id, now));
+        return this.assignment(this.row(p.id, now));
       }
       if (p.checkpoint) return fail("confirm-first");
       if (q.op === "hold" || q.op === "travel") {
@@ -163,14 +168,14 @@ export class MovementBook {
         this.leases.wrote(p.id, p.generation, until);
         sql.exec("delete from repair where id=? and generation=?", p.id, p.generation);
         this.changed();
-        return assignment(this.row(p.id, now));
+        return this.assignment(this.row(p.id, now));
       }
       if (q.op === "reserve") return this.reserve(q, p, now);
       if (!ongoing(p, q)) return fail("missing");
       if (q.op === "cancel") {
         sql.exec("update member set destination=null,transfer=null,ticket=null,deadline=null,ready=null where id=?", p.id);
         this.#counted = null;
-        return assignment(p);
+        return this.assignment(p);
       }
       if (q.op === "prepare") {
         if (!p.ticket || p.ticket !== q.ticket) return fail("ticket");
@@ -179,7 +184,7 @@ export class MovementBook {
         return { ok: true, ready, deadline: p.deadline };
       }
       if (q.op !== "commit" || !p.ready || p.ready !== q.ready) return fail("unprepared");
-      const motion = checkpoint(p, q);
+      const motion = checkpoint(p, q, this.platform);
       if (!motion) return fail("checkpoint");
       // The source has stopped accepting input at this barrier. Both capacity changes and the new fencing
       // generation become visible together. An uncertain source must read the assignment before resuming.
@@ -192,7 +197,7 @@ export class MovementBook {
   }
 
   read(p) {
-    const answer = assignment(p);
+    const answer = this.assignment(p);
     if (p.transfer) answer.pending = { transfer: p.transfer, destination: p.destination, deadline: p.deadline, prepared: !!p.ready };
     if (p.receipt) answer.committed = p.receipt;
     if (p.checkpoint) answer.motion = JSON.parse(p.checkpoint);
@@ -200,7 +205,7 @@ export class MovementBook {
   }
 
   admit(q, p, now) {
-    if (q.zone !== "outside" || !body(q.body)) return fail("ineligible");
+    if (q.zone !== this.platform.zone || !body(q.body)) return fail("ineligible");
     if (p && p.session === q.session) return p.body === q.body ? this.read(p) : fail("claim");
     // A replacement tab must name the exact generation that trusted sign-in authorized it to replace.
     if ((p?.generation || 0) !== q.replace) return fail("stale");
@@ -209,12 +214,12 @@ export class MovementBook {
     const party = positive(q.party) ? this.row(q.party) : null;
     const hints = { party: party?.state === "active" ? party.owner : 0, last: q.last, near: q.near };
     const owner = p?.owner || (this.balance ? this.balance.admit(this.pool(), hints, now) :
-      place(this.pool().slice(0, this.drainAbove ?? this.count), hints));
+      this.place(this.pool().slice(0, this.drainAbove ?? this.count), hints));
     if (!owner) return fail("full");
     sql.exec(`insert or replace into member (id,session,body,claim,owner,generation,state,until)
       values(?,?,?,?,?,?,'active',?)`, q.id, q.session, q.body, claim, owner, this.next(), now + LIVE);
     this.changed();
-    return assignment(this.row(q.id, now));
+    return this.assignment(this.row(q.id, now));
   }
 
   reserve(q, p, now) {

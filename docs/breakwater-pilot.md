@@ -2,6 +2,11 @@
 
 [Scope and approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107) cover one reviewed SDK destination. [The staging decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237599134) keeps a second seat closed. Use two synthetic accounts locally. The existing Cloudflare account limits apply. There is no separate spend cap, public listing, voice, livestreaming, duels or payment service in this pilot.
 
+The [shared backend decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8244156582)
+covers a local [larger room](movement-ownership.md#independent-land-rooms). Breakwater reuses its membership
+and session checks. Both deployment profiles still use the direct room socket and the same invitation rules.
+The hosted coordinator has no deployment bindings. Keep crowd and failure drills on local fixtures.
+
 ## Release boundary
 
 [The multiplayer prerelease](https://github.com/w-s-bitcoin/breakwater/releases/tag/v0.2.0-pilot.1) contains the builder package and a separate, preassembled frame. The frame uses the [pinned SDK](https://github.com/w-s-bitcoin/oogaboogaland/commit/943f5542d8ba2c2ac65d122f6ce4ce4c575e91db), Three.js 0.188.0 with its MIT notice and [credited CC0 assets](https://github.com/w-s-bitcoin/breakwater/blob/91e754a6082e4ae3f9035f7e62608ed24fce6fd6/README.md). The SDK connects the land through a message port. Replacing either release file on GitHub cannot update a deployed version.
