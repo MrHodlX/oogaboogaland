@@ -71,7 +71,7 @@
   // `DOOR_S`. How near a door (along the airlock and across it) an Ooga stands for it to answer.
   const VIEW_GAP = 0.25, SUIT_S = 2.8, SHOWER_S = 3.2, DOOR_S = 0.6, DOOR_NEAR = 2.3, DOOR_ACROSS = 1.7;
   const TIPS = {
-    exit: ["Island · EntropyLab cave", "The way back: walk through the doors, or press Escape."],
+    exit: ["Island · EntropyLab cave", COARSE ? "The way back: walk through the doors." : "The way back: walk through the doors, or press Escape."],
     name: ["EntropyLab", "A lab of EntropyLab's own tools. The stair in the lobby's middle goes down to the airlock."],
     rule: ["Run Offline · Bring your own entropy", "EntropyLab's rule: it is a calculator, not a key generator, and nothing leaves the page."],
     arch: ["Gowning arch", COARSE ? "Stand under it to suit up." : "Stand under it to suit up before the lab floor."],

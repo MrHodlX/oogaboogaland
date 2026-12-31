@@ -7225,7 +7225,7 @@
         const gate = timechainIsland.gate, player = pilot.player, at = player && player.root.position;
         if (gate.busy) break;
         if (!player) hud.toast("Only an Ooga can go in. Double-tap one, then walk it up to the keypad.");
-        else if (!gate.nearKeypad(at.x, at.y - player.baseY + 1.1, at.z)) hud.toast(gate.fromBridge() ? "Click a room number on the keypad, then Enter." : "Walk up to the keypad beside the doors.");
+        else if (!gate.nearKeypad(at.x, at.y - player.baseY + 1.1, at.z)) hud.toast(gate.fromBridge() ? COARSE ? "Tap a room number on the keypad, then Enter." : "Click a room number on the keypad, then Enter." : "Walk up to the keypad beside the doors.");
         else gate.engage();
         break;
       }

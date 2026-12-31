@@ -176,7 +176,7 @@
       if (side !== lastSide && sceneTime > throughToast) {
         throughToast = sceneTime + 6;
         hud.toast(side < 0 ? `Through the Rai Gate · follow the gold rings down to the ${DM.NAME}`
-          : "Back in open water · Space rises, Esc calls the bubble lift");
+          : COARSE ? "Back in open water · hold ▲ to rise, or tap Ride Bubble to Bridge" : "Back in open water · Space rises, Esc calls the bubble lift");
       }
       lastSide = side;
       return;

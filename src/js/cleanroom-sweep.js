@@ -269,7 +269,7 @@
         return el("li", p.fixed ? "sweep-done" : "", el("strong", "", F.clue), el("span", "", p.fixed ? `Bay ${bay.number}, ${F.name.toLowerCase()}. ${F.answers.find((a) => a[2])[1].replace(/^Right\. /, "")}` : `Look in ${sideOf(bay)}.`));
       });
       sheet.replaceChildren(top, started ? el("ol", "sweep-clues", ...rows) : el("p", "", `${intro} Some of what you inspect will be fine. A wrong answer costs nothing.`),
-        ...(saving() ? [] : started && !over() ? [el("p", "vr-muted", "Walk up to anything that looks out of place and press Space or the act button.")] : [button("sweep-go", started ? "Start another sweep" : "Start the sweep", start)]));
+        ...(saving() ? [] : started && !over() ? [el("p", "vr-muted", matchMedia("(pointer: coarse)").matches ? "Walk up to anything that looks out of place and tap it." : "Walk up to anything that looks out of place and press Space or the act button.")] : [button("sweep-go", started ? "Start another sweep" : "Start the sweep", start)]));
     };
     const board = { reader: sheet, title: BADGE.name, help: "", version: 1, count: 1, index: 0, go() {} };
     const open = () => { fill(); hud.openBoard(board); return true; };

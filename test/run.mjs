@@ -66013,6 +66013,31 @@ const qualityFramebufferChecks = async () => {
   })()`, { ...context, countCreated: () => created, countWrites: () => writes, isLive: handle => live.has(handle), liveCount: () => live.size });
   record("quality framebuffer: capped tiers and repeated resizes preserve identical targets, every changed attachment configuration rebuilds and disposal permits fresh restoration", Object.values(r).every(Boolean), JSON.stringify({ ...r, created, deleted, writes }));
 };
+// Regression: on a phone Old Gunnar taught the cannon and the ship by Space Bar, mouse and number keys, and an empty AK,
+// a sky feather and a found jetpack each named a key: every line that tells the visitor to use the keyboard has its touch
+// words in the same statement, or says the tap as well. `KEYED_ONLY` holds the lines nobody can meet without a keyboard.
+const KEY_WORDS = /\b[Pp]ress(?:ing)? (?:Space|Esc|Escape|[A-Z])\b(?!’)|\bSpace Bar\b|\bWASD\b|\bW and S\b|\byour mouse\b|(?:^|· )(?:Hold )?(?:Space|Esc) |\bHold Space\b/;
+const KEYED_ONLY = { "agent.js": /^You are the Agent · /, "pilot.js": /^(?:Riding|Flying|Driving) pet · /, "scene-studio.js": /^Press P to /, "scene-hub.js": /^(?:Continuous rage|Gorilla selected|Click to redirect) · |^A newly mined block .* With poolblock enabled, press P /,
+  "hud.js": /^Click or press R to use the fullest spare/ };
+const keyWordsOnly = (file, source) => {
+  const lines = source.split("\n"), found = [];
+  lines.forEach((line, i) => {
+    if (line.length > 4000 || /^\s*(?:\/\/|\*)/.test(line)) return;
+    for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
+      const text = m[1] ?? m[2];
+      if (!KEY_WORDS.test(text) || /\btap\b|\bdrag\b/i.test(text) || KEYED_ONLY[file]?.test(text)) continue;
+      // The other half of a choice, or a table's own touch entry, on this line or one beside it.
+      if (!/coarse|touch|keyed\(|\btap:|\["|", "Tap|", "Drag/i.test(`${lines[i - 1] || ""}${line}${lines[i + 1] || ""}`)) found.push(`${file}:${i + 1} ${text.slice(0, 90)}`);
+    }
+  });
+  return found;
+};
+const touchWordChecks = () => {
+  const caught = ['hud.hint("Empty magazine · press Space within reach of the pile to reload");', 'text: "Man the cannon (press Space Bar beside it)."', 'hud.toast("Sky feather · Space once both jumps are spent");'].filter((one) => keyWordsOnly("a.js", one).length).length;
+  const spared = ['hud.hint(COARSE ? "Tap SIT" : "Space · Sit");', '"Space or tap throws at the marker."', '// press Space to sit'].filter((one) => !keyWordsOnly("a.js", one).length).length;
+  const found = readdirSync(join(root, "src/js")).filter((file) => file.endsWith(".js")).flatMap((file) => keyWordsOnly(file, readFileSync(join(root, "src/js", file), "utf8")));
+  record("touch words: every line that tells the visitor to press a key has its words for a phone beside it", caught === 3 && spared === 3 && !found.length, JSON.stringify({ caught, spared, found }));
+};
 // Regression: Cold Storj's cave stands 2.9 km from its land's origin, and corners multiplied there by a whole view matrix
 // each rounded on their own, so the layers of a face cut through one another. Every shader places its corners from the eye
 // (gl-renderer.js FROM_EYE_GLSL), so a land may stand far out: this reads every module for one that does not.
@@ -72206,6 +72231,7 @@ const sourceChecks = async () => {
     }
     record("stylesheets: no rule makes Safari match the whole page each time something is shown or hidden", tried === 4 && spared === 4 && !found.length, JSON.stringify({ tried, spared, found }));
   }
+  touchWordChecks();
   emberDenStyles();
   const keepLevels = await keepProgressProof();
   record("Valhodl levels: the curve stops at 21, weak enemies pay less then nothing, level and mastery gate weapons, a quest pays once, fireballs and Old Gunnar's quests wait on their level, a bad save is refused", Object.values(keepLevels).every(Boolean), JSON.stringify(keepLevels));
