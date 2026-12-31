@@ -79,6 +79,21 @@ test("rule: pilot and poker grants stay narrow, stale evidence retries, and a mi
   assert.equal(await check("screen.host", { ...context(id), roomKey: "10.915214,-7,20.528532" }), "allow");
   env.TEAM_IDS = String(id);
   assert.equal(await check("suite.host"), "allow");
+  const grants = ["chat.host", "stream.host", "suite.host", "screen.host"];
+  const study = { ...context(id), roomKey: "10.915214,-7,20.528532" };
+  const blocked = async () => {
+    for (const action of grants) assert.equal(await check(action, study), "deny", action);
+  };
+  for (const action of grants) assert.equal(await check(action, { ...study, capacity: false }), "deny", action);
+  DB.raw.prepare("UPDATE players SET banned_at = 1 WHERE id = ?").run(id);
+  await blocked();
+  DB.raw.prepare("UPDATE players SET banned_at = NULL WHERE id = ?").run(id);
+  const manual = DB.raw.prepare("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (?, 1, 'fixture')").run(id);
+  assert.equal(await check("chat.host", { ...study, capacity: false }), "deny");
+  DB.raw.prepare("UPDATE players SET banned_at = 1 WHERE id = ?").run(id);
+  await blocked();
+  DB.raw.prepare("UPDATE players SET banned_at = NULL WHERE id = ?").run(id);
+  DB.raw.prepare("DELETE FROM chat_host_access WHERE decision = ?").run(manual.lastInsertRowid);
   assert.equal((await decide(env, id, "library.oogas", context(id))).limit, 1);
   roster(clock(), []);
   assert.equal(await check("chat.host"), "deny", "the historical public seed and poker list grant no chat rights");

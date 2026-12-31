@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P05](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P06](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -60,6 +60,50 @@ and release on timeout or disconnect. The trial budgets of 40, 6 and 12 host-hou
 month respectively need capacity and cost measurements before publication. Show warnings,
 remaining use and reset date. Apply the same safety ceilings to Team. No overage charges.
 Enforce existing limits, including one hosted chat per account, until separately reviewed.
+
+### Reserving hosting
+
+The [server meter](../worker/src/ooga-plus-hosting.js) runs only in offline checks.
+P07–P11 connect the individual hosts. Keep the existing paths unchanged until each
+controller has an approved budget, trusted delivery counts and a tested stop mechanism.
+Configure version 1 separately for each action. Supply platform slots and, for media,
+the audience ceiling, monthly milliseconds and outbound bytes, and a per-window byte
+ceiling. The directory and media services must still apply their own limits, including
+load outside this meter. Poker reserves admission capacity only. An existing game
+keeps its settlement rules.
+
+1. Authenticate the responsible account, verify context and check the live service's
+   capacity. Use a fresh opaque server session for each new start. Keep the account and
+   session through reconnects and handovers. After a disconnect obtain a fresh
+   preview and reservation. Old leases cannot close the replacement. Use the same session for voice and its
+   gameplay stream. Never accept these inputs from a page. Chat accounts without an
+   island player retain their existing path until the bridge integration.
+2. Call `preview` for remaining use, warnings and reset time before starting. Keep
+   the ticket private. Only `reserved` from `reserve` can admit a host. One database
+   write checks the expected window, last available slot and competing publications.
+   Each account has one row per action. A screen and a gameplay stream exclude each other.
+3. Enforce the reserved audience, byte and time limits at the sender. Use `deliver`
+   with cumulative milliseconds of delivery to at least one recipient and total
+   outgoing bytes across all recipients in the current window. Count overlapping
+   viewers once for time. Serialize delivery and renewal in the host service. Stop on a
+   refused or uncertain write. Retry the same totals without counting them twice.
+4. Use the current reservation to renew. The meter rechecks eligibility and space.
+   Refresh before the stop time and whenever the audience reservation changes.
+   A host that cannot verify a replacement must stop at the current deadline or byte
+   ceiling, whichever comes first. On stop or disconnect call `close` with the current
+   lease. A missing close frees capacity at the deadline without a cleanup job.
+   An empty room spends no allowance. Repeated idle renewals have a short cutoff.
+
+The [offline cases](../worker/test/ooga-plus-hosting.test.mjs) use synthetic limits.
+Independent grants without paid coverage reset at UTC month boundaries. A change of
+grant during a period carries recorded usage forward. Reservations end by the next
+reset. Show an exhaustion warning when either allowance runs low. There are no
+automatic overage purchases.
+
+Rehearse additive migration 0061 after 0060 on staging before enabling any reader.
+Disable `OOGA_PLUS_USAGE` to hide totals independently of the account panel. Stop
+new admissions before a writer rollback, drain outstanding windows and keep the
+table. A previous Worker can ignore it. No deployment settings change in P06.
 
 ## Plan and payment boundary
 
@@ -124,8 +168,9 @@ account view needs this table. Missing data must never appear as expired coverag
 With `OOGA_PLUS_ACCOUNT=1` on the island Worker, signed-in players can open
 **Menu → Ooga+** on the island or in Studio. The [panel](../src/js/ooga-plus.js)
 shows prepaid coverage and the renewal deadline in UTC. The planned slots and
-hosting options do not confer access. Usage and primary designs have no readers
-yet. Keep them labelled as upcoming. There is no checkout or automatic charge.
+hosting options do not confer access. Primary designs are still upcoming.
+With `OOGA_PLUS_USAGE=1`, the private panel can also show current meter totals
+and deadlines. An absent row promises no allowance. There is no checkout or automatic charge.
 
 The island advertises availability on `/api/me`. Only a current session matching
 the page’s account can read `GET /api/me/ooga-plus`. Version 1 returns the numeric
