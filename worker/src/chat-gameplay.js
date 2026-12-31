@@ -82,6 +82,10 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
     // The host can stop from either page. Only the publishing island socket controls the camera and audio.
     if (action === "stop") {
       if (c.id !== aud.roles.host) return fail("host_required", 403);
+      if (aud.stopEndsChat()) {
+        await aud.endVoice();
+        return reply();
+      }
       aud.chat.zone = "none";
       aud.endStreamLinks();
       stop();

@@ -66,7 +66,9 @@ only the reset time alongside the chat settings. The directory keeps the origina
 starter and the chat stores the responsible account and current window until the
 chat ends. A change of host leaves the payer in place. Only the simulated sender
 receives the opaque budget references and limits. Public listings, previews,
-rosters and socket messages omit the quote, payer and reservation.
+rosters and socket messages omit the quote, payer and reservation. If the directory
+is unavailable when a chat ends, its listing can remain until the retry succeeds.
+The chat keeps only its id for this retry and deletes it on acknowledgement.
 
 A signed-in player's achievements are kept in D1 by account id: each one earned and when (`player_achievements`), and how far they are toward one, such as which lesson pages of the EntropyLab hall they have opened, whether they have started a sweep of it, and when each was last added to (`achievement_steps`). What they earned and the date show to anyone who opens their Ooga's profile, signed in or not; their progress is answered to them alone. Nothing is kept for a signed-out visitor, nothing is kept in the browser, and both go with the account.
 

@@ -520,6 +520,127 @@ test("rule: free listeners, co-host consent, reconnect and handover retain the o
   assert.equal((await startChatApp(3, "cyd")).status, 403);
 });
 
+test("rule: a quiet pilot ends at the idle limit without consuming the starter's allowance", async t => {
+  const { w, sender, quote, start, usage } = await pilotRoutes(t);
+  const before = await quote(true);
+  const { chat } = await (await start(true, before.resetAt)).json();
+  const { a, ctx } = w.objects.get(chatName(chat.id));
+  const at = now;
+  await connect(w, chat.id, 1);
+  while (now < at + 60000) {
+    assert.equal(w.directory.has(chat.id), true);
+    assert.ok(ctx.alarm > now && ctx.alarm <= at + 60000);
+    now = ctx.alarm;
+    await ctx.storage.setAlarm(null);
+    await a.alarm();
+  }
+  await w.settle();
+  assert.equal(w.directory.has(chat.id), false);
+  assert.equal(sender.active, null);
+  const [left] = await usage(1);
+  assert.equal(left.ms, before.ms);
+  assert.equal(left.bytes, before.bytes);
+});
+
+test("regression: a direct stream cannot become unmetered Voice Only after exhausting the allowance", async t => {
+  const { w, DB, startIsland, start, quote, sender } = await pilotRoutes(t);
+  await refresh(DB, [42, 1]);
+  const limits = await sender.limits();
+  sender.limits = async () => ({ ...limits, bytes: 100 });
+  const { chat } = await (await start(true, (await quote(true)).resetAt)).json();
+  const { a } = w.objects.get(chatName(chat.id));
+  const host = await connect(w, chat.id, 1, { principal: "ob_1" });
+  const c = a.model.conns.get(host.connId), first = sender.active;
+  assert.equal(await a.beginGameplay(c), "");
+  assert.equal(a.youFor(host.connId).stopEndsChat, undefined);
+  assert.ok((await a.gameplay.request(c, { action: "stop" })).ok);
+  assert.equal(a.chat.zone, "none");
+  assert.equal(sender.active, first);
+  sender.ms = 1000;
+  sender.bytes = 100;
+  now += 25000;
+  await a.alarm();
+  now += START_GAP_MS;
+  assert.equal((await (await start(true)).json()).error.code, "voice_exhausted");
+  const direct = await (await startIsland(1, "amy")).json();
+  assert.equal(direct.chat.zone, "live");
+  const island = await connect(w, direct.chat.id, 1, { principal: "ob_1" });
+  const room = w.objects.get(chatName(direct.chat.id)).a;
+  assert.equal(room.youFor(island.connId).stopEndsChat, true);
+  assert.ok((await room.gameplay.request(room.model.conns.get(island.connId), { action: "stop" })).ok);
+  await w.settle();
+  assert.equal(room.roles.ended, true);
+  assert.equal(w.directory.has(direct.chat.id), false);
+});
+
+test("regression: retry the directory within the lease and remember an unanswered removal across wake", async t => {
+  const { w, start, quote, sender } = await pilotRoutes(t);
+  const { chat } = await (await start(false, (await quote(false)).resetAt)).json();
+  const { a, ctx } = w.objects.get(chatName(chat.id));
+  const directory = w.env.CHATS, first = sender.active;
+  const down = { getByName() { throw Error("offline"); } };
+  const tick = async (room, at) => {
+    now = at;
+    await ctx.storage.setAlarm(null);
+    await room.alarm();
+  };
+  w.env.CHATS = down;
+  await tick(a, first.stopAt - 5000);
+  assert.equal(sender.active, first);
+  assert.ok(ctx.alarm > now && ctx.alarm < first.stopAt);
+  w.env.CHATS = directory;
+  sender.ms = 1200;
+  sender.bytes = 100;
+  await tick(a, ctx.alarm);
+  assert.notEqual(sender.active.lease, first.lease);
+  w.env.CHATS = down;
+  await tick(a, sender.active.stopAt);
+  await w.settle();
+  assert.equal(sender.active, null);
+  assert.equal(await ctx.storage.get("chat"), undefined);
+  assert.equal(await ctx.storage.get("directoryGone"), chat.id);
+  assert.equal(w.directory.has(chat.id), true);
+  const awake = new Audience(ctx, w.env);
+  await ctx.ready;
+  assert.ok(ctx.alarm > now);
+  w.env.CHATS = directory;
+  await tick(awake, ctx.alarm);
+  assert.equal(await ctx.storage.get("directoryGone"), undefined);
+  assert.equal(w.directory.has(chat.id), false);
+  now += START_GAP_MS;
+  await quote(false);
+});
+
+test("contract: lost delivery acknowledgement retries the sealed totals once inside final grace", async t => {
+  const { w, start, quote, sender, DB, usage } = await pilotRoutes(t);
+  const before = await quote(false);
+  const { chat } = await (await start(false, before.resetAt)).json();
+  const { a } = w.objects.get(chatName(chat.id));
+  const prepare = DB.prepare.bind(DB);
+  let writes = 0;
+  t.mock.method(DB, "prepare", sql => {
+    const stmt = prepare(sql);
+    if (!sql.includes("SET used_ms = used_ms +")) return stmt;
+    return { bind: (...values) => ({ run: async () => {
+      const result = await stmt.bind(...values).run();
+      if (++writes === 1) {
+        now += 6000;
+        throw Error("lost reply");
+      }
+      return result;
+    } }) };
+  });
+  sender.ms = 8000;
+  sender.bytes = 900;
+  now += 25000;
+  await a.alarm();
+  assert.equal(writes, 2);
+  assert.equal(w.directory.has(chat.id), false);
+  const [left] = await usage(1);
+  assert.equal(left.ms, before.ms - 8000);
+  assert.equal(left.bytes, before.bytes - 900);
+});
+
 test("rule: a metered chat wakes with the same payer and a suspension overrides a manual grant", async t => {
   const { w, sender, usage, start, quote, DB } = await pilotRoutes(t);
   const { resetAt } = await quote(true);

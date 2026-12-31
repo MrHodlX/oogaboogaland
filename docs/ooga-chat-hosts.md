@@ -50,14 +50,18 @@ no chat and starts no microphone. **Confirm start** requests a fresh decision.
 An empty allowance prevents starting and leaves joining available. Earlier pages
 cannot confirm a pilot quote. Both apps need the new reader before activation.
 
-The sender counts only delivered voice. Free listeners keep their existing request,
+The confirmation warns that the chat ends after about a minute without voice
+reaching anyone. This includes waiting muted for the first listener. A quiet
+window uses no allowance. The sender counts only delivered voice. Free listeners keep their existing request,
 invitation, microphone and co-host controls. Handing over the chat changes its host
 while the same account continues to fund it. The original starter cannot open
 a second chat. Reconnecting as host and handing over recheck the responsible account.
 The chat alarm settles delivery and renews while listed and eligible. A lost grant,
 failed renewal or exhausted limit ends the chat through normal teardown. The sender
 must stop independently at the reserved deadline. Go Live and the upgrade of a
-Voice Only chat still require their own existing authorization.
+Voice Only chat still require their own existing authorization. During this pilot,
+a stream without a Voice Only reservation has **End chat** in place of the
+switch back to voice. A stop from an older page ends that chat for everyone.
 
 ## Roles
 
@@ -169,7 +173,7 @@ Leave and End chat controls.
 opens another tab for the camera. The original tab keeps room audio and the microphone. The island checks
 the signed-in account, room and host role before showing the camera controls. Its playback starts held to
 avoid echo. Choose **Go live** on the island, check the shot and press **Start stream**. **Stop stream** on
-either host page returns the same chat to Voice Only. The room code, roster, text, moderation and lob rules
+either host page returns the same chat to Voice Only when available. The room code, roster, text, moderation and lob rules
 stay with the room. A busy stream slot leaves voice available.
 
 **Voice links during this stream.** Both setup paths default to **Invite linked players**. When the

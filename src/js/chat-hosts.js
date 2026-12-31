@@ -186,7 +186,7 @@
     const data = bytes < 1000000 ? "under 1 MB" : Math.floor(bytes / 1000000).toLocaleString() + " MB";
     const reset = new Date(resetAt).toLocaleString(undefined, { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
     return (low ? "Running low. " : "") + "Voice Only has " + time + " and " + data + " left. Resets " + reset +
-      " UTC. Hosting stops at either limit. No extra charges.";
+      " UTC. Hosting stops at either limit or after about a minute without voice reaching anyone. No extra charges.";
   };
 
   // Open mic changes stage access. Each listener still chooses whether to speak.

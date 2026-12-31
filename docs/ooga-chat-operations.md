@@ -27,6 +27,12 @@ The offline fixture defines the contract.
 - `finish` seals the lease and returns cumulative delivered milliseconds and total
   outbound bytes. Identical retries must return the same result. Keep no listener history.
 
+During an outage, retry a listing check within the current window. A confirmed
+missing listing or reaching the deadline ends the chat. If removal fails, the
+alarm retries with the chat id after wake until the directory acknowledges it.
+Retry a lost delivery acknowledgement once with identical sealed totals. The
+final reporting grace never extends transmission.
+
 Before enabling admissions, verify the migration sequence, both readers, the private
 provider, measured budgets, retention, wake and crash recovery, and actual media stop
 on staging. Keep the sender available while draining. Disable new admissions with

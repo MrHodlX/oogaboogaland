@@ -92,7 +92,8 @@
       watch.disabled = !connection || !!blocked || !host && !live;
       watch.textContent = host ? "Resume" : manager ? "Preview" : "Watch gameplay";
       watch.setAttribute("aria-label", host ? "Resume gameplay" : manager ? "Preview gameplay" : "Watch gameplay");
-      stop.hidden = !manager;
+      // Direct streams in the Voice Only pilot use the ordinary End chat confirmation.
+      stop.hidden = !manager || room.you?.stopEndsChat === true;
       links.hidden = !manager || !room.you?.streamKey;
       links.disabled = !connection;
       close.hidden = volume.hidden = host || !wanted;

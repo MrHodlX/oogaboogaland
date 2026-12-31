@@ -48,8 +48,18 @@ export const releaseVoice = (env, voice) => meter.close(env.DB, voice).catch(() 
 export const finishVoice = async (env, voice, renew) => {
   try {
     const { ms, bytes } = await env.VOICE_HOSTING.finish(voice.session, voice.lease);
-    const final = !renew || env.OOGA_PLUS_CHAT !== "1" || Date.now() >= voice.stopAt;
-    if ((ms !== 0 || bytes !== 0) && !await meter.deliver(env.DB, voice, ms, bytes, final)) return null;
+    let final = !renew || env.OOGA_PLUS_CHAT !== "1" || Date.now() >= voice.stopAt;
+    if (ms !== 0 || bytes !== 0) {
+      // A lost acknowledgement may follow a committed debit. Retry the same sealed
+      // totals once, using only the meter's final reporting grace past the deadline.
+      let recorded;
+      try { recorded = await meter.deliver(env.DB, voice, ms, bytes, final); }
+      catch {
+        final = final || Date.now() >= voice.stopAt;
+        recorded = await meter.deliver(env.DB, voice, ms, bytes, final);
+      }
+      if (!recorded) return null;
+    }
     if (!final) {
       const rule = await env.VOICE_HOSTING.limits();
       const next = await meterFor(rule).reserve(env, voice, { ...context, viewers: rule.viewers });
