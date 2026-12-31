@@ -53463,7 +53463,52 @@ const keepHelmPhone = { name: "keep phone helm", why: "regression: at a ship's h
   if (taken) await b.evaluate("BL.scenes.keep.debug.keep.leaveHelm()");
   record("keep phone helm: Leave helm, the hull, every badge and its label, the stick and the action button stand on screen clear of one another, upright and sideways", taken && !bad.length, bad.join("; ") || (taken ? seen.join(" | ") : "the helm was not taken"));
 } };
+// A practice match really joined and played into: its bar while it forms, then the captain's helm, then the deck.
+const keepWarPhone = { name: "keep phone shipwars", why: "regression: in a ShipWars match on a phone the score lay over the ship's buttons, and the battle map under the badges and Leave helm or, sideways, off the screen", run: async (b) => {
+  const bad = [], seen = [], rail = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
+  const wait = (what) => untilPage(b, what, 20000);
+  const look = async (when, needs) => {
+    for (const [w, h, side = 0, bar = 0] of [[390, 844], [360, 740], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21], [1024, 768]]) {
+      await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
+      await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+      await b.sleep(250);
+      const r = await b.evaluate(`(() => {
+        const at = {}, add = (name, e) => { if (e && e.getClientRects().length && e.checkVisibility({ visibilityProperty: true })) { const r = e.getBoundingClientRect(); at[name] = [r.left, r.top, r.right, r.bottom].map(Math.round); } };
+        for (const id of ["keep-cannon-leave", "act", "joy-move", "rail", "weapon-hud", "keep-now", "keep-shipwars-map"]) add(id, document.getElementById(id));
+        add("score", document.querySelector("#keep-shipwars .keep-sw-scroll")); add("hull", document.querySelector("#keep-boat .keep-hull-ship"));
+        for (const e of document.querySelectorAll(".keep-side > *:not(#keep-ship), #keep-ship > *")) add(e.id || "ship " + e.dataset.act, e);
+        return at;
+      })()`);
+      const over = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3], names = Object.keys(r), wrong = needs.filter((k) => !r[k]).map((k) => `no ${k}`);
+      names.forEach((a, i) => {
+        if (r[a][0] < side || r[a][1] < 0 || r[a][2] > w - side || r[a][3] > h - bar) wrong.push(`${a} off screen`);
+        for (const c of names.slice(i + 1)) if (over(r[a], r[c])) wrong.push(`${a} on ${c}`);
+      });
+      if (wrong.length) bad.push(`${when} ${w}x${h} ${wrong.join(", ")}`);
+      seen.push(`${when} ${w}x${h} ${names.map((k) => `${k} ${r[k]}`).join(" ")}`);
+    }
+  };
+  await rail(false);
+  await b.evaluate('BL.keepShipWarsHud.send("swjoin", { f: 1 })');
+  let played = await wait('!document.getElementById("keep-shipwars").hidden');
+  if (played) await look("forming", ["score", "act", "joy-move", "keep-map-open"]);
+  await b.evaluate('BL.keepShipWarsHud.send("swready", { on: 1 })');
+  // The count to the start, run through the match's own step.
+  await b.evaluate('for (let i = 0; i < 200 && BL.keepShipWarsHud.state().phase !== BL.keepShipWars.PHASE.battle; i++) BL.keepShipWarsHud.step(0.1, false)');
+  played = played && await wait('BL.scenes.keep.debug.keep.scene.sail && !document.getElementById("keep-shipwars-map").hidden');
+  if (played) {
+    await look("helm", ["score", "keep-shipwars-map", "keep-cannon-leave", "hull", "ship 0", "ship 4", "act", "joy-move"]);
+    await b.evaluate("BL.scenes.keep.debug.keep.leaveHelm(true)");
+    await look("deck", ["score", "keep-shipwars-map", "keep-health", "keep-map-open", "act", "joy-move"]);
+  }
+  await b.evaluate('BL.keepShipWarsHud.send("swleave")');
+  await b.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await rail(true);
+  record("keep phone shipwars: as a match forms, at the helm and on deck, the score, the battle map, the badges and every button stand on screen clear of one another, upright and sideways", played && !bad.length, bad.join("; ") || (played ? seen.join(" | ") : "the match was not played"));
+} };
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id), touchOffer, ...(id === "keep" ? [keepMessages, keepHelmPhone] : [])] });
+scene("keep", { label: "keep shipwars on a phone", query: "pos=0", opts: PHONE_SIZE, steps: [keepWarPhone] });
 scene("raid", { label: "raid touch reload offer", opts: PHONE_SIZE, steps: [touchOffer] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
 scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] }), raidThumbs] });
