@@ -308,7 +308,8 @@
     // but leave a newer tip alone until a request started after the event can reconcile it.
     if(startingHeaders===snapshot.headers || blocks[0]?.id===snapshot.headers[0]?.id)noteHeaders(blocks,"rest");
     const tip = blocks[0];
-    if (tip && tip.height > 0) {
+    // REST trails the socket by a few seconds, so an older tip than a fresh socket's never takes the height back.
+    if (tip && tip.height > 0 && !(socketFresh() && tip.height < snapshot.height)) {
       snapshot.heightAt = Number.isInteger(Number(tip.height)) ? Date.now() : 0;
       snapshot.height = tip.height | 0;
       snapshot.tipHash = typeof tip.id==="string" && /^[a-f0-9]{64}$/i.test(tip.id) ? tip.id.toLowerCase() : "";
@@ -538,6 +539,18 @@
       readDifficulty(event.da);
       // Freshness only: the REST provider's failures, backoff and Retry-After are its own business.
       snapshot.socketAt = Date.now();
+      // A tab shown again learns the tip from the socket with no block event, so the height comes from there and not
+      // from before it was hidden. The last block's own figures wait for /blocks, as after a new block.
+      const seen = BL.mempool?.state, tip = snapshot.headers[0];
+      if (seen && seen.height > snapshot.height && tip?.height === seen.height) {
+        snapshot.heightAt = Date.now();
+        snapshot.height = seen.height;
+        snapshot.tipHash = tip.id;
+        snapshot.lastTxCount = tip.txCount;
+        snapshot.lastWeight = 0;
+        snapshot.lastSize = 0;
+        snapshot.lastBlockAt = tip.time * 1000;
+      }
       announce();
       return;
     }
