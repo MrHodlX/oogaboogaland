@@ -1468,6 +1468,7 @@
     };
     const announce = (kicker, text) => {
       const b = document.getElementById("keep-quest-banner"), over = document.getElementById("keep-quest-banner-kicker");
+      besideBadges(b);
       b.dataset.land = "false"; over.textContent = kicker; over.hidden = false;
       document.getElementById("keep-quest-banner-name").textContent = text;
       b.removeAttribute("data-show"); b.hidden = false; void b.offsetWidth; b.dataset.show = "1";
@@ -7462,8 +7463,24 @@
     el.textContent = mark ? text.slice(0, -1) : text;
     if (mark) { const sup = document.createElement("span"); sup.className = "keep-mark"; sup.textContent = "®"; el.append(sup); }
   };
+  // On an upright touch screen the badges stand down its sides, as many columns as they need, so the words take the room
+  // between them (`--left`, `--right`), measured as they come. Under `BANNER_ROOM` pixels, as at a ship's helm on the
+  // smallest phones, no word fits there and they keep the middle.
+  const BANNER_ROOM = 110;
+  const besideBadges = (el) => {
+    const width = window.innerWidth;
+    let left = 0, right = 0;
+    if (COARSE && window.innerHeight > width) for (const badge of document.querySelectorAll(".keep-side > *, #keep-ship > *")) {
+      const q = badge.getBoundingClientRect();
+      if (!q.width) continue;
+      if (q.left + q.right < width) left = Math.max(left, q.right); else right = Math.max(right, width - q.left);
+    }
+    el.style.setProperty("--left", `${Math.ceil(left)}px`); el.style.setProperty("--right", `${Math.ceil(right)}px`);
+    el.toggleAttribute("data-beside", left + right > 0 && width - left - right - 20 >= BANNER_ROOM);
+  };
   const banner = (kicker, text, land = false) => {
     const el = document.getElementById("keep-quest-banner"), over = document.getElementById("keep-quest-banner-kicker");
+    besideBadges(el);
     el.dataset.land = String(land);
     over.textContent = kicker; over.hidden = !kicker;
     nameInto(document.getElementById("keep-quest-banner-name"), text);
@@ -7711,7 +7728,7 @@
     nameInto(el, name);
     el.removeAttribute("data-show"); el.hidden = false; void el.offsetWidth; el.dataset.show = "1";
   };
-  BL.keepArea = { show: areaShow, hide: () => { const el = document.getElementById("keep-area"); el.hidden = true; el.removeAttribute("data-show"); } };
+  BL.keepArea = { show: areaShow, banner, hide: () => { const el = document.getElementById("keep-area"); el.hidden = true; el.removeAttribute("data-show"); } };
   // The orange beam that comes down on someone or something (the crystal taken): out of the sky and
   // down onto it in `grow` seconds, an aura round it and a ring rolling out from its feet, following it and fading
   // over `life` seconds. `g` holds its beam, aura and ring nodes; `h` is how tall it stands, the look scaled from an
