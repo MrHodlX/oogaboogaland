@@ -94,6 +94,8 @@ exports selected Valhodl or DSB Land history to a private repository. `scripts/n
 checks the committed sources and rehearses switching each land's code independently.
 `scripts/native-land-owner.mjs` adds the standalone packager in `scripts/native-owner/package.mjs`
 and the tag workflow template in `scripts/native-owner/release.yml` to a private export.
+`scripts/native-land-handoff.mjs` prepares and verifies an owner starter without Git history
+from an agreed OBL commit. It never initializes or publishes a repository.
 `scripts/native-land-intake.mjs` uses the shared
 Lands App reader to stage verified owner releases for review. Selection stays manual.
 `scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
