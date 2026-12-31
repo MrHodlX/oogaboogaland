@@ -92,6 +92,9 @@ For the offline [native land rehearsal](native-land-rehearsal.md), `scripts/nati
 exports selected Valhodl or DSB Land history to a private repository. `scripts/native-land-release.mjs`
 checks the committed sources and rehearses switching each land's code independently.
 `scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
+`scripts/native-land-host.mjs` prepares a local private game Worker from trusted OBL code.
+Under `worker/src/native/`, `gateway.js` selects one game owner for admission and deletion,
+`host.js` controls that owner's admissions and `entry.js` adds the private services in `core.js` to Core.
 
 The pilot and the [local hosted room](movement-ownership.md#independent-land-rooms) use
 `worker/src/land/room.js` for membership, rechecks and public messages. Under the same directory,

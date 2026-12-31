@@ -41,6 +41,7 @@ import { handleRepoTotems } from "./repo-totems.js";
 import { GAME_KINDS, gameName } from "./games.js";
 import { closedGame } from "./closed-game.js";
 import { handleGameSummaries } from "./game-summaries.js";
+import { gameObject } from "./native/gateway.js";
 import { handleProfiles } from "./profiles.js";
 import { handleXLink } from "./x-link.js";
 import { handleInspect } from "./inspect.js";
@@ -104,7 +105,7 @@ const handleGame = async (request, env, url, ctx) => {
   if (!name || !env.GAMES) return text("No such game", 404);
   const found = await serviceSession(request, env);
   if (found instanceof Response) return found;
-  const hint = env.GAME_LOCATION_HINT, object = () => env.GAMES.get(env.GAMES.idFromName(name), hint ? { locationHint: hint } : undefined);
+  const object = () => gameObject(env, name);
   if (!found || kind === "blackjack" && url.search === "?rail=1") {
     if (!GAME_KINDS.get(kind).watchers) return text("Sign in first", 401);
     if (!(await allowed(env.GAME_WATCH_LIMITER, `ip:${clientIp(request)}`))) return text("Too many reconnects", 429);
@@ -119,7 +120,7 @@ const handleGame = async (request, env, url, ctx) => {
     const ticket = await env.ROOM.getByName("arcade").huntOffer(found.player.id, name);
     if (!ticket) return text("Enter the arena first", 403);
     extra["x-game-hunt"] = ticket.token;
-    const match = env.GAMES.get(env.GAMES.idFromName(ticket.match), hint ? { locationHint: hint } : undefined);
+    const match = gameObject(env, ticket.match);
     return match.fetch(asPlayer(request, found, extra));
   }
   if (GAME_KINDS.get(kind).admit) extra["x-game-session"] = found.session.token_hash;

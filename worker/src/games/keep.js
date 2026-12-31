@@ -231,12 +231,15 @@ const create = (at, env) => {
   const levels = new Map(), arms = new Map(), here = new Set();
   // ShipWars (src/js/keep-shipwars.js): the match, each player's name for it, and the leaderboard as last read.
   const seq = Date.now(), sw = SW.create({ seed: ((seq * 13) & 0x7fffffff) || 1, seq }), names = new Map(), db = env && env.DB;
+  const records = env?.VALHODL_RECORDS || (db && {
+    board: () => readBoard(db), record: result => recordMatch(db, result), progress: id => savedProgress(db, id)
+  });
   let swBoard = null, boardAsked = false;
-  const loadBoard = () => { boardAsked = true; if (db) readBoard(db).then((b) => { swBoard = b; }, () => { boardAsked = false; }); };
+  const loadBoard = () => { boardAsked = true; if (records) records.board().then((b) => { swBoard = b; }, () => { boardAsked = false; }); };
   // A match's result goes on the leaderboard once, and the board is read again.
   const settle = () => {
     const r = sw.takeResult();
-    if (r && r.winner && db) recordMatch(db, r).then(loadBoard, () => {});
+    if (r && r.winner && records) records.record(r).then(loadBoard, () => {});
   };
   // Each player's progress as their account has it saved (D1 `keep_progress`), which their ship's upgrades and the helm's
   // abilities in a match are held to: `use(p)` at once with what was last read, if it is `enough` for what they ask or
@@ -248,7 +251,7 @@ const create = (at, env) => {
     const rec = k && k.load ? k : { at: now, p: null, load: null };
     if (!rec.load) {
       saves.set(id, rec);
-      rec.load = (db ? savedProgress(db, id) : Promise.resolve(PROG.fresh())).then((p) => { rec.p = p; rec.load = null; return p; }, () => { if (saves.get(id) === rec) saves.delete(id); return null; });
+      rec.load = (records ? records.progress(id) : Promise.resolve(PROG.fresh())).then((p) => { rec.p = p; rec.load = null; return p; }, () => { if (saves.get(id) === rec) saves.delete(id); return null; });
     }
     rec.load.then((p) => { if (p) { shared = null; use(p); } });
   };
