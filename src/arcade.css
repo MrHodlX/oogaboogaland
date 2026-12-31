@@ -1810,6 +1810,71 @@ body[data-raid-stack][data-raid-tight][data-active-scene="raid"] #act {
   body:not(:has(.cabinet-display)) #carnival .game-rules { grid-template-columns: minmax(0,1fr); }
 }
 
+/* The hunt on a touch screen: the radar starts under the header's last row of buttons, whatever stands there
+   (`--banner-controls-bottom`, hud.js), and while one of the hunt's cards is up what it stands over steps aside. */
+@media (pointer: coarse) {
+  .ghost-minimap { top: var(--banner-controls-bottom, calc(70px + var(--safe-top, 0px))); }
+  body:has(#ghost-lobby[data-shown="card"]) :is(#act, #attack-hud),
+  body:has(#ghost-intro[data-shown="card"]) :is(#act, #attack-hud, #ghost-player, #weapon-reticle),
+  body:has(#ghost-results[data-shown="card"]) :is(#act, #attack-hud, #ghost-player, #weapon-reticle) { visibility: hidden; }
+}
+/* On a phone the hunt keeps to the room beside the radar: the scores, the round and the boss's bar, then the hourglass's
+   notice, then the banners. A card's banner stands over it alone, without the radar and the scores. */
+@media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  body:has(#ghost-intro[data-shown="card"]) :is(#ghost-minimap, #ghost-scores, #ghost-hud),
+  body:has(#ghost-results[data-shown="card"]) :is(#ghost-minimap, #ghost-scores, #ghost-hud) { visibility: hidden; }
+  .ghost-hud { --beside: calc(122px + var(--safe-left, 0px)); left: var(--beside); transform: none; }
+  .ghost-boss { padding: 4px 8px; }
+  .ghost-boss meter { flex: 1; min-width: 0; width: 100%; }
+  .ghost-scores { top: var(--banner-controls-bottom, 58px); gap: 4px 6px; }
+  .ghost-score canvas { width: 32px; height: 32px; }
+  .ghost-banner { transform: translateX(-50%); }
+  .ghost-banner:is([data-high], [data-win]) { top: var(--banner-controls-bottom, 58px); }
+  .ghost-banner:is([data-high], [data-win]) strong { font-size: 26px; }
+  .ghost-banner:is([data-high], [data-win]) span { font-size: 17px; }
+}
+@media (pointer: coarse) and (max-width: 720px) and (orientation: portrait) {
+  .ghost-minimap { left: calc(12px + var(--safe-left, 0px)); width: 100px; height: 100px; }
+  .ghost-scores { left: calc(122px + var(--safe-left, 0px)); right: calc(12px + var(--safe-right, 0px)); transform: none; }
+  .ghost-hud { top: calc(var(--banner-controls-bottom, 58px) + 52px); right: calc(12px + var(--safe-right, 0px)); align-items: stretch; max-width: none; }
+  .ghost-halving { top: calc(var(--banner-controls-bottom, 58px) + 122px); }
+  .ghost-banner { top: calc(var(--banner-controls-bottom, 58px) + 148px); width: calc(100vw - 24px); }
+  .ghost-banner strong { font-size: clamp(32px, 10.4vw, 44px); }
+  .ghost-banner span { font-size: clamp(18px, 5.4vw, 24px); }
+  .game-intro.ghost-results { max-height: calc(100% - var(--banner-controls-bottom, 58px) - 48px); }
+}
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .ghost-minimap { left: calc(16px + var(--safe-left, 0px)); width: 92px; height: 92px; }
+  .ghost-scores { left: auto; right: calc(12px + var(--safe-right, 0px)); transform: none; justify-content: flex-end; max-width: 34vw; }
+  .ghost-hud { top: var(--banner-controls-bottom, 58px); align-items: flex-start; width: min(320px, calc(100vw - 320px)); }
+  .ghost-boss { width: 100%; }
+  .ghost-halving { left: calc(122px + var(--safe-left, 0px)); transform: none; top: calc(var(--banner-controls-bottom, 58px) + 72px); }
+  .ghost-banner { top: calc(var(--banner-controls-bottom, 58px) + 98px); width: calc(100vw - 270px - var(--safe-left, 0px) - var(--safe-right, 0px)); }
+  .ghost-banner:is([data-high], [data-win]) { width: calc(100vw - 32px); flex-direction: row; justify-content: center; align-items: baseline; gap: 12px; }
+  .ghost-banner strong { font-size: 36px; }
+  .ghost-banner span { font-size: 20px; }
+  .ghost-spectate { bottom: calc(70px + var(--safe-bottom, 0px)); }
+  .game-intro.ghost-lobby .game-intro-kicker { display: none; }
+  /* The cards lie on their side too: the picture, or the podium, at the left of the words. */
+  .game-intro:is(.ghost-intro, .ghost-results) {
+    top: calc(var(--banner-controls-bottom, 58px) + 36px); bottom: auto; transform: translateX(-50%); animation: none; padding: 10px 14px;
+    width: min(560px, calc(100vw - 32px)); max-height: calc(100% - var(--banner-controls-bottom, 58px) - 44px);
+  }
+  .game-intro.ghost-intro:not([hidden]) { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; }
+  .game-intro.ghost-intro > * { grid-column: 2; }
+  .game-intro.ghost-intro > .ghost-intro-art { grid-column: 1; grid-row: 1 / 4; margin: 0; }
+  .game-intro.ghost-results:not([hidden]) { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; }
+  .game-intro.ghost-results > .game-intro-goal { grid-column: 1 / -1; }
+  .ghost-podium { margin: 0; }
+  .ghost-podium-step { width: 72px; }
+  .ghost-podium-step canvas { width: 48px; }
+  .ghost-podium-step .ghost-podium-block { padding-top: 2px; font-size: 15px; }
+  .ghost-podium-step[data-place="1"] .ghost-podium-block { height: 46px; }
+  .ghost-podium-step[data-place="2"] .ghost-podium-block { height: 34px; }
+  .ghost-podium-step[data-place="3"] .ghost-podium-block { height: 26px; }
+  .ghost-results .ghost-results-players { margin: 0; }
+}
+
 /* Midway. Keep the playfield clear while choosing a game. */
 #carnival[data-phase="intro"] :is(.race-strip, .carnival-act, .carnival-meter) { visibility: hidden; }
 #carnival-next { display: block; text-align: center; font: 600 12px/1.25 var(--ui-font); color: var(--ui-gold-bright); }

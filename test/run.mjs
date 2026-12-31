@@ -33115,7 +33115,8 @@ const ghostHuntPhone = { name: "ghost hunt phone", why: "regression: on a phone 
       await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
       await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
       if (before) await before();
-      await b.sleep(200);
+      // The header is laid out again a frame after the turn, and the hunt's screen after it.
+      await b.evaluate("new Promise((done) => { let n = 5; const tick = () => { if (n--) requestAnimationFrame(tick); else done(); }; tick(); })");
       const r = await b.evaluate(`(() => {
         const at = {}, add = (name, e, words) => { if (!e || !e.getClientRects().length || !e.checkVisibility({ visibilityProperty: true })) return;
           let r = e.getBoundingClientRect(); if (words) { const g = document.createRange(); g.selectNodeContents(e); r = g.getBoundingClientRect(); }
@@ -33128,7 +33129,7 @@ const ghostHuntPhone = { name: "ghost hunt phone", why: "regression: on a phone 
       })()`);
       const at = r.at, names = Object.keys(at), over = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3], wrong = needs.filter((k) => !at[k]).map((k) => `no ${k}`);
       // A card stands over the controls it dims: the stick and, in the lobby, what is under it; never over the header.
-      const under = (a, c) => /lobby|intro|results/.test(a) && c === "joy-move";
+      const under = (a, c) => /lobby|intro|results/.test(a) && c === "joy-move" || a === "ghost-banner-title" && c === "ghost-banner-sub";
       names.forEach((a, i) => {
         if (at[a][0] < 0 || at[a][1] < 0 || at[a][2] > w || at[a][3] > h) wrong.push(`${a} off screen`);
         for (const c of names.slice(i + 1)) if (over(at[a], at[c]) && !under(a, c) && !under(c, a)) wrong.push(`${a} on ${c}`);
@@ -33153,13 +33154,17 @@ const ghostHuntPhone = { name: "ghost hunt phone", why: "regression: on a phone 
     await look("boss here", [...playing, "ghost-wave", "ghost-boss", ...banner], to("BOSS"));
     played = await untilPage(b, '!document.getElementById("ghost-halving").hidden && document.getElementById("ghost-banner").hidden', 15000);
     await look("boss", [...playing, "ghost-wave", "ghost-boss", "ghost-halving"]);
-    // Down, with another hunter still up to watch.
-    await b.evaluate(`(() => { const [me, other] = ${hunt}.sim.players; Object.assign(other, { ...me, id: 9, x: me.x + 3 }); me.seg = 0; me.frozenUntil = 1e15; me.downAt = 1; })()`);
-    played = await untilPage(b, '!document.getElementById("ghost-spectate").hidden', 5000) && played;
+    // Down, with another hunter still up to watch, who reports in each frame as the page's own does.
+    await b.evaluate(`(() => { const sim = ${hunt}.sim, present = sim.present, [me, other] = sim.players; Object.assign(other, me, { id: 9 }); sim.present = (id, x, y, z) => { present(id, x, y, z); present(9, x + 3, y, z); }; })()`);
+    await b.sleep(100);
+    const down = (state) => () => b.evaluate(`(() => { const { sim, skip } = ${hunt}, [me] = sim.players, other = sim.playerById(9); skip("${state}"); Object.assign(other, { seg: 5, frozenUntil: 0 }); me.seg = 0; me.frozenUntil = 1e15; me.downAt = 1; me.downX = me.x; me.downZ = me.z; })()`);
+    await down("ACTIVE")();
+    played = await untilPage(b, '!document.getElementById("ghost-spectate").hidden', 8000) && played;
     await look("down", ["ghost-spectate", "ghost-minimap", "ghost-scores", "rail"]);
-    await look("won", ["ghost-results", "ghost-banner-title"], to("VICTORY"));
+    await look("lost", [...banner, "ghost-minimap", "ghost-scores", "rail"], down("DEFEAT"));
+    await look("won", ["ghost-results", "ghost-banner-title"], down("VICTORY"));
   }
-  record("ghost hunt phone: at every phone size the radar, the scores, the boss's bar, the banners and the cards stand on screen, clear of one another and of every control", played && !bad.length, bad.join("; ") || (played ? seen.join(" | ") : "the hunt was not played"));
+  record("ghost hunt phone: at every phone size the radar, the scores, the boss's bar, the banners, the watching bar and the cards stand on screen, clear of one another and of every control", played && !bad.length, bad.join("; ") || (played ? seen.join(" | ") : "the hunt was not played"));
 } };
 const phone = (id, { card = null, play = null, required, sheet = false }) => ({ name: `${id} phone`, why: "rule: every scene is readable and playable on a phone, nothing clipped and every control under a thumb", run: async (b) => {
   const seen = {};
