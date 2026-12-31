@@ -4,6 +4,7 @@
 // player (body, place, rate), then asks. The owner decides and tells every occupied Room, in one order (`seq`), and each
 // keeps a copy for its pages. A page's messages are the same as in one Room. A venue's Room hears the chats alone.
 // Homes and venues keep their copies in memory, and store only the ids of the chats their pages were told of.
+// Without numbered homes the aquarium still has its own Room and follows the same chat-only feed.
 // Internal calls only: account ids, names the pages already see and queue places. Never a session or a connection's key.
 // Re-exported by protocol.js, as Tess's queue is, so the Room's checks load it with the protocol.
 
@@ -467,7 +468,15 @@ function home(room, tools) {
 }
 
 export function islandShared(room, tools) {
-  if (!room.partitionedIsland || !room.env?.ROOM) return null;
+  if (!room.env?.ROOM) return null;
+  if (!room.partitionedIsland) {
+    if (!tools.chats.features(room).length) return null;
+    if (room.aquarium) return home(room, tools);
+    if (room.ctx.id?.name !== "island") return null;
+    // Only chat reports cross to the aquarium. Seats, wallets, chalk and Tess stay local.
+    const { cast, sync } = owner(room, tools);
+    return { cast, sync };
+  }
   if (room.ctx.id?.name === "island") return owner(room, tools);
   return room.islandName || room.venue || room.aquarium || room.casino && room.splitCasino ? home(room, tools) : null;
 }

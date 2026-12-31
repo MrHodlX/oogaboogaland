@@ -107,9 +107,10 @@ export const chatMembersRoom = {
     for (const [id, e] of room.chatRosters) if (e.stream) streams.push({ id, title: e.title, stream: e.stream });
     streams.sort((a, b) => b.stream.startedAt - a.stream.startedAt);
     const routes = room.roster?.voices?.();
-    // When voice spans homes a missing route can mean a roster outage. Only a known
-    // unpaused route or a local record can restore that account's invitations.
-    const quiet = n => room.players.get(n)?.linksPaused ?? routes?.get(n)?.paused ?? (room.env.SITE_VOICE === "1");
+    // A healthy roster omits routes during travel and in private rooms. Only an
+    // outage makes the absence of a remote route suppress invitations.
+    const unavailable = streams.length > 0 && room.env.SITE_VOICE === "1" && !room.roster?.summary().ready;
+    const quiet = n => room.players.get(n)?.linksPaused ?? routes?.get(n)?.paused ?? unavailable;
     for (const { id, title, stream: s } of streams) {
       const invite = { id, title, host: s.host, key: s.key };
       const host = Number(s.host.slice(3)), allowed = new Set();
@@ -188,7 +189,7 @@ export const chatMembersRoom = {
       room.enforceStudio?.();
     }
     chatMembersRoom.keep(room);
-    if (room.shared?.owner) room.shared.cast("chat", [chat, e]);
+    room.shared?.cast?.("chat", [chat, e]);
     room.roster?.changed();
     if (on(room) && shown) room.broadcast(message(chat, e));
     // Several chats read at once are named together: one list after each would say who is in which.

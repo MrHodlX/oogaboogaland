@@ -548,6 +548,37 @@ test("regression: Tess keeps one queue for every home (#1993)", async t => {
   assert.equal(w.rooms.get("island").tessQueue.entries[0].away, 0, "the home they left cannot give it up");
 });
 
+test("regression: the aquarium follows stream invitations without numbered homes", async t => {
+  const w = world(t), chat = "a".repeat(16);
+  w.env.MOVEMENT_HOST = "off";
+  const island = await w.open("island");
+  assert.ok(!island.partitionedIsland && !island.shared?.owner);
+  island.links.set(1, new Set([2]));
+  island.links.set(2, new Set([1]));
+  const publish = linked => island.chatMembers(chat, "Fireside", 1, 0, [], [], "gh:1",
+    { host: "gh:1", key: "live", linked, paused: [], startedAt: Date.now() });
+  publish(true);
+  await w.settle();
+  const q = await w.join(2, "emberden-aquarium", "emberden-aquarium");
+  await q.room().refreshLinks();
+  const invitation = () => q.heard("links").at(-1).invites?.[0]?.id;
+  assert.equal(invitation(), chat, "a late arrival hears about an existing stream");
+  publish(false);
+  await w.settle();
+  assert.equal(invitation(), undefined);
+  assert.equal(protocol.voiceLinked(q.room().audibleLinks, 2, 1), false);
+  await w.wake("emberden-aquarium");
+  assert.equal(protocol.voiceLinked(q.room().audibleLinks, 2, 1), false, "the pause survives a wake");
+  publish(true);
+  await w.settle();
+  assert.equal(invitation(), chat);
+  island.chatMembers(chat, "", 0, 0, []);
+  await w.settle();
+  assert.equal(invitation(), undefined, "the end clears the invitation");
+  assert.deepEqual(q.room().linkViewOf(2).linked, [1]);
+  assert.ok(!w.stores.get("emberden-aquarium").has("chatMembers"));
+});
+
 test("regression: every home and venue shows the hosted chats, and only those reach a venue (#1993)", async t => {
   const w = world(t), chat = "a".repeat(16), a = await w.join(1, "island:1"), v = await w.join(9, "arcade", "arcade.hall"), q = await w.join(8, "emberden-aquarium", "emberden-aquarium");
   const island = await w.open("island");

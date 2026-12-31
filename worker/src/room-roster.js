@@ -53,10 +53,11 @@ export function roomRoster(room, clock = Date.now) {
     room.send(p.ws, encoded);
   };
   const clear = () => {
+    const lost = current && room.streamMasks?.size;
     encoded = null;
     current = null;
     silent = false;
-    if (routes.size) {
+    if (routes.size || lost) {
       routes.clear();
       room.siteVoiceChanged?.();
     }
@@ -225,7 +226,7 @@ export function roomRoster(room, clock = Date.now) {
       verifyAt = clock() + 60000;
       chatOnline = frame.chatOnline;
       if (frame.routes) for (const route of frame.routes) routes.set(route.id, route);
-      if (hadRoutes || routes.size) room.siteVoiceChanged?.();
+      if (hadRoutes || routes.size || frame.full && room.streamMasks?.size) room.siteVoiceChanged?.();
       send({ revision, full: frame.full, reconcile: frame.full, changes: frame.changes, chatOnline: frame.chatOnline });
       return true;
     },

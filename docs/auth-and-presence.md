@@ -900,7 +900,7 @@ Signed-in players are spread over numbered homes (`island:1` to `island:32`), ye
 the chalkboard, each cabinet by the Arcade's mouth, Tess's queue, what hosted chats say of themselves, and where a free
 wallet lies. `worker/src/island-shared.js` gives each of them one owner, the Room named `island`, as voice links have.
 The player stays on their home, and the page's messages are the same as in one Room. Where players are not on numbered
-homes the module is off and the Room keeps these things itself.
+homes only the hosted chat reports cross to the aquarium, which has its own Room in either setup.
 
 - **Asking.** A home checks what only it knows (the body, where it stands, how fast its page sends), then passes the
   message to `island`, in order. `island` decides and answers.

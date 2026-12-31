@@ -174,7 +174,8 @@ mutual partners. **Pause** and **Resume** affect one link. **Pause all** and **R
 the default for new links and clear individual host choices. Personal pauses and moderation still apply.
 **Refresh** looks up the current list, including partners who paused their own links. If the island
 cannot verify a partner’s pause, the panel shows **Link status unknown**. While voice spans homes,
-a missing remote voice route withholds invitations until the player’s status returns. Removed players
+a roster outage withholds remote invitations. Travel or a private room can omit a voice route
+from a working roster without interrupting invitations. Removed players
 receive no invitations until a moderator allows them back. A pause withdraws invitations, keeps current participants in the
 chat and permits manual joining. Only **Remove** blocks rejoining. Saved links stay intact. A camera
 pause keeps the same broadcast. Stopping the stream or changing host ends the temporary choices.
@@ -245,7 +246,8 @@ sends zeros, kept in its storage (`membersGone`) and sent again from its alarm u
 so a hibernation wake keeps them; an entry stored with names by an earlier version keeps only its counts), replaces
 them on each report and drops the chat when nobody is in it, and at the sweep it already runs while players are
 connected drops any chat the directory no longer lists, adding no timer. With players on numbered homes, `island` hears
-each chat and passes it to every occupied home and venue. Each copy applies the temporary choices
+each chat and passes it to every occupied home and venue. The aquarium also receives these reports
+when players share one island Room. Each copy applies the temporary choices
 to voice permissions and private invitations. The public counts never include the link choices
 ([One of each shared thing](auth-and-presence.md#one-of-each-shared-thing)). Pages hear it only where the welcome lists
 `chat-summary-v1` (on with the `chats` switch, beside `call-v1`): the welcome carries every chat's (`chatSummaries`)
