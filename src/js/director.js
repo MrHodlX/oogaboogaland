@@ -314,12 +314,28 @@
   };
   // A room change that holds black for longer than this names where it is going: a phone can take seconds to build a
   // large room, and a plain black screen reads as a crash. A scene the routes do not name says only that it is loading.
+  // So does a screen whose graphics the browser has taken away, as a phone may while the page is in the background.
   const CROSSING_QUIET_MS = 500;
   const crossingStatus = $("crossing-status"), crossingName = $("crossing-name");
   let blackSince = 0;
+  // A fresh page has graphics again. Lost for good twice within LOST_AGAIN_MS, or with nowhere to note the first, the
+  // Canvas 2D fallback takes over.
+  const LOST_KEY = "oogaboogaland.graphics-lost", LOST_AGAIN_MS = 600000;
+  let reopening = false;
+  const firstLoss = () => {
+    try {
+      const last = Number(sessionStorage.getItem(LOST_KEY)), now = Date.now();
+      sessionStorage.setItem(LOST_KEY, String(now));
+      return now - last > LOST_AGAIN_MS;
+    } catch { return false; }
+  };
   const showCrossing = () => {
-    const t = transition, black = t && !t.failed && !t.lost && !cabinetView.held && deepCrossingStatus.hidden
+    const t = transition, black = renderer.lost || t && !t.failed && !t.lost && !cabinetView.held && deepCrossingStatus.hidden
       && (t.instant ? !t.ready || t.entering : fade === 1);
+    if (crossingStatus.hasAttribute("data-lost") !== renderer.lost) {
+      crossingStatus.toggleAttribute("data-lost", renderer.lost);
+      crossingStatus.hidden = true;
+    }
     if (!black) {
       blackSince = 0;
       if (!crossingStatus.hidden) crossingStatus.hidden = true;
@@ -327,6 +343,11 @@
     }
     blackSince ||= performance.now();
     if (!crossingStatus.hidden || performance.now() - blackSince < CROSSING_QUIET_MS) return;
+    if (renderer.lost) {
+      crossingName.textContent = "Bringing the picture back";
+      crossingName.hidden = crossingStatus.hidden = false;
+      return;
+    }
     const { next, place } = landing(t), { list, name } = window.BL.routes, of = list.filter((r) => r.path && r.scene === next.id);
     const route = of.find((r) => (r.place ?? null) === place) || of.find((r) => !r.place);
     crossingName.textContent = route ? route.title : next === scenes.hub ? name : "";
@@ -958,6 +979,9 @@
       openCurtain();
     }
     if (!drawn && renderer.failure && !params.has("canvas2d")) {
+      if (reopening) return;
+      reopening = true;
+      if (renderer.lost && firstLoss()) { location.reload(); return; }
       console.warn("WebGL2 programs failed, reloading with the Canvas 2D fallback", renderer.failure);
       params.set("canvas2d", "1");
       location.replace(`${location.pathname}?${params}${location.hash}`);

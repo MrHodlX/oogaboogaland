@@ -13195,6 +13195,7 @@ body[data-active-scene="deep"] .message-line { padding: 0 9px; border-radius: 8p
 #deep-crossing-status:not([hidden]) {
   position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none;
 }
+#crossing-status[data-lost] { background: var(--bg); }
 .deep-crossing-caption {
   position: relative; width: max-content; max-width: calc(100% - 32px);
   background: #0c1f29; border: 1px solid #8fe3dd; border-radius: 14px; padding: 12px 16px;

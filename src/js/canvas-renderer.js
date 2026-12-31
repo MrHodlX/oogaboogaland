@@ -2864,6 +2864,9 @@
       get ready() {
         return true;
       },
+      get lost() {
+        return false;
+      },
       get failure() {
         return null;
       },

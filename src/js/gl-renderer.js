@@ -8990,6 +8990,9 @@ void main() {
       get failure() {
         return failure;
       },
+      get lost() {
+        return lost;
+      },
       get rigFailed() {
         return !!rigFailure;
       },
