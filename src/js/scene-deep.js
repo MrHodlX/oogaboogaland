@@ -1075,7 +1075,7 @@
         H.row(BL.controls.keysFor("forward", "back"), "Swim along the view"),
         H.row(BL.controls.keysFor("left", "right"), "Swim across"),
         H.row(touch ? [] : [" ", "x"], "Up and down", "Hold ▲ or ▼"),
-        H.row(touch ? [] : ["Shift"], "Swim faster"),
+        H.row(touch ? [] : ["Shift"], "Swim faster", touch ? "Left stick, past its ring" : ""),
         H.row([], "Look around", "Drag"),
         H.row(touch ? [] : ["1", "7"], `Ring a money, in the ${DM.NAME}`, "Swim into a pool, or tap it"),
         H.row(touch ? [] : ["8"], "Pull the Printer's lever", "Tap it"),

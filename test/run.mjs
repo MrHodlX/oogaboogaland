@@ -52635,6 +52635,22 @@ const petPawKept = { name: "pet paw kept island", why: "regression: (the review 
   const before = await tap(); await go("lab"); await go("hub"); const after = await tap();
   record("pet paw kept island: the paw gets on and off the pet before a trip to another place and after it", [before, after].every((r) => r.shown && r.on && r.off), JSON.stringify({ before, after }));
 } };
+const touchRun = { name: "touch run", why: "regression: running was Left Shift or a click of a gamepad's stick, so nobody on a phone could run in any room", run: async (b) => {
+  const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const ring = await b.evaluate(`(() => { const r = document.getElementById("joy-move").getBoundingClientRect(), p = __ooga.pilot.player.root.position; window.__runFrom = { x: p.x, z: p.z }; return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; })()`);
+  // Metres covered in a fifth of a second with the thumb `out` ring radii up the stick, each from the same spot, once
+  // the walk has settled.
+  const go = async (out) => { await touch("touchMove", [{ x: ring.x, y: ring.y - ring.half * out, id: 1 }]); await b.sleep(80);
+    return b.evaluate(`(() => { const B = __ooga, p = B.pilot.player.root.position, from = window.__runFrom; p.x = from.x; p.z = from.z; B.advance(0.1, 1 / 60); const x = p.x, z = p.z; B.advance(0.2, 1 / 60);
+      return { d: +Math.hypot(p.x - x, p.z - z).toFixed(2), run: document.getElementById("joy-move").hasAttribute("data-run") }; })()`); };
+  const out = { left: +(ring.x - ring.half * 1.15).toFixed(1) };
+  await touch("touchStart", [{ x: ring.x, y: ring.y, id: 1 }]);
+  out.walk = await go(0.95); out.run = await go(1.3); out.edge = await go(1.05); out.back = await go(0.9);
+  await go(1.3); await touch("touchEnd");
+  out.lifted = await b.evaluate('document.getElementById("joy-move").hasAttribute("data-run")');
+  record("touch run: the thumb pushed past the stick's ring runs, stays running at its edge, walks again inside it and lets go with the lift; the ring's far side is in reach of the screen's edge",
+    out.walk.d > 0.5 && !out.walk.run && out.run.run && out.run.d > out.walk.d * 1.3 && out.edge.run && out.edge.d > out.walk.d * 1.3 && !out.back.run && out.back.d < out.walk.d * 1.1 && !out.lifted && out.left >= 8, JSON.stringify(out));
+} };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   // Clears whatever fingers a case left down; a cancel with none down is refused, which is fine here.
@@ -52721,7 +52737,7 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
     at.act.shown && thumbs.length === 4 && thumbs.every(t => t.both.d > 0.3 && t.both.live && stopped(t.afterWalk) && (!t.afterOther || t.afterOther.d > 0.3 && t.afterOther.live))
       && thumbs[0].afterWalk.look, JSON.stringify(thumbs));
 } };
-scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, petTouch, touchRelease] });
+scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, petTouch, touchRun, touchRelease] });
 scene("race", { query: "pos=0&rain=0&draw=0", opts: PHONE_SIZE, steps: [phone("race", { card: '[data-intro="race"]', play: "window.__ooga.race.startRace()", required: ["#joy-move", "#act", "#item-btn", "#race-garage-btn", PHONE_LEAVE] })] });
 scene("drop", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("drop", { card: '[data-intro="drop"]', play: "window.__ooga.drop.start()", required: ["#joy-move", "#joy-look", "#act", PHONE_LEAVE] })] });
 // The new layout's phone screen (the one visitors get) with a block held, upright, sideways and narrow: Drop, the scores and

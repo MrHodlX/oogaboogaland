@@ -97,7 +97,7 @@
       const movement = [], actions = [];
       for (const r of sceneRows) {
         const moves = r.keys?.length && r.keys.every(k => moveKeys.includes(k) || reset.includes(k) || k === "shiftleft") ||
-          ["Left stick", "Drag", "Pinch", "Drag / scroll"].includes(r.gesture);
+          ["Left stick", "Left stick, past its ring", "Drag", "Pinch", "Drag / scroll"].includes(r.gesture);
         (moves ? movement : actions).push(r);
       }
       const rows = movement.concat(actions), general = rows.length;

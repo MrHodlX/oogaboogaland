@@ -4239,6 +4239,11 @@ body.game-mode .weapon-hud[data-skin="ghost"] { display: flex; }
   opacity: 0.95;
 }
 
+/* The thumb past the ring runs (controls.js). */
+#joy-move[data-run] {
+  border-color: var(--accent);
+}
+
 #joy-move {
   left: calc(20px + var(--safe-left));
 }

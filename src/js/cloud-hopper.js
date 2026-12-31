@@ -2038,7 +2038,7 @@
     const controlsHelp = touch => {
       if (held()) return { title: "Cloud Hopper · " + (phase === "lifting" ? "Riding the lift" : "Waiting"), rows: [BL.controlsHelp.row(touch ? [] : BL.controls.shortcutKeys("escape"), "Exit Cloud Hopper", touch ? "Exit button" : "")] };
       const H = BL.controlsHelp, rows = [touch ? H.row([], "Move", "Left stick") : H.movement("Move")];
-      if (!touch) rows.push(H.row(["shiftleft"], "Run"));
+      rows.push(H.row(touch ? [] : ["shiftleft"], "Run", touch ? "Left stick, past its ring" : ""));
       rows.push(H.row(touch ? [] : [" "], "Jump / use a sky feather", touch ? "Jump button" : ""));
       if ((pilot.player?.jetpackOwned || pilot.player?.jet)) rows.push(H.row(touch ? [] : BL.controls.shortcutKeys("jetpack"), "Wear / remove collected jetpack; hold jump to climb", touch ? "Jetpack button" : ""));
       // Carry leaves the mouse's buttons alone, so there the hook goes from its button, or X brings back the crosshair.

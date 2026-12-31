@@ -810,10 +810,10 @@
         player.motion.poundCharge = smashCharge;
       } else smashMeter = Math.min(smashBase, smashMeter + smashRate * dt);
       updateSmashGauge();
-      const axes = pilot.controls.read();
+      const axes = pilot.controls.read(), running = run || !!axes.sprint;
       const shoulderCombat = isCombat() && view === "shoulder";
       if (shoulderCombat && axes.shiftTap) { shoulderSide = -shoulderSide; shoulderPointActive = false; viewChanged = true; }
-      const planted = shoulderCombat && axes.peek && !run;
+      const planted = shoulderCombat && axes.peek && !running;
       peek = damp(peek, planted ? axes.x * 0.34 : 0, 14, dt);
       const moveX = planted ? 0 : axes.x, moveY = planted ? 0 : axes.y;
       // A pad's look speed lets `axes.yaw` pass 1; Q and E take only the room left, as they did at 1.
@@ -840,7 +840,7 @@
       command.jumpHeld = jumpKey || actPointer >= 0 || jumpTap;
       command.jumpPressed = jumpTap;
       moving ||= command.jumpPressed;
-      command.run = run;
+      command.run = running;
       clankers.control(command);
       jumpTap = false;
     };
@@ -1058,7 +1058,8 @@
     const controlsHelp = touch => {
       const H = BL.controlsHelp, rows = [touch ? H.row([], "Walk / climb", "Left stick") : H.movement("Walk / climb")];
       rows.push(H.row(touch ? [] : [" "], clankers.sleeping(player) ? "Wake up" : "Jump / double jump", touch ? "Action button" : ""));
-      if (!touch) {
+      if (touch) rows.push(H.row([], "Run", "Left stick, past its ring"));
+      else {
         rows.push(H.row(["shiftleft"], "Run"), H.row(BL.controls.keysFor("yawLeft", "yawRight"), "Turn the view"));
         if (!isCombat()) rows.push(H.row(BL.controls.keysFor("pitchDown", "pitchUp"), "Tilt the view"));
         if (view === "birds-eye") rows.push(H.row(BL.controls.shortcutKeys("north"), "Face north"));

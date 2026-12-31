@@ -17,6 +17,8 @@
   const resets = new Set();
   const resetAll = () => { for (const reset of resets) reset(); };
   const KNOB = 18;
+  // A thumb this many ring radii from the stick's middle runs, until it comes back inside the ring.
+  const RUN_PAST = 1.15;
   const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
   const THUMB_EVENTS = ["pointerdown", "pointerup", "pointercancel"];
   // How long after a press's pointer lifts its own click may still arrive (a phone sends it a beat later).
@@ -26,7 +28,8 @@
   const uiKey = (e) => e.target && (e.target.isContentEditable || e.target.closest
     && (e.target.closest("input, textarea, select, [role='dialog'], dialog, .sheet")
       || (e.key === "Tab" || e.key === "Enter" || e.key === " ") && e.target.closest("button, a[href], summary, [role='button']")));
-  // Joystick state x/y track the pointer normalized to -1..1.
+  // Joystick state x/y track the pointer normalized to -1..1. `run` is the thumb pushed past the ring (`RUN_PAST`), a
+  // touch screen's Left Shift: the knob stands out on the ring while it lasts.
   // A stick must let go on every way a press can end, or the Ooga walks on with no finger down. iOS Safari ends a
   // touch without its pointerup when a system gesture (Control Centre, the notification swipe, the home bar) or the
   // toolbar under the sticks takes it, and a press lifted while the page is backgrounded or its input is held through
@@ -37,24 +40,32 @@
     const knob = el.firstElementChild;
     // `touch`: the identifier of the finger on the stick, from its touchstart, which `touches` names on every later
     // touch event while that finger is down (pointer ids and touch identifiers are unrelated numbers).
-    const s = { x: 0, y: 0, id: null, touch: null };
+    const s = { x: 0, y: 0, run: false, id: null, touch: null };
+    const setRun = (on) => {
+      if (s.run === on) return;
+      s.run = on;
+      el.toggleAttribute("data-run", on);
+    };
     const onMove = (e) => {
       if (e.pointerId !== s.id) return;
       const r = el.getBoundingClientRect();
       const max = Math.max(1, r.width / 2 - KNOB);
       let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      const d = Math.hypot(dx, dy);
+      const d = Math.hypot(dx, dy), ring = r.width / 2;
+      setRun(d > ring * (s.run ? 1 : RUN_PAST));
       if (d > max) {
         dx *= max / d;
         dy *= max / d;
       }
-      knob.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px)`;
+      const out = s.run ? ring / max : 1;
+      knob.style.transform = `translate(${Math.round(dx * out)}px, ${Math.round(dy * out)}px)`;
       s.x = dx / max;
       s.y = -dy / max;
     };
     const release = () => {
       s.id = s.touch = null;
       s.x = s.y = 0;
+      setRun(false);
       knob.style.transform = "";
       el.classList.remove("live");
     };
@@ -307,7 +318,7 @@
       axes.keyPitch = held.pitchDown - held.pitchUp;
       axes.pitch = clamp((shooter() || pitchBorrowed ? 0 : axes.keyPitch) - (lookStick ? lookStick.y : 0), -1, 1);
       axes.pitch = clamp(axes.pitch - pad.ry * look, -Math.max(1, pad.ry ? look : 1), Math.max(1, pad.ry ? look : 1));
-      axes.sprint = Math.max(held.sprint, padSprint);
+      axes.sprint = Math.max(held.sprint, padSprint, moveStick && moveStick.run ? 1 : 0);
       axes.peek = shooter() ? held.peek : 0;
       axes.shiftTap = shiftTap;
       shiftTap = 0;
