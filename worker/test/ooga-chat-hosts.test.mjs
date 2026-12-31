@@ -527,6 +527,36 @@ test("rule: a Go Live upgrade quotes only gameplay, keeps the voice lease and en
   assert.equal(sender.active, first);
 });
 
+test("regression: a watched upgrade keeps muted voice open before the first video settlement", async t => {
+  const { w, video, sender, quote, start, join, usage } = await liveRoutes(t);
+  const voice = await quote(false);
+  const { a, host, call, chat } = await join(await start(false, voice.resetAt));
+  now += 25000;
+  await a.alarm();
+  now += 15000;
+  const { allowance } = await (await call(host, "start")).json();
+  assert.ok((await call(host, "start", { streamReset: allowance.resetAt })).ok);
+  assert.ok((await call(host, "publish")).ok);
+  assert.ok((await call(host, "ready")).ok);
+  const guest = await connect(w, chat.id, 3);
+  assert.ok((await call(guest, "watch")).ok);
+  assert.ok((await call(guest, "answer")).ok);
+  assert.equal(a.gameplay.watched(), false, "a pending seat cannot extend voice");
+  assert.ok((await call(guest, "ready")).ok);
+  const first = video.active;
+  now += 10000;
+  await a.alarm();
+  assert.equal(video.active, first);
+  assert.ok(sender.active.stopAt > first.stopAt);
+  now += 15000;
+  video.ms = 15000;
+  video.bytes = 500;
+  await a.alarm();
+  assert.equal(a.roles.ended, false);
+  assert.notEqual(video.active, first);
+  assert.equal((await usage(1))[0].ms, voice.ms);
+});
+
 test("rule: Go Live with missing enforcement never opens through the ordinary roster or leaves voice running", async t => {
   const { w, DB, video, sender, direct, usage } = await liveRoutes(t);
   DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (1, 1, 'fixture')");
@@ -560,20 +590,28 @@ test("rule: Go Live requires admission on start and resume but preserves a live 
   const { w, room, direct, sender, video, open, startIsland } = await liveRoutes(t);
   room.ready = false;
   assert.equal((await (await direct()).json()).error.code, "gameplay_required");
-  room.broadcastReady = async () => true;
+  const casino = { async broadcastReady(id) { return id === 1; } };
+  room.broadcastReady = async id => id === 3 ? true : null;
+  for (const env of [w.env, w.directory.env]) {
+    Object.assign(env, { ENVIRONMENT: "staging", MOVEMENT_HOST: "off", DESTINATION_CASINO: "1",
+      ROOM: { getByName: name => name === "emberden-casino" ? casino : room } });
+  }
   assert.equal((await (await startIsland(3, "cyd")).json()).error.code, "capability_required");
   const { a, host, call, chat } = await open();
   assert.ok((await call(host, "publish")).ok);
   assert.ok((await call(host, "ready")).ok);
   const first = video.active;
   const guest = await connect(w, chat.id, 3);
-  room.broadcastReady = async () => null;
+  casino.broadcastReady = async () => { throw Error("temporary outage"); };
+  assert.equal((await call(guest, "watch")).status, 403);
+  assert.equal(a.gameplay.info().phase, "live");
+  casino.broadcastReady = async () => null;
   assert.equal((await call(guest, "watch")).status, 403);
   now += 25000;
   await a.alarm();
   assert.equal(video.active, first, "a missing Room cannot grant a new reservation");
   assert.equal(a.gameplay.info().phase, "live");
-  room.broadcastReady = async (id, live) => id === 1 && live;
+  casino.broadcastReady = async (id, live) => id === 1 && live;
   video.ms = 5000;
   video.bytes = 100;
   now += 1000;
@@ -651,6 +689,9 @@ test("rule: Go Live never hands an active camera to a second client, even at ren
   now += 25000;
   const renewing = a.alarm();
   await waiting.promise;
+  await a.renewing;
+  now += 6000;
+  assert.ok(sender.active.stopAt > now, "a delayed video sender cannot run voice past its hard stop");
   const closing = a.gameplay.request(a.model.conns.get(other.connId), { action: "stop" });
   release.resolve();
   await renewing;

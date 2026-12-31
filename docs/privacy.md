@@ -74,9 +74,10 @@ payer and current window until it ends and the gameplay payer and window until
 the stream ends. The same starter funds both. A change of host leaves the voice
 payer in place and ends video.
 To check a broadcast, the island Worker asks the player's Room by account ID
-whether the host can start or continue gameplay. The reply omits the location,
+whether the host can start or continue gameplay. Without numbered homes it can
+also ask the Aquarium and enabled venues. The reply omits the location,
 room contents and cards. Metered streams use the same [camera rules](ooga-chat-hosts.md#go-live-pilot)
-as other streams. A delivery flag
+as other streams. A delivery flag or a playing viewer on the live video lease
 can keep muted voice active until the next voice check. Only simulated senders
 receive the opaque budget references and limits. Public listings, previews,
 rosters and socket messages omit the quote, payer and reservation. If the directory

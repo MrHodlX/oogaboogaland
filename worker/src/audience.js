@@ -588,8 +588,13 @@ export class Audience extends DurableObject {
       try { listed = await this.env.CHATS.getByName(DIRECTORY_NAME).has(this.chat.id); }
       catch { /* A transient outage may recover within this lease. Never extend it on trust. */ }
       if (listed) {
-        if (video && this.chat.video === video && video.renewAt <= now) await this.renewVideo(video);
-        if (voice.renewAt <= Date.now()) await this.renewVoice();
+        // The two senders have independent deadlines. A slow Room lookup or
+        // video settlement must not consume voice's renewal window.
+        const due = Date.now();
+        await Promise.all([
+          voice.renewAt <= due && this.renewVoice(),
+          video && this.chat.video === video && video.renewAt <= due && this.renewVideo(video),
+        ]);
       } else if (listed === false || Date.now() >= voice.stopAt) await this.endVoice();
       else {
         if (video && this.chat.video === video && Date.now() >= video.stopAt) await this.endGameplay();
@@ -1513,9 +1518,11 @@ export class Audience extends DurableObject {
     const voice = this.chat.voice;
     if (this.roles.ended) return;
     if (this.renewing) return this.renewing;
-    const delivered = this.chat.videoDelivered;
+    // An upgrade can start just before voice's idle cutoff. A playing viewer
+    // keeps the chat active even before the first video window settles.
+    const active = this.chat.videoDelivered || this.chat.video?.stopAt > Date.now() && this.gameplay.watched();
     delete this.chat.videoDelivered;
-    this.renewing = finishMedia(this.env, voice, true, delivered).then(async next => {
+    this.renewing = finishMedia(this.env, voice, true, active).then(async next => {
       if (next) {
         this.chat.voice = next;
         await this.ctx.storage.put("chat", this.chat);

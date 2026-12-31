@@ -13,6 +13,11 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
   let source = null, phase = "paused", muted = false, starting = false;
   const full = () => peers.size > (aud.chat?.video?.viewers ?? MAX);
   const info = () => ({ phase, muted, full: full() });
+  const watched = () => {
+    if (phase === "live") for (const peer of peers.values())
+      if (!peer.publisher && peer.state === "playing") return true;
+    return false;
+  };
   const save = () => peers.size ? storage.put("gameplay", { peers: [...peers], phase, muted }) : storage.delete("gameplay");
   const changed = () => {
     aud.background(save());
@@ -194,5 +199,5 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
     for (const peer of peers.values()) at = Math.min(at, peer.until);
     return at;
   };
-  return { info, request, restore, stop, drop, sweep, next };
+  return { info, watched, request, restore, stop, drop, sweep, next };
 };

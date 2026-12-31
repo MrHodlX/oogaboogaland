@@ -2,7 +2,7 @@
 // window even if the chat sleeps. Only offline fixtures provide these senders.
 import { createHostingMeter } from "./ooga-plus-hosting.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
-import { accountRoom, splitIsland } from "./socket-home.js";
+import { accountRoom, openVenues, splitIsland } from "./socket-home.js";
 
 const voice = "chat.host", video = "stream.host";
 const access = createOogaPlusAccess({ version: 1, enabled: [voice, video], clock: () => Date.now() });
@@ -21,11 +21,16 @@ const refused = (state, action) => state === "deny" ? { ok: false, code: "capabi
 export const gameplayView = async (env, id, live = false) => {
   try {
     const room = await accountRoom(env, id);
-    if (!room) return false;
+    if (!room) return null;
     const ready = await env.ROOM.getByName(room).broadcastReady(id, live);
     if (ready !== null || splitIsland(env)) return ready;
-    return await env.ROOM.getByName("emberden-aquarium").broadcastReady(id, live);
-  } catch { return false; }
+    // Without a seat directory, a destination can own the socket itself.
+    for (const name of ["emberden-aquarium", ...openVenues(env)]) {
+      const there = await env.ROOM.getByName(name).broadcastReady(id, live);
+      if (there !== null) return there;
+    }
+  } catch { /* Refuse new media. Live renewals can retry until the hard stop. */ }
+  return null;
 };
 
 const meter = createHostingMeter({ clock: () => Date.now() });
@@ -68,8 +73,9 @@ export const offerMedia = async (env, id, entry, existing) => {
 };
 
 export const stillEligible = async (env, budget, live = false) => {
-  if (!enabled(env, budget.action) || budget.stopAt <= Date.now() ||
-      (await access(env, budget.id, budget.action, context)).state !== "allow") return false;
+  if (!enabled(env, budget.action) || budget.stopAt <= Date.now()) return false;
+  const { state } = await access(env, budget.id, budget.action, context);
+  if (state !== "allow") return live && state === "retry" && budget.stopAt > Date.now() ? null : false;
   const ready = budget.action === voice || await gameplayView(env, budget.id, live);
   if (budget.stopAt <= Date.now()) return false;
   return live && ready === null ? null : ready === true;
@@ -86,7 +92,7 @@ export const activateMedia = async (env, budget) => {
 
 // finish stops this lease at the sender and returns its final cumulative delivery.
 // An absent or inconsistent report cannot extend a chat or mint a replacement.
-export const finishMedia = async (env, budget, renew, videoDelivered = false) => {
+export const finishMedia = async (env, budget, renew, videoActive = false) => {
   try {
     const sender = senderFor(env, budget.action);
     const { ms, bytes } = await sender.finish(budget.session, budget.lease);
@@ -105,7 +111,7 @@ export const finishMedia = async (env, budget, renew, videoDelivered = false) =>
     }
     if (!final) {
       const rule = await sender.limits();
-      const next = await meterFor(budget.action, rule).reserve(env, budget, { ...context, videoDelivered, viewers: rule.viewers });
+      const next = await meterFor(budget.action, rule).reserve(env, budget, { ...context, videoActive, viewers: rule.viewers });
       if (next.state === "reserved") {
         if (await activateMedia(env, next)) return next;
         await releaseMedia(env, next);

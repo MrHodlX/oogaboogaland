@@ -57,6 +57,11 @@ test("rule: metered gameplay follows the admitted host and only a live shot can 
   const p = h.room.players.get(1), allowed = (live = false) => h.room.broadcastReady(1, live);
   assert.equal(h.room.broadcastReady(2), null);
   assert.equal(allowed(), false, "the account has not taken a body yet");
+  for (const zone of ["factory.hall", "factory.hangar", "lab.cleanroom", "bifrost.chamber", "dsb-outside"]) {
+    p.zone = zone;
+    assert.equal(allowed(), false);
+    assert.equal(allowed(true), null, "a live shot waits for the destination avatar");
+  }
   h.send(ws, { t: "body", name: "New-Ooga" });
   for (const zone of ["outside", "repos", "dsb-outside"]) {
     p.zone = zone;

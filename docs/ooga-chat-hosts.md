@@ -82,10 +82,11 @@ The same camera rules apply to metered hosts. A confirmed outdoor drone can keep
 broadcasting in a background tab. Leaving its area switches to **My View** on
 the same stream. Viewers can see admitted private rooms and the host's cards.
 The page hides gameplay and mutes game sound during travel and pending admission.
-Hiding **My View** pauses it until the host resumes.
+Hiding **My View** pauses it. Resume on the island before the next renewal.
+If the page is still hidden then, choose **Go live** again to restart video.
 
 The server checks the host's island connection and eligibility at publication and
-renewal. If a transfer briefly leaves neither Room in charge, the chat retries
+renewal. While a scene loads or a transfer leaves neither Room in charge, the chat retries
 within the current allowance window. It cannot extend the deadline or admit
 another viewer until a Room confirms the host. Viewers choose **Watch gameplay**
 and can reconnect without paying. Pending and playing viewers share the same ceiling.
@@ -95,7 +96,8 @@ voice controls and cannot spend the starter's gameplay allowance. Hand back the
 chat to let the starter request video again. **Stop stream**, an unsuccessful
 video renewal or about a minute without delivered gameplay also releases the
 video slot. The same chat continues within its voice limits. Delivered gameplay
-keeps a muted chat active without using voice time. Losing voice coverage or
+or a viewer playing the live stream keeps a muted chat active without using
+voice time. A pending viewer does not count. Losing voice coverage or
 running out of voice allowance ends the whole chat.
 
 ## Roles

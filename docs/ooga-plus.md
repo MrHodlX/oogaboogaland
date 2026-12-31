@@ -122,8 +122,9 @@ reserves only `stream.host` against the same hosting session. Only the current h
 started the chat may upgrade. Video has its own budget and hard stop. Use the [same camera and room
 rules](ooga-chat-hosts.md#go-live-pilot) for all hosts. Stop video on handover,
 loss of the publisher or revoked access. Keep the original voice payer and close the room when
-voice can no longer renew. Delivered video can keep muted voice active without
-a voice debit. An empty stream cannot keep an empty chat open.
+voice can no longer renew. Delivered video or a playing viewer on the live lease
+keeps muted voice active without a voice debit. An empty stream cannot keep an
+empty chat open.
 
 ### Private poker suites
 
