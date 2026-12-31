@@ -29,14 +29,14 @@
     && (e.target.closest("input, textarea, select, [role='dialog'], dialog, .sheet")
       || (e.key === "Tab" || e.key === "Enter" || e.key === " ") && e.target.closest("button, a[href], summary, [role='button']")));
   // Joystick state x/y track the pointer normalized to -1..1. `run` is the thumb pushed past the ring (`RUN_PAST`), a
-  // touch screen's Left Shift: the knob stands out on the ring while it lasts.
+  // touch screen's Left Shift, in the scenes that run (`runs`): the knob stands out on the ring while it lasts.
   // A stick must let go on every way a press can end, or the Ooga walks on with no finger down. iOS Safari ends a
   // touch without its pointerup when a system gesture (Control Centre, the notification swipe, the home bar) or the
   // toolbar under the sticks takes it, and a press lifted while the page is backgrounded or its input is held through
   // a change of scene never reports its end at all. So beyond up, cancel and lost capture, a stick lets go when the
   // page loses focus or is hidden, and when a touch event shows its finger is no longer on the screen; and a fresh
   // press on the stick always takes it over, so tapping the stick again stops a walk whose end went missing.
-  const joystick = (el) => {
+  const joystick = (el, runs = false) => {
     const knob = el.firstElementChild;
     // `touch`: the identifier of the finger on the stick, from its touchstart, which `touches` names on every later
     // touch event while that finger is down (pointer ids and touch identifiers are unrelated numbers).
@@ -52,7 +52,7 @@
       const max = Math.max(1, r.width / 2 - KNOB);
       let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
       const d = Math.hypot(dx, dy), ring = r.width / 2;
-      setRun(d > ring * (s.run ? 1 : RUN_PAST));
+      setRun(runs && d > ring * (s.run ? 1 : RUN_PAST));
       if (d > max) {
         dx *= max / d;
         dy *= max / d;
@@ -140,7 +140,7 @@
   window.addEventListener("blur", () => physical.clear());
   // `thumbs`: on a touch screen a drag looks, so the look stick steps aside and the action and attack buttons stand in its
   // place (style.css, `body[data-thumbs]`) for as long as these controls listen.
-  const create = ({ move = null, look = null, boost = null, chord = null, onAction = null, pressActions = false, tabNavigation = false, thumbs = false, shooter = () => false, canDescend = () => true } = {}) => {
+  const create = ({ move = null, runs = false, look = null, boost = null, chord = null, onAction = null, pressActions = false, tabNavigation = false, thumbs = false, shooter = () => false, canDescend = () => true } = {}) => {
     const held = { forward: 0, back: 0, left: 0, right: 0, yawLeft: 0, yawRight: 0, pitchDown: 0, pitchUp: 0, up: 0, space: 0, down: 0, boost: 0, chord: 0, sprint: 0, peek: 0 };
     const axes = { x: 0, y: 0, up: 0, yaw: 0, pitch: 0, keyPitch: 0, orbitYaw: 0, sprint: 0, peek: 0, shiftTap: 0 };
     // `moveTap`: a movement key pressed since the last `read`, so a tap between frames still counts for `moving`.
@@ -239,7 +239,7 @@
       window.addEventListener("keyup", captureKeyUp, true);
       window.addEventListener("blur", blurKeys);
     }
-    const moveStick = move ? joystick(move) : null;
+    const moveStick = move ? joystick(move, runs) : null;
     const lookStick = look ? joystick(look) : null;
     // A pointer press has the same action/thrust priority as Space.
     // Consume its later click so a tap never acts twice or jumps on landing: the press owns its click until it

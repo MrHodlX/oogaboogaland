@@ -907,7 +907,7 @@
     hud.setAreaLabel("THE OOGA DEEP");
     hooks = {};
     input = interactMod.create({ canvas: ctx.canvas, renderer, camera, hooks });
-    controls = controlsMod.create({ move: document.getElementById("joy-move"), look: document.getElementById("joy-look"), boost: hud.el.act, chord: ctx.canvas });
+    controls = controlsMod.create({ move: document.getElementById("joy-move"), runs: true, look: document.getElementById("joy-look"), boost: hud.el.act, chord: ctx.canvas });
     addChild(root, createNode({ geometry: DM.seabed() }), createNode({ geometry: DM.pebbles() }),
       createNode({ geometry: DM.pole(), position: { x: STONE.x + 7.5, y: floorAt(STONE.x + 7.5, STONE.z + 4) + 0.05, z: STONE.z + 4 }, rotation: { x: 0, y: 0.5, z: 0 } }), createNode({ geometry: DM.surface(), position: { x: 0, y: LAYOUT.surface, z: 0 } }));
     stoneNode = createNode({ geometry: DM.raiStone(), position: { x: STONE.x, y: STONE.y, z: STONE.z } });

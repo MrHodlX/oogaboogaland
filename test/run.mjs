@@ -52514,6 +52514,14 @@ const stickMove = async (b, x, y) => {
   await b.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
   await untilPage(b, `window.__stickAt && Math.hypot(window.__stickAt[0] - ${x}, window.__stickAt[1] - ${y}) < 1`);
 };
+const touchNoRun = { name: "touch no run", why: "regression: (the review of #2144) in a game with no running the thumb past the stick's ring still turned it gold, as if it ran", run: async (b) => {
+  const ring = await b.evaluate(`(() => { const r = document.getElementById("joy-move").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; })()`);
+  await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: ring.x, y: ring.y, id: 1 }] });
+  await stickMove(b, ring.x + ring.half * 1.3, ring.y);
+  const out = await b.evaluate(`(() => { const s = document.getElementById("joy-move"); return { live: s.classList.contains("live"), run: s.hasAttribute("data-run") }; })()`);
+  await b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  record("touch no run: the Rally's stick, which only steers, shows no running past its ring", out.live && !out.run, JSON.stringify(out));
+} };
 const touchRunGorilla = { name: "touch run gorilla", why: "regression: a driven gorilla ran only while Left Shift was held, so on a phone it could only walk", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   const driven = await b.evaluate(`(() => { const B = __ooga; B.clankerPlay.possess(B.clankers.list.find(g => g.active && g.root.visible && !B.clankers.sleeping(g))); B.advance(3, 1 / 60); return B.clankerPlay.active; })()`);
@@ -52809,7 +52817,7 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
       && thumbs[0].afterWalk.look, JSON.stringify(thumbs));
 } };
 scene("studio", { query: `pos=0&character=${STUDIO_OOGA}`, opts: !ONLY || onlyMatches(touchRelease.name) ? { ...PHONE_SIZE, initScript: `(${touchEndEater.toString()})()` } : PHONE_SIZE, steps: [phone("studio", { required: ["#joy-move", "#act"] }), studioPhone, petTouch, touchRun, touchRelease] });
-scene("race", { query: "pos=0&rain=0&draw=0", opts: PHONE_SIZE, steps: [phone("race", { card: '[data-intro="race"]', play: "window.__ooga.race.startRace()", required: ["#joy-move", "#act", "#item-btn", "#race-garage-btn", PHONE_LEAVE] })] });
+scene("race", { query: "pos=0&rain=0&draw=0", opts: PHONE_SIZE, steps: [phone("race", { card: '[data-intro="race"]', play: "window.__ooga.race.startRace()", required: ["#joy-move", "#act", "#item-btn", "#race-garage-btn", PHONE_LEAVE] }), touchNoRun] });
 scene("drop", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("drop", { card: '[data-intro="drop"]', play: "window.__ooga.drop.start()", required: ["#joy-move", "#joy-look", "#act", PHONE_LEAVE] })] });
 // The new layout's phone screen (the one visitors get) with a block held, upright, sideways and narrow: Drop, the scores and
 // gauges, and the clock stand clear of each other, the weapons and the thumb buttons, and the thumb buttons of the map.
