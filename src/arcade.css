@@ -662,6 +662,7 @@ body[data-active-scene="raid"] #act {
   body[data-active-scene="raid"] .message-stack>.toast,
   body[data-active-scene="raid"] .message-stack>.hint {
     position: absolute;
+    left: 50%;
     max-width: min(620px, calc(100vw - 32px));
     transform: translate(-50%, 8px);
   }
@@ -669,6 +670,13 @@ body[data-active-scene="raid"] #act {
   body[data-active-scene="raid"] .message-stack>.toast.show,
   body[data-active-scene="raid"] .message-stack>.hint.show {
     transform: translate(-50%, 0);
+  }
+
+  /* The offer to reload stands in the free row between Pause and the bell, off the game's screen. */
+  body[data-active-scene="raid"] .message-stack>#reload-notice {
+    top: calc(6px + var(--safe-top));
+    bottom: auto;
+    width: max-content;
   }
 }
 
