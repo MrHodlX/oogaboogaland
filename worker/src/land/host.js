@@ -9,6 +9,7 @@ const refuse = status => new Response(null, { status });
 
 export class HostedRoom {
   pending = new Set();
+  handoffs = 0;
   constructor(ctx, env, active, refresh) {
     this.active = active;
     this.motion = new LandMotion(ctx, env);
@@ -25,6 +26,7 @@ export class HostedRoom {
     // Reserve before the first await. A stale refresh must never evict
     // the current occupant. Give a verified replacement its old capacity.
     this.pending.add(owner);
+    let replacing = false;
     try {
       const who = { owner, session, handle, digest };
       const look = await room.refresh(who);
@@ -32,7 +34,11 @@ export class HostedRoom {
       // Let the directory fence the old writer before dropping its socket.
       // Racing a separate release against an admission can lose the seat.
       return await this.motion.join(owner, motion => {
-        if (prior) room.leave(prior, 4001);
+        if (room.seats.has(prior)) {
+          replacing = true;
+          this.handoffs++;
+          room.leave(prior, 4001);
+        }
         return this.homes.open((socket, response) => {
           if (!this.active() || socket.readyState !== 1 || motion.expiresAt <= Date.now()) return refuse(503);
           return room.join(socket, { ...who, look, motion }, Date.now()) ? response : refuse(429);
@@ -40,6 +46,7 @@ export class HostedRoom {
       }, room.seats.get(prior)?.motion.generation);
     } catch { return refuse(503); }
     finally {
+      if (replacing) this.handoffs--;
       this.pending.delete(owner);
       if (!room.seats.size) room.publish();
     }

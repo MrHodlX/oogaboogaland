@@ -76,7 +76,8 @@ export class Roster {
   }
   publish() {
     if (!this.seats.size) {
-      if (!this.platform?.pending.size) this.flags = 0;
+      // Only an authenticated replacement bridges an empty roster.
+      if (!this.platform?.handoffs) this.flags = 0;
       if (this.timer) {
         clearTimeout(this.timer);
         this.timer = null;

@@ -21,7 +21,8 @@ Breakwater's deployed room has no path to select this profile.
 Socket homes hold connections for their lifetime. Movement owners can change independently.
 Placement opens capacity as the population grows. After sustained quiet, the directory can move a
 sparse owner's writers onto another owner. Each listener can request batches with `{"poses":1}`
-when advertised in the roster. Older listeners keep receiving individual poses. Nearby players get
+when advertised in the roster. Older listeners keep receiving individual poses. The current Breakwater
+chamber accepts at most two players. Larger rooms require a client that supports a wider roster. Nearby players get
 priority, and a distant player who stops still sends a final update.
 
 Only a current writer's acknowledged pose reaches other players. A move resubmits the newest input
