@@ -70,6 +70,34 @@ export function ownerSnapshot(land, commit, core = root) {
   return { ...sources(git, commit, paths, true), ...ownerFiles(land, commit, paths, path => templates[path], true) };
 }
 
+function treeEntries(tree) {
+  check(tree?.truncated === false && Array.isArray(tree.tree), "Incomplete Git tree");
+  const entries = new Map(tree.tree.map(row => [row.path, row]));
+  check(entries.size === tree.tree.length, "Duplicate tree entry");
+  return entries;
+}
+
+// Compare Git's blob identifier for the exact bytes, including the blob header.
+function matchesBlob(entry, bytes) {
+  return entry?.type === "blob" && entry.mode === "100644" &&
+    entry.sha === createHash("sha1").update("blob " + Buffer.byteLength(bytes) + "\0").update(bytes).digest("hex");
+}
+
+function checkStarter(tree, files) {
+  const entries = treeEntries(tree), dirs = new Set();
+  for (const [path, bytes] of Object.entries(files)) {
+    check(matchesBlob(entries.get(path), bytes), "Missing or changed starter file " + path);
+    entries.delete(path);
+    for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) dirs.add(dir);
+  }
+  for (const dir of dirs) {
+    const row = entries.get(dir);
+    check(row?.type === "tree" && row.mode === "040000", "Missing or changed starter directory " + dir);
+    entries.delete(dir);
+  }
+  check(!entries.size, "Unexpected starter entries");
+}
+
 // Build from committed OBL modules only. The archive contributes neither
 // paths nor code. Keep each batch below the Git reader's buffer limit.
 export function snapshotWorker(commit, directory) {
@@ -163,6 +191,26 @@ export function releaseDesk(land, dir, core = root) {
     db.prepare("UPDATE selection SET revision=?, active=?, previous=? WHERE id=1").run(revision, active, previous);
     return { land, base, revision, active, previous };
   }
+  function starter(db, pin, commit) {
+    db.exec("CREATE TABLE IF NOT EXISTS starter (id INTEGER PRIMARY KEY CHECK(id=1), proof TEXT NOT NULL) STRICT");
+    db.exec("CREATE TABLE IF NOT EXISTS incoming (tag TEXT PRIMARY KEY, receipt TEXT NOT NULL, id TEXT NOT NULL) STRICT");
+    // Keep the original decision on a retry. A different baseline needs a fresh desk.
+    if (commit) {
+      const first = db.prepare("SELECT receipt FROM incoming ORDER BY rowid LIMIT 1").get();
+      if (first) {
+        const previous = JSON.parse(first.receipt);
+        check(previous.commit === commit && isDeepStrictEqual(previous.pin, pin), "Different first owner release");
+      }
+      db.prepare("INSERT OR IGNORE INTO starter VALUES(1, ?)").run(JSON.stringify({ land, pin, source: head, commit }));
+    }
+    const row = db.prepare("SELECT proof FROM starter WHERE id=1").get();
+    check(row, "Run owner preflight before release intake");
+    const proof = JSON.parse(row.proof);
+    check(proof.land === land && proof.source === head && /^[a-f0-9]{40}$/.test(proof.commit) &&
+      isDeepStrictEqual(proof.pin, pin) && (!commit || proof.commit === commit),
+      "Different verified starter, invitation or OBL commit");
+    return proof.commit;
+  }
   function stage(commit, data, files, incoming, revision) {
     const changes = paths.filter(path => files[path] !== original[path]);
     check(!changes.some(path => shared[land].includes(path)), "Shared source needs Core review");
@@ -170,8 +218,9 @@ export function releaseDesk(land, dir, core = root) {
       if (incoming) {
         check(state.revision === revision && git(["rev-parse", "HEAD"]).toString().trim() === head,
           "Selection or Core changed during inspection");
-        db.exec("CREATE TABLE IF NOT EXISTS incoming (tag TEXT PRIMARY KEY, receipt TEXT NOT NULL, id TEXT NOT NULL) STRICT");
+        const verified = starter(db, incoming.pin);
         const last = db.prepare("SELECT receipt, id FROM incoming ORDER BY rowid DESC LIMIT 1").get();
+        check((last && state.active) || commit === verified, "First release must use the verified starter commit");
         if (last) {
           const prior = JSON.parse(last.receipt);
           check(isDeepStrictEqual(prior.pin, incoming.pin), "Different owner invitation");
@@ -202,6 +251,18 @@ export function releaseDesk(land, dir, core = root) {
     });
   }
   return {
+    source: head,
+    verifyStarter(pin, commit, tree) {
+      checkStarter(tree, ownerSnapshot(land, head, core));
+      return transaction(db => {
+        starter(db, pin, commit);
+        return { land, source: head, commit, status: "verified" };
+      });
+    },
+    ownerRevision: pin => transaction((db, state) => {
+      starter(db, pin);
+      return state.revision;
+    }),
     pack(repo, commit) {
       const files = sources(repository(repo), commit, paths);
       const data = gzipSync(encoded(land, commit, files), { level: 9 });
@@ -221,18 +282,13 @@ export function releaseDesk(land, dir, core = root) {
     receive(incoming, data, tree, revision) {
       const { commit, sha256 } = incoming;
       check(data.length <= limit && digest(data) === sha256, "Changed candidate");
-      check(tree?.truncated === false && Array.isArray(tree.tree), "Incomplete tagged tree");
-      const blobs = new Map(tree.tree.map(row => [row.path, row]));
-      check(blobs.size === tree.tree.length, "Duplicate tree entry");
+      const blobs = treeEntries(tree);
       const raw = gunzipSync(data, { maxOutputLength: limit }), files = JSON.parse(raw).files;
       check(files && isDeepStrictEqual(Object.keys(files), paths) && raw.equals(encoded(land, commit, files)),
         "Unexpected native package");
       for (const path of paths) {
         const entry = blobs.get(path), text = files[path];
-        // Compare the Git blob ID for each path with the tree at the peeled commit.
-        check(entry?.type === "blob" && entry.mode === "100644" && typeof text === "string" && text.length &&
-          text.isWellFormed() &&
-          entry.sha === createHash("sha1").update("blob " + Buffer.byteLength(text) + "\0").update(text).digest("hex"),
+        check(typeof text === "string" && text.length && text.isWellFormed() && matchesBlob(entry, text),
           "Source differs from tagged file " + path);
         if (text !== original[path]) syntax(path, text);
       }

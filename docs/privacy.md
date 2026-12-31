@@ -296,6 +296,9 @@ commit IDs and local selections in a private working directory until the operato
 The packages omit Git history and game saves. Source text can still identify contributors.
 The [owner release tools](native-land-rehearsal.md#check-owner-releases) use private invitations
 with public repository names and numeric owner, repository, App and installation IDs.
+Preflight reads the default branch, including commit metadata which can identify contributors,
+and the Git tree. It retains only the land, invitation, OBL revision and verified owner commit
+in the private review directory. It discards author details, commit messages and the Git tree.
 The local release store retains the invitation with tag, commit, release and asset identifiers,
 checksums and package bytes. It stores no App key or token. Keep previews private and discard
 them with the review directory. There is no player data in the requests.

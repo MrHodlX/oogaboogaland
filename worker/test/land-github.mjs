@@ -9,7 +9,7 @@ export function githubRelease(options) {
   const { repository, asset, commit, tag: name, bytes: data } = options;
   const base = "/repos/" + repository;
   const file = { id: 50, state: "uploaded", name: asset, size: data.length, digest: "sha256:" + digest(data), ...options.file };
-  let reads = 0, refs = 0;
+  let reads = 0, refs = 0, tips = 0;
   const request = async (input, init) => {
     const url = new URL(input), path = url.pathname;
     if (url.hostname === "release-assets.githubusercontent.com") {
@@ -33,6 +33,17 @@ export function githubRelease(options) {
     if (path === "/installation/repositories") return Response.json({ total_count: 1, repositories: [
       { id: 40, full_name: repository, owner: { id: 20 }, private: false, ...options.repo }
     ] });
+    if (path === base) return Response.json({ id: 40, full_name: repository, owner: { id: 20 },
+      private: false, default_branch: "rock", ...options.repo });
+    if (path === base + "/branches/rock") return Response.json({ name: "rock", commit: {
+      sha: tips++ && options.move ? "c".repeat(40) : commit, parents: options.parents,
+      commit: { tree: { sha: options.tree.sha } }
+    } });
+    if (options.tree?.sha && path === base + "/git/trees/" + options.tree.sha) {
+      assert.equal(url.search, "?recursive=1");
+      options.onTree?.();
+      return Response.json(options.tree);
+    }
     if (path === base + "/releases/latest" && options.onlyPreviews) return new Response(null, { status: 404 });
     if (path === base + "/releases/latest" || path === base + "/releases/tags/" + name)
       return Response.json({ id: 60, draft: false, tag_name: name, prerelease: name.includes("-"),
