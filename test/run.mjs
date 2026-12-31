@@ -52455,14 +52455,20 @@ const hubPackedScenery = { name: "hub packed scenery", why: "regression: some 39
   })()`);
   record("hub packed scenery: the island's large still meshes stand packed from the first frame, but for a few made in idle time, and entering reads none back out as objects", r.packed > 600000 && r.plain < 20000 && r.rebuilt === 0, JSON.stringify(r));
 } };
+// The move stick's thumb put at `x`, `y`, answered once the page has heard it there: a busy machine delivers a move late.
+const stickMove = async (b, x, y) => {
+  await b.evaluate(`document.getElementById("joy-move").addEventListener("pointermove", (e) => { window.__stickAt = [e.clientX, e.clientY]; }); window.__stickAt = null`);
+  await b.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+  await untilPage(b, `window.__stickAt && Math.hypot(window.__stickAt[0] - ${x}, window.__stickAt[1] - ${y}) < 1`);
+};
 const touchRunGorilla = { name: "touch run gorilla", why: "regression: a driven gorilla ran only while Left Shift was held, so on a phone it could only walk", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
   const driven = await b.evaluate(`(() => { const B = __ooga; B.clankerPlay.possess(B.clankers.list.find(g => g.active && g.root.visible && !B.clankers.sleeping(g))); B.advance(3, 1 / 60); return B.clankerPlay.active; })()`);
   const ring = await b.evaluate(`(() => { const r = document.getElementById("joy-move").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; })()`);
   // Metres a second over a second and a half, sideways so that it stays on the ground it stands on.
-  const go = async (out) => { await touch("touchStart", [{ x: ring.x, y: ring.y, id: 1 }]); await touch("touchMove", [{ x: ring.x + ring.half * out, y: ring.y, id: 1 }]); await b.sleep(80);
+  const go = async (out) => { await touch("touchStart", [{ x: ring.x, y: ring.y, id: 1 }]); await stickMove(b, ring.x + ring.half * out, ring.y);
     const r = await b.evaluate(`(() => { const B = __ooga, p = B.clankerPlay.player.root.position; let d = 0; B.advance(0.3, 1 / 60); for (let i = 0; i < 30; i++) { const x = p.x, z = p.z; B.advance(0.05, 1 / 60); d = Math.max(d, Math.hypot(p.x - x, p.z - z) / 0.05); } return +d.toFixed(2); })()`);
-    await touch("touchEnd"); await b.sleep(80); return r; };
+    await touch("touchEnd"); await untilPage(b, '!document.getElementById("joy-move").classList.contains("live")'); return r; };
   const out = { driven, walk: await go(0.95), run: await go(1.3) };
   await b.evaluate("__ooga.clankerPlay.release()");
   record("touch run gorilla: the thumb pushed past the stick's ring runs the driven gorilla", out.driven && out.walk > 0.5 && out.run > out.walk * 1.5, JSON.stringify(out));
@@ -52652,13 +52658,13 @@ const touchRun = { name: "touch run", why: "regression: running was Left Shift o
   const ring = await b.evaluate(`(() => { const r = document.getElementById("joy-move").getBoundingClientRect(), p = __ooga.pilot.player.root.position; window.__runFrom = { x: p.x, z: p.z }; return { x: r.left + r.width / 2, y: r.top + r.height / 2, half: r.width / 2 }; })()`);
   // Metres covered in a fifth of a second with the thumb `out` ring radii up the stick, each from the same spot, once
   // the walk has settled.
-  const go = async (out) => { await touch("touchMove", [{ x: ring.x, y: ring.y - ring.half * out, id: 1 }]); await b.sleep(80);
+  const go = async (out) => { await stickMove(b, ring.x, ring.y - ring.half * out);
     return b.evaluate(`(() => { const B = __ooga, p = B.pilot.player.root.position, from = window.__runFrom; p.x = from.x; p.z = from.z; B.advance(0.1, 1 / 60); const x = p.x, z = p.z; B.advance(0.2, 1 / 60);
       return { d: +Math.hypot(p.x - x, p.z - z).toFixed(2), run: document.getElementById("joy-move").hasAttribute("data-run") }; })()`); };
   const out = { left: +(ring.x - ring.half * 1.15).toFixed(1) };
   await touch("touchStart", [{ x: ring.x, y: ring.y, id: 1 }]);
   out.walk = await go(0.95); out.run = await go(1.3); out.edge = await go(1.05); out.back = await go(0.9);
-  await go(1.3); await touch("touchEnd");
+  await go(1.3); await touch("touchEnd"); await untilPage(b, '!document.getElementById("joy-move").classList.contains("live")');
   out.lifted = await b.evaluate('document.getElementById("joy-move").hasAttribute("data-run")');
   record("touch run: the thumb pushed past the stick's ring runs, stays running at its edge, walks again inside it and lets go with the lift; the ring's far side is in reach of the screen's edge",
     out.walk.d > 0.5 && !out.walk.run && out.run.run && out.run.d > out.walk.d * 1.3 && out.edge.run && out.edge.d > out.walk.d * 1.3 && !out.back.run && out.back.d < out.walk.d * 1.1 && !out.lifted && out.left >= 8, JSON.stringify(out));
