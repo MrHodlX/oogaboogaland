@@ -14,10 +14,10 @@ interior and at most one active pet. The extra slots hold choices for that same 
 
 | Capability | Free after the transition | Ooga+ or eligible Team member | Where to check |
 |---|---|---|---|
-| `library.oogas` | 1 | 10 | Studio, body selection and repository sync |
-| `library.rooms` | Home + 1 | Home + 20 | My Room, layout selection and repository sync |
-| `library.pets` | 1 | 10 | Studio, pet selection and repository sync |
-| `library.outfits` | 1 | 50 | Studio, wardrobe and repository sync |
+| `library.oogas` | 1 | 3 | Studio, body selection and repository sync |
+| `library.rooms` | Home + 1 | Home + 3 | My Room, layout selection and repository sync |
+| `library.pets` | 1 | 3 | Studio, pet selection and repository sync |
+| `library.outfits` | 1 | 5 | Studio, wardrobe and repository sync |
 | `chat.host` | Existing grants | Start Voice Only | Start a chat in either app |
 | `stream.host` | Existing grants | Broadcast public gameplay | Go Live on creation or in an existing chat |
 | `suite.host` | Existing grants | Open a private poker game | Suite table |
