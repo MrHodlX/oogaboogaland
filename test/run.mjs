@@ -53240,14 +53240,20 @@ const touchThumbs = { name: "touch thumbs", why: "rule: on a phone one thumb wal
   out.lifted = { live: c.live, d: walked(a, c), home: home(c) };
   await touch("touchStart", { ...at.act, id: 3 }); await slide({ ...at.act, id: 3 }, -60); a = await see(0.05); await touch("touchEnd"); a = await see(1.5);
   out.button = { yaw: +(a.yaw - c.yaw).toFixed(2), mark: a.mark };
+  // Out of room at the screen's side the thumb holds still and the view goes on turning, until it slides back. The browser
+  // delivers a finger's last move with its next frame.
+  const S = { ...at.act, id: 3 }, E = { ...S, x: at.w - 8 };
+  const drawn = () => b.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
+  await touch("touchStart", S); await slide(S, E.x - S.x); await drawn(); a = await see(0.1); c = await see(0.5); out.side = { yaw: +(c.yaw - a.yaw).toFixed(2) };
+  await slide(E, -60); await drawn(); a = await see(0.1); c = await see(0.5); out.side.back = +(c.yaw - a.yaw).toFixed(2); await touch("touchEnd"); a = await see(1.5);
   const F = { ...L, id: 1 }, G = { x: L.x + at.w * 0.3, y: L.y, id: 2 };
   await touch("touchStart", F, G); for (let i = 1; i <= 5; i++) await touch("touchMove", { ...F, x: F.x + 5 * i }, { ...G, x: G.x - 5 * i }); c = await see(0.3); await touch("touchEnd");
   out.pinch = { zoom: +(c.dist - a.dist).toFixed(2), live: c.live, d: walked(a, c) };
   await touch("touchStart", L); await touch("touchEnd"); a = await see(0.3);
   out.tap = { live: a.live, home: home(a) };
-  record("touch thumbs: the stick comes to a thumb beside it and goes home on the lift, the other thumb looks meanwhile and from JUMP, two fingers together zoom and walk nowhere, and a tap beside the stick leaves it be",
+  record("touch thumbs: the stick comes to a thumb beside it and goes home on the lift, the other thumb looks meanwhile and from JUMP and goes on turning the view at the screen's side until it slides back, two fingers together zoom and walk nowhere, and a tap beside the stick leaves it be",
     out.walk.live && out.walk.came && out.walk.d > 0.3 && out.both.live && out.both.mark && out.both.d > 0.3 && Math.abs(out.both.yaw) > 0.1 && out.lookLifted.live && !out.lookLifted.mark
-      && !out.lifted.live && out.lifted.home && out.lifted.d < 0.05 && Math.abs(out.button.yaw) > 0.1 && !out.button.mark && Math.abs(out.pinch.zoom) > 0.2 && !out.pinch.live && out.pinch.d < 0.2 && !out.tap.live && out.tap.home, JSON.stringify(out));
+      && !out.lifted.live && out.lifted.home && out.lifted.d < 0.05 && Math.abs(out.button.yaw) > 0.1 && !out.button.mark && out.side.yaw < -0.4 && out.side.back === 0 && Math.abs(out.pinch.zoom) > 0.2 && !out.pinch.live && out.pinch.d < 0.2 && !out.tap.live && out.tap.home, JSON.stringify(out));
 } };
 const touchRelease = { name: "touch release", why: "regression: on iPhone Safari the walk stick stayed engaged after the finger lifted, so the Ooga walked on with no finger down", run: async (b) => {
   const touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
@@ -53256,7 +53262,7 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
   const at = await b.evaluate(`(() => { document.getElementById("joy-move").addEventListener("pointerdown", (e) => { window.__stickPointer = e.pointerId; });
     const B = __ooga, a = B.cavemen.get("${STUDIO_OOGA}"); ${DRIVEN_OF} if (!drivenOf(B, a)) B.pilot.possess(a); B.advance(0.3, 1 / 60);
     const c = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height, shown: r.width > 0 }; };
-    return { move: c("#joy-move"), look: { x: innerWidth / 2, y: innerHeight * 0.35, shown: document.elementFromPoint(innerWidth / 2, innerHeight * 0.35)?.id === "scene" }, act: c("#act"), bottom: innerHeight - 2 }; })()`);
+    return { move: c("#joy-move"), look: { x: innerWidth / 2, y: innerHeight * 0.35, shown: document.elementFromPoint(innerWidth / 2, innerHeight * 0.35)?.id === "scene" }, act: c("#act"), bottom: innerHeight - 2, side: innerWidth - 8 }; })()`);
   // How far the Ooga walks in a quarter second, on the ground plane; `live` is the move stick's own engaged look.
   const walk = () => b.evaluate(`(() => { const B = __ooga, r = B.pilot.player.root.position, x = r.x, z = r.z; B.advance(0.25, 1 / 60);
     return { d: +Math.hypot(r.x - x, r.z - z).toFixed(3), live: document.getElementById("joy-move").classList.contains("live") }; })()`);
@@ -53328,9 +53334,21 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
   let unheard = null;
   await run("lift never heard, then a press on the stick", async () => { await drop("all"); await touch("touchEnd"); await undrop();
     unheard = await walk(); await touch("touchStart", [{ x: at.move.x, y: at.move.y, id: 2 }]); await touch("touchEnd"); });
+  // A thumb held at the screen's side goes on turning the view, so its lift, too, must count when the pointer end is lost.
+  const turned = () => b.evaluate(`(() => { const B = __ooga, yaw = B.pilot.orbit.tYaw; B.advance(0.25, 1 / 60); return +Math.abs(B.pilot.orbit.tYaw - yaw).toFixed(3); })()`);
+  const side = {}, thumb = { x: at.look.x, y: at.look.y, id: 2 };
+  try {
+    await touch("touchStart", [thumb]);
+    for (const x of [(at.look.x + at.side) / 2, at.side]) await touch("touchMove", [{ ...thumb, x }]);
+    await b.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
+    side.held = await turned();
+    await drop("pointer"); await touch("touchEnd");
+    side.lifted = await turned();
+  } finally { await undrop(); await lift(); }
   const stopped = (w) => w.d < 0.02 && !w.live;
   record("touch release: the move stick lets go on a slide onto the toolbar and a cancel, lost capture, blur, a hidden page, pagehide, a lift whose pointer end never arrives, and, when no end of the lift arrives at all, on the next press of the stick",
     at.move.shown && at.look.shown && rows.length === 7 && rows.every(r => r.walking.d > 0.3 && r.walking.live && stopped(r.after)) && unheard.d > 0.3 && unheard.live, JSON.stringify({ rows, unheard }));
+  record("touch release: a view turning under a thumb at the screen's side stops with the lift, its pointer end lost", side.held > 0.2 && side.lifted === 0, JSON.stringify(side));
   record("touch release: with two thumbs down (walk and look, or walk and JUMP!), lifting the other keeps walking, lifting the walk thumb stops it in either order, and a cancel stops both",
     at.act.shown && thumbs.length === 4 && thumbs.every(t => t.both.d > 0.3 && t.both.live && stopped(t.afterWalk) && (!t.afterOther || t.afterOther.d > 0.3 && t.afterOther.live))
       && thumbs[0].afterWalk.look, JSON.stringify(thumbs));
