@@ -2338,7 +2338,8 @@
       if (slot >= 0 && !viewHeld) { viewHeld = true; downYaw = 0; specId = nextStanding(0); hub.holdView(true); }
       else if (slot < 0 && viewHeld) { viewHeld = false; hub.holdView(false); }
       if (slot >= 0) { watch(slot, dt); if (groundView) groundView.push(); }
-      hud.spectate(slot >= 0, specId ? nameOf(specId) : "Nobody left standing", !!specId);
+      // The fight over, its banner or its results say so in place of whom they watch.
+      hud.spectate(slot >= 0 && S.state < ST.VICTORY, specId ? nameOf(specId) : "Nobody left standing", !!specId);
     };
 
     // ---------- watching while down ----------
