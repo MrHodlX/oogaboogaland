@@ -53373,10 +53373,12 @@ const duelPhone = { name: "duel phone", why: "regression: the countdown and FIGH
   const bad = [], seen = [], heard = (msg) => `BL.duel.active.debug.heard(${msg})`;
   await b.evaluate(`(() => { const B = __ooga, N = BL.net, me = B.cavemen.get("portlandhodl"), other = B.cavemen.get("w-s-bitcoin"), p = me.root.position;
     for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = false;
+    if (document.getElementById("minimap").hidden) document.getElementById("minimap-toggle").click();
     B.pilot.possess(me); B.advance(0.5, 1 / 60);
     Object.assign(N.state, { selfId: 1, duel: true }); Object.assign(N.state.self, { x: p.x, y: 0, z: p.z });
     N.remotes.set(9903, { id: 9903, login: other.traits.name, display: "Maximilian the Bold", body: other.traits.name, bodyKind: "ooga", zone: "outside", x: p.x + 2, y: p.y - me.baseY, z: p.z, yaw: 0, jet: 0, weapon: 0, hp: 100 });
     B.advance(0.6, 1 / 60); })()`);
+  // FIGHT! may cross the corner map for its single beat; the count may not.
   // A shown animation stands still at `at` milliseconds while it is measured.
   const still = (id, at) => `document.getElementById("${id}").getAnimations().forEach((a) => { a.pause(); a.currentTime = ${at}; })`;
   // The page's clock stands still from a start until the fight, so a count is the same at every size.
@@ -53389,7 +53391,8 @@ const duelPhone = { name: "duel phone", why: "regression: the countdown and FIGH
     ["lost and challenged", ["duel-invite", "duel-result-title", "duel-result-line"], heard('{ op: "challenged", from: 9903 }'), still("duel-result", 900)],
     ["first blow", ["duel-hud", "yield", "duel-count"], start(6, 0), still("duel-count", 400)],
     ["fight", ["duel-hud", "yield"], `delete performance.now; document.getElementById("duel-count").getAnimations().forEach((a) => a.finish()); ${heard('{ op: "hp", id: 6, hp: [62, 41], kind: "shot" }')}`],
-    ["won", ["duel-result-title", "duel-result-line"], heard('{ op: "end", id: 6, winner: 1, reason: "defeat" }'), still("duel-result", 900)]
+    ["won", ["duel-result-title", "duel-result-line"], heard('{ op: "end", id: 6, winner: 1, reason: "defeat" }'), still("duel-result", 900)],
+    ["over", ["duel-result-title", "duel-result-line"], `${heard('{ op: "start", id: 7, a: 1, b: 9903, x: BL.net.state.self.x, z: BL.net.state.self.z, at: 0, now: 0 }')}; ${heard('{ op: "end", id: 7, reason: "lost" }')}`, still("duel-result", 900)]
   ]) {
     await b.evaluate(`(() => { ${go}; __ooga.advance(0.05, 1 / 60); })()`);
     for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21], [1024, 768], [1280, 800]]) {
@@ -53398,13 +53401,13 @@ const duelPhone = { name: "duel phone", why: "regression: the countdown and FIGH
       await b.evaluate("new Promise((done) => { let n = 5; const tick = () => { if (n--) requestAnimationFrame(tick); else done(); }; tick(); })");
       const at = await b.evaluate(`(() => { ${hold}; const at = {}, add = (name, e) => { if (!e || !e.getClientRects().length || !e.checkVisibility({ visibilityProperty: true })) return;
           const r = e.getBoundingClientRect(); if (r.width > 1) at[name] = [r.left, r.top, r.right, r.bottom].map(Math.round); };
-        for (const id of ["duel-target", "duel-invite", "duel-hud", "duel-count", "act", "attack-hud", "joy-move", "rail", "weapon-hud", "jetpack-hud", "mode-toggle"]) add(id, document.getElementById(id));
+        for (const id of ["duel-target", "duel-invite", "duel-hud", "duel-count", "act", "attack-hud", "joy-move", "rail", "weapon-hud", "jetpack-hud", "mode-toggle", "minimap"]) add(id, document.getElementById(id));
         add("yield", document.querySelector(".duel-yield")); for (const n of ["title", "line"]) add("duel-result-" + n, document.querySelector(".duel-result-" + n));
         return at; })()`);
       const names = Object.keys(at), over = (a, c) => a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3], wrong = needs.filter((k) => !at[k]).map((k) => `no ${k}`);
       names.forEach((a, i) => {
         if (at[a][0] < 0 || at[a][1] < 0 || at[a][2] > w || at[a][3] > h) wrong.push(`${a} off screen`);
-        for (const c of names.slice(i + 1)) if (over(at[a], at[c]) && !(a === "duel-hud" && c === "yield")) wrong.push(`${a} on ${c}`);
+        for (const c of names.slice(i + 1)) if (over(at[a], at[c]) && !(a === "duel-hud" && c === "yield") && !(when === "first blow" && a === "duel-count" && c === "minimap")) wrong.push(`${a} on ${c}${c === "minimap" ? ` ${at[a]} / ${at[c]}` : ""}`);
       });
       if (at.yield && w < 1000 && (at.yield[2] - at.yield[0] < 40 || at.yield[3] - at.yield[1] < 40)) wrong.push(`Yield ${at.yield[2] - at.yield[0]}x${at.yield[3] - at.yield[1]}`);
       if (wrong.length) bad.push(`${when} ${w}x${h} ${wrong.join(", ")}`);

@@ -11119,7 +11119,7 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   color: #ffe27a;
   text-shadow: 0 5px 0 #24100e, -3px 0 0 #24100e, 3px 0 0 #24100e, 0 -3px 0 #24100e, 0 0 26px rgba(0, 0, 0, 0.75);
 }
-.duel-count { font-size: clamp(72px, min(20vw, 20vh), 200px); }
+.duel-count { font-size: clamp(60px, min(20vw, 20vh), 200px); }
 .duel-count[data-go="true"] { font-size: clamp(52px, min(13vw, 16vh), 140px); color: #ff6a4d; }
 /* How the duel ended, last in the stack: where the panel was, or under a new challenge. */
 .duel-result { display: grid; justify-items: center; gap: 12px; max-width: 100%; text-align: center; white-space: nowrap; }

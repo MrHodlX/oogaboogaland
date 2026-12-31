@@ -365,7 +365,7 @@
         hudBox.hidden = false;
         const [first, second] = d.a === me ? [d.a, d.b] : [d.b, d.a];
         // The last duel's result gives way to this one.
-        if (!resultBox.hidden) resultAnim.finish();
+        if (!resultBox.hidden) { resultAnim.cancel(); resultBox.hidden = true; }
         names[0].textContent = names[0].title = nameOf(first); names[1].textContent = names[1].title = nameOf(second);
         BL.hud.placeMic();
         BL.hud.toast(`Duel with ${nameOf(opponent())} · stay within ${R.RADIUS} m of the flag`);
@@ -662,7 +662,7 @@
       const toGo = mine.fightAt - now, sec = toGo > 0 ? Math.ceil(toGo / 1000) : toGo > -900 ? 0 : -1;
       if (sec !== clockKey) {
         clockKey = sec;
-        // The count, large in the middle of the view.
+        // The count, large under the panel.
         if (sec >= 0 && sec < COUNT_TEXT.length) {
           setText(countBox, COUNT_TEXT[sec]);
           countBox.dataset.go = sec ? "false" : "true";
