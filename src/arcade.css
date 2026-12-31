@@ -737,6 +737,66 @@ body[data-active-scene="raid"] #act {
   max-width: none;
 }
 
+/* On a short touch screen (the scene's fit sets data-raid-tight) each stat keeps to a label over one line, its note beside
+   its value, and the thumb controls stand lower, so the strip, the picture and the thumbs each have their own room. The
+   best score stands on the title and results cards. */
+body[data-raid-tight] #raid[data-raid-fit] .raid-strip .raid-hud {
+  gap: 6px 10px;
+  padding: 5px 8px;
+}
+
+body[data-raid-tight] .raid-stat {
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: baseline;
+  column-gap: 4px;
+  min-width: 0;
+}
+
+body[data-raid-tight] .raid-stat span,
+body[data-raid-tight] #raid-cheat-mark {
+  grid-column: 1 / -1;
+}
+
+body[data-raid-tight] #raid-best {
+  display: none;
+}
+
+body[data-raid-tight] .joysticks {
+  --stick-bottom: calc(24px + var(--safe-bottom));
+}
+
+body[data-raid-tight][data-active-scene="raid"] #act,
+body[data-raid-tight] #raid-fire {
+  bottom: calc(46px + var(--safe-bottom));
+}
+
+/* Beside a wide picture whose margin is too narrow for both, Jump! stands over Fire, clear of the play. */
+body[data-raid-stack] #raid-fire {
+  min-width: 92px;
+}
+
+body[data-raid-stack][data-active-scene="raid"] #act {
+  right: calc(20px + var(--safe-right));
+  bottom: calc(184px + var(--safe-bottom));
+  min-width: 92px;
+}
+
+body[data-raid-stack][data-raid-tight] #raid-fire {
+  bottom: calc(20px + var(--safe-bottom));
+}
+
+body[data-raid-stack][data-raid-tight][data-active-scene="raid"] #act {
+  bottom: calc(84px + var(--safe-bottom));
+}
+
+@media (max-width: 340px) {
+  body[data-active-scene="raid"] #act { right: calc(101px + var(--safe-right)); }
+  #raid-fire { right: calc(12px + var(--safe-right)); }
+  body[data-raid-tight] #raid[data-raid-fit] .raid-strip .raid-hud { padding: 5px 6px; column-gap: 6px; }
+  body[data-raid-tight] .raid-stat span { letter-spacing: 0; }
+}
+
 /* Player 2's stats join each panel when two play: a third row beside the screen, a second line under it when tall. */
 .raid-stat[hidden] {
   display: none;

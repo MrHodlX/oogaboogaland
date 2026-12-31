@@ -44804,24 +44804,26 @@ const raidSecrets = { name: "raid secrets", why: "rule: the Konami code on the t
 // the tablet, which fits the screen with every toggle under a thumb; a tap turns a secret on and a tap outside closes it,
 // the card still up, under a run with it and no mark in the strip (big heads only change the look, so the run counts).
 // Every secret is turned off again at the end.
-const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phones Jump! and Fire covered the raid's score and shot, and on narrow ones its two panels ran into each other", run: async (b) => {
+const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phones Jump! and Fire covered the raid's score and shot, sideways Jump! covered the play, and on narrow ones its two panels ran into each other", run: async (b) => {
   const bad = [], read = [];
   await b.evaluate(`document.querySelector('[data-intro="raid"]:not([hidden]) [data-action="intro-go"]')?.click()`);
-  for (const [w, h] of [[390, 844], [390, 664], [375, 600], [375, 548], [360, 560], [320, 568], [320, 640], [560, 600], [844, 340], [667, 375], [568, 320]]) {
+  for (const [w, h] of [[390, 844], [390, 664], [375, 600], [375, 548], [360, 560], [320, 568], [320, 640], [560, 600], [844, 340], [667, 375], [568, 320], [1024, 768]]) {
     await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await b.sleep(250);
-    // The longest words a run shows, both extras on.
+    // The longest words a run shows, rapid fire and the secrets mark on.
     const r = await b.evaluate(`(() => {
       const say = { "raid-score": "1,234,560", "raid-best": "Best 1,234,560", "raid-weapon": "Spread", "raid-rapid": "Rapid", "raid-lives": "10" };
       const kept = Object.keys(say).map((id) => [id, document.getElementById(id).textContent]);
       __ooga.advance(0.1, 1 / 60);
       for (const id in say) document.getElementById(id).textContent = say[id];
+      const mark = document.getElementById("raid-cheat-mark"), marked = mark.hidden; mark.hidden = false;
       const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
       const out = { lives: box("#raid-strip .race-hud-left"), score: box("#raid-strip .race-hud-right"), stick: box("#joy-move"), jump: box("#act"), fire: box("#raid-fire") };
       for (const [id, t] of kept) document.getElementById(id).textContent = t;
+      mark.hidden = marked;
       const raid = document.getElementById("raid"), tall = raid.dataset.raidFit === "tall";
-      // Tall, the picture ends HUD_GAP over the strip.
-      return { out, tall, foot: tall ? parseFloat(raid.style.getPropertyValue("--raid-hud-top")) - 12 : 0 };
+      // Tall, the picture ends HUD_GAP over the strip; wide, its right side is the screen edge.
+      return { out, tall, foot: tall ? parseFloat(raid.style.getPropertyValue("--raid-hud-top")) - 12 : 0, edge: tall ? 0 : innerWidth - parseFloat(raid.style.getPropertyValue("--raid-screen-edge")) };
     })()`);
     const names = Object.keys(r.out);
     read.push(`${w}x${h} ${r.tall ? "tall" : "wide"} ${names.map((n) => `${n} ${r.out[n].join(",")}`).join(" ")}`);
@@ -44829,7 +44831,7 @@ const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phone
       const a = r.out[n];
       if (a[2] - a[0] < 40 || a[3] - a[1] < 24) bad.push(`${w}x${h} ${n} not shown`);
       if (a[0] < 0 || a[1] < 0 || a[2] > w || a[3] > h) bad.push(`${w}x${h} ${n} off screen`);
-      if (r.tall && a[1] < r.foot) bad.push(`${w}x${h} ${n} on the picture`);
+      if (r.tall ? a[1] < r.foot : (n === "jump" || n === "fire") && a[0] < r.edge) bad.push(`${w}x${h} ${n} on the picture`);
       for (const m of names.slice(i + 1)) {
         const c = r.out[m];
         if (a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3]) bad.push(`${w}x${h} ${n} on ${m}`);
@@ -44837,7 +44839,7 @@ const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phone
     }
   }
   await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  record("raid phone: the lives, the score, the stick, Jump! and Fire stand clear of each other and of the picture on every phone", bad.length === 0, bad.length ? bad.join("; ") : read.join(" | "));
+  record("raid phone: the lives, the score, the stick, Jump! and Fire stand clear of each other, and the buttons of the picture, upright and sideways", bad.length === 0, bad.length ? bad.join("; ") : read.join(" | "));
 } };
 const raidPhoneSecrets = { name: "raid phone secrets", why: "rule: the Konami code on the title card opens Shaman's Secrets on a phone too, as swipes and taps, and the tablet fits a phone", run: async (b) => {
   await b.evaluate(`(() => { for (const id of BL.game.RAID_CHEATS) __ooga.raid.cheats.set(id, false); return true; })()`);
