@@ -52604,7 +52604,20 @@ const touchRunGorilla = { name: "touch run gorilla", why: "regression: a driven 
   await b.evaluate("__ooga.clankerPlay.release()");
   record("touch run gorilla: the thumb pushed past the stick's ring runs the driven gorilla", out.driven && out.walk > 0.5 && out.run > out.walk * 1.5, JSON.stringify(out));
 } };
-scene("hub", { query: "pos=0&character=w-s-bitcoin&tesspopup=1", opts: PHONE_SIZE, steps: [phone("hub", { required: ["#joy-move", "#act", "#rail-menu"], sheet: true }), touchRunGorilla, ghostResultsPhone, hubTourTouch, hubPackedScenery, { name: "hub home screen", why: "rule: an iPhone home-screen web app is named OogaBoogaLand and carries its own icon", run: async (b) => {
+const touchChest = { name: "touch chest beat", why: "regression: a driven gorilla beat its chest only on the C key, so on a phone it could do nothing but walk and jump", run: async (b) => {
+  // The thumb button as it stands: its words, and whether a thumb reaches it clear of the jump button.
+  const button = () => b.evaluate(`(() => { const e = document.getElementById("attack-hud"), r = e.getBoundingClientRect(), j = document.getElementById("act").getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    return { shown: r.width > 0, x, y, words: e.textContent, reach: r.width >= 44 && r.height >= 44 && r.x >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.elementFromPoint(x, y) === e, clear: r.top >= j.bottom || r.bottom <= j.top }; })()`);
+  const tap = async ({ x, y }) => { const T = (type, touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints }); const n = "__ooga.clankerPlay.player.beats", before = await b.evaluate(n);
+    await T("touchStart", [{ x, y }]); await T("touchEnd", []); await b.sleep(80); await b.evaluate("__ooga.advance(0.1, 1 / 60)"); return await b.evaluate(n) - before; };
+  const out = { ooga: (await button()).words, driven: await b.evaluate(`(() => { const B = __ooga; B.clankerPlay.possess(B.clankers.list.find(g => g.active && g.root.visible && !B.clankers.sleeping(g))); B.advance(3, 1 / 60); return B.clankerPlay.active; })()`) };
+  out.gorilla = await button(); if (out.gorilla.shown) out.beats = await tap(out.gorilla);
+  await b.evaluate("__ooga.clankerPlay.release(); __ooga.pilot.possess(__ooga.cavemen.get('w-s-bitcoin')); __ooga.advance(1, 1 / 60)");
+  out.back = (await button()).words;
+  record("touch chest beat: driving a gorilla, the thumb button under JUMP beats its chest, and back on the Ooga it attacks again",
+    out.driven && out.gorilla.shown && out.gorilla.reach && out.gorilla.clear && out.gorilla.words !== out.ooga && out.beats === 1 && out.back === out.ooga, JSON.stringify(out));
+} };
+scene("hub", { query: "pos=0&character=w-s-bitcoin&tesspopup=1", opts: PHONE_SIZE, steps: [phone("hub", { required: ["#joy-move", "#act", "#rail-menu"], sheet: true }), touchRunGorilla, touchChest, ghostResultsPhone, hubTourTouch, hubPackedScenery, { name: "hub home screen", why: "rule: an iPhone home-screen web app is named OogaBoogaLand and carries its own icon", run: async (b) => {
   const meta = await b.evaluate(`(() => {
     const title = document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content;
     const capable = document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content;
