@@ -1843,7 +1843,7 @@ body[data-raid-stack][data-raid-tight][data-active-scene="raid"] #act {
   .ghost-banner span { font-size: clamp(18px, 5.4vw, 24px); }
   .game-intro.ghost-results { max-height: calc(100% - var(--banner-controls-bottom, 58px) - 48px); }
 }
-@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape), (pointer: coarse) and (max-width: 720px) and (orientation: landscape) {
   .ghost-minimap { left: calc(16px + var(--safe-left, 0px)); width: 92px; height: 92px; }
   .ghost-scores { left: auto; right: calc(12px + var(--safe-right, 0px)); transform: none; justify-content: flex-end; max-width: 34vw; }
   .ghost-hud { top: var(--banner-controls-bottom, 58px); align-items: flex-start; width: min(320px, calc(100vw - 320px)); }

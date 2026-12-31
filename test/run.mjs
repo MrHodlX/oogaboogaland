@@ -33111,7 +33111,7 @@ const ghostHuntPhone = { name: "ghost hunt phone", why: "regression: on a phone 
   const bad = [], seen = [], hunt = "BL.scenes.arcade.debug.halloween", buttons = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
   // `before` is run at each size, for a state that would pass while they are measured.
   const look = async (when, needs, before = null) => {
-    for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21]]) {
+    for (const [w, h, side = 0, bar = 0] of [[390, 844], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21], [700, 600]]) {
       await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
       await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
       if (before) await before();
