@@ -35530,6 +35530,47 @@ const carnivalPlay = (kind, step) => ({ name: `${kind} playthrough`, why: "playt
   record(`${kind} playthrough: the game reaches its results card, and its applicable best and tickets are saved, paid once`, r.phase === "results" && r.shown && (kind === "hockey" ? r.best === 0 && r.score <= 7 : r.best === r.score) && r.tickets === before + r.paid, JSON.stringify({ ...r, before }));
 } });
 // A phone in the hand at the hall's games: what is drawn for real, read off the overlay as it is painted.
+const cardsInReach = { name: "result cards in reach", why: "regression: on a phone on its side a finished arcade game, Ooga Mine or the prize counter put up a card taller than the screen that could not scroll, its Play again and its way back off the bottom, with no Escape key to leave by", run: async (b) => {
+  const seen = [];
+  for (const [width, height] of [[390, 664], [320, 568], [844, 340], [568, 320]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(250);
+    // Every results and pause card the page holds, shown alone and outgrown by a filler, as a long run's rows outgrow it.
+    seen.push(await b.evaluate(`(() => { const bad = [], names = [], cards = [...document.querySelectorAll(".race-results:not(.game-intro), .race-pause")].filter((c) => c.id && c.querySelector(":scope > .actions"));
+      for (const card of cards) { const was = [], filler = document.createElement("div"), acts = card.querySelector(":scope > .actions"); filler.style.cssText = "height:700px;flex:none";
+        for (let e = card; e && e !== document.body; e = e.parentElement) if (e.hidden) { was.push(e); e.hidden = false; }
+        acts.before(filler); card.scrollTop = 0; names.push(card.id);
+        const box = card.getBoundingClientRect(), head = card.querySelector("h2, h3")?.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > innerHeight + 0.5) bad.push(card.id + " runs " + Math.round(box.top) + " to " + Math.round(box.bottom));
+        if (head && (head.top < 0 || head.bottom > innerHeight)) bad.push(card.id + " title off screen");
+        card.scrollTop = 1e5;
+        for (const button of acts.querySelectorAll("button")) { if (!button.getClientRects().length) continue; const r = button.getBoundingClientRect(); if (r.top < box.top || r.bottom > box.bottom + 0.5 || r.bottom > innerHeight) bad.push(card.id + " " + button.textContent.trim() + " out of reach"); }
+        filler.remove(); card.scrollTop = 0; for (const e of was) e.hidden = true; }
+      return { size: innerWidth + "x" + innerHeight, cards: names.length, bad }; })()`));
+  }
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
+  record("result cards in reach: every results and pause card holds to a phone's screen upright and on its side, its title in view and its buttons within a scroll", seen.every((s) => s.cards >= 8 && !s.bad.length), JSON.stringify(seen));
+} };
+// A finished game on a phone on its side: its own name for a title, the buttons in view, the rest a finger's drag away.
+const carnivalEnd = (kind, name) => ({ name: `${kind} results on a phone`, why: "regression: with the phone on its side Play again and Back to arcade were off the bottom of the results, which could not scroll, and every game's results also carried Thro-ball's name", run: async (b) => {
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 568, height: 320, deviceScaleFactor: 2, mobile: true });
+  await b.sleep(250);
+  if (await b.evaluate("!document.querySelector('[data-intro]:not([hidden])')") === false) await b.key("Enter");
+  await b.evaluate("window.__ooga.advance(3.5, 1 / 60)");
+  for (let i = 0; i < 400 && (await b.evaluate("window.__ooga.carnival.phase")) === "play"; i++) { await b.key(" "); await b.evaluate("window.__ooga.advance(0.4, 1 / 60)"); }
+  await b.evaluate("window.__ooga.advance(1.5, 1 / 60)");
+  const look = () => b.evaluate(`(() => { const c = document.getElementById("carnival-results"), t = document.getElementById("carnival-title"), r = c.getBoundingClientRect(), on = (e) => { const q = e.getBoundingClientRect(), h = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return !!h && (h === e || e.contains(h)); };
+    const own = [...t.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(""), label = getComputedStyle(t, "::after").content.replaceAll('"', "");
+    return { phase: __ooga.carnival.phase, title: own + label, buttons: [...c.querySelectorAll(".actions button")].map(on), top: c.scrollTop, x: r.x + r.width / 2, y: r.y + 100, H: innerHeight, foot: r.bottom }; })()`);
+  const first = await look(), touch = (type, touchPoints = []) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", [{ x: first.x, y: first.y + 40 }]);
+  for (let i = 1; i <= 6; i++) { await touch("touchMove", [{ x: first.x, y: first.y + 40 - i * 18 }]); await b.sleep(16); }
+  await touch("touchEnd"); await b.sleep(300);
+  const after = await look();
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
+  record(`${kind} results on a phone: on its side the card has the game's own name, both buttons under a finger before and after a drag, and the drag scrolls the rest`,
+    first.phase === "results" && first.title === name && first.foot <= first.H && first.buttons.length === 2 && first.buttons.every(Boolean) && first.top === 0 && after.top > 20 && after.buttons.every(Boolean), JSON.stringify({ first, after }));
+} });
 const carnivalPhone = (kind) => ({ name: `${kind} phone layout`, why: "regression: a retro game's screen was drawn off its cabinet's glass wherever the overlay's density is not the device's (from 28 November 2026), and on a phone on its side the button stood on the flippers and the player", run: async (b) => {
   const seen = [];
   await b.key("Enter");
@@ -52732,7 +52773,7 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
   record("timechain keypad phone: in first person every physical key, 1–9, 0, Back, Enter and Directory, is on screen with nothing over it", keys.length === 13 && keys.every((k) => k.on && k.free), JSON.stringify(keys));
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
-for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: [carnivalPhone(kind)] });
+for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: kind === "invaders" ? [carnivalPhone(kind), carnivalEnd(kind, "Coconut Invaders"), cardsInReach] : [carnivalPhone(kind)] });
 scene("arcade", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] })] });
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
