@@ -98,7 +98,8 @@ Worker and Core configuration before local reuse or rollback.
 Its optional save check runs the previous and selected Workers against disposable state in
 `worker/test/native-land-compatibility.mjs`. The separate `worker/test/native-land-transfer.mjs`
 check moves synthetic saves between Core and the selected Worker using the same receipt protocol
-as the SQLite rehearsal. Ownership checks live only in the local fixtures.
+as the SQLite rehearsal. It starts `worker/test/native-land-recovery.mjs` in fresh processes to
+check interrupted commands against the stored phases. Ownership checks live only in the fixtures.
 Under `worker/src/native/`, `gateway.js` selects one game owner for admission and deletion,
 `host.js` controls that owner's admissions and `entry.js` adds the private services in `core.js` to Core.
 

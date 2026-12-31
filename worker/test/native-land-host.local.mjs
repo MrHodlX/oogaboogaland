@@ -168,7 +168,8 @@ async function checkCompatibility(tmp, game, update, current) {
   }`);
   await assert.rejects(roundTrip(land, version(old), drop), /Update changed the previous save/);
   const separate = mkdtempSync(join(tmp, "incompatible-save-"));
-  await assert.rejects(moveSaves(separate, land, version(old), drop), /Destination changed the save/);
+  const selection = () => ({ active: update.id, revision: current.revision, core: old.core });
+  await assert.rejects(moveSaves(separate, land, version(old), drop, selection), /Destination changed the save/);
   const lose = version(update, `async save(...args) {
     const ok = await super.save(...args);
     await this.ctx.storage.delete("game");

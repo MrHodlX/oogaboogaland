@@ -125,14 +125,19 @@ export function planDesk(land, directory) {
       return { land, revision, previous, active, compatible: true };
     },
     async transfer(active, core) {
-      const revision = desk.status().revision;
+      const { revision, active: source } = desk.status();
       const build = verify(active, false, true);
       const { moveSaves } = await import("../worker/test/native-land-transfer.mjs");
       const tmp = mkdtempSync(join(realpathSync(tmpdir()), "obl-transfer-"));
       try {
         const original = coreWorker(core, tmp, build.date);
-        check(desk.status().revision === revision, "Changed release selection");
-        await moveSaves(tmp, land, original, build);
+        const selection = () => {
+          const current = desk.status();
+          check(current.revision === revision && current.active === source, "Changed release selection");
+          return { active, revision, core };
+        };
+        selection();
+        await moveSaves(tmp, land, original, build, selection);
         verify(active, false);
         check(desk.status().revision === revision, "Changed release selection");
         return { land, revision, active, core, returned: true };

@@ -2,9 +2,9 @@
 // Two fresh SQLite stores or local Worker fixtures. No player endpoint or live database.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 
 const names = { valhodl: "keep:keep:v1", dsb: "dsb-rescue:dsb:v1" };
 const hash = raw => createHash("sha256").update(raw).digest("hex");
@@ -17,6 +17,8 @@ const target = from => {
 // Each operation reopens the store. A phase and its game and account rows
 // change in one statement. There is no transaction across the two hosts.
 function store(file, initial) {
+  // Restarted operators use the Worker stores and never open a Node database.
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
   function access(fn) {
     const db = new DatabaseSync(file);
     try { return fn(db); } finally { db.close(); }
@@ -31,10 +33,10 @@ function store(file, initial) {
   };
 }
 
-export function rehearsal(land, initial, decode, workers) {
+function verifier(land, decode) {
   check(Object.hasOwn(names, land), "Unknown native land");
-  const name = names[land], run = randomUUID();
-  function verify(rows) {
+  const name = names[land];
+  return rows => {
     check(rows.game.name === name && Array.isArray(rows.accounts) &&
       rows.accounts.every(([id, row]) => Number.isSafeInteger(id) && id > 0 && row.name === name) &&
       new Set(rows.accounts.map(([id]) => id)).size === rows.accounts.length, "Mismatched native rows");
@@ -42,13 +44,13 @@ export function rehearsal(land, initial, decode, workers) {
     // Verify a detached copy so the receipt always covers the original.
     decode(structuredClone(rows));
     return rows;
-  }
-  verify(initial);
-  const dir = mkdtempSync(join(tmpdir(), "obl-native-"));
-  const stores = workers || {
-    core: store(join(dir, "core.sqlite"), { phase: "open", rows: initial }),
-    land: store(join(dir, "land.sqlite"), { phase: "empty" })
   };
+}
+
+// Restart the operator without creating, seeding or owning either store.
+// Only the original rehearsal owns cleanup of the temporary archive.
+export function resume(land, stores, { run, dir }, decode) {
+  const verify = verifier(land, decode), name = names[land];
   const archive = id => {
     check(typeof id === "string" && /^[a-f0-9]{64}$/.test(id), "Invalid receipt");
     return join(dir, id + ".json");
@@ -62,11 +64,6 @@ export function rehearsal(land, initial, decode, workers) {
     const raw = readFileSync(archive(id));
     check(hash(raw) === id, "Changed backup");
     return inspect(JSON.parse(raw), from, id);
-  }
-  function writable(host) {
-    const state = stores[host].read();
-    check(state.phase === "open", "Store closed");
-    return state;
   }
   async function backup(from) {
     const other = await stores[target(from)].read();
@@ -129,12 +126,26 @@ export function rehearsal(land, initial, decode, workers) {
     await stores[from].write({ phase: "retired", id }, source);
     return "retired";
   }
-  const moves = {
-    backup, prepare, cancel, advance, recover, archive,
-    close: () => rmSync(dir, { recursive: true, force: true })
+  return { backup, prepare, cancel, advance, recover, archive };
+}
+
+export function rehearsal(land, initial, decode, workers) {
+  const verify = verifier(land, decode);
+  verify(initial);
+  const dir = mkdtempSync(join(tmpdir(), "obl-native-"));
+  const session = { dir, run: randomUUID() };
+  const stores = workers || {
+    core: store(join(dir, "core.sqlite"), { phase: "open", rows: initial }),
+    land: store(join(dir, "land.sqlite"), { phase: "empty" })
   };
+  const moves = { ...resume(land, stores, session, decode), close: () => rmSync(dir, { recursive: true, force: true }) };
   // Worker fixtures read and change the world through GameHost itself.
-  if (workers) return moves;
+  if (workers) return { ...moves, session };
+  function writable(host) {
+    const state = stores[host].read();
+    check(state.phase === "open", "Store closed");
+    return state;
+  }
   return {
     ...moves,
     read: host => writable(host).rows,
