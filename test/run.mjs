@@ -25655,10 +25655,21 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       document.getElementById("minimap-card-a").click();
       const pin = map.debug.pin;
       if (pin) document.getElementById("minimap-card-b").click();
-      return !!landmark && title === "HQ 12" && pin?.x === room.x && pin.z === room.z;
+      const pinned = !!landmark && title === "HQ 12" && pin?.x === room.x && pin.z === room.z &&
+        !document.querySelector('#minimap-places [data-place="gallery"]');
+      map.close();
+      if (!BL.bedroomAccess.locate("B1-16")) return false;
+      map.update(performance.now());
+      const other = map.debug.layer === "basement" && map.debug.mode === "floor" && net.zone === "hq" &&
+        document.getElementById("minimap-full-title").textContent === "B1" &&
+        document.getElementById("minimap-card-title").textContent === "B1 16" &&
+        document.querySelector('#minimap-places [data-place="bedroom-grant"]')?.getAttribute("aria-pressed") === "true" &&
+        document.querySelector('#minimap-places [data-place="shaft"]')?.hidden === false && !map.debug.pin;
+      document.getElementById("minimap-full-center").click();
+      return pinned && other && map.debug.layer === "hq" && net.zone === "hq";
     } finally { map.close(); net.zone = zone; }
   })()`);
-  record("hq office: marking a grant from the HQ floor pins the granted room even with HQ 4 on the map", grant);
+  record("hq office: HQ 12 keeps its own pin beside HQ 4, and a B1 room opens its own floor from HQ until Recenter", grant);
   const r = await b.evaluate(`(() => {
     const H = __ooga.headquarters;
     const doors = H.roomSigns.map((door) => {
@@ -28127,9 +28138,20 @@ const hubDestinationNames = { name: "destination accessible names", why: "regres
     const D=BL.destinationMap,H=BL.scenes.hub,P=__ooga.pilot,full=document.getElementById("minimap-full"),layers=document.getElementById("minimap-layers");
     const rows=()=>[...document.querySelectorAll("#minimap-places [data-place]")].filter(r=>!r.hidden).map(r=>r.dataset.place);
     const place=name=>document.querySelector('#minimap-places [data-place="'+name+'"]');
-    layers.querySelector('[data-map-layer="hq"]').click();const hq=rows().join()==="underground,hq-balcony";
-    layers.querySelector('[data-map-layer="basement"]').click();const basement=rows().join()==="basement,b1-balcony";
-    layers.querySelector('[data-map-layer="disc"]').click();const disc=rows().join()==="disc";
+    const map = __ooga.minimap, at = map.debug.at, zone = BL.net.state.zone;
+    const floor = (layer, title, landings, local) => {
+      layers.querySelector('[data-map-layer="' + layer + '"]').click();
+      for (let i = 0; i < 180 && !map.debug.planReady; i++) map.update(performance.now());
+      const listed = rows(), here = map.debug.at;
+      return map.debug.mode === "floor" && map.debug.planReady && map.debug.layer === layer &&
+        document.getElementById("minimap-full-title").textContent === title &&
+        listed.splice(0, landings.length).join() === landings.join() &&
+        listed.sort().join() === local.map(p => p.name).sort().join() &&
+        here.x === at.x && here.y === at.y && here.z === at.z && BL.net.state.zone === zone;
+    };
+    const hq = floor("hq", "HQ", ["underground", "hq-balcony"], H.navigationFloor("hq"));
+    const basement = floor("basement", "B1", ["basement", "b1-balcony"], H.navigationFloor("hq-basement"));
+    const disc = floor("disc", "Disc", ["disc"], []);
     layers.querySelector('[data-map-layer="surface"]').click();const surface=!rows().includes("underground")&&!rows().includes("basement")&&rows().length===10 && !rows().includes("gate") && !H.navigationMap().points.some(p=>p.name==="gate");
     layers.querySelector('[data-map-layer="all"]').click();
     P.possess(__ooga.cavemen.get("portlandhodl")); if(__ooga.crew.sleeping)__ooga.crew.wakePlayer(); P.endLook();

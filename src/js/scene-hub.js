@@ -14620,9 +14620,22 @@
     if (!gorilla) help.title = (architectCave?.active ? "Observatory · " : "Island · ") + help.title; return help;
   };
   // Floor plans share the actual doors, signs and ramp landings with the rooms they show.
+  // A hall's balcony and lower rooms belong on one plan. Stop at its floor so
+  // another hall (or the Disc through the open shaft) cannot fill the gaps.
+  hubScene.navigationPlan = (layer, room) => {
+    if (layer === "disc") {
+      const disc = headquarters.disc;
+      return { zone: "disc", name: "Disc", root: disc, radius: island.disc.radius, y: disc.position.y, bottom: -Infinity };
+    }
+    if (layer !== "hq" && layer !== "basement") return null;
+    const lower = layer === "basement", hall = lower ? island.headquarters.basement : island.headquarters;
+    return { zone: lower ? "hq-basement" : "hq", name: lower ? "B1" : "HQ", root,
+      radius: hall.balconies[0].radius, y: room ? room.floor : hall.balconyFloor, bottom: hall.floor - island.unit,
+      omitLanding: room && !room.balcony ? (lower ? "b1-balcony" : "hq-balcony") : "" };
+  };
   hubScene.navigationLevel = zone => zone === "hq" || zone === "hq-basement" || zone === "rainforest-under" || zone === "mirror" ? zone : null;
   hubScene.navigationFloorRevision = zone => zone === "hq" || zone === "hq-basement" ? headquarters.mainRooms.revision : 0;
-  hubScene.navigationFloor = zone => {
+  hubScene.navigationFloor = (zone, top = Infinity) => {
     const points = [];
     const add = (name, label, p, group, icon, about) => {
       points.push({ name, label, x: p.x, z: p.z, group, icon, about, marker: true });
@@ -14638,7 +14651,7 @@
     } else if (zone === "hq" || zone === "hq-basement") {
       const hq = island.headquarters, lower = zone === "hq-basement", level = lower ? hq.basement : hq;
       for (const { at, y, label, icon } of headquarters.landings) {
-        if (y !== level.floor && y !== level.balconyFloor) continue;
+        if (y > top || y !== level.floor && y !== level.balconyFloor) continue;
         const side = at.x < 0 ? "West" : "East";
         add(icon + "-" + side, label + " · " + side, at, "Ramps", icon, "Follow the ramp on the " + side.toLowerCase() + " side of the hall.");
         points[points.length - 1].mapLabel = label;
@@ -14647,10 +14660,10 @@
         add("shaft", "Open shaft", level.hole, "Landmarks", "core", "Keep clear of the opening in the middle of the basement.");
       } else {
         add("hearth", "Hearth", headquarters.hearth, "Landmarks", "forge", "The fire and benches in the middle of HQ.");
-        add("gallery", "Open gallery", { x: 0, z: -(hq.room.radius + hq.gallery.radius) / 2 }, "Landmarks", "lookout", "An open viewing platform between the two ramps to the surface.");
+        if (hq.gallery.floor <= top) add("gallery", "Open gallery", { x: 0, z: -(hq.room.radius + hq.gallery.radius) / 2 }, "Landmarks", "lookout", "An open viewing platform between the two ramps to the surface.");
       }
       for (const bay of level.outlooks) {
-        if (bay === hq.gallery) continue;
+        if (bay === hq.gallery || bay.floor > top) continue;
         const angle = (bay.startAngle + bay.endAngle) / 2, radius = bay.radius - 1.5;
         const side = (Math.cos(angle) > 0 ? "North" : "South") + (angle > 0 ? "east" : "west");
         const tier = bay.floor === level.floor ? "Lower" : "Upper";
@@ -14658,7 +14671,8 @@
           { x: Math.sin(angle) * radius, z: -Math.cos(angle) * radius }, "Landmarks", "lookout", "Open viewing platform on the " + tier.toLowerCase() + " level.");
       }
       for (const sign of headquarters.roomSigns) {
-        if (sign.basement !== lower || !headquarters.mainRooms.unifiedBedrooms && sign.room === headquarters.denSite.source && sign.room !== headquarters.denSite.room) continue;
+        if (sign.basement !== lower || sign.room.floor > top) continue;
+        if (!headquarters.mainRooms.unifiedBedrooms && sign.room === headquarters.denSite.source && sign.room !== headquarters.denSite.room) continue;
         const code = sign.node.geometry.roomLifehashSign.lines[0];
         const claimed = !headquarters.mainRooms.unifiedBedrooms && headquarters.denSites.find(site => site.room === sign.room && site.room === site.source);
         if (claimed) add(claimed.kind, claimed.spec.name, sign.room, "Landmarks", "underground", "Door sign " + code);
