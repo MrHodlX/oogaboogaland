@@ -67,9 +67,14 @@ export const syncChatHosts = async (env, fetcher = fetch) => {
 
 // Manual grants and revocations win. The public cards seeded by 0038 are history only,
 // even on replay. A missing or expired roster means unavailable, distinct from a refusal.
-export const hostAccess = (db, id, at) => db.prepare(`SELECT COALESCE(
-  (SELECT allowed FROM chat_host_access WHERE github_id = ?1 AND change_ref <> 'public-team-2026-12-20'
-    ORDER BY decision DESC LIMIT 1),
-  (SELECT EXISTS (SELECT 1 FROM json_each(github_ids) WHERE value = ?1)
-    FROM chat_host_roster WHERE singleton = 1 AND checked_at > ?2 AND checked_at <= ?3)
-  ) AS allowed`).bind(id, at - ROSTER_MAX_AGE_MS, at).first("allowed");
+const MANUAL = `(SELECT allowed FROM chat_host_access WHERE github_id = ?1 AND change_ref <> 'public-team-2026-12-20'
+  ORDER BY decision DESC LIMIT 1)`;
+const ROSTER = `(SELECT EXISTS (SELECT 1 FROM json_each(github_ids) WHERE value = ?1)
+  FROM chat_host_roster WHERE singleton = 1 AND checked_at > ?2 AND checked_at <= ?3)`;
+export const hostAccess = (db, id, at) => db.prepare(`SELECT COALESCE(${MANUAL}, ${ROSTER}) AS allowed`)
+  .bind(id, at - ROSTER_MAX_AGE_MS, at).first("allowed");
+
+// A separate grant can replace a missing roster match, never an explicit revocation.
+export const chatHostRules = (db, id, at) => db.prepare(`SELECT manual,
+  CASE WHEN manual IS NULL THEN ${ROSTER} END AS member FROM (SELECT ${MANUAL} AS manual)`)
+  .bind(id, at - ROSTER_MAX_AGE_MS, at).first();

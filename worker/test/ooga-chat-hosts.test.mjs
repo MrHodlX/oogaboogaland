@@ -295,15 +295,16 @@ test("contract: both signed-in start routes use the private roster and respect e
     GITHUB_CLIENT_SECRET: "fixture", OBL: { call: (envelope) => handleEnvelope(w.env, envelope, OPS) } };
   t.after(() => { DB.raw.close(); oc.DB.raw.close(); });
   const post = (url, cookie, zone) => new Request(url, { method: "POST", headers: { origin: new URL(url).origin, cookie },
-    body: JSON.stringify({ title: "Team", zone, open: true, id: "gh:95375789", login: "w-s-bitcoin" }) });
+    body: JSON.stringify({ title: "Team", zone, open: true, id: "gh:95375789", login: "w-s-bitcoin",
+      plus: true, team: true, enabled: ["chat.host", "stream.host"] }) });
   const startIsland = async (id, login) => {
     await db.upsertPlayerFromGitHub(DB, { id, login });
     const token = await db.createSession(DB, id, "test");
     const req = post(w.env.SITE_ORIGIN + "/api/chats", "__Host-obl_session=" + token, "live");
     return island.handleChats(req, w.env, new URL(req.url));
   };
-  const startChatApp = async (id, login) => {
-    const p = await auth.upsertPrincipal(oc.DB, { provider: "github", providerUserId: String(id), login, display: login, avatarUrl: null });
+  const startChatApp = async (id, login, provider = "github") => {
+    const p = await auth.upsertPrincipal(oc.DB, { provider, providerUserId: String(id), login, display: login, avatarUrl: null });
     const token = await auth.createSession(oc.DB, p.id, "test");
     return edge.handleChats(post(oc.SITE_ORIGIN + "/api/chat/chats", "__Host-ooga_chat_session=" + token, "none"), oc, {});
   };
@@ -314,6 +315,7 @@ test("contract: both signed-in start routes use the private roster and respect e
   const app = appFixture(DB, "production");
   app.ids = [42, 95375789, 3104223];
   await app.sync();
+  assert.equal((await startChatApp(42, "zz-plus-host", "x")).status, 403, "a matching numeric ID from X grants nothing");
   const live = await startIsland(95375789, "w-s-bitcoin");
   assert.equal(live.status, 201);
   const { chat } = await live.json();
@@ -328,6 +330,11 @@ test("contract: both signed-in start routes use the private roster and respect e
     assert.equal((await w.objects.get(chatName(id)).ctx.storage.get("roles")).open, true, "the opening decision survives a wake");
   }
   await w.directory.end(voiceId);
+  // Even real coverage cannot turn on a benefit before its separate release.
+  const { bindTerm, recordTermEvent } = await import("../src/ooga-plus.js");
+  await db.upsertPlayerFromGitHub(DB, { id: 51, login: "test-guest" });
+  const term = await bindTerm(DB, { playerId: 51, origin: "chat-disabled", source: "payment", offer: "monthly-v1" });
+  await recordTermEvent(DB, term, "grant", now);
   assert.equal((await startIsland(51, "test-guest")).status, 403);
   assert.equal((await startChatApp(51, "test-guest")).status, 403);
   DB.raw.exec("INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (95375789, 0, 'revoke')");
