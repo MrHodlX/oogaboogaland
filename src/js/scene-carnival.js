@@ -1095,8 +1095,11 @@
         : BL.contributors.activeRoster.find(c => !BL.net.mayDrive(c.name))?.name || null);
     build(world.pilot);
     const number = machine.scoreId.slice(machine.scoreId.lastIndexOf("-") + 1);
-    text(el.title, KINDS[kind].spots.length > 1 ? `${play.name} · #${number}` : play.name);
-    text(document.getElementById("carnival-paused-game"), el.title.textContent);
+    // A results card shows its sign's label as plain words, so the name goes there and nowhere else.
+    const title = KINDS[kind].spots.length > 1 ? `${play.name} · #${number}` : play.name;
+    el.title.replaceChildren();
+    el.title.setAttribute("aria-label", title);
+    text(document.getElementById("carnival-paused-game"), title);
     text(el.record, "New local best!");
     text(el.newBest, "New local best!");
     refreshScores();

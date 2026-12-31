@@ -678,11 +678,14 @@
     renderPrizes();
     prizeUi.panel.hidden = false;
     pilot.setActive(false);
+    // On a phone on its side the act button would stand on the panel's own.
+    hud.el.act.hidden = true;
   };
   const closePrizes = () => {
     if (prizeUi.panel.hidden) return;
     prizeUi.panel.hidden = true;
     pilot.setActive(true);
+    hud.el.act.hidden = !pilot.player;
   };
   const onPrizeClick = (e) => {
     const b = e.target.closest("button");

@@ -9250,9 +9250,9 @@ body.mine-dragging #tooltip {
     font-size: 13px;
   }
 
-  /* With a panel open, the act button rides above it rather than under it. */
+  /* With a panel open, the act button rides above it and the other panel's tab rather than on either. */
   body[data-active-scene="mine"]:has(#mine-shop:not([data-folded="true"]), #mine-ops:not([data-folded="true"])) .act {
-    bottom: calc(46vh + 24px + var(--safe-bottom));
+    bottom: calc(46vh + 68px + var(--safe-bottom));
   }
 
   .mine-resources {
@@ -12163,8 +12163,15 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
 :is(#race,#drop,#orbit) .game-rules { row-gap: 0; }
 :is(#race,#drop,#orbit) .game-rules li { border-top: 1px solid var(--ui-edge); }
 :is(#race,#drop,#orbit) .game-rules :is(small,b) { white-space: normal; overflow-wrap: anywhere; }
-:is(#race-results,#drop-results,#orbit-results,#race-pause) {
-  max-height: calc(100dvh - 96px - var(--safe-bottom) - var(--safe-top)); overflow: auto;
+:is(#race-results,#drop-results,#orbit-results,#race-pause,#mine-results,#carnival-results,#carnival-pause,#prize-panel,#raid-results,#raid-secrets,#raid-pause) {
+  max-height: calc(100dvh - 96px - var(--safe-bottom) - var(--safe-top)); overflow: auto; overscroll-behavior: contain;
+}
+/* In a window too short for the card its buttons stay at the foot while the rest scrolls under them: a phone has no
+   Escape, so a way out below the fold is no way out. */
+@media (max-height: 700px) {
+  :is(#drop-results,#orbit-results,#mine-results,#carnival-results,#prize-panel,#raid-results,#raid-secrets) > .actions {
+    position: sticky; bottom: -18px; z-index: 1; margin: 14px -18px -18px; padding: 8px 18px 12px; background: #171a18;
+  }
 }
 :is(#race-results,#drop-results,#orbit-results) .actions {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; gap: 6px;
