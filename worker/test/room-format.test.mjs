@@ -125,12 +125,34 @@ test("rule: turns must fit for the full arc, even if both ends fit", () => {
   assert.equal(inspect(data).preview, false);
 });
 
+test("contract: a turn can describe its target in plain text but cannot rename the action", () => {
+  const data = screen(), turn = { kind: "turn", id: "tv", node: "screen", at: [2, 1, -1], yaw: -.7 };
+  data.interactions = [turn];
+  const publish = () => globalThis.BL.roomData.publication(JSON.stringify(data));
+  assert.deepEqual(publish(), data);
+  for (const hint of ["T", "Turn the TV", "📺".repeat(40)]) {
+    turn.hint = hint;
+    assert.equal(publish().interactions[0].hint, hint);
+    assert.equal(globalThis.BL.roomData.forDisplay(packRoom(JSON.stringify(data))).interactions[0].hint, hint);
+  }
+  for (const hint of [null, false, 1, {}, ["TV"], "", "   ", "a".repeat(81), "TV\nTurn", "TV\u0000", "\u202eTV", "\u2066TV"]) {
+    turn.hint = hint;
+    assert.throws(publish, /turn hint/);
+  }
+  data.interactions = [{ ...turn, hint: "Turn", label: "OPEN" }];
+  assert.throws(publish, /interaction.label/);
+  data.interactions = [{ kind: "seat", id: "chair", at: [2, .5, -1], yaw: 0, hint: "Turn" }];
+  assert.throws(publish, /interaction.hint/);
+});
+
 test("contract: a picture and frame share one reversible pivot and clear the whole arc together", () => {
   const data = screen();
   const part = (name, x, z) => ({ ...node(name), position: [x, 1, z], scale: [0.1, 0.1, 0.1] });
   const group = { kind: "turn", id: "picture", nodes: ["screen", "frame"], pivot: [2, 1, -1], at: [2, 1, -2], yaw: -Math.PI };
   data.nodes = [part("screen", 2, -1), part("frame", 3, -1)];
   data.interactions = [group];
+  assert.deepEqual(globalThis.BL.roomData.publication(JSON.stringify(data)), data);
+  group.hint = "Turn the picture";
   assert.deepEqual(globalThis.BL.roomData.publication(JSON.stringify(data)), data);
   const local = reduced => {
     const nodes = new Map(data.nodes.map(n => [n.name, { position: { y: 1 }, rotation: {} }]));
@@ -160,7 +182,7 @@ test("contract: a picture and frame share one reversible pivot and clear the who
   data.motions = [{ kind: "sway", node: "frame", move: [0.1, 0, 0], period: 4 }];
   assert.throws(() => check(data), /turn group/);
   delete data.motions;
-  for (const patch of [{ node: "screen" }, { nodes: ["frame", "frame"] }, { nodes: ["screen", "unknown"] },
+  for (const patch of [{ hint: null }, { node: "screen" }, { nodes: ["frame", "frame"] }, { nodes: ["screen", "unknown"] },
     { nodes: ["screen"] }, { pivot: [0, 1, 5] }, { pivot: undefined }]) {
     data.interactions = [{ ...group, ...patch }];
     assert.throws(() => check(data), /Invalid room/);
@@ -467,7 +489,9 @@ test("contract: a visitor must still be admitted, within reach and clear of the 
   assert.equal(target(1, floor + 1), null);
   const turn = target(1);
   assert.equal(turn.label, "TURN");
+  assert.equal(turn.hint, "Turn decoration");
   admitted = false;
+  assert.equal(target(1), null);
   assert.equal(turn.use(crew), false);
   admitted = true;
   position.x = 0;
@@ -487,6 +511,7 @@ test("contract: a visitor must still be admitted, within reach and clear of the 
   assert.equal(panel.rotation.y, part.rotation[1] + 1);
   online.dispose();
   assert.equal(turn.use(crew), false);
+  art.interactions[0].hint = "Turn the TV";
   const animated = roomActions(art, new Map([["screen", panel]]), false);
   const moving = globalThis.BL.roomArt.visitor(door, 0, art, animated, sweeps, () => admitted, false);
   const draw = (now, others) => {
@@ -494,7 +519,10 @@ test("contract: a visitor must still be admitted, within reach and clear of the 
     animated.sample(now, false, moving.obstructed);
   };
   draw(0, []);
-  assert.ok(moving.nearby(1, floor, z, 2).use(crew));
+  const custom = moving.nearby(1, floor, z, 2);
+  assert.equal(custom.label, "TURN");
+  assert.equal(custom.hint, "Turn the TV");
+  assert.ok(custom.use(crew));
   draw(.25, []);
   const partial = panel.rotation.y;
   assert.ok(partial > part.rotation[1] && partial < part.rotation[1] + 1);

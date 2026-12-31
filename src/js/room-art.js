@@ -218,7 +218,7 @@
       if (a.kind === "seat") item.seat = { kind: "bench", personalChair: true, x: item.x, z: item.z, y: room.floor + y,
         floor: room.floor, ry: yaw + a.yaw, seatFront: .39, walkAt: { x: 0, z: 0 }, sitter: null };
       item.prompt = { kind: "bedroom", label: item.seat ? "SIT" : a.kind === "turn" ? "TURN" : "FEED",
-        hint: item.seat ? "Sit down" : a.kind === "turn" ? "Turn decoration" : a.hint,
+        hint: item.seat ? "Sit down" : a.hint ?? "Turn decoration",
         use: crew => use(item, crew) };
       if (a.kind === "turn") turning.set(a, item);
       items.push(item);
