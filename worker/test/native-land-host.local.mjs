@@ -16,6 +16,7 @@ import { planDesk } from "../../scripts/native-land-plan.mjs";
 import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { lands } from "../src/native/gateway.js";
+import { roundTrip } from "./native-land-compatibility.mjs";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 
 const fixture = `
@@ -139,6 +140,51 @@ function selection(tmp, land, core) {
   return { land, desk, plans, first, old, staged };
 }
 
+// Incompatible versions confined to the simulator. Keep both retained
+// plans intact and change only the local test entry.
+function version(plan, fault) {
+  const source = readFileSync(join(plan.directory, "bundle/service.js"), "utf8");
+  const date = json(join(plan.directory, "wrangler.json")).compatibility_date;
+  const broken = `
+import { NativeGame as Game } from "./real.js";
+export class NativeGame extends Game {
+  ${fault}
+}`;
+  return { release: plan.release, date, modules: fault ?
+    { "service.js": broken, "real.js": source } : { "service.js": source } };
+}
+
+async function checkCompatibility(tmp, game, update, current) {
+  const { land, plans, desk, old } = game;
+  await assert.rejects(plans.compatibility(update.id, old.id), /Stale release/);
+  const args = ["scripts/native-land-plan.mjs", "compatibility", land, tmp, old.id, update.id];
+  const result = JSON.parse(execFileSync(process.execPath, args, { cwd: root, encoding: "utf8" }));
+  assert.deepEqual(result, { land, revision: current.revision, previous: old.id, active: update.id, compatible: true });
+  const drop = version(update, `bind(name) {
+    if (!super.bind(name)) return false;
+    this.game.restore = () => false;
+    return true;
+  }`);
+  await assert.rejects(roundTrip(land, version(old), drop), /Update changed the previous save/);
+  const lose = version(update, `async save(...args) {
+    const ok = await super.save(...args);
+    await this.ctx.storage.delete("game");
+    return ok;
+  }`);
+  await assert.rejects(roundTrip(land, version(old), lose), /rollback failed: Missing saved game/);
+  // The old version can still read the latest world but writes its
+  // original copy back. Only a second cold start reveals that stale write.
+  const stale = version(old, `async save(...args) {
+    const ok = await super.save(...args);
+    const store = this.ctx.storage, first = await store.get("first");
+    if (first) await store.put("game", first);
+    else await store.put("first", await store.get("game"));
+    return ok;
+  }`);
+  await assert.rejects(roundTrip(land, stale, version(update)), /Restart changed the latest save/);
+  assert.deepEqual(desk.status(), current);
+}
+
 function rollback(tmp, game, current) {
   const { land, desk, plans, first, old } = game;
   assert.throws(() => plans.rollback(old.id, first.revision), /matching rollback/);
@@ -214,6 +260,7 @@ test("contract: independent game admissions, emergency stops, retained releases 
     assert.throws(() => plans.prepare(peer.old.source, core), /Stale release/);
     const update = plans.prepare(selected.active, core, 3);
     assert.notEqual(update.release, old.release);
+    await checkCompatibility(tmp, game, update, selected);
     for (const restore of [false, true]) {
       const next = restore ? rollback(tmp, game, selected) : plans.verify(update.id);
       assert.deepEqual(peer.desk.status(), untouched);

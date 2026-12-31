@@ -250,6 +250,10 @@ The [Worker plan](native-land-rehearsal.md#prepare-a-reviewed-worker-plan) keeps
 local service settings and review identifiers alongside those packages. Discard them together after
 review, including any incomplete builds. A temporary copy of committed OBL modules is removed on exit
 from preparation. After a forced stop, discard any leftover private `obl-plan-` directory as well.
+The [save compatibility check](native-land-rehearsal.md#check-save-compatibility) creates synthetic
+players and game records in a separate temporary store. It removes that store on exit. Discard any
+leftover `obl-compatibility-` directory after a forced stop. The result contains only the land,
+plan identifiers, selection revision and outcome.
 
 The [private game rehearsal](native-land-rehearsal.md#prepare-private-game-workers) uses local test accounts
 and disposable game storage. Core forwards the existing game identity and connection mode, with the

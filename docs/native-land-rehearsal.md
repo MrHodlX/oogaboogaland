@@ -160,6 +160,7 @@ invalidates the plan. Keep the old plan ID and directory when selecting the next
 stops, check `status` and repeat preparation for the selected package. Ignore incomplete `.pending-`
 directories. The tool only renames a complete plan into place. It never switches a running Worker.
 
+Before relying on a pair of plans, [check both directions](#check-save-compatibility) with synthetic saves.
 To recover, use the prior plan ID and the **current** selection revision from `status`. The plan tool
 checks the retained files against the previous package before consuming the desk's rollback slot.
 
@@ -171,6 +172,29 @@ node "$plan" verify "$land" "$desk" "$previous_plan_id"
 Check the other land with its own plan ID. Follow the stop and restart procedure above for a running
 simulation. The plan commands leave saves, routes and admission alone. They require no Cloudflare
 credentials and cannot provision a live service.
+
+## Check save compatibility
+
+Use the [approved offline check](https://github.com/OogaBoogaX/oogaboogaland/issues/2164#issuecomment-8261679027)
+after preparing the second release and before consuming the rollback slot. Use the two plan IDs
+retained from your own trusted builds, previous first and currently selected second. Install the
+Worker's locked development tools for local simulation. Run the check separately for each game.
+
+```sh
+node "$plan" compatibility "$land" "$desk" "$previous_plan_id" "$plan_id"
+```
+
+The command verifies both plans and runs their frozen Workers with admission closed in a disposable
+local store. The previous Worker saves a populated world. The selected Worker loads it, removes one
+player's ship or adoption and adds another player's. The previous Worker must load those changes,
+save them and still show them after another restart. The check compares Valhodl ships and raiders
+or DSB stray availability and returning players' private adoptions. Core progress and leaderboards
+remain outside the exercise.
+
+Keep a successful result with the two plan IDs and the selection revision. If a check fails, stop
+and review the game changes before relying on either direction. Repeat the check if the selection
+changes. The command leaves the local selection, rollback slot and running games alone. It exercises
+synthetic examples only. Real saves and a live switch require separate review.
 
 ## Rehearse a save transfer
 

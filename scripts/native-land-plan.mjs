@@ -31,20 +31,23 @@ export function planDesk(land, directory) {
 
   // Only accept an operator-retained ID. Check the complete frozen output
   // and the selected source again, including when restoring a previous plan.
-  function verify(id, previous) {
+  function verify(id, previous, forSimulation = false) {
     check(/^[0-9a-f]{64}$/.test(id), "Expected a plan ID");
     const target = path(id);
     contents(target, ["bundle", "core.json", "receipt.json", "wrangler.json"]);
     contents(join(target, "bundle"), ["service.js"]);
     const bytes = read(target, "receipt.json");
     check(digest(bytes) === id, "Changed plan receipt");
-    const receipt = JSON.parse(bytes);
+    const receipt = JSON.parse(bytes), service = read(target, modulePath), worker = read(target, "wrangler.json");
     check(receipt.api === 1 && receipt.land === land &&
-      digest(read(target, modulePath)) === receipt.release &&
-      digest(read(target, "wrangler.json")) === receipt.worker &&
+      digest(service) === receipt.release && digest(worker) === receipt.worker &&
       digest(read(target, "core.json")) === receipt.binding, "Changed Worker plan");
     const review = desk.review(receipt.source, receipt.core, previous);
     check(review.owner === receipt.owner, "Changed source commit");
+    // Give the local runtime only the bytes we just verified. Never follow
+    // a path or install a binding from a retained configuration.
+    if (forSimulation) return { release: receipt.release, date: JSON.parse(worker).compatibility_date,
+      modules: { "service.js": service.toString("utf8") } };
     return { ...receipt, id, directory: target };
   }
 
@@ -87,6 +90,17 @@ export function planDesk(land, directory) {
       }
     },
     verify: id => verify(id, false),
+    async compatibility(previous, active) {
+      const revision = desk.status().revision;
+      const before = verify(previous, true, true), after = verify(active, false, true);
+      check(desk.status().revision === revision, "Changed release selection");
+      const { roundTrip } = await import("../worker/test/native-land-compatibility.mjs");
+      await roundTrip(land, before, after);
+      verify(previous, true);
+      verify(active, false);
+      check(desk.status().revision === revision, "Changed release selection");
+      return { land, revision, previous, active, compatible: true };
+    },
     rollback(id, revision) {
       const plan = verify(id, true);
       const state = desk.rollback(revision);
@@ -97,8 +111,8 @@ export function planDesk(land, directory) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, land, dir, ...args] = process.argv.slice(2);
-  const counts = { prepare: 2, verify: 1, rollback: 2 };
+  const counts = { prepare: 2, verify: 1, compatibility: 2, rollback: 2 };
   check(dir && Object.hasOwn(counts, action) && args.length === counts[action],
-    "Use <prepare|verify|rollback> <valhodl|dsb> <private directory> [arguments]");
-  console.log(JSON.stringify(planDesk(land, dir)[action](...args), null, 2));
+    "Use <prepare|verify|compatibility|rollback> <valhodl|dsb> <private directory> [arguments]");
+  console.log(JSON.stringify(await planDesk(land, dir)[action](...args), null, 2));
 }

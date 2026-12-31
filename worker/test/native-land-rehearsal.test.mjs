@@ -7,9 +7,9 @@ import "./cloudflare-host.mjs";
 import { keep } from "../src/games/keep.js";
 import { rescue } from "../src/games/dsb-rescue.js";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
+import { addPlayer, players } from "./native-land-fixture.mjs";
 const { rehearsal } = await import("../../scripts/native-land-rehearsal.mjs");
 
-const players = [{ id: 73, login: "test73" }, { id: 81, login: "test81" }];
 const now = Date.now();
 
 test("rule: native export scopes are disjoint and stop at the shared island boundary", () => {
@@ -26,20 +26,7 @@ test("rule: native export scopes are disjoint and stop at the shared island boun
 function fixture(kind) {
   const name = [kind.id, kind.venues[0], "v" + kind.version].join(":");
   const game = kind.create(now, {}, name);
-  for (const [slot, player] of players.entries()) {
-    game.join(player, now);
-    if (kind === keep) {
-      game.message(player, keep.parse({ t: "ship", k: "small", x: player.id, z: 10,
-        yaw: 0, v: 0, hp: 7, sink: -1, helm: true }), now);
-      game.message(player, keep.parse({ t: "hit", r: 0, n: 1, mine: true }), now);
-    } else {
-      const stray = game.save().sim.dogs[slot];
-      game.message(player, rescue.parse({ t: "adopt", name: slot ? "Rain" : "Sun", sequence: 1,
-        breed: stray[2], stray: [slot, stray[0]] }), now);
-      assert.ok(game.stateFor(player, now).owner.result.ok);
-    }
-    game.leave(player, now);
-  }
+  for (const [slot, player] of players.entries()) addPlayer(kind, game, player, slot, now);
   const accounts = (game.accountWrites?.() ?? []).map(([id, row]) => [id, { ...row, name, at: now }]);
   return { game: { name, at: now, data: game.save() }, accounts };
 }
