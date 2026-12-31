@@ -53247,6 +53247,11 @@ const touchOffer = { name: "touch reload offer", why: "regression: after every d
   out.away = !(await look()).shown;
   await b.evaluate("BL.hud.offerUpdate()"); await b.sleep(350); out.again = (await look()).shown;
   out.lines = await b.evaluate(`document.querySelectorAll(".reload-line").length / document.querySelectorAll("#bananas-panel, #roster-panel, #players-panel, #chat-panel, #cloud-panel").length`);
+  // A place then fails with the offer still up: every other tap is held, so the only way out may not be put away.
+  await b.evaluate('BL.hud.offerReload("Ooga Booga Land could not be opened")'); await b.sleep(350);
+  const failed = await look(), words = await b.evaluate('document.getElementById("reload-notice").textContent');
+  record("touch reload offer: a failure takes the offer's place, with its own words, Reload and no way to put it away",
+    failed.shown && failed.fits && failed.buttons.map((q) => q.words + q.own).join() === "Reloadtrue" && words.startsWith("Ooga Booga Land could not be opened"), JSON.stringify({ words, ...failed }));
   record("touch reload offer: a tap puts it away, and a place that then cannot open makes it again, each panel's own line standing once", out.away && out.again && out.lines === 1, JSON.stringify(out));
 } };
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id), touchOffer] });
