@@ -18,6 +18,15 @@ origin referrer and usual request metadata. YouTube controls the requests and
 storage inside its frame. Screen sharing uses the existing island socket in local previews and the approved HQ 2 study. Production allows no external player.
 No YouTube player script is added to the island.
 
+## Native land release review
+
+The [owner release tools](https://github.com/OogaBoogaX/oogaboogaland/issues/2188#issuecomment-8266147307)
+reuse the operator-only GitHub App requests below for separately invited Valhodl and DSB Land
+repositories. They read the tagged Git tree from `api.github.com` to compare every declared file.
+The owner workflow template publishes an archive on a stable tag only in an owner's repository
+after onboarding. The OBL operator command can stage a release for review. OBL installs no
+scheduled job and adds no browser or game Worker requests.
+
 ## Breakwater staging
 
 The [operator release check](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8245764410)

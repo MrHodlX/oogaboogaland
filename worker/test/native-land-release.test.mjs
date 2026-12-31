@@ -1,5 +1,5 @@
-// Run the release desk against tiny disconnected Git trees. No owner
-// repository, credentials, game code or deployment process is involved.
+// Run the release desk against disconnected Git trees and simulated App
+// replies. Use synthetic sources and never run a downloaded package.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
@@ -9,18 +9,20 @@ import { test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import "./cloudflare-host.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
+import { githubRelease, pin } from "./land-github.mjs";
+import { asset } from "../../scripts/native-owner/package.mjs";
+const { scanOwner, scanOwners } = await import("../../scripts/native-land-intake.mjs");
 const { releaseDesk } = await import("../../scripts/native-land-release.mjs");
 const { DatabaseSync } = await import("node:sqlite");
 
 const page = readFileSync(new URL("../../src/index.html", import.meta.url), "utf8");
 const scenes = { valhodl: "src/js/scene-keep.js", dsb: "src/js/scene-dsb.js" };
-function repository(dir, lands) {
-  mkdirSync(dir);
+function checkout(dir) {
   const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_AUTHOR_NAME: "Local fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid",
     GIT_COMMITTER_NAME: "Local fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
   const git = (...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" }).trim();
-  git("init", "--quiet", "--template=", "--initial-branch=rock");
+  const node = (...args) => execFileSync(process.execPath, args, { cwd: dir, env, encoding: "utf8", stdio: "pipe" });
   function write(path, data) {
     const file = join(dir, path);
     mkdirSync(dirname(file), { recursive: true });
@@ -31,9 +33,15 @@ function repository(dir, lands) {
     git("commit", "--quiet", "-m", "Synthetic sources");
     return git("rev-parse", "HEAD");
   }
+  return { dir, git, node, write, commit };
+}
+function repository(dir, lands) {
+  mkdirSync(dir);
+  const local = checkout(dir), { git, write } = local;
+  git("init", "--quiet", "--template=", "--initial-branch=rock");
   if (lands.length === 2) write("src/index.html", page);
   for (const land of lands) for (const path of pathsFor(land, page)) write(path, "/* " + path + " */\n");
-  return { dir, write, commit, first: commit() };
+  return { ...local, first: local.commit() };
 }
 
 function editStore(root, land, edit) {
@@ -148,4 +156,89 @@ test("contract: native packages match reviewed Git bytes and each land can inter
   core.commit();
   assert.throws(() => desk("dsb").status(), /baseline/);
   assert.equal(desk("valhodl").status().active, ready.valhodl.initial.active);
+});
+
+function published(source, repository, tag) {
+  const commit = source.git("rev-parse", "HEAD");
+  source.node("package.mjs", "pack");
+  const bytes = readFileSync(join(source.dir, asset));
+  unlinkSync(join(source.dir, asset));
+  const tree = source.git("ls-tree", "-r", commit).split("\n").map(row => {
+    const [mode, type, sha, path] = row.split(/\s+/);
+    return { mode, type, sha, path };
+  });
+  return { repository, asset, commit, tag, bytes, tree: { truncated: false, tree } };
+}
+
+test("contract: owner exports package stable releases for separate review without activating a game", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "obl-owner-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const core = repository(join(dir, "core"), Object.keys(scenes));
+  // Exercise the real history command even in CI's shallow OBL checkout.
+  for (const path of ["scripts/native-land-source.mjs", "scripts/native-land-owner.mjs",
+    "scripts/native-owner/package.mjs", "scripts/native-owner/release.yml", "LICENSE", "CREDITS.md"])
+    core.write(path, readFileSync(new URL("../../" + path, import.meta.url)));
+  const start = core.commit();
+  const desk = land => releaseDesk(land, dir, core.dir);
+  const offline = options => ({ core: core.dir, ...githubRelease(options) });
+  const invite = (land, repo) => writeFileSync(join(dir, land + ".owner.json"), JSON.stringify({ ...pin, repository: repo }));
+  const ready = {};
+  for (const [land, login] of [["valhodl", "rules-without-rulers"], ["dsb", "YellowBrokeIt"]]) {
+    const repo = login + "/fixture", scene = scenes[land];
+    const receipt = JSON.parse(core.node("scripts/native-land-owner.mjs", land, join(dir, land)));
+    const owner = checkout(receipt.repo);
+    assert.equal(receipt.source, start);
+    assert.equal(owner.git("remote"), "");
+    assert.deepEqual(owner.git("ls-files").split("\n"), pathsFor(land, page).sort());
+    assert.match(readFileSync(join(owner.dir, ".github/workflows/native-release.yml"), "utf8"), /node package.mjs pack/);
+    owner.node("package.mjs", "check");
+    owner.commit();
+    const first = published(owner, repo, "v1.9.0");
+    owner.write(scene, 'throw Error("Review only · never execute");\n');
+    assert.throws(() => owner.node("package.mjs", "pack"), /Commit the manifest/);
+    owner.commit();
+    const second = published(owner, repo, "v1.10.0");
+    const scan = candidate => scanOwner(dir, land, offline(candidate));
+    assert.equal((await scan(first)).status, "disabled");
+    invite(land, "other/fixture");
+    await assert.rejects(scan(first), /Invalid owner/);
+    invite(land, repo);
+    await assert.rejects(scan(second), /First release/);
+    await assert.rejects(scan({ ...first, move: true }), /changed during inspection/);
+    await assert.rejects(scan({ ...first, tree: { ...first.tree, truncated: true } }), /Incomplete/);
+    await assert.rejects(scan({ ...first, tree: second.tree }), /tagged file/);
+    await assert.rejects(scan({ ...first, onDownload: () => invite(land, repo + "-changed") }), /Invitation changed/);
+    invite(land, repo);
+    const initial = await scan(first);
+    assert.equal(initial.status, "pending");
+    assert.deepEqual(await scan(first), initial);
+    assert.equal(desk(land).status().active, null);
+    await assert.rejects(scan({ ...first, file: { id: 51 } }), /Published tag/);
+    const state = desk(land).select(initial.id);
+    assert.equal((await scan(first)).status, "current");
+    assert.equal(desk(land).review(state.active, start).owner, first.commit);
+    const next = await scan(second);
+    assert.deepEqual(next.changes, [scene]);
+    assert.equal(next.status, "pending");
+    assert.deepEqual(desk(land).status(), state);
+    const preview = desk(land).preview(next.id);
+    assert.equal(preview.commit, second.commit);
+    assert.deepEqual(readFileSync(join(preview.directory, scene)), readFileSync(join(owner.dir, scene)));
+    await assert.rejects(scan(first), /newer stable/);
+    ready[land] = { next, second };
+  }
+  // One invalid invitation leaves the other scan and both selections intact.
+  invite("valhodl", "wrong/fixture");
+  const both = await scanOwners(dir, undefined, offline(ready.dsb.second));
+  assert.equal(both[0].status, "blocked");
+  assert.deepEqual(both[1], ready.dsb.next);
+  invite("valhodl", ready.valhodl.second.repository);
+  for (const [land, { next, second }] of Object.entries(ready)) {
+    const other = desk(land === "valhodl" ? "dsb" : "valhodl").status();
+    const switched = desk(land).select(next.id);
+    const restored = desk(land).rollback(switched.revision);
+    assert.equal((await scanOwner(dir, land, offline(second))).status, "held");
+    assert.deepEqual(desk(land).status(), restored);
+    assert.deepEqual(desk(other.land).status(), other);
+  }
 });

@@ -70,6 +70,74 @@ signatures. Names, emails, commit messages and earlier file contents can remain.
 asset rights and [privacy](privacy.md#native-land-rehearsal) with each owner before considering a handoff.
 Discard each private directory after review, including partial output on error. Always retry in a fresh directory.
 
+## Prepare an owner repository for review
+
+The [owner tooling approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2188#issuecomment-8266147307)
+covers offline rehearsals. Keep the exports private. Contacting owners, transferring history,
+enabling the App and publishing a release each need a separate decision.
+
+Use this command in place of the plain export above to include the owner tools. Choose a fresh
+private directory per land. Run from the trusted OBL checkout.
+
+```sh
+node scripts/native-land-owner.mjs valhodl untracked/valhodl-owner
+node scripts/native-land-owner.mjs dsb untracked/dsb-owner
+node untracked/valhodl-owner/valhodl/package.mjs check
+node untracked/dsb-owner/dsb/package.mjs check
+```
+
+Review the same source and history receipts as above. The new repository has no remote.
+The manifest, packager, release workflow, README, license and credits are uncommitted for
+review. The owner would commit those files after an approved handoff. Keep the first game
+files identical to the agreed OBL baseline. The scene still needs OBL to play.
+
+After onboarding, a stable tag such as `v1.0.0` in the owner's repository would trigger
+the workflow. Its read-only job checks JavaScript syntax and packages the declared files.
+A separate job publishes `obl-native.json.gz` to that tag using the owner's repository token.
+The owner needs no OBL credentials. To reproduce packaging locally on a clean owner commit,
+run `node package.mjs pack` with no existing archive. Keep the archive out of Git.
+
+## Check owner releases
+
+For the offline rehearsal use `node --test worker/test/native-land-release.test.mjs worker/test/land-release.test.mjs`.
+It exercises both owner exports, packaging, App replies and rollback with temporary repositories.
+
+The following operator setup is for a separately authorized connection. Keep a trusted OBL
+checkout at the baseline for the life of the review directory. Use a fresh owner-only directory
+outside the site (`chmod 700`). For each invited land confirm the public repository and numeric
+IDs independently. Install the read-only OBL Lands App on the selected repository only.
+Store the pins in `valhodl.owner.json` for `rules-without-rulers` or `dsb.owner.json` for
+`YellowBrokeIt`. This example uses placeholder IDs and a fictional repository.
+
+```json
+{"repository":"YellowBrokeIt/example","ownerId":20,"repositoryId":40,"appId":10,"installationId":30}
+```
+
+Set `desk` to the private directory and `land` to `valhodl` or `dsb`. Keep the App key outside
+both repositories in an owner-only file and set `OBL_LANDS_KEY_FILE` to its path.
+A missing invitation disables that land. Run one pass manually or from an approved
+operator job. Omit the land to check both. A blocked release sets a failing exit status after
+checking the other owner.
+
+```sh
+node scripts/native-land-intake.mjs "$desk" "$land"
+node scripts/native-land-release.mjs preview "$land" "$desk" "$id"
+```
+
+The first command verifies the latest stable release, rechecks the tag and asset and compares
+the package with the tagged Git tree. The first release must match OBL. A moved tag, older
+version or changed shared file stops intake. Never reuse a tag for a correction.
+For a `pending` result, set `id` to its ID for the second command. It writes only the known land paths
+to a fresh private directory. Compare those files with the trusted checkout and the previous
+approved release. Treat the preview as untrusted text. Never run it or serve the directory.
+Review the entire diff, including compatibility with older clients and saves.
+
+Repeated scans return the same ID. A selected release is `current`. A release whose selection
+is stale, including one rolled back, stays `held` until a new version arrives. Only after
+review use the [local selection and rollback commands](#rehearse-a-code-release) below.
+Scanning never selects, deploys or changes game data. Starting a fresh review directory
+requires checking the baseline and invitations again.
+
 ## Rehearse a code release
 
 Use a trusted, fixed OBL checkout and a separate private directory for the rehearsal. The tool reads
