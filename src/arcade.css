@@ -758,6 +758,10 @@ body[data-raid-tight] #raid-cheat-mark {
   grid-column: 1 / -1;
 }
 
+body[data-raid-tight] .raid-stat > * {
+  line-height: 1.1;
+}
+
 body[data-raid-tight] #raid-best {
   display: none;
 }
@@ -795,6 +799,8 @@ body[data-raid-stack][data-raid-tight][data-active-scene="raid"] #act {
   #raid-fire { right: calc(12px + var(--safe-right)); }
   body[data-raid-tight] #raid[data-raid-fit] .raid-strip .raid-hud { padding: 5px 6px; column-gap: 6px; }
   body[data-raid-tight] .raid-stat span { letter-spacing: 0; }
+  body[data-raid-tight] .raid-strip .race-hud-left { left: calc(6px + var(--safe-left)); }
+  body[data-raid-tight] .raid-strip .race-hud-right { right: calc(6px + var(--safe-right)); }
 }
 
 /* Player 2's stats join each panel when two play: a third row beside the screen, a second line under it when tall. */

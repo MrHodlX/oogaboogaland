@@ -52842,7 +52842,7 @@ for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label:
 scene("arcade", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] })] });
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
-scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, raidThumbs, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] })] });
+scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] }), raidThumbs] });
 
 // Focused component fixtures enter DSB directly with the selected Ooga.
 // The Bifrost entrance playthrough separately exercises the real travel windows.

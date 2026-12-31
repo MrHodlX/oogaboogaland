@@ -120,7 +120,7 @@
   // would shrink a tall screen, its two panels would meet (under NARROW_W), or a wide one is under TIGHT_H high, the layout goes tight (`data-raid-tight` on the page):
   // each stat on one line (TIGHT_ROW_PX) and the controls lower (TIGHT_THUMB_PX), and only then does the screen give way.
   // Beside a wide screen Jump! stands over Fire (`data-raid-stack`) where the margin is under STACK_PX, too narrow for both.
-  const THUMB_PX = 188, TIGHT_THUMB_PX = 128, TIGHT_ROW_PX = 58, TIGHT_H = 440, STACK_PX = 220, NARROW_W = 341;
+  const THUMB_PX = 188, TIGHT_THUMB_PX = 128, TIGHT_ROW_PX = 66, TIGHT_H = 440, STACK_PX = 220, NARROW_W = 341;
   const FRAME_Z = 3, SLAB = 80, RIM = 0.12;
   // How far the move stick leans before it runs or aims: under sin 22.5 degrees, so a diagonal sets both.
   const STICK = 0.38;
