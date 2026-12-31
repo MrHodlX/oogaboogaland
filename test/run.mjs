@@ -66068,7 +66068,7 @@ const qualityFramebufferChecks = async () => {
 // a sky feather and a found jetpack each named a key: every line that tells the visitor to use the keyboard has its touch
 // words in the same statement, or says the tap as well. `KEYED_ONLY` holds the lines nobody can meet without a keyboard.
 const KEY_WORDS = /\b[Pp]ress(?:ing)? (?:Space|Esc|Escape|[A-Z])\b(?!’)|\bSpace Bar\b|\bWASD\b|\bW and S\b|\byour mouse\b|(?:^|· )(?:Hold )?(?:Space|Esc) |\bHold Space\b/;
-const KEYED_ONLY = { "agent.js": /^You are the Agent · /, "pilot.js": /^(?:Riding|Flying|Driving) pet · /, "scene-studio.js": /^Press P to /, "scene-hub.js": /^(?:Continuous rage|Gorilla selected|Click to redirect) · |^A newly mined block .* With poolblock enabled, press P /,
+const KEYED_ONLY = { "agent.js": /^You are the Agent · /, "scene-studio.js": /^Press P to /, "scene-hub.js": /^(?:Continuous rage|Gorilla selected|Click to redirect) · |^A newly mined block .* With poolblock enabled, press P /,
   "hud.js": /^Click or press R to use the fullest spare/ };
 const keyWordsOnly = (file, source) => {
   const lines = source.split("\n"), found = [];
