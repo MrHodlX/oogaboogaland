@@ -607,7 +607,7 @@
     phaseT = 0;
     gauge = 0;
     rhud.center("IGNITION", 900);
-    rhud.notice("Space in the green", 0);
+    rhud.notice(COARSE ? "Tap RELEASE! in the green" : "Space in the green", 0);
     audio.cues.go();
   };
   const releaseClamps = () => {
@@ -625,7 +625,7 @@
       score += release === "perfect" ? SCORE.perfect : SCORE.good;
       flight.ignite();
       rhud.center(release === "perfect" ? "PERFECT!" : "GOOD", 1100);
-      rhud.notice(COARSE ? "left stick pushes · right stick leans · STAGE drops a stage" : "W S push · A D lean · Space stages", 3200);
+      rhud.notice(COARSE ? "Left stick pushes and leans · STAGE drops a stage" : "W S push · A D lean · Space stages", 3200);
       if (release === "perfect") audio.cues.perfect();
     } else {
       release = "late";
@@ -670,10 +670,10 @@
     audio.cues.flameout();
     if (moreEngines()) {
       rhud.center("STAGE!", 1300);
-      rhud.notice("Space · drop the empty stage", 0);
+      rhud.notice(COARSE ? "Tap STAGE · drop the empty stage" : "Space · drop the empty stage", 0);
     } else if (!orbited) {
       rhud.center("OUT OF FUEL", 1500);
-      rhud.notice(flight.isPod() ? "Pull the chute low" : "Space · cut the pod loose, pull the chute low", 0);
+      rhud.notice(flight.isPod() ? "Pull the chute low" : `${COARSE ? "Tap STAGE" : "Space"} · cut the pod loose, pull the chute low`, 0);
     }
     fx.say(speaker, moreEngines() ? "Next one!" : s.spaced ? "Ooga float." : "Uh oh.", 1.4);
   };
@@ -704,7 +704,7 @@
     flight.homeward();
     rhud.setStage(flight.stages.length, flight.stages.length);
     rhud.center("POD FREE", 1100);
-    rhud.notice("Space again to go outside for the spacewalk", 4200);
+    rhud.notice(COARSE ? "Tap WALK to go outside for the spacewalk" : "Space again to go outside for the spacewalk", 4200);
     hud.setAct("Walk");
     return true;
   };
@@ -717,7 +717,7 @@
     s.v.x = -LOCAL.ux * THROW; s.v.y = -LOCAL.uy * THROW; s.v.z = -LOCAL.uz * THROW;
     toDescent(true);
     rhud.center("HOME!", 1200);
-    rhud.notice("Keep the shield down (hands off is fine) · Space pulls the chute at the CHUTE call", 4200);
+    rhud.notice(`Keep the shield down (hands off is fine) · ${COARSE ? "tap CHUTE at the call" : "Space pulls the chute at the CHUTE call"}`, 4200);
     audio.cues.clamp();
     BL.gamepad.rumble(0.5, 0.6, 260);
     fx.say(speaker, "Ooga go home!", 1.8);
@@ -730,7 +730,7 @@
       const k = smooth(reelT / REEL_T);
       flight.hold(lerp(REEL.x0, REEL.x1, k), lerp(REEL.y0, REEL.y1, k), lerp(REEL.z0, REEL.z1, k), Math.min(1, dt * 1.5));
       if (reelT >= REEL_T) {
-        rhud.notice(flight.isPod() ? "Space to go outside for the spacewalk" : "Space drops the rest of the rocket, keeping the pod", 4200);
+        rhud.notice(flight.isPod() ? `${COARSE ? "Tap WALK" : "Space"} to go outside for the spacewalk` : `${COARSE ? "DROP lets go of" : "Space drops"} the rest of the rocket, keeping the pod`, 4200);
         cam.warm = false;
       }
       return;
@@ -768,7 +768,7 @@
       fx.say(speaker, "NO NO NO", 1.4);
     } else {
       rhud.center("CHUTE", 900);
-      rhud.notice("A D steer the leaves to the pad", 3200);
+      rhud.notice(COARSE ? "Left stick steers the leaves to the pad" : "A D steer the leaves to the pad", 3200);
       audio.cues.chute();
       canopy.visible = true;
       setVec(canopy.scale, 0.02, 0.02, 0.02);
@@ -818,8 +818,8 @@
     heat: ["COOKED", "Too fast too low. Ease off the push in thick air."],
     breakup: ["RIPPED", "It came apart. Lean gently while the air is thick; fins help."],
     burnup: ["BURNED UP", "Burned up coming home. Shield first, into the fire."],
-    splat: ["SPLAT", "Hit the sea too fast. Space pulls the chute as soon as CHUTE shows."],
-    crash: ["CRASH", "Hit the ground too fast. Space pulls the chute as soon as CHUTE shows."],
+    splat: ["SPLAT", `Hit the sea too fast. ${COARSE ? "Tap the button" : "Space pulls the chute"} as soon as CHUTE shows.`],
+    crash: ["CRASH", `Hit the ground too fast. ${COARSE ? "Tap the button" : "Space pulls the chute"} as soon as CHUTE shows.`],
     debris: ["SMASHED", "The pod fell onto its own dropped stage. Give it longer to fall away before letting go."],
     wreck: ["WRECKED", "The whole rocket came back down. Stage it up to low orbit, or cut the pod loose and pull the chute."]
   };
@@ -1015,7 +1015,7 @@
   let missionKey = NaN, leanKey = NaN, failStep = -1, maxLean = 0;
   const leanWords = () => {
     const s = flight.state, lean = Math.round(s.psi * 180 / Math.PI), aim = Math.round(leanTarget(s.alt) * 180 / Math.PI);
-    return selection.assist ? `autopilot leaning ${lean}° to ${aim}° (G: by hand)` : `lean ${lean}° to the yellow ${aim}° with A D (G: autopilot)`;
+    return selection.assist ? `autopilot leaning ${lean}° to ${aim}°${COARSE ? "" : " (G: by hand)"}` : `lean ${lean}° to the yellow ${aim}° with ${COARSE ? "the left stick" : "A D (G: autopilot)"}`;
   };
   const missionStep = () => {
     const s = flight.state;
@@ -1039,21 +1039,21 @@
   const missionText = (step, word, n) => {
     switch (step * 10 + word) {
       case 0: return "Get ready";
-      case 1: return "Space when the needle is in the green";
+      case 1: return COARSE ? "Tap RELEASE! when the needle is in the green" : "Space when the needle is in the green";
       case 10: return `Height ${n} · out of the air at ${SPACE_ALT} · ${leanWords()}`;
       case 20: return `Height ${n} of ${TOP} · ${leanWords()}`;
-      case 21: return `Falling back from ${n}: Space drops a spent stage, W pushes`;
+      case 21: return `Falling back from ${n}: ${COARSE ? "STAGE drops a spent stage, left stick up" : "Space drops a spent stage, W"} pushes`;
       case 30: return "Settling into low orbit over the island";
-      case 31: return "Space: drop the rest of the rocket";
-      case 32: return "Space: go outside";
+      case 31: return COARSE ? "DROP: let go of the rest of the rocket" : "Space: drop the rest of the rocket";
+      case 32: return `${COARSE ? "WALK" : "Space"}: go outside`;
       case 33: return COARSE ? `Fly to the glowing rock · left stick, tilt the right for down and up · air ${Math.ceil(eva.air)}` : `Fly to the glowing rock · W A S D, Q E down up · air ${Math.ceil(eva.air)}`;
       case 34: return "Measuring…";
-      case 35: return "Space: measure the rock";
-      case 36: return eva.reeling ? "The tether reels you back in" : eva.near === "hatch" ? "Space: climb back in" : "Back to the hatch";
-      case 40: return "Space: leave orbit and drop home";
-      case 50: return "Shield down, hands off is fine · W A S D if it tips";
-      case 60: return "Space: pull the chute";
-      case 61: return `Steer A D to the pad · ${n} away`;
+      case 35: return `${COARSE ? "ACT" : "Space"}: measure the rock`;
+      case 36: return eva.reeling ? "The tether reels you back in" : eva.near === "hatch" ? `${COARSE ? "ACT" : "Space"}: climb back in` : "Back to the hatch";
+      case 40: return `${COARSE ? "HOME" : "Space"}: leave orbit and drop home`;
+      case 50: return `Shield down, hands off is fine · ${COARSE ? "left stick" : "W A S D"} if it tips`;
+      case 60: return `${COARSE ? "CHUTE" : "Space"}: pull the chute`;
+      case 61: return `Steer ${COARSE ? "with the left stick" : "A D"} to the pad · ${n} away`;
       case 62: return "Chute torn · brace";
       default: return "";
     }
@@ -1159,7 +1159,7 @@
     cam.warm = false;
     hud.setAct("Act");
     rhud.center("SPACEWALK", 1200);
-    rhud.notice(COARSE ? "Left stick flies where you look · tilt the right stick down and up · drag to look · the button at the rock" : "W A S D fly where you look · Q E down up · drag to look · Space at the rock", 4200);
+    rhud.notice(COARSE ? "Left stick flies where you look · right stick down and up · drag to look · ACT at the rock" : "W A S D fly where you look · Q E down up · drag to look · Space at the rock", 4200);
     fx.say(speaker, "Ooga go outside!", 1.8);
     audio.cues.chute();
     return true;
@@ -1171,7 +1171,7 @@
     astro.root.visible = tetherNode.visible = astroStick.visible = false;
     passenger.root.visible = true;
     cam.warm = false;
-    hud.setAct("Home");
+    hud.setAct(eva.measured ? "Home" : "Walk");
     audio.cues.clamp();
     BL.gamepad.rumble(0.5, 0.6, 260);
     if (eva.measured) {
@@ -1180,9 +1180,9 @@
       eva.bonus = Math.round(SCORE.eva * 0.5 * eva.air / EVA_AIR);
       score += SCORE.eva + eva.bonus;
       rhud.center("MISSION DONE", 1800);
-      rhud.notice("Space: leave orbit and drop home", 4200);
+      rhud.notice(`${COARSE ? "HOME" : "Space"}: leave orbit and drop home`, 4200);
       fx.say(speaker, "Ooga measure good!", 2);
-    } else rhud.notice("Back in, rock not measured · Space to go out again", 3000);
+    } else rhud.notice(`Back in, rock not measured · ${COARSE ? "WALK" : "Space"} to go out again`, 3000);
   };
   const evaAct = () => {
     if (eva.measuring > 0) return true;
@@ -1567,7 +1567,7 @@
     if (phase === "descent" && !chuteCalled && flight.chuteReady()) {
       chuteCalled = true;
       rhud.center("CHUTE", 1200);
-      rhud.notice("Space · leaves out", 0);
+      rhud.notice(`${COARSE ? "Tap CHUTE" : "Space"} · leaves out`, 0);
       audio.cues.mark();
     }
     if (dt && phase === "descent" && s.chute === "open" && !chuteCalled) chuteCalled = true;
