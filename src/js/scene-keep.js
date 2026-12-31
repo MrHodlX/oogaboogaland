@@ -8373,7 +8373,7 @@
     shipBar(w);
     // Red Sails: at a small longship's wheel, out after the red sails.
     if (!w.sw && w.at.scale < 0.2 && quests.stage("sails") === "helm" && quests.advance("sails", "hunt")) hud.toast("Quest updated: sail west and find the three ships with red sails");
-    hud.hint(COARSE ? "The stick sails and steers. Tap the water to fire at it. Drag to look, pinch out for the view from further off. Leave helm to step off." : "W S: sail · A D: steer · Mouse: lay the guns · Click: fire · Drag: look · Scroll: nearer or further · X: leave the helm", 10000);
+    hud.hint(COARSE ? "The stick sails and steers. Tap the water to fire at it. Drag to look, pinch to see further." : "W S: sail · A D: steer · Mouse: lay the guns · Click: fire · Drag: look · Scroll: nearer or further · X: leave the helm", 10000);
     return true;
   };
   // Where the helmsman steps off: a dock or a shore within reach at about the deck's height, else the deck beside the
