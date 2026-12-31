@@ -524,6 +524,8 @@
         return true;
       }
       if (!cave || mine || cave.traits.name === net.preferredCharacter()?.handle) return false;
+      // This tap also gives the crew member its usual reply, including 2140data's Add an Ooga prompt.
+      crew.pokeCave(cave);
       for (const player of net.remotes.values()) {
         if (net.characterOf(player.login, player.id)?.handle === cave.traits.name) {
           select(player.id);
