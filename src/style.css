@@ -12527,7 +12527,8 @@ body.game-mode .notification-pops, body[data-active-scene="studio"] .notificatio
 }
 /* Where an Ooga is driven by touch (controls.js `thumbs`) a drag looks, so there is no look stick: the jump button
    (`#act`) stands centred where it was. The attack button (`#attack-hud`, hud.js `setWeapon`: shoot with the
-   AK in hand, hit with the club), or Block Frenzy's Throw, stands under it, the pair centred on the same middle; both
+   AK in hand, hit with the club), a driven gorilla's Beat chest outside gorilla-combat games, or Block Frenzy's Throw,
+   stands under it, the pair centred on the same middle; both
    ride up with the move stick over an open drawer. A long label wraps onto a second line, the button growing away from
    the other. The bottom stack stays centred without a transform, so the jump button is placed against the screen. */
 .attack-hud { display: none; }

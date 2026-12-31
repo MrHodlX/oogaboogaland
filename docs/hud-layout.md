@@ -144,7 +144,7 @@ other invitations in place. Select the host to see the title and **Not now**, or
   place under the right thumb. Shoot! or Hit! stands under it in carry and combat, the pair centred on the same middle (dark
   glass, jump edged in amber and an attack in red, filled while pressed), the weapon in hand held to fire or wind up (the
   club taken out when nothing is in hand; Cloud Hopper's hook first while it holds one), shown only where the weapon
-  button is. Lifting another finger leaves the attack held. In the Hub, release Hit! for each cut. In Valhodl, Hit! uses the weapon selected in the yard
+  button is. A driven gorilla has Beat chest in the same spot outside gorilla-combat games; in those games the touch button is hidden and C still works. Lifting another finger leaves the attack held. In the Hub, release Hit! for each cut. In Valhodl, Hit! uses the weapon selected in the yard
   or the halls. Both buttons rise with the stick over an open drawer. Ooga Orbit and
   Ooga Drop keep the right stick, which flies them.
 
