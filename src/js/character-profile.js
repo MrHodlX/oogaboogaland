@@ -2,10 +2,11 @@
 // portrait, a tile). The viewer shows the Ooga standing alone with empty hands. Drag or swipe to look around it,
 // zoom with the wheel or a pinch and let go to ease back to the front (character-preview.js). The dialog also shows
 // what its account has earned, a section each for badges, items, weapons and gear (`collection`, achievements.js),
-// and the display name, bio, sayings, links and tipping details its owner chose to publish (profile-policy.js), each
+// and the display name, bio, sayings, links and tipping details its owner chose to publish (profile-policy.js). The
+// GitHub account sits by the name. Other links, tips and sayings expand independently in the public view, each
 // tipping detail copied by a press on it, with a QR button (a pop-up of the code a wallet scans, the code and the
-// address there copied the same way); nothing here pays. The owner sees the editor in its place from the start, beside the
-// viewer on a wide screen and under it on a narrow one: the display name (the island's own, which the world and Ooga Chat show), a short bio, the sayings (added,
+// address there copied the same way); nothing here pays. Owners edit beside the viewer on a wide screen or open
+// Edit Profile from the overview on a narrow one. The editor has the display name (the island's own, which the world and Ooga Chat show), a short bio, the sayings (added,
 // changed and removed, and fed to the Ooga's idle lines), Nostr and other links, the X account (connected by signing in
 // with X, never typed), and an LNURL or
 // Lightning Address, an on-chain address and a Silent Payments address. Every field is optional and checked as it is
@@ -17,9 +18,10 @@
 // here), optional `accountMarks` for GitHub and X, `badge` beside the name, `volume` for a chat speaker, optional `saved(profile)`, optional `x()` (how X is connected from this page: `{ connect, disconnect }`,
 // `connect(ready)` a promise of an error's words, or of nothing, the page leaving for X only if `ready()` still says so once X's address is here, and `disconnect` a promise of the
 // profile without it, or null; `{ href }`, the page where it is; or null, where it can't be) and optional `qr()` (a promise, settled once `BL.qr` is here, for a page that
-// fetches it later). On narrow screens the profile follows the preview, before the island's pet and room controls,
-// collection and moderation. `open`'s `aside` holds personal
-// controls below the public profile (even when it can't load) or after Name in the editor.
+// fetches it later). On narrow screens the profile or owner overview follows the preview, before pet and room controls,
+// the collection and moderation. The island can show a public room below the identity with the
+// optional `home` control. Its lookup belongs to the visit that opened this profile.
+// `open`'s `aside` holds personal controls near the player's name even when the profile can't load.
 // `openTips` and `closeTips` handle the island's QR shortcut without opening the full profile.
 // Returns `{ open(handle), refresh(handle, equipment), confirmAction, close(), node }`: `refresh`
 // draws an open profile's Ooga again from the cast as it is now, in the
@@ -71,25 +73,22 @@
   const qrButton = (cls, label) => {
     const b = button(`profile-icon profile-qr ${cls}`, qrMark());
     b.setAttribute("aria-label", `Show ${label} QR code`); b.title = "Show QR code";
+    b.setAttribute("aria-haspopup", "dialog");
     return b;
   };
   const ACCOUNT_MARK = {
     GitHub: "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.3c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.3 1.8 1.3 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.2-3.2c-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2a4.7 4.7 0 0 1 1.2 3.2c0 4.7-2.8 5.7-5.5 6 .5.4.9 1.1.9 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z",
     X: "M2 2h6.4L14 9.5 20.5 2H23l-7.9 9L23 22h-6.4l-6-8L3.5 22H1l8.5-9.6ZM5.3 3.8l12.2 16.4h2.2L7.5 3.8Z"
   };
-  const accountRow = (provider, href, words, marks) => {
-    const row = make("li", "", make("span", "profile-label", provider), outLink(href, words));
-    if (marks) {
-      const svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("aria-hidden", "true");
-      svg.setAttribute("class", "profile-provider");
-      path.setAttribute("d", ACCOUNT_MARK[provider]);
-      path.setAttribute("fill-rule", "evenodd");
-      svg.append(path);
-      row.prepend(svg);
-    }
-    return row;
+  const accountMark = (provider) => {
+    const svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "profile-provider");
+    path.setAttribute("d", ACCOUNT_MARK[provider]);
+    path.setAttribute("fill-rule", "evenodd");
+    svg.append(path);
+    return svg;
   };
   // The GitHub account behind an Ooga: its character's own login, else its handle, which is one. Shown, never edited.
   const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
@@ -134,6 +133,16 @@
       box.showModal();
       keep.focus();
     };
+    // A section opened at the bottom of the panel should reveal its contents too.
+    const foldSection = (summary, content) => {
+      const fold = make("details", "profile-fold", summary, content);
+      summary.addEventListener("click", () => {
+        if (!fold.open) requestAnimationFrame(() => {
+          if (fold.isConnected && fold.open && dialog.open) fold.scrollIntoView({ block: "nearest" });
+        });
+      });
+      return fold;
+    };
     const build = () => {
       dialog = make("dialog", "profile-dialog");
       dialog.setAttribute("aria-labelledby", "profile-title");
@@ -141,41 +150,58 @@
       title.id = "profile-title";
       const close = button("profile-close", "×");
       close.setAttribute("aria-label", "Close profile");
-      const head = make("header", "profile-head", title, close);
+      const back = button("profile-add profile-back", "← Back");
+      back.setAttribute("aria-label", "Back to Your Ooga");
+      back.hidden = true;
+      const head = make("header", "profile-head", back, title, close);
       // The viewer.
       const canvas = make("canvas", "profile-stage");
       canvas.tabIndex = 0;
       canvas.setAttribute("role", "img");
-      const hint = make("p", "profile-hint", "Drag to look around · scroll to zoom");
+      const hint = make("p", "profile-hint", "Drag to rotate · Scroll or pinch to zoom");
       const stageNote = make("p", "profile-stage-note");
       const stage = make("div", "profile-stage-wrap", canvas, hint, stageNote);
       // What the account has earned, under the viewer.
       const collection = make("div", "profile-collection slab");
       collection.hidden = true;
-      const look = make("div", "profile-look", stage, host.pet, host.bedroom, collection, host.moderation);
+      const look = make("div", "profile-look", stage, host.pet, host.bedroom, collection, host.appearance, host.moderation);
       const name = make("p", "profile-name"), handleLine = make("p", "profile-handle");
       const bio = make("p", "profile-bio");
-      const sayings = make("ul", "profile-sayings");
-      const sayingsBox = make("section", "profile-section", make("h3", "profile-section-head", "Sayings"), sayings);
-      const links = make("ul", "profile-links");
-      const linksBox = make("section", "profile-section", make("h3", "profile-section-head", "Links"), links);
-      const tips = make("ul", "profile-tips");
-      const tipsBox = make("section", "profile-section", make("h3", "profile-section-head", "Tips"), tips, make("p", "profile-tips-note", "Tap an address to copy it. Nothing is sent from here."));
+      const githubName = make("span"), github = outLink("", githubName);
+      github.className = "menu-button profile-github";
+      if (host.accountMarks) github.prepend(accountMark("GitHub"));
+      const section = (label, cls, note) => {
+        const detail = make("span", "profile-count"), list = make("ul", cls);
+        const box = foldSection(make("summary", "", label, detail), make("div", "profile-section", list, note));
+        return { box, show(rows, hint) {
+          box.hidden = !rows.length;
+          detail.textContent = hint;
+          list.replaceChildren(...rows);
+        } };
+      };
+      const links = section("Links", "profile-links");
+      const tips = section("Bitcoin tips", "profile-tips", make("p", "profile-tips-note", "Scan with your wallet or copy an address. Nothing is sent here."));
+      const sayings = section("Sayings", "profile-sayings");
       const status = make("p", "profile-status");
       status.setAttribute("role", "status");
       // A page's own words under the Ooga (`open`'s `note`): a returning visitor signed out, or a first one's way in.
       const note = make("div", "profile-note slab");
       note.hidden = true;
       const identity = host.badge ? make("div", "profile-identity", name, host.badge) : name;
-      const body = make("div", "profile-body slab", identity, handleLine, host.volume || null, bio, sayingsBox, linksBox, tipsBox);
-      // The editor, the owner's in place of the profile under the note.
+      const intro = make("div", "profile-intro", make("div", "", identity, handleLine), github);
+      const body = make("div", "profile-body", intro, host.home?.node, bio, host.volume, links.box, tips.box, sayings.box);
+      const ownerName = make("p", "profile-name"), login = make("p", "profile-handle");
+      const edit = button("menu-button profile-add", "Edit Profile");
+      const overview = make("div", "profile-overview", make("div", "", ownerName, login), edit);
+      overview.hidden = true;
+      // The editor replaces the overview on narrow screens.
       const form = make("form", "profile-form");
       form.noValidate = true; form.autocomplete = "off";
       form.hidden = true;
       // A page's own controls for this Ooga's player (`open`'s `aside`).
       const aside = make("div", "profile-aside slab");
       aside.hidden = true;
-      const side = make("div", "profile-side", note, body, aside, status, form);
+      const side = make("div", "profile-side", note, body, aside, overview, status, form);
       const main = make("div", "profile-main", look, side);
       // Keep keyboard order with the layout. Move the existing editor so a rotation keeps its draft.
       const stacked = window.matchMedia("(width < 760px)");
@@ -183,22 +209,33 @@
         const parent = stacked.matches ? look : main;
         if (side.parentNode === parent) return;
         const before = stacked.matches ? stage.nextSibling : null;
+        const focus = document.activeElement;
         if (parent.moveBefore) parent.moveBefore(side, before);
         else {
-          const focus = document.activeElement;
           parent.insertBefore(side, before);
           if (side.contains(focus)) focus.focus({ preventScroll: true });
+        }
+        if (fields || !overview.hidden) {
+          if (stacked.matches && (dirty() || form.contains(focus))) editing = true;
+          ownerView();
         }
       };
       dialog.append(head, main);
       document.body.append(dialog);
-      close.addEventListener("click", () => { if (!form.hidden && dirty()) return confirmLeave(); closeDialog(); });
-      dialog.addEventListener("cancel", (event) => { event.preventDefault(); if (!form.hidden && dirty()) return confirmLeave(); closeDialog(); });
-      dialog.addEventListener("click", (event) => { if (event.target === dialog) { if (!form.hidden && dirty()) return; closeDialog(); } });
+      edit.addEventListener("click", () => {
+        editing = true;
+        ownerView();
+        main.scrollTop = 0;
+        back.focus({ preventScroll: true });
+      });
+      back.addEventListener("click", () => confirmLeave(returnToProfile));
+      close.addEventListener("click", () => confirmLeave(closeDialog));
+      dialog.addEventListener("cancel", (event) => { event.preventDefault(); confirmLeave(back.hidden ? closeDialog : returnToProfile); });
+      dialog.addEventListener("click", (event) => { if (event.target === dialog && !dirty()) closeDialog(); });
       // Keys typed in the dialog are the dialog's, never a scene's.
       dialog.addEventListener("keydown", (event) => event.stopPropagation());
       dialog.addEventListener("keyup", (event) => event.stopPropagation());
-      ui = { title, canvas, hint, stageNote, stage, collection, note, body, name, handleLine, bio, sayings, sayingsBox, links, linksBox, tips, tipsBox, aside, status, form, stacked, layout };
+      ui = { title, back, main, look, side, canvas, stageNote, stage, collection, note, body, name, handleLine, github, githubName, bio, sayings, links, tips, aside, overview, ownerName, login, edit, status, form, stacked, layout };
     };
 
     // The Ooga in the preview, once the 3D code is here; a page that cannot draw it shows a note instead.
@@ -217,7 +254,7 @@
           if (observer) observer.observe(ui.canvas);
         }
         // The cast may have arrived with the 3D code, bringing the Ooga's own lines and its GitHub login: show them.
-        refill(!Array.isArray(profile.sayings));
+        refill();
         preview.resize();
         preview.show(profile.handle, profile.display, profile.equipment || null);
         ui.stage.dataset.state = "ready";
@@ -228,13 +265,21 @@
       }
     };
 
-    // Fill again from the profile as it is now (a save may have moved it on since it opened), the editor too where
-    // `editor` asks and nothing in it is changed, else only its GitHub row; the page's own title and note stay.
+    // A late cast can supply the default sayings and GitHub login. Leave the rest of the editor and focus alone.
     let pageTitle = null, pageNote = false;
-    const refill = (editor) => {
+    const refill = () => {
       fill(profile);
-      if (fields && editor && !dirty()) { const said = fields.saved.textContent; openEditor(); fields.saved.textContent = said; }
-      else if (fields) { const github = githubRow(profile); fields.github.replaceWith(github); fields.github = github; }
+      if (fields) {
+        const github = githubRow(profile);
+        fields.github.replaceWith(github); fields.github = github;
+        const defaults = host.lines(profile.handle) || [];
+        if (!same(defaults, fields.defaults)) {
+          if (!body().sayings) fields.sayings.replaceChildren(...defaults.map(sayingRow));
+          fields.defaults = defaults;
+          fields.reset.hidden = !defaults.length;
+          check();
+        }
+      }
       if (pageTitle) ui.title.textContent = pageTitle;
       if (pageNote) ui.status.textContent = "";
     };
@@ -259,28 +304,51 @@
     const fill = (p) => {
       profile = p;
       const owner = !!host.mine() && host.mine().toLowerCase() === p.handle.toLowerCase();
-      ui.title.textContent = owner ? "Your Ooga" : "Ooga profile";
+      ui.title.textContent = owner ? (ui.back.hidden ? "Your Ooga" : "Edit Profile") : "Ooga profile";
       ui.canvas.setAttribute("aria-label", `${p.display}'s Ooga. Drag or use the arrow keys to look round it, and scroll, pinch or use + and - to zoom.`);
       showCollection(p, owner);
       ui.name.textContent = p.display;
-      ui.handleLine.textContent = p.handle.toLowerCase() === p.display.toLowerCase() ? "" : p.handle;
-      ui.handleLine.hidden = !ui.handleLine.textContent;
+      const login = githubOf(p);
+      // A late cast can replace the handle with the owner's actual login.
+      if (!owner && ui.home && login !== ui.homeLogin) {
+        const ask = asked;
+        ui.homeLogin = login;
+        ui.home.node.replaceChildren();
+        ui.home.show(login, () => ask === asked && dialog.open && login === ui.homeLogin);
+      }
+      ui.handleLine.textContent = p.handle;
+      ui.handleLine.hidden = p.handle.toLowerCase() === p.display.toLowerCase() || p.handle.toLowerCase() === login?.toLowerCase();
+      ui.github.hidden = !login;
+      if (login) {
+        ui.github.href = `https://github.com/${login}`;
+        ui.githubName.textContent = "@" + login;
+        ui.github.setAttribute("aria-label", "GitHub · @" + login);
+      }
       ui.bio.textContent = p.bio || "";
       ui.bio.hidden = !p.bio;
       const lines = sayingsOf(p);
-      ui.sayings.replaceChildren(...lines.map((line) => make("li", "", line)));
-      ui.sayingsBox.hidden = !lines.length;
-      const linkRows = [], login = githubOf(p);
-      if (login) linkRows.push(accountRow("GitHub", `https://github.com/${login}`, login, host.accountMarks));
-      if (p.x) linkRows.push(accountRow("X", `https://x.com/${p.x}`, `@${p.x}`, host.accountMarks));
-      if (p.npub) linkRows.push(tipRow("Nostr", p.npub));
-      for (const row of p.links || []) linkRows.push(make("li", "", make("span", "profile-label", "Link"), outLink(row.url, P.linkText(row))));
-      ui.links.replaceChildren(...linkRows);
-      ui.linksBox.hidden = !linkRows.length;
-      const tipRows = TIPS.filter(([key]) => p[key]).map(([key, label]) => tipRow(label, p[key], key));
-      ui.tips.replaceChildren(...tipRows);
-      ui.tipsBox.hidden = !tipRows.length;
-      ui.status.textContent = !owner && !p.bio && !lines.length && !linkRows.length && !tipRows.length ? "Nothing more here yet." : "";
+      ui.sayings.show(lines.map((line) => make("li", "", line)), String(lines.length));
+      const linkRows = [], labels = [];
+      if (owner) {
+        ui.ownerName.textContent = p.display;
+        ui.login.textContent = login ? "@" + login : "";
+      }
+      if (p.x) {
+        linkRows.push(make("li", "", host.accountMarks ? accountMark("X") : null,
+          make("span", "profile-label", "X"), outLink(`https://x.com/${p.x}`, `@${p.x}`)));
+        labels.push("X");
+      }
+      if (p.npub) { linkRows.push(tipRow("Nostr", p.npub)); labels.push("Nostr"); }
+      for (const row of p.links || []) {
+        const link = outLink(row.url, P.linkText({ url: row.url }));
+        if (row.label) link.setAttribute("aria-label", `${row.label} · ${link.textContent}`);
+        linkRows.push(make("li", "", make("span", "profile-label", row.label || "Website"), link));
+        labels.push(row.label || link.textContent);
+      }
+      ui.links.show(linkRows, labels.join(" · "));
+      const methods = TIPS.filter(([key]) => p[key]);
+      ui.tips.show(methods.map(([key, label]) => tipRow(label, p[key], key)), methods.map(([, label]) => label).join(" · "));
+      ui.status.textContent = !owner && !login && !p.bio && !lines.length && !linkRows.length && !methods.length ? "Nothing more here yet." : "";
       return owner;
     };
     // A button holding `kids` that copies `text()` when pressed, the word laid over it for a moment (`data-flash`).
@@ -299,7 +367,7 @@
     };
     // `key` names a tip (TIPS), which gets a QR button; a link row (Nostr) has none.
     const tipRow = (label, value, key = null) => {
-      const code = copyOnPress("profile-code", label, () => value, shortCode(value));
+      const code = copyOnPress("profile-code", label, () => value, make("span", "profile-copy-label", "Copy"), shortCode(value));
       code.title = value;
       let qr = null;
       if (key) { qr = qrButton("profile-qr-small", label); qr.addEventListener("click", () => showQr(key, label, value)); }
@@ -367,8 +435,34 @@
     };
     const closeTips = () => { if (qrBox?.shortcut && qrBox.box.open) qrBox.box.close(); };
 
-    // The editor: built afresh from the profile each time it opens, so nothing it shows is saved until Save.
-    let fields = null, start = "";
+    // On a phone build the form only on request. Keep it across a rotation while editing.
+    let fields = null, start = "", rowId = 0, editing = false;
+    const clearEditor = () => {
+      fields = null;
+      ui.form.hidden = true;
+      ui.form.replaceChildren();
+    };
+    const ownerView = () => {
+      const narrow = ui.stacked.matches;
+      ui.body.hidden = true;
+      ui.overview.hidden = !narrow || editing;
+      ui.back.hidden = !narrow || !editing;
+      ui.main.toggleAttribute("data-editing", !ui.back.hidden);
+      ui.title.textContent = ui.back.hidden ? "Your Ooga" : "Edit Profile";
+      if (!ui.overview.hidden) clearEditor();
+      else if (!fields) openEditor();
+    };
+    const returnToProfile = () => {
+      editing = false;
+      if (!ui.stacked.matches) {
+        openEditor();
+        fields.display.input.focus();
+        return;
+      }
+      ownerView();
+      ui.main.scrollTop = 0;
+      ui.edit.focus({ preventScroll: true });
+    };
     const field = (key, label, value, { area = false, max = 0, placeholder = "", help = "" } = {}) => {
       const input = make(area ? "textarea" : "input", "profile-input");
       input.id = `profile-${key}`; input.name = key; input.value = value || "";
@@ -382,10 +476,25 @@
       lab.htmlFor = input.id;
       const error = make("p", "profile-error");
       error.id = `${input.id}-error`;
-      input.setAttribute("aria-describedby", error.id);
+      const note = help ? make("p", "profile-help", help) : null;
+      if (note) note.id = `${input.id}-help`;
+      input.setAttribute("aria-describedby", note ? `${note.id} ${error.id}` : error.id);
       const count = max ? make("span", "profile-count") : null;
-      const wrap = make("div", "profile-field", make("div", "profile-field-top", lab, count), input, help ? make("p", "profile-help", help) : null, error);
+      const wrap = make("div", "profile-field", make("div", "profile-field-top", lab, count), input, note, error);
       return { wrap, input, error, count, max };
+    };
+    // Re-enable Add before returning focus to it when the list was full.
+    const removeRow = (li, add) => {
+      const next = li.nextElementSibling || li.previousElementSibling;
+      li.remove();
+      check();
+      (next ? next.querySelector("input") : add).focus();
+    };
+    const rowError = (...inputs) => {
+      const error = make("p", "profile-error");
+      error.id = `profile-row-error-${++rowId}`;
+      for (const input of inputs) input.setAttribute("aria-describedby", error.id);
+      return error;
     };
     const sayingRow = (text) => {
       const input = make("input", "profile-input");
@@ -393,23 +502,23 @@
       input.setAttribute("aria-label", "Saying");
       const remove = button("profile-icon profile-remove", "×");
       remove.setAttribute("aria-label", "Remove saying");
-      const error = make("p", "profile-error");
-      const li = make("li", "profile-saying-row", make("div", "profile-row-line", input, remove), error);
-      remove.addEventListener("click", () => { const next = li.nextElementSibling || li.previousElementSibling; li.remove(); (next && next.querySelector("input") || fields.addSaying).focus(); check(); });
+      const li = make("li", "profile-saying-row", make("div", "profile-row-line", input, remove), rowError(input));
+      remove.addEventListener("click", () => removeRow(li, fields.addSaying));
       input.addEventListener("input", check);
       return li;
     };
     const linkRow = (row) => {
       const label = make("input", "profile-input profile-link-label"), url = make("input", "profile-input");
-      label.type = url.type = "text"; label.placeholder = "Label"; url.placeholder = "https://";
+      label.type = url.type = "text"; label.placeholder = "Label (optional)"; url.placeholder = "https://";
       label.value = row.label || ""; url.value = row.url || ""; label.maxLength = P.LABEL_MAX + 10; url.maxLength = P.URL_MAX + 20;
       label.setAttribute("aria-label", "Link label"); url.setAttribute("aria-label", "Link address");
       url.inputMode = "url";
+      url.spellcheck = false;
+      url.setAttribute("autocapitalize", "off");
       const remove = button("profile-icon profile-remove", "×");
       remove.setAttribute("aria-label", "Remove link");
-      const error = make("p", "profile-error");
-      const li = make("li", "profile-link-row", make("div", "profile-row-line", label, url, remove), error);
-      remove.addEventListener("click", () => { li.remove(); fields.addLink.focus(); check(); });
+      const li = make("li", "profile-link-row", make("div", "profile-row-line", label, url, remove), rowError(label, url));
+      remove.addEventListener("click", () => removeRow(li, fields.addLink));
       label.addEventListener("input", check); url.addEventListener("input", check);
       return li;
     };
@@ -464,16 +573,16 @@
     };
     const openEditor = () => {
       const p = profile, defaults = host.lines(p.handle) || [];
-      const display = field("display", "Display name", p.display, { max: P.DISPLAY_MAX, help: "The name other players see on the island and in Ooga Chat. Your GitHub login doesn't change." });
+      const display = field("display", "Display name", p.display, { max: P.DISPLAY_MAX, help: "Shown on the island and in Ooga Chat. Your GitHub login stays the same." });
       const bio = field("bio", "Bio", p.bio, { area: true, max: P.BIO_MAX, placeholder: "A few words about you" });
       const sayings = make("ol", "profile-saying-list");
       for (const line of sayingsOf(p)) sayings.append(sayingRow(line));
-      const addSaying = button("profile-add", "+ Add saying"), reset = button("profile-add", "Use my Ooga's own lines");
+      const addSaying = button("profile-add", "+ Add saying"), reset = button("profile-add", "Restore defaults");
       reset.hidden = !defaults.length;
       const sayingsHelp = make("p", "profile-help", "Your Ooga says these now and then on the island.");
       const sayingsError = make("p", "profile-error");
       const x = xRow(p);
-      const npub = field("npub", "Nostr", p.npub, { placeholder: "npub1…" });
+      const npub = field("npub", "Nostr public key", p.npub, { placeholder: "npub1…" });
       const links = make("ul", "profile-link-list");
       for (const row of p.links || []) links.append(linkRow(row));
       const addLink = button("profile-add", "+ Add link");
@@ -488,31 +597,52 @@
       error.setAttribute("role", "alert");
       const saved = make("span", "profile-saved");
       saved.setAttribute("role", "status");
-      const discard = button("profile-cancel", "Discard changes"), save = make("button", "panel-primary profile-save", saved, make("span", "", "Save"));
+      const discard = button("profile-cancel", "Discard"), save = make("button", "panel-primary profile-save", saved, make("span", "", "Save profile"));
+      discard.setAttribute("aria-label", "Discard profile changes");
+      discard.setAttribute("aria-haspopup", "dialog");
       save.type = "submit";
-      const group = (head, ...kids) => make("fieldset", "profile-group slab", make("legend", "profile-section-head", head), ...kids);
+      const review = button("profile-review", "Review errors");
+      review.addEventListener("click", () => {
+        const input = ui.form.querySelector('[aria-invalid="true"]');
+        const section = input.closest("details");
+        if (section) section.open = true;
+        input.focus({ preventScroll: true });
+        input.scrollIntoView({ block: "center" });
+      });
+      // Preserve expanded sections when the editor stays open after a save or discard.
+      const sections = {};
+      const section = (key, title, ...kids) => {
+        const count = make("span", "profile-count");
+        const hint = make("span", "profile-summary");
+        const group = make("fieldset", "profile-group", ...kids);
+        group.setAttribute("aria-label", title);
+        const summary = make("summary", "", title, count, hint);
+        const fold = foldSection(summary, group);
+        fold.open = !!fields?.sections[key].fold.open;
+        sections[key] = { fold, count, hint };
+        return fold;
+      };
       const github = githubRow(p);
       ui.form.replaceChildren(
-        group("Name", display.wrap, bio.wrap), ui.aside,
-        group("Sayings", sayingsHelp, sayings, make("div", "profile-add-row", addSaying, reset), sayingsError),
-        group("Links", github, x, npub.wrap, links, addLink),
-        group("Bitcoin tips", make("p", "profile-help", "Shown with a QR code, and copied with a tap. Mainnet only."), ...tips.map((f) => f.wrap)),
-        error, make("div", "profile-actions", discard, save));
-      fields = { display, bio, github, sayings, addSaying, reset, sayingsError, x, npub, links, addLink, tips, error, save, discard, saved, defaults, own: Array.isArray(p.sayings) };
+        make("fieldset", "profile-group", make("legend", "profile-section-head", "Public profile"), display.wrap, bio.wrap),
+        section("sayings", "Sayings", sayingsHelp, sayings, make("div", "profile-add-row", addSaying, reset), sayingsError),
+        section("links", "Accounts & links", github, x, npub.wrap, make("span", "profile-field-label", "Web links"), links, addLink),
+        section("tips", "Bitcoin tips", make("p", "profile-help", "Anyone can copy these addresses or scan their QR codes. Mainnet only."), ...tips.map((f) => f.wrap)),
+        ui.aside, make("div", "profile-actions", error, discard, review, save));
+      fields = { display, bio, github, sayings, addSaying, reset, sayingsError, x, npub, links, addLink, tips, sections, error, save, review, discard, saved, defaults, own: Array.isArray(p.sayings) };
       addSaying.addEventListener("click", () => {
         if (sayings.children.length >= P.SAYINGS_MAX) return;
-        const li = sayingRow(""); sayings.append(li); li.querySelector("input").focus(); check();
+        const li = sayingRow(""); sayings.append(li); check(); li.querySelector("input").focus();
       });
-      reset.addEventListener("click", () => { sayings.replaceChildren(...defaults.map(sayingRow)); fields.own = false; check(); });
+      reset.addEventListener("click", () => { sayings.replaceChildren(...fields.defaults.map(sayingRow)); fields.own = false; check(); });
       addLink.addEventListener("click", () => {
         if (links.children.length >= P.LINKS_MAX) return;
-        const li = linkRow({}); links.append(li); li.querySelector("input").focus(); check();
+        const li = linkRow({}); links.append(li); check(); li.querySelector("input").focus();
       });
       for (const f of [display, bio, npub, ...tips]) f.input.addEventListener("input", check);
-      discard.addEventListener("click", () => { if (dirty()) confirmLeave(false); });
+      discard.addEventListener("click", () => confirmLeave(returnToProfile));
       ui.form.onsubmit = (event) => { event.preventDefault(); submit(); };
-      ui.body.hidden = true; ui.status.textContent = ""; ui.form.hidden = false;
-      ui.title.textContent = "Your Ooga";
+      ui.status.textContent = ""; ui.form.hidden = false;
       start = JSON.stringify(body());
       check();
     };
@@ -530,20 +660,18 @@
       for (const t of f.tips) out[t.input.name] = t.input.value;
       return out;
     };
-    const dirty = () => !!fields && !ui.form.hidden && JSON.stringify(body()) !== start;
-    const confirmLeave = (leave = true) => {
-      if (fields.saving) return;
-      confirmAction("Unsaved changes", "Your edits have not been saved.", "Discard changes", "Keep editing", () => {
-        if (leave) return closeDialog();
-        openEditor();
-        fields.display.input.focus();
-      });
+    const dirty = () => !!fields && JSON.stringify(body()) !== start;
+    const confirmLeave = (leave) => {
+      if (fields?.saving) return;
+      if (!dirty()) return leave();
+      confirmAction("Unsaved changes", "Your edits have not been saved.", "Discard changes", "Keep editing", leave);
     };
     // Each field's word as it is typed: the policy's own reading of the whole form.
     const check = (server) => {
-      if (!server || server instanceof Event) server = null;
+      const input = server instanceof Event ? server.target : null;
+      const firstEdit = input && fields.discard.disabled;
       const f = fields, value = body(), { errors } = P.clean(value);
-      const all = server || errors;
+      const all = input || !server ? errors : server;
       const say = (el, input, words) => { el.textContent = words || ""; if (input) input.setAttribute("aria-invalid", words ? "true" : "false"); };
       // A name that was not changed is not judged (an older name may predate the rule).
       say(f.display.error, f.display.input, value.display !== undefined ? all.display : "");
@@ -556,56 +684,83 @@
       [...f.sayings.children].forEach((li, i) => say(li.querySelector(".profile-error"), li.querySelector("input"), all[`sayings.${i}`]));
       say(f.sayingsError, null, all.sayings || "");
       f.addSaying.disabled = f.sayings.children.length >= P.SAYINGS_MAX;
-      f.reset.disabled = same([...f.sayings.querySelectorAll("input")].map((i) => i.value), f.defaults) && !f.own;
+      f.reset.disabled = !value.sayings;
       say(f.npub.error, f.npub.input, all.npub);
-      [...f.links.children].forEach((li, i) => say(li.querySelector(".profile-error"), li.querySelector("input:last-of-type"), all[`links.${i}`]));
+      [...f.links.children].forEach((li, i) => {
+        const error = li.querySelector(".profile-error"), [label, url] = li.querySelectorAll("input");
+        const words = all[`links.${i}`], badLabel = words?.startsWith("Label:");
+        (badLabel ? url : label).setAttribute("aria-invalid", "false");
+        say(error, badLabel ? label : url, words);
+      });
       f.addLink.disabled = f.links.children.length >= P.LINKS_MAX;
       for (const t of f.tips) { say(t.error, t.input, all[t.input.name]); t.qr.disabled = !!all[t.input.name] || !t.input.value.trim(); }
       const bad = Object.keys(all).length > 0;
       const changed = JSON.stringify(value) !== start;
+      const lines = value.sayings || f.defaults, methods = TIPS.filter(([key]) => value[key].trim());
+      const describe = (section, count, hint) => {
+        const issue = bad && section.fold.querySelector(".profile-error:not(:empty)");
+        if (issue) hint = issue.textContent;
+        if (section.count.textContent !== count) section.count.textContent = count;
+        if (section.hint.textContent !== hint) section.hint.textContent = hint;
+      };
+      describe(f.sections.sayings, `${lines.length} / ${P.SAYINGS_MAX}`, lines[0] || "Add a line for your Ooga to say");
+      describe(f.sections.links, `${value.links.length} / ${P.LINKS_MAX} links`, f.x.hidden ? "GitHub, Nostr and websites" : "GitHub, X, Nostr and websites");
+      describe(f.sections.tips, `${methods.length} / ${TIPS.length}`, methods.length ? methods.map(([, label]) => label).join(" · ") : "Lightning, on-chain or Silent Payments");
+      f.review.hidden = !bad || !ui.form.querySelector('[aria-invalid="true"]');
+      f.save.hidden = !f.review.hidden;
       f.save.disabled = bad || f.saving || !changed;
       f.discard.disabled = f.saving || !changed;
       if (changed && !f.saving) f.saved.textContent = "";
       // A newer profile met on saving stays said until the next save, whatever is typed meanwhile.
-      if (!server) f.error.textContent = f.conflict || "";
+      if (input || !server) f.error.textContent = f.conflict || "";
+      // When the action bar first sticks, keep the field being edited above it.
+      if (firstEdit && changed) input.scrollIntoView({ block: "nearest" });
       return !bad;
     };
     const submit = async () => {
       const f = fields;
-      if (!check() || f.saving) return;
-      f.saving = true; f.discard.disabled = f.save.disabled = true; f.saved.textContent = "Saving…";
-      f.conflict = "";
+      if (f.saving || f.save.disabled || !check()) return;
+      f.saving = true; ui.back.disabled = f.discard.disabled = f.save.disabled = true; f.saved.textContent = "Saving…";
+      f.conflict = f.error.textContent = "";
+      // The response replaces the editor. Don't accept keystrokes it would silently overwrite.
+      for (const group of ui.form.querySelectorAll("fieldset")) group.disabled = true;
       let answer;
       try { answer = await host.save(body()); } catch { answer = { status: 0 }; }
       if (fields !== f) return;
-      f.saving = false; f.saved.textContent = "";
+      for (const group of ui.form.querySelectorAll("fieldset")) group.disabled = false;
+      f.saving = ui.back.disabled = false; f.saved.textContent = "";
       if (answer.status === 200 && answer.profile) {
         fill(answer.profile);
         if (host.saved) host.saved(answer.profile);
-        openEditor();
-        fields.saved.textContent = "Profile saved.";
+        if (ui.stacked.matches) {
+          returnToProfile();
+          ui.status.textContent = "Profile saved.";
+        } else {
+          openEditor();
+          fields.saved.textContent = "Profile saved.";
+        }
         if (preview) preview.show(answer.profile.handle, answer.profile.display, answer.profile.equipment || null);
         return;
       }
       if (answer.status === 400 && answer.errors) { check(answer.errors); f.error.textContent = "Some fields need another look."; return; }
       if (answer.status === 409 && answer.profile) {
-        profile = answer.profile;
+        fill(answer.profile);
         start = "";
-        f.conflict = "This profile was changed somewhere else. Your edits are still here; Save again to replace it.";
+        f.conflict = "This profile changed elsewhere. Save again to replace it with your edits.";
         check();
         return;
       }
+      check();
       f.error.textContent = answer.status === 401 ? "Sign in again to save." : answer.status === 403 ? "Only this Ooga's owner can edit it."
         : answer.status === 429 ? "Too many saves. Wait a minute and try again." : "Couldn't save. Try again.";
-      check(); f.error.textContent ||= "Couldn't save. Try again.";
     };
     const closeDialog = () => {
       if (!dialog || !dialog.open) return;
       dismiss();
       if (qrBox && qrBox.box.open) qrBox.box.close();
       asked++;
-      fields = null;
-      ui.form.hidden = true; ui.form.replaceChildren(); ui.body.hidden = false;
+      clearEditor();
+      ui.body.hidden = false;
       ui.aside.hidden = true; ui.aside.replaceChildren();
       ui.stacked.onchange = null;
       host.closed?.();
@@ -616,7 +771,7 @@
     const refresh = (who, equipment) => {
       if (!dialog || !dialog.open || !profile || String(who).toLowerCase() !== profile.handle.toLowerCase()) return;
       if (equipment !== undefined) profile = { ...profile, equipment };
-      if (!Array.isArray(profile.sayings)) refill(true);
+      if (!Array.isArray(profile.sayings) || ui.home && githubOf(profile) !== ui.homeLogin) refill();
       if (preview && ui.stage.dataset.state === "ready") preview.show(profile.handle, profile.display, profile.equipment || null, equipment === undefined);
     };
 
@@ -646,29 +801,41 @@
     };
 
     // `bare` leaves out the profile under the note (a first visit's default Ooga has none).
-    const open = async (who, { note = null, title = null, profile: given = null, bare = false, aside = null } = {}) => {
+    const open = async (who, { note = null, title = null, profile: given = null, bare = false, aside = null, showHome = false } = {}) => {
       if (typeof who !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(who)) return false;
       if (!dialog) build();
       dismiss();
       const ask = ++asked;
       handle = who; pageTitle = title; pageNote = !!note;
       profile = null;
-      fields = null;
-      ui.form.hidden = true; ui.form.replaceChildren();
+      clearEditor();
+      editing = false;
+      ui.back.disabled = false;
+      ui.overview.hidden = ui.back.hidden = true;
+      ui.main.removeAttribute("data-editing");
       ui.title.textContent = "Ooga profile";
       ui.collection.hidden = true;
-      ui.name.textContent = "Loading…"; ui.handleLine.hidden = true; ui.bio.hidden = true;
-      ui.sayingsBox.hidden = ui.linksBox.hidden = ui.tipsBox.hidden = true; ui.status.textContent = "";
+      ui.name.textContent = "Loading…"; ui.handleLine.hidden = ui.github.hidden = ui.bio.hidden = true;
+      host.home?.node.replaceChildren();
+      ui.home = showHome ? host.home : null;
+      ui.homeLogin = null;
+      ui.sayings.box.hidden = ui.links.box.hidden = ui.tips.box.hidden = true;
+      // A new visit starts compact on a phone. Late model and outfit updates leave the reader's choices alone.
+      ui.sayings.box.open = false;
+      ui.links.box.open = ui.tips.box.open = !ui.stacked.matches;
+      ui.status.textContent = "";
       showNote(note);
       ui.body.hidden = bare;
       // Keep the viewer's space while loading, without showing the last player's Ooga.
       ui.stage.hidden = false; ui.stage.dataset.state = "loading"; ui.stageNote.textContent = "";
-      // The editor places personal controls after Name. Return them below the public profile.
-      ui.status.before(ui.aside);
+      // Keep voice controls ahead of long lists, including while the rest of the profile loads.
+      if (bare) ui.status.before(ui.aside);
+      else ui.links.box.before(ui.aside);
       ui.aside.replaceChildren(...(aside ? [aside] : [])); ui.aside.hidden = !aside;
       ui.stacked.onchange = ui.layout;
       ui.layout();
       if (!dialog.open) dialog.showModal();
+      ui.main.scrollTop = ui.look.scrollTop = ui.side.scrollTop = 0;
       let p = given;
       if (!p) try { p = await host.load(who); } catch { p = null; }
       if (ask !== asked || !dialog.open) return false;
@@ -679,7 +846,7 @@
         ui.stage.hidden = true; ui.stage.dataset.state = "none";
         return false;
       }
-      if (fill(p)) openEditor();
+      if (fill(p)) ownerView();
       if (title) ui.title.textContent = title;
       if (note) ui.status.textContent = "";
       showPreview();

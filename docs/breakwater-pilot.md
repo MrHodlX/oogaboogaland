@@ -33,6 +33,50 @@ Review changes to the builder, SDK, dependency advisories, licenses, frame polic
 
 The workflow downloads only the staging frame. It treats the file as data, checks both hashes and the expanded length, and splits it into immutable static assets in a fresh directory. They deploy together with the isolated Worker, outside the island site. Every request runs the Worker first, including requests for individual parts. Only an invited iframe can receive the assembled response. The Worker streams parts in sequence to keep memory bounded.
 
+## Inspect a builder release
+
+The [release intake decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8245764410)
+covers a private operator command for `w-s-bitcoin/breakwater`. The command makes one check
+when invoked. It cannot change a pin, approve a release, open admission or deploy a Worker.
+Use the offline checks in `node --test worker/test/land-release.test.mjs` for rehearsal.
+Obtain separate authorization before contacting GitHub with the live App.
+
+On a trusted operator machine, use an owner-only directory outside the checkout and any web root
+(`chmod 700`). Set `DESK` to that directory. Put the independently verified numeric App, owner,
+installation and repository IDs in `$DESK/invitation.json`. Replace all sample IDs below.
+
+```json
+{"appId":10,"ownerId":20,"installationId":30,"repositoryId":40,"reviewed":[]}
+```
+
+Set `OBL_LANDS_KEY_FILE` to the owner-only PEM for the read-only OBL Lands App. Use a selected
+repository installation. Keep this key separate from the character App and the Worker.
+
+```sh
+node scripts/land-release.mjs "$DESK" scan v0.2.0-pilot.1
+```
+
+Omit the tag to inspect GitHub's latest stable release. A prerelease needs its explicit tag.
+The command checks the App and installation, limits the token to reading the invited repository
+and compares the downloaded package to the published digest. It resolves the tag to a commit,
+checks the package's commit, manifest and asset checksums against that revision and rechecks the
+release, tag and invitation after download. The command saves `obl-land.json.gz` and `receipt.json`
+in a directory named after the tag. Repeat scans verify those files without replacing them.
+A changed release needs a new tag.
+
+The full receipt ID identifies this exact package, its source and its GitHub identities. A matching
+manifest and assets cannot prove how the generated game code was built. Inspect the code, markup,
+styles and dependencies, follow the SDK checks above and record the maintainer's decision separately.
+Only after review, add the exact receipt ID to `reviewed` in the private invitation. Remove it on
+withdrawal. A clean scan alone never adds an ID.
+
+To restore a previously reviewed candidate offline, set `TAG` and `ID` from that decision and run
+`node scripts/land-release.mjs "$DESK" restore "$TAG" "$ID"`. The command checks the invitation,
+receipt and archived bytes again before replacing `$DESK/candidate.json.gz`. It needs no key.
+A rejected restore leaves the previous candidate intact. Keep the original receipts for rollback.
+The candidate is a builder package for review. The deployment workflow still uses the separately
+pinned frame described above.
+
 ## Deploy and close
 
 The chamber enables **Visit as my Ooga** once the local appearance matches the one selected by Core.

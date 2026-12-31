@@ -22,7 +22,7 @@ memory until the visitor leaves. The room keeps the last 100 accepted texts with
 to recognize retries, clearing them when the room ends. It never saves a transcript or replays messages to
 new arrivals. The Commons has a separate audience and draft.
 
-A signed-in player's Character Profile, whatever of it they chose to publish (display name, bio, sayings, Nostr npub, links and Bitcoin tip details: an LNURL or Lightning Address, an on-chain address, a Silent Payments address), is kept in D1 (`player_profiles`, by account id, with its Ooga's handle and a revision) and shown to anyone who opens that Ooga's profile, signed in or not, with the account's island display name (which elsewhere only signed-in players see). It is read through the account that owns the Ooga now, never by a handle it once held, so a GitHub login given up and taken by someone else shows nothing of the old owner's; it is removed with the account. The island also reads this public profile when another player becomes your duel target. Zap sats shows their published Lightning, on-chain or Silent Payments address as a QR code generated in your browser. You can copy the address or scan it with your own wallet. The island sends no profile details to a payment service and makes no payment.
+A signed-in player's Character Profile, whatever of it they chose to publish (display name, bio, sayings, Nostr npub, links and Bitcoin tip details: an LNURL or Lightning Address, an on-chain address, a Silent Payments address), is kept in D1 (`player_profiles`, by account id, with its Ooga's handle and a revision) and shown to anyone who opens that Ooga's profile, signed in or not, with the account's island display name (which elsewhere only signed-in players see). It is read through the account that owns the Ooga now, never by a handle it once held, so a GitHub login given up and taken by someone else shows nothing of the old owner's; it is removed with the account. When you select another Ooga on the island, the card checks their public profile for a tip address, even when the owner is offline. Zap sats shows their published Lightning, on-chain or Silent Payments address as a QR code generated in your browser. You can copy the address or scan it with your own wallet. The island sends no profile details to a payment service and makes no payment.
 
 A signed-in player's achievements are kept in D1 by account id: each one earned and when (`player_achievements`), and how far they are toward one, such as which lesson pages of the EntropyLab hall they have opened, whether they have started a sweep of it, and when each was last added to (`achievement_steps`). What they earned and the date show to anyone who opens their Ooga's profile, signed in or not; their progress is answered to them alone. Nothing is kept for a signed-out visitor, nothing is kept in the browser, and both go with the account.
 
@@ -70,7 +70,10 @@ Reserving shows the login and deadline above the original sign for up to one
 hour, ending early if a claim succeeds or the holder gives up the reservation.
 The public list contains eligible room keys, the public login and either
 the deadline and whether a backup exists, or the
-accepted decor and greeting. OBL stores the first validated backup's player
+accepted decor and greeting. The island uses this list to show another player's
+room number on their profile and highlight its door on the map. This shows
+ownership only. It reveals neither current location nor guest access.
+OBL stores the first validated backup's player
 and repository IDs and layout privately. The backup becomes the owner or
 the door reopens immediately on release, or on the first room read or claim
 after expiry. Settling a hold deletes its temporary records. Removing the
@@ -129,7 +132,7 @@ removal or deletion of either account. Grants follow the owner across moves and
 are deleted when the owner loses the assignment. Each new grant adds a private
 bell receipt for the guest with the account IDs, creation time and seen status.
 It shares the bell's retention and dismissal rules. Removal silently deletes
-that receipt too. A map request checks the live assignment again. Neither public profiles nor repository files
+that receipt too. Opening the map from a receipt checks the live assignment again. Neither public profiles nor repository files
 contain this list. Granting access has no effect on voice links.
 
 **Knocking.** D1 keeps the owner's knock preference and a Do Not Disturb
@@ -221,6 +224,12 @@ The optional [personal pet collection](character-repos.md#personal-pets) is publ
 The optional [personal movement file](character-repos.md#personal-movements) contains public joint angles and timing. The island keeps the last validated loops with the published handle in `character_published`. The public character list includes them on request. Withdrawal, removing the flag or deleting the publication clears them. A player's generator stays in their own repository.
 
 ## Breakwater staging
+
+For [builder release review](breakwater-pilot.md#inspect-a-builder-release), the operator keeps a
+private local invitation, packages and receipts. They identify the public repository and its owner,
+the App and installation, the release, tag, commit and asset, and the checksums and reviewed IDs.
+Keep them only while needed for review and rollback, then remove the local records and any restored
+copy. The commands save no tokens or visitor data and send no records to the island.
 
 Only an invited account can open the [pilot](breakwater-pilot.md). The island asks before loading the land.
 Declining keeps the player in ₿IFRÖST. Accepting sends the sandbox a temporary ID, public handle and Ooga

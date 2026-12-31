@@ -7887,11 +7887,15 @@
     }
     if (gorillaBehindBillboard(hit, p)) return;
     if (debugMovementTap(hit, p)) return;
-    // Another player's Ooga under the pointer, in sight (the pool's own exact mesh test and `liveClear`, not the taps'
-    // broad pick spheres, which a bush or prop near the line would win), becomes the duel target.
+    // Compare the visible crew mesh with the live pool's pick. A broad tap sphere can extend past
+    // the Ooga or cover a different player, and a wall can hide the whole crew member.
     if (p) {
-      renderer.ray(p.x, p.y, camera, TAP_RAY);
-      if (duels.tap(TAP_RAY, hit?.owner.precisePick ? hit.t : camera.far)) return;
+      const ray = TAP_RAY, within = hit?.owner.precisePick ? hit.t : camera.far;
+      renderer.ray(p.x, p.y, camera, ray);
+      const cave = input.weaponTargets.ray(LIVE_HIT, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz,
+        within, hooks.hoverIgnore(), null, true) && LIVE_HIT.owner.kind === "caveman" ? LIVE_HIT.owner.cave : null;
+      const other = cave && !drivesOoga(cave) && liveClear(ray.ox, ray.oy, ray.oz, LIVE_HIT.x, LIVE_HIT.y, LIVE_HIT.z);
+      if (duels.tap(ray, other ? LIVE_HIT.distance : within, other ? cave : null)) return;
     }
     if (!hit) return;
     const o = hit.owner;

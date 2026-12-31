@@ -20,6 +20,12 @@ No YouTube player script is added to the island.
 
 ## Breakwater staging
 
+The [operator release check](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8245764410)
+contacts `api.github.com` for App and repository identity, a single-repository read token, the release,
+tag, source manifests and package. Only the token request uses POST. A package redirect may go once
+to `release-assets.githubusercontent.com` without the App credentials. Only the operator runs this
+command. It sends no visitor data and adds no browser or Worker requests.
+
 With [approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237200212),
 an invited staging visitor who accepts the [pilot](breakwater-pilot.md) loads a sandboxed frame from
 `breakwater-staging.wickedsmartbitcoin.workers.dev`. It receives the IP address, browser headers and a short-lived

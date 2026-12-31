@@ -32950,8 +32950,10 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
   const r = await b.evaluate(`(() => { const area = document.getElementById("keep-area"); BL.keepArea.show("Cold Storj - Beneath"); const a = area.getBoundingClientRect(); return { width: a.width, right: a.right, W: innerWidth, fits: area.scrollWidth <= area.clientWidth + 1, over: [...document.querySelectorAll("#stage .keep-side > *, .keep-side > *, .site-header button, #keep-now")].filter((el) => { const q = el.getBoundingClientRect(); return q.width && q.left < a.right && q.right > a.left && q.top < a.bottom && q.bottom > a.top; }).map((el) => el.id || el.className) }; })()`);
   record(`${id} phone arrival: a place's name stands clear of the badges and the header, wholly on screen`, r.width > 50 && r.fits && r.right <= r.W && !r.over.length, JSON.stringify(r));
   // The badges as a new visitor, one with a weapon and dice, and a skipper have them, upright and on a phone's side.
-  const clash = [];
-  for (const [width, height] of [[390, 844], [390, 664], [320, 640], [375, 600], [360, 560], [320, 510], [844, 340], [667, 375]]) {
+  // The header has a signed-in player's Sign out and mic, whose row can wrap and move the music bar down.
+  const clash = [], rail = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
+  await rail(false);
+  for (const [width, height] of [[390, 844], [390, 664], [320, 640], [320, 568], [375, 600], [360, 560], [320, 510], [844, 340], [667, 375]]) {
     await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
     await b.sleep(300);
     clash.push(...await b.evaluate(`(async () => {
@@ -32967,20 +32969,52 @@ const phoneArrival = (id) => ({ name: `${id} phone arrival`, why: "regression: t
         await new Promise((done) => setTimeout(done)); // shown.js marks what shows before the next paint
         BL.keepArea.show("Cold Storj - Beneath");
         for (const a of at("keep-area").getAnimations()) { a.pause(); a.currentTime = 2000; }
-        const name = at("keep-area").getBoundingClientRect();
+        const name = at("keep-area").getBoundingClientRect(), bar = at("keep-now").getBoundingClientRect();
+        // The large words of a quest or a land, at rest between their coming and going.
+        const words = at("keep-quest-banner"), upright = innerHeight > innerWidth;
+        BL.keepArea.banner("Quest updated", "Outpost Island held");
+        for (const a of words.getAnimations()) { a.pause(); a.currentTime = 1800; }
+        // Only a skipper's two sets of badges, or a screen as short as 510 px, may leave no room for it.
+        const beside = words.hasAttribute("data-beside");
+        if (upright && !beside && !helm && innerHeight > 510) out.push(innerWidth + "x" + innerHeight + " " + who + ": no room for the banner");
+        const lines = [...words.children].map((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); });
+        if (lines.some((q) => q.left < 0 || q.right > innerWidth)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner off the screen");
         const badges = [...document.querySelectorAll(".keep-side > *, #keep-ship > *")].filter((el) => el.getClientRects().length);
         if (badges.length < 5) out.push(who + " badges " + badges.length);
-        for (const el of badges) { const q = el.getBoundingClientRect(); if (q.right > name.left && q.left < name.right && q.bottom > name.top && q.top < name.bottom) out.push(innerWidth + "x" + innerHeight + " " + who + ": a place's name on " + el.id); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight || thumbs.some((t) => q.right > t.left && q.left < t.right && q.bottom > t.top && q.top < t.bottom)) out.push(innerWidth + "x" + innerHeight + " " + who + " " + (el.id || el.title)); }
+        for (const el of badges) { const q = el.getBoundingClientRect(), meets = (t) => t.width > 0 && q.right > t.left + 1 && q.left < t.right - 1 && q.bottom > t.top + 1 && q.top < t.bottom - 1; if (innerHeight > 510) for (const other of badges) if (!el.contains(other) && !other.contains(el) && meets(other.getBoundingClientRect())) out.push(innerWidth + "x" + innerHeight + " " + who + ": " + (other.id || other.title) + " on " + (el.id || el.title)); if (meets(bar)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the music bar on " + el.id); if (upright && beside && lines.some(meets)) out.push(innerWidth + "x" + innerHeight + " " + who + ": the banner on " + el.id); if (q.right > name.left && q.left < name.right && q.bottom > name.top && q.top < name.bottom) out.push(innerWidth + "x" + innerHeight + " " + who + ": a place's name on " + el.id); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight || thumbs.some((t) => q.right > t.left && q.left < t.right && q.bottom > t.top && q.top < t.bottom)) out.push(innerWidth + "x" + innerHeight + " " + who + " " + (el.id || el.title)); }
       }
       for (const id of ["keep-quests-open", "keep-bananas", "keep-level-card", "keep-map-open"]) at("keep-side").append(at(id));
       at("keep-sail-side").hidden = true;
+      at("keep-quest-banner").hidden = true;
       ids.forEach((id, i) => { at(id).hidden = was[i]; });
       return out;
     })()`));
   }
+  // Level-up uses the same banner as quests. Seed each orientation with the other orientation's layout, then award
+  // actual local XP (no backend). The level card must remeasure rather than inheriting the old data-beside flag.
+  const levelBanner = [];
+  for (const [fromW, fromH, toW, toH, beside] of [[667, 375, 390, 844, true], [390, 844, 667, 375, false]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width: fromW, height: fromH, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(300);
+    await b.evaluate('BL.keepArea.banner("Quest updated", "Outpost Island held")');
+    await b.send("Emulation.setDeviceMetricsOverride", { width: toW, height: toH, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(300);
+    const result = await b.evaluate(`(() => {
+      const p = BL.keepProgressStore.progress, P = BL.keepProgress, prior = JSON.parse(JSON.stringify(p.state)), b = document.getElementById("keep-quest-banner");
+      try {
+        const fresh = P.fresh(); fresh.xp = P.TOTAL[2] - 1; p.replace(fresh);
+        const gained = p.kill(1);
+        return { levelled: gained.to > gained.from, kicker: document.getElementById("keep-quest-banner-kicker").textContent,
+          beside: b.hasAttribute("data-beside"), left: b.style.getPropertyValue("--left"), right: b.style.getPropertyValue("--right") };
+      } finally { p.replace(prior); b.hidden = true; }
+    })()`);
+    levelBanner.push({ width: toW, height: toH, expected: beside, ...result });
+  }
+  record("keep level banner: a real level-up remeasures the badges after rotation", levelBanner.every(r => r.levelled && r.kicker.startsWith("Level ") && r.beside === r.expected && (r.expected || r.left === "0px" && r.right === "0px")), JSON.stringify(levelBanner));
+  await rail(true);
   await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
   await b.sleep(300);
-  record(`${id} phone arrival: every badge stands on screen, clear of the move stick and the act button, whatever the visitor carries, with a place's name beside them`, !clash.length, JSON.stringify(clash));
+  record(`${id} phone arrival: every badge stands on screen, clear of the move stick and the act button, whatever the visitor carries, with a place's name and a quest's banner beside them and the music bar over them`, !clash.length, JSON.stringify(clash));
   const music = await b.evaluate(`["volume", "mute", "next"].map((k) => { const el = document.getElementById("keep-now-" + k), q = el.getBoundingClientRect(), x = q.x + q.width / 2; return { k, w: q.width, h: q.height, own: [q.top + 2, q.bottom - 2].every((y) => { const hit = document.elementFromPoint(x, y); return hit === el || el.contains(hit); }) }; })`);
   record(`${id} phone arrival: each of the music bar's controls is 44 px under a thumb, all of it its own`, music.every((q) => q.w >= 44 && q.h >= 44 && q.own), JSON.stringify(music));
 } });
@@ -42777,7 +42811,20 @@ scene("hub", { label: "mirror clanker", query: "solo=1&character=portlandhodl&st
   record("mirror clanker: the safe chamber expands, entry continues straight inward, runs cross from side to side at varied depths behind the glass, and the room has no work equipment", state.room.w > 6 && state.room.to > 6.5 && Math.abs(state.entry.goal + 3.5) < 0.01 && state.maxZ <= -1.85 + 1e-6 && state.minX < -0.8 && state.maxX > 0.8 && state.maxZ - state.minZ > 1 && state.distance > 8 && state.equipment === 0, JSON.stringify(state));
 } }] });
 scene("hub", { perf: true, query: "bananas=1000", opts: { w: 1920, h: 1080, perf: true, motion: true }, steps: [{ name: "wall movement performance", why: "regression: frame rate fell moving behind cave walls during a donation", run: wallPerformance }] });
-scene("lab", { steps: [donation("lab"), labWalking, labKeys, trip("lab")] });
+const labMapMarker = { name: "lab map marker", why: "regression: with the corner minimap off, as on a phone, closing Map threw away the marker just put on it", run: async (b) => {
+  const r = await b.evaluate(`(async () => {
+    const M = __ooga.minimap, D = M.debug, was = M.on, wait = () => new Promise((done) => setTimeout(done, 300)), canvas = document.querySelector("#minimap-full canvas"), out = {};
+    M.set(false); M.open(); await wait();
+    for (let i = 0; i < 40 && D.selected !== "ground"; i++) { D.tap(canvas.clientWidth * (0.3 + 0.1 * (i % 5)), canvas.clientHeight * (0.3 + 0.06 * (i >> 2))); await new Promise(requestAnimationFrame); }
+    out.selected = D.selected; document.getElementById("minimap-card-a").click(); out.put = D.pin;
+    document.getElementById("minimap-full-close").click(); await wait(); out.closed = !D.full && !D.sheets; out.kept = D.pin;
+    M.open(); await wait(); out.back = D.pin; M.set(true); M.set(false); out.off = D.pin; M.close(); out.shut = D.pin; M.set(was);
+    return out;
+  })()`);
+  record("lab map marker: with the corner minimap off a marker outlives closing Map, its pictures are still let go, and switching the minimap off, even inside Map, clears it",
+    !!r.put && r.closed && JSON.stringify(r.kept) === JSON.stringify(r.put) && JSON.stringify(r.back) === JSON.stringify(r.put) && r.off === null && r.shut === null, JSON.stringify(r));
+} };
+scene("lab", { steps: [donation("lab"), labWalking, labKeys, labMapMarker, trip("lab")] });
 // The character studio (scene-studio.js): one Ooga on a bare pad, and every place it rests, through the game's own
 // seats, bed and hammock. The fixture is a slim Ooga with a legged pet and a blade to sling.
 const STUDIO_OOGA = "midy-machete";
@@ -51753,12 +51800,18 @@ const hubJoinAlerts = { name: "join alerts", why: "rule: a player who comes onli
     const closed = W.read();
     document.getElementById("game-menu-close").click();
     bell.click(); const opened = W.read();
+    // Regression: Clear all stayed off with only these rows, and one more arriving dropped the keyboard out of the list.
+    const panel = document.getElementById("notifications"), row = panel.querySelector("button.notification-link");
+    row.focus(); const held = document.activeElement === row; W.join(30, "Zed");
+    const kept = { held, inside: panel.contains(document.activeElement), rows: panel.querySelectorAll("#notifications-island li").length, clear: !document.getElementById("notifications-clear").disabled };
     bell.click(); const read = W.read();
     document.getElementById("rail-menu").click(); document.querySelector("[data-panel-name=players]").click();
     const reopened = W.read();
-    return { closed, opened, read, reopened };
+    return { closed, opened, kept, read, reopened };
   })()`);
-  const { closed, opened, read, reopened } = notifications;
+  const { closed, opened, kept, read, reopened } = notifications;
+  record("join alerts: a notice arriving while the bell is open keeps the keyboard in its list, and Clear all works with only island notices there",
+    kept.held && kept.inside && kept.rows === 4 && kept.clear, JSON.stringify(kept));
   record("join alerts: Menu shows the unread player count, and opening the bell lists every unread event, newest first, and reads them all: the counts and badges clear and nothing is left unread",
     closed.tabBadge === "2" && closed.total === "4" && !closed.breakdown
       && opened.breakdown && opened.rows.map(row => row.text).join("|") === "2 new messages in The Commons|Cy signed in|<b>Bea</b> signed in" && opened.total === ""
