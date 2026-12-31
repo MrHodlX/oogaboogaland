@@ -52671,7 +52671,26 @@ const orbitFlightPhone = { name: "orbit flight phone", why: "regression: on a ph
   record("orbit flight phone: from the pad to the chute, upright and sideways, the gauge, sticks, button, notice, mission line and instruments keep clear of each other and on the screen, and every prompt names the button it means", out.length === stops.length * sizes.length && out.every((r) => !r.bad.length), JSON.stringify(out.filter((r) => r.bad.length)));
 } };
 scene("orbit", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("orbit", { card: '[data-intro="orbit"]', play: "window.__ooga.orbit.launch()", required: ["#joy-move", "#act", PHONE_LEAVE] }), orbitFlightPhone] });
-scene("mine", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("mine", { card: "#mine-intro", required: ["#joy-move", "#act", "#mine-view-btn", "#mine-pause-btn", "#environment-sound", PHONE_LEAVE] })] });
+// Ooga Mine on a phone with one panel open: the other panel's tab and the act button each take a finger over their whole face.
+const mineTabs = { name: "mine phone tabs", why: "regression: with the shop open on a phone the WORK button stood on the MINE tab, which hardly took a tap", run: async (b) => {
+  const seen = [];
+  await b.evaluate(`(() => { document.querySelector('[data-intro="mine"]:not([hidden]) .game-intro-go')?.click(); if (__ooga.mine.phase !== "play") document.querySelector("[data-action=mine-start]").click(); __ooga.mine.simulate(2); })()`);
+  for (const [width, height] of [[390, 664], [390, 844], [320, 568], [844, 340], [568, 320]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    for (const panel of ["mine-shop", "mine-ops"]) {
+      await b.evaluate(`document.querySelector('#mine .panel-edge[data-fold="${panel}"]').click()`);
+      await b.sleep(350);
+      seen.push(await b.evaluate(`(() => { __ooga.mine.simulate(0.2); const bad = [], open = document.getElementById("${panel}").dataset.folded !== "true", tabs = [...document.querySelectorAll("#mine .panel-edge")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
+        for (const e of [...tabs, document.getElementById("act")]) { const r = e.getBoundingClientRect(); let hit = 0; for (const x of [0.15, 0.5, 0.85]) for (const y of [0.15, 0.5, 0.85]) { const h = document.elementFromPoint(r.x + r.width * x, r.y + r.height * y); if (h === e || e.contains(h)) hit++; } if (hit < 9) bad.push((e.dataset.fold || e.id) + " " + hit + "/9"); }
+        return { size: innerWidth + "x" + innerHeight, panel: "${panel}", open, tabs: tabs.length, act: !document.getElementById("act").hidden, bad }; })()`));
+      await b.evaluate(`document.querySelector("#${panel} .panel-fold").click()`);
+      await b.sleep(250);
+    }
+  }
+  await b.send("Emulation.setDeviceMetricsOverride", { width: PHONE_SIZE.w, height: PHONE_SIZE.h, deviceScaleFactor: 2, mobile: true });
+  record("mine phone tabs: with either panel open the other's tab and the act button are clear of everything", seen.every((s) => s.open && s.tabs === 1 && s.act && !s.bad.length), JSON.stringify(seen));
+} };
+scene("mine", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("mine", { card: "#mine-intro", required: ["#joy-move", "#act", "#mine-view-btn", "#mine-pause-btn", "#environment-sound", PHONE_LEAVE] }), mineTabs] });
 // The pictures that keep a canvas of their own after painting, by the megabyte; one `painted` (models.js) lets go of its canvas.
 const heldPictures = (id, limit) => ({ name: `${id} held pictures`, why: "regression: the hangar, the cleanroom and the factory painted every sign, screen and board on arrival and kept the canvases, 36 to 55 MB in each room", run: async (b) => {
   const r = await b.evaluate(`(() => {

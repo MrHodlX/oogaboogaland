@@ -9250,9 +9250,9 @@ body.mine-dragging #tooltip {
     font-size: 13px;
   }
 
-  /* With a panel open, the act button rides above it rather than under it. */
+  /* With a panel open, the act button rides above it and the other panel's tab rather than on either. */
   body[data-active-scene="mine"]:has(#mine-shop:not([data-folded="true"]), #mine-ops:not([data-folded="true"])) .act {
-    bottom: calc(46vh + 24px + var(--safe-bottom));
+    bottom: calc(46vh + 68px + var(--safe-bottom));
   }
 
   .mine-resources {
