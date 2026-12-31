@@ -1,12 +1,12 @@
-// Only the local source accepts visits. Run in both directions against
-// the same stores the transfer operator will re-open after the last save.
+// During a drain only the local source accepts visits. Run in both
+// directions against the stores the operator reopens after the last save.
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { lands } from "../src/native/gateway.js";
 import { withGame } from "./native-land-compatibility.mjs";
 
-async function waitFor(game, expected) {
+export async function waitFor(game, expected) {
   const until = Date.now() + 5000;
   for (;;) {
     const visits = await game.visits();

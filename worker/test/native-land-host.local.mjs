@@ -16,7 +16,7 @@ import { planDesk } from "../../scripts/native-land-plan.mjs";
 import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { lands } from "../src/native/gateway.js";
-import { roundTrip } from "./native-land-compatibility.mjs";
+import { message, roundTrip } from "./native-land-compatibility.mjs";
 import { moveSaves } from "./native-land-transfer.mjs";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 
@@ -98,21 +98,6 @@ async function start(tmp, builds) {
     }
     return { mf, games };
   } catch (error) { await mf.dispose(); throw error; }
-}
-
-function message(ws, type) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error("Missing " + type)), 5000);
-    ws.addEventListener("error", () => reject(Error("Socket error during " + type)), { once: true });
-    ws.addEventListener("message", function onMessage(event) {
-      if (typeof event.data !== "string") return;
-      const msg = JSON.parse(event.data);
-      if (msg.t !== type) return;
-      clearTimeout(timer);
-      ws.removeEventListener("message", onMessage);
-      resolve(msg);
-    });
-  });
 }
 
 // Give the same reviewed game two different source receipts. Only the
