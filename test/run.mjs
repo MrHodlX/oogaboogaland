@@ -52972,7 +52972,13 @@ const archiveYears = { name: "hangar archive years", why: "regression: the Film 
   })()`));
   record("hangar archive years: both frames show one range", r.length === 2 && !!r[0] && r[0] === r[1], JSON.stringify(r));
 } };
-scene("hangar", { query: "pos=0&character=portlandhodl", opts: PHONE_SIZE, steps: [phone("hangar", { required: ["#joy-move", "#act", PHONE_LEAVE] }), heldPictures("hangar", 10), archiveYears] });
+const hangarReadingDay = { name: "hangar reading day", why: "regression: a kept reading's day was in UTC beside its time in the visitor's own zone, so an evening's reading in the Americas was dated tomorrow", run: async (b) => {
+  await b.send("Emulation.setTimezoneOverride", { timezoneId: "America/Los_Angeles" });
+  let note;
+  try { note = await b.evaluate(`BL.hangarModels.boardNote({ source: "cache", at: "2026-03-02T05:40:00Z" })`); } finally { await b.send("Emulation.setTimezoneOverride", { timezoneId: "" }); }
+  record("hangar reading day: a reading kept from the evening of March 1 in Los Angeles is dated March 1", /^Reading from Mar 1, 2026, 9:40\sPM/.test(note), note);
+} };
+scene("hangar", { query: "pos=0&character=portlandhodl", opts: PHONE_SIZE, steps: [phone("hangar", { required: ["#joy-move", "#act", PHONE_LEAVE] }), heldPictures("hangar", 10), archiveYears, hangarReadingDay] });
 scene("cleanroom", { query: `pos=0&${CLEAN_QUERY}`, opts: PHONE_SIZE, steps: [phone("cleanroom", { required: ["#joy-move", "#act", PHONE_LEAVE] }), heldPictures("cleanroom", 10)] });
 scene("bifrost", { query: "pos=0&character=portlandhodl", opts: PHONE_SIZE, steps: [phone("bifrost", { required: ["#joy-move", "#act"] })] });
 scene("timechain", { url: roomPage(0), opts: PHONE_SIZE, steps: [phone("timechain", { required: ["#joy-move", "#act", PHONE_LEAVE] })] });
