@@ -55,8 +55,10 @@ can flow. A new chat shares one opaque session across both senders. Keep leases,
 recipient caps and counters separate. Never fall back to an unmetered provider on
 failure. Limit gameplay to two streams and 25 viewers per stream or less. Verify
 actual delivery stops at the byte and time boundaries, including during sleep,
-an outage, a split-island transfer and a delayed reply. Check camera privacy and
-removal of the last frame on real devices before enabling live use.
+an outage, a split-island transfer and a delayed reply. Cross the renewal deadline
+with a hidden live drone and then enter a private room. Check the switch to My View,
+the host's cards, PIN and screen masking and removal of the last frame on real devices
+before enabling live use.
 
 Drain gameplay before voice. Keep both senders available until all reservations
 finish or reach their hard stops. Turning off the gameplay switch ends metered

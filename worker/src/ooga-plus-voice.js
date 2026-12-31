@@ -16,15 +16,15 @@ const refused = (state, action) => state === "deny" ? { ok: false, code: "capabi
   : state === "exhausted" ? { ok: false, code: action === video ? "stream_exhausted" : "voice_exhausted" }
   : state === "full" ? { ok: false, code: action === video ? "streams_full" : "chats_full", retryable: true } : unavailable;
 
-// The socket owner knows where the player is. The page still checks every frame
-// for transitions, hidden tabs, private hands and the drone's narrower bounds.
-export const publicView = async (env, id) => {
+// Only a live publisher can keep its lease through a crossing. A missing
+// owner may mean a socket transfer. Never issue new media on that result.
+export const gameplayView = async (env, id, live = false) => {
   try {
     const room = await accountRoom(env, id);
     if (!room) return false;
-    const safe = await env.ROOM.getByName(room).broadcastPublic(id);
-    if (safe !== null || splitIsland(env)) return safe === true;
-    return await env.ROOM.getByName("emberden-aquarium").broadcastPublic(id) === true;
+    const ready = await env.ROOM.getByName(room).broadcastReady(id, live);
+    if (ready !== null || splitIsland(env)) return ready;
+    return await env.ROOM.getByName("emberden-aquarium").broadcastReady(id, live);
   } catch { return false; }
 };
 
@@ -36,7 +36,7 @@ export const releaseMedia = (env, budget) => meter.close(env.DB, budget).catch((
 export const offerMedia = async (env, id, entry, existing) => {
   const live = entry.zone === "live";
   if (live && (!enabled(env, video) || existing && existing.stopAt <= Date.now())) return unavailable;
-  if (live && !await publicView(env, id)) return { ok: false, code: "public_view_required" };
+  if (live && await gameplayView(env, id) !== true) return { ok: false, code: "gameplay_required" };
   const session = existing ? existing.session : crypto.randomUUID();
   const requests = [], result = { ok: true };
   let confirmed = true;
@@ -67,9 +67,13 @@ export const offerMedia = async (env, id, entry, existing) => {
   return result;
 };
 
-export const stillEligible = async (env, budget) => enabled(env, budget.action) &&
-  budget.stopAt > Date.now() && (await access(env, budget.id, budget.action, context)).state === "allow" &&
-  (budget.action === voice || await publicView(env, budget.id)) && budget.stopAt > Date.now();
+export const stillEligible = async (env, budget, live = false) => {
+  if (!enabled(env, budget.action) || budget.stopAt <= Date.now() ||
+      (await access(env, budget.id, budget.action, context)).state !== "allow") return false;
+  const ready = budget.action === voice || await gameplayView(env, budget.id, live);
+  if (budget.stopAt <= Date.now()) return false;
+  return live && ready === null ? null : ready === true;
+};
 
 // Leave enough time to seal the current counters before the sender's hard stop.
 // Never replace the payer or the opaque session on a reconnect or change of host.

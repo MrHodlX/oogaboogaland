@@ -3356,14 +3356,24 @@ export class Room extends DurableObject {
   // Controls show the saved relationship. Cross-room audio must also respect temporary pauses.
   linkViewOf(id, audible = false) { return linkView(audible ? this.audibleLinks || this.links : this.links, id); }
   // Private Audience RPC. Null means this Room does not own the player.
-  broadcastPublic(id) {
+  // Only an existing publication can wait through travel or run a background
+  // drone. The island page checks the lens and masks each frame before capture.
+  broadcastReady(id, live = false) {
     const p = this.players.get(id);
     if (!p) return null;
-    if (!p.body || p.held || !p.visible || p.cabinet || p.suiteEntry || p.pokerVoice != null) return false;
-    if (p.zone !== "emberden-aquarium") return !!broadcastWire.scope(p.zone);
-    if (!p.suite) return true;
-    const view = this.suiteViews[p.suite.index];
-    return view?.locked === false && view.generation === p.suite.generation && view.members.includes(id);
+    if (p.held) return live && p.held.detail?.said === "travel";
+    if (!p.visible) {
+      const scope = broadcastWire.scope(p.zone);
+      return live && !!p.body && (scope === "main" || scope === "dsb");
+    }
+    if (p.suite) {
+      const view = this.suiteViews[p.suite.index];
+      return !!p.body && p.zone === "emberden-aquarium" && view?.generation === p.suite.generation && view.members.includes(id);
+    }
+    if (p.suiteEntry || p.bedroomPending || p.zone === "scene-transition" || p.zone === "dsb-transit" || p.zone === "none")
+      return live;
+    // A cabinet or a standalone game can run without a walking avatar.
+    return !!p.body || !!p.cabinet || p.zone === BLOCK.ZONE || p.zone.startsWith("scene-");
   }
 
   // Private Audience RPC. Only mutual partners are eligible for a host's stream controls.

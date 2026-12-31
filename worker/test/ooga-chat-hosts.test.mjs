@@ -422,7 +422,7 @@ const liveRoutes = async t => {
   const { sender, w, startIsland } = routes;
   await refresh(routes.DB, [42, 101]);
   const video = { ...sender, async limits() { return { slots: 2, viewers: 1, ms: 120000, bytes: 3000, windowBytes: 1000 }; } };
-  const room = { public: true, async broadcastPublic(id) { return id === 1 && this.public; },
+  const room = { ready: true, async broadcastReady(id) { return id === 1 && this.ready; },
     async chatMembers() { return { ok: true }; }, async chatVoice() { return { ok: true }; } };
   const pilot = { OOGA_PLUS_LIVE: "1", STREAM_HOSTING: video, ROOM: { getByName: () => room } };
   Object.assign(w.env, pilot, { REALTIME_APP_ID: "fixture" });
@@ -556,20 +556,36 @@ test("rule: Go Live rechecks publication after negotiation and never advertises 
   assert.equal(a.roles.ended, true);
 });
 
-test("rule: Go Live requires a public view before starting and on camera resume", async t => {
-  const { room, direct, sender, video, open, startIsland } = await liveRoutes(t);
-  room.public = false;
-  assert.equal((await (await direct()).json()).error.code, "public_view_required");
-  room.broadcastPublic = async () => true;
+test("rule: Go Live requires admission on start and resume but preserves a live shot through travel and renewal", async t => {
+  const { w, room, direct, sender, video, open, startIsland } = await liveRoutes(t);
+  room.ready = false;
+  assert.equal((await (await direct()).json()).error.code, "gameplay_required");
+  room.broadcastReady = async () => true;
   assert.equal((await (await startIsland(3, "cyd")).json()).error.code, "capability_required");
-  const { a, host, call } = await open();
+  const { a, host, call, chat } = await open();
   assert.ok((await call(host, "publish")).ok);
   assert.ok((await call(host, "ready")).ok);
+  const first = video.active;
+  const guest = await connect(w, chat.id, 3);
+  room.broadcastReady = async () => null;
+  assert.equal((await call(guest, "watch")).status, 403);
+  now += 25000;
+  await a.alarm();
+  assert.equal(video.active, first, "a missing Room cannot grant a new reservation");
+  assert.equal(a.gameplay.info().phase, "live");
+  room.broadcastReady = async (id, live) => id === 1 && live;
+  video.ms = 5000;
+  video.bytes = 100;
+  now += 1000;
+  await a.alarm();
+  assert.equal(video.active.session, first.session);
+  assert.notEqual(video.active.lease, first.lease);
+  assert.equal(a.gameplay.info().phase, "live");
+  assert.ok((await call(guest, "watch")).ok);
   assert.ok((await call(host, "pause")).ok);
   assert.equal(a.gameplay.info().phase, "paused");
-  room.broadcastPublic = async () => false;
   assert.equal((await call(host, "publish")).status, 403);
-  assert.equal(video.sessions, 1);
+  assert.equal(video.sessions, 2, "only the original publisher and its viewer opened media");
   assert.equal(video.active, null);
   assert.ok(sender.active);
   assert.equal(a.chat.zone, "none");

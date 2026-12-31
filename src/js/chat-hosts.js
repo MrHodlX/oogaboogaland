@@ -178,7 +178,7 @@
     chats_full: () => "Every chat spot is taken. Try again soon.", capability_required: () => "This GitHub account doesn’t have permission to host chats.",
     starter_required: () => "Only the person who started this chat can add gameplay while hosting it. Voice chat is still open.",
     stream_exhausted: () => "Your gameplay allowance has run out. Voice Only is still available.",
-    public_view_required: () => "Return to a public area to go live.",
+    gameplay_required: () => "Wait for the game to connect before going live.",
     voice_exhausted: () => "Your Voice Only allowance has run out. You can still join other chats.",
     auth_required: () => "Sign in again to start a chat." };
 
@@ -667,13 +667,13 @@
     space.parts.list.before(voiceBar);
     goLive.addEventListener("click", () => starter.open("", "live", room.title, room), { signal });
     const starter = startDialog({ openIsland, submit: async (body, existing) => {
+      if (!openIsland && body.zone === "live" && !BL.gameplayCapture.safe) return "Wait for the game to connect before going live.";
       if (existing) {
         if (room !== existing || rank !== "host" || room.zone !== "none") return "This room has changed.";
         if (openIsland && !chats.fixture) {
           transfer.studio(body.linkSpeakers);
           return "";
         }
-        if (!openIsland && !BL.gameplayCapture.safe) return "Return to a public area to go live.";
         const key = room.connection, placed = !!BL.broadcastCamera?.detached;
         try {
           const answer = await chats.media(room.id).call("gameplay", { connection: key, action: "start",
@@ -689,7 +689,6 @@
         return "";
       }
       if (body.zone === "live" && openIsland) return openIsland(body.title, body.linkSpeakers, body.open);
-      if (body.zone === "live" && !BL.gameplayCapture.safe) return STARTS.public_view_required();
       const placed = body.zone === "live" && BL.broadcastCamera.detached;
       const answer = await chats.start(body);
       if (listeners.signal.aborted || !starter.node.open) return "";

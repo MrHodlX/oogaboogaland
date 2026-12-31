@@ -66,8 +66,8 @@ that chat for everyone.
 ### Go Live pilot
 
 This separate pilot is off by default. It requires the Voice Only pilot, a second
-[enforcing sender](ooga-chat-operations.md#before-any-go-live-pilot) and a public
-view in the island tab. Ooga Chat still hands the camera controls to the island.
+[enforcing sender](ooga-chat-operations.md#before-any-go-live-pilot) and a connected
+game in the island tab. Ooga Chat still hands the camera controls to the island.
 There is no desktop capture, recording or charge to viewers.
 
 Choose **Go Live**, frame the shot from your Ooga or fly the drone, then press
@@ -78,11 +78,17 @@ to a metered voice chat, choose **Go live** in that chat. Only the original
 starter can upgrade it while hosting. They confirm their gameplay allowance. The original
 voice reservation stays in place. A full or exhausted stream leaves voice available.
 
-The server checks the publisher's island connection, access and public location
-before publication and again at renewal. The page stops picture and game sound
-on a private scene, transition or hidden tab. Returning requires an explicit resume
-while the session is still available. A viewer chooses **Watch gameplay** and can
-reconnect without paying. Pending and playing viewers share the same ceiling.
+The same camera rules apply to metered hosts. A confirmed outdoor drone can keep
+broadcasting in a background tab. Leaving its area switches to **My View** on
+the same stream. Viewers can see admitted private rooms and the host's cards.
+The page hides gameplay and mutes game sound during travel and pending admission.
+Hiding **My View** pauses it until the host resumes.
+
+The server checks the host's island connection and eligibility at publication and
+renewal. If a transfer briefly leaves neither Room in charge, the chat retries
+within the current allowance window. It cannot extend the deadline or admit
+another viewer until a Room confirms the host. Viewers choose **Watch gameplay**
+and can reconnect without paying. Pending and playing viewers share the same ceiling.
 
 A handover ends the outgoing camera and its link choices. The new host keeps
 voice controls and cannot spend the starter's gameplay allowance. Hand back the
@@ -471,7 +477,7 @@ In the [Go Live pilot](#go-live-pilot), `allowance` describes gameplay. A new
 island chat also gets `allowance.voice` in the same format. Confirm with
 `streamReset` and, for a new chat only, `voiceReset`. For an upgrade use the
 authenticated `gameplay` action `start` on the same island connection for both
-requests. The quote reserves nothing. `stream_exhausted` and `public_view_required`
+requests. The quote reserves nothing. `stream_exhausted` and `gameplay_required`
 return 403. The response never includes the grant source.
 
 Both need a session. Only `open: true` enables Open mic at creation. Omitting it keeps approval on.

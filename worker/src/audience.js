@@ -27,7 +27,7 @@ import { createGameplay } from "./chat-gameplay.js";
 import { DurableObject } from "cloudflare:workers";
 import { appRow, createAudience, DEFAULT_LIMITS, FANOUT_DEFAULT, ID, isZone, ZONES, zoneReactHz } from "./audience-model.js";
 import { decideCapability } from "./chat-capability.js";
-import { activateMedia, finishMedia, publicView, releaseMedia, stillEligible } from "./ooga-plus-voice.js";
+import { activateMedia, finishMedia, gameplayView, releaseMedia, stillEligible } from "./ooga-plus-voice.js";
 import { contributorForEnv } from "./contributor-access.js";
 import { oogatron, readContributorSnapshot } from "./contributor-policy.js";
 import { bridgeFeatures } from "./chat-bridge-protocol.js";
@@ -1574,11 +1574,16 @@ export class Audience extends DurableObject {
 
   async renewVideo(video) {
     if (this.renewingVideo) return this.renewingVideo;
-    if (!await publicView(this.env, video.id)) {
-      if (this.chat.video === video) await this.endGameplay();
+    const live = this.gameplay.info().phase === "live";
+    const ready = await gameplayView(this.env, video.id, live);
+    if (this.chat.video !== video || this.roles.ended || this.renewingVideo) return;
+    // Neither Room may own the socket in the middle of a transfer. Retry
+    // within the existing reservation, without extending the sender deadline.
+    if (live && ready === null && Date.now() < video.stopAt) {
+      video.renewAt = Math.min(video.stopAt, Date.now() + 1000);
       return;
     }
-    if (this.chat.video !== video || this.roles.ended || this.renewingVideo) return;
+    if (ready !== true) return this.endGameplay();
     this.renewingVideo = finishMedia(this.env, video, true).then(async next => {
       video.stopped = true;
       if (this.chat.video !== video || this.roles.ended) {

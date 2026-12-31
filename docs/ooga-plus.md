@@ -20,7 +20,7 @@ interior and at most one active pet. The extra slots hold choices for that same 
 | `library.pets` | 1 | 3 | Studio, pet selection and repository sync |
 | `library.outfits` | 1 | 5 | Studio, wardrobe and repository sync |
 | `chat.host` | Existing grants | Start Voice Only | Start a chat in either app |
-| `stream.host` | Existing grants | Broadcast public gameplay | Go Live on creation or in an existing chat |
+| `stream.host` | Existing grants | Broadcast gameplay in admitted zones | Go Live on creation or in an existing chat |
 | `suite.host` | Existing grants | Open a private poker game | Suite table |
 | `screen.host` | Existing study pilot | Share a screen as an eligible room owner | Room controls |
 
@@ -119,8 +119,9 @@ a Worker that cannot enforce their limits. No deployment settings change here.
 
 Starting Go Live needs both `chat.host` and `stream.host`. Confirming an upgrade
 reserves only `stream.host` against the same hosting session. Only the current host who
-started the chat may upgrade. Video has its own budget and hard stop. Stop video on handover, failed public view checks
-or loss of stream access. Keep the original voice payer and close the room when
+started the chat may upgrade. Video has its own budget and hard stop. Use the [same camera and room
+rules](ooga-chat-hosts.md#go-live-pilot) for all hosts. Stop video on handover,
+loss of the publisher or revoked access. Keep the original voice payer and close the room when
 voice can no longer renew. Delivered video can keep muted voice active without
 a voice debit. An empty stream cannot keep an empty chat open.
 

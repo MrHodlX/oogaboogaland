@@ -51,38 +51,63 @@ const host = async ({ rows = [{ handle: "New-Ooga", github_login: "owner" }], na
   return h;
 };
 
-test("rule: gameplay requires the current public body and a matching unlocked suite", async () => {
+test("rule: metered gameplay follows the admitted host and only a live shot can continue hidden or in transit", async () => {
   const h = await host();
   const { ws } = await h.join();
-  const p = h.room.players.get(1), allowed = () => h.room.broadcastPublic(1);
-  assert.equal(h.room.broadcastPublic(2), null);
+  const p = h.room.players.get(1), allowed = (live = false) => h.room.broadcastReady(1, live);
+  assert.equal(h.room.broadcastReady(2), null);
   assert.equal(allowed(), false, "the account has not taken a body yet");
   h.send(ws, { t: "body", name: "New-Ooga" });
-  for (const zone of ["outside", "dsb-outside", "emberden"]) {
+  for (const zone of ["outside", "repos", "dsb-outside"]) {
     p.zone = zone;
     assert.equal(allowed(), true);
+    p.visible = false;
+    assert.equal(allowed(), false);
+    assert.equal(allowed(true), true);
+    p.visible = true;
   }
+  p.zone = "emberden";
   p.pokerVoice = 0;
-  assert.equal(allowed(), false);
+  assert.equal(allowed(), true);
   p.pokerVoice = null;
-  p.held = true;
+  p.held = { detail: { said: "travel" } };
   assert.equal(allowed(), false);
+  assert.equal(allowed(true), true);
+  p.held = { detail: { said: "" } };
+  assert.equal(allowed(true), false);
   p.held = false;
   p.visible = false;
-  assert.equal(allowed(), false);
+  assert.equal(allowed(true), false);
   p.visible = true;
-  p.zone = "bedroom";
+  p.zone = "hq";
+  p.bedroomPending = true;
   assert.equal(allowed(), false);
+  assert.equal(allowed(true), true);
+  p.bedroomPending = false;
+  p.bedroom = { zone: "hq" };
+  assert.equal(allowed(), true);
+  p.bedroom = null;
+  p.zone = "sphere-0";
+  p.roomLock = { room: 0 };
+  assert.equal(allowed(), true);
+  p.roomLock = null;
+  p.zone = "arcade.hall";
+  p.cabinet = { id: "snake" };
+  assert.equal(allowed(), true);
+  p.cabinet = null;
   p.zone = "emberden-aquarium";
   p.suiteEntry = { index: 0 };
   assert.equal(allowed(), false);
+  assert.equal(allowed(true), true);
   p.suiteEntry = null;
   p.suite = { index: 0, generation: 2 };
   h.room.suiteViews[0] = { generation: 2, members: [1], locked: false };
   assert.equal(allowed(), true);
   h.room.suiteViews[0].locked = true;
-  assert.equal(allowed(), false);
-  h.room.suiteViews[0].locked = false;
+  assert.equal(allowed(), true);
+  h.room.suiteViews[0].members = [];
+  assert.equal(allowed(true), false);
+  h.room.suiteViews[0].members = [1];
   p.suite.generation++;
   assert.equal(allowed(), false);
 });

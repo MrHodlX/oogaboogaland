@@ -21,8 +21,9 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
   const host = (c) => c && c.id === aud.roles.host && c.principal === "ob_" + c.id.slice(3);
   const allowed = async video => {
     if (!video) return aud.env.OOGA_PLUS_LIVE !== "1";
-    return aud.roles.host === "gh:" + video.id && !aud.roles.ended && await stillEligible(aud.env, video) &&
-      aud.chat.video === video && aud.chat.voice.stopAt > Date.now();
+    const eligible = await stillEligible(aud.env, video, phase === "live");
+    return aud.roles.host === "gh:" + video.id && !aud.roles.ended && aud.chat.video === video &&
+      aud.chat.voice.stopAt > Date.now() && eligible;
   };
   const end = () => aud.stopEndsChat() ? aud.endVoice() : aud.endGameplay();
   const drain = (peer) => {
@@ -65,7 +66,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
       peers.set(key, peer);
       if (peer.publisher) source = peer;
     }
-    if (aud.chat?.zone === "live" && !await allowed(aud.chat.video)) await end();
+    if (aud.chat?.zone === "live" && await allowed(aud.chat.video) === false) await end();
     else if (aud.chat?.zone !== "live" || !source) stop();
     else {
       sweep(Date.now());
@@ -84,7 +85,7 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
         const error = await aud.beginGameplay(c, body.linkSpeakers !== false, body.streamReset);
         if (error?.allowance) return reply(error);
         if (!error) return reply();
-        if (["host_required", "starter_required", "capability_required", "public_view_required", "stream_exhausted"].includes(error)) return fail(error, 403);
+        if (["host_required", "starter_required", "capability_required", "gameplay_required", "stream_exhausted"].includes(error)) return fail(error, 403);
         return fail(error, error === "unavailable" ? 503 : error === "rate_limited" ? 429 : 409);
       } finally { starting = false; }
     }
@@ -110,8 +111,10 @@ export const createGameplay = (aud, sfu = sfuClient(aud.env, (...args) => aud.sf
     const current = () => peers.get(key) === peer && aud.model.conns.get(key) === c && !aud.roles.ended;
     const admit = async () => {
       const video = aud.chat.video;
-      if (!await allowed(video)) {
-        if (current() && aud.chat.video === video) await end();
+      const eligible = await allowed(video);
+      if (!eligible) {
+        // During a socket transfer refuse a new viewer without ending the live publisher.
+        if (eligible === false && current() && aud.chat.video === video) await end();
         else if (current()) drop(key);
         return false;
       }
