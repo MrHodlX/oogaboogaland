@@ -972,6 +972,10 @@
       };
       for (const key in ids) el[key] = node.querySelector(`[id="${ids[key]}"]`);
       const boardNav = node.querySelector(".board-nav"), boardCenter = node.querySelector(".board-center");
+      // A press on a control hands the keyboard on: to the dialog, whose keys turn its pages, or from a floating window
+      // back to the island, which stays live behind it.
+      const letGo = (control) => { if (floatingId) control.blur(); else node.focus({ preventScroll: true }); };
+      if (floatingId) node.removeAttribute("tabindex"); else node.tabIndex = -1;
       if (floatingId) {
         node.id += `-${floatingId}`;
         for (const child of node.querySelectorAll("[id]")) child.id += `-${floatingId}`;
@@ -1663,7 +1667,7 @@
         const dot = e.target.closest(".board-dot");
         if (!dot || !board) return;
         interactBoard(); finishScreenPointer(true);
-        dot.blur();
+        letGo(dot);
         board.go(+dot.dataset.page);
         updateBoard();
       });
@@ -1671,7 +1675,7 @@
         const button = e.target.closest("[data-action]");
         if (!button) return;
         interactBoard();
-        button.blur();
+        letGo(button);
         if (button.dataset.action === "board-close") closeBoard();
         else if (button.dataset.action === "board-prev") pageBoard(-1);
         else if (button.dataset.action === "board-next") pageBoard(1);

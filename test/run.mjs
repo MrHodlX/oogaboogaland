@@ -43099,7 +43099,23 @@ const deepLessonControls = { name: "deep lesson controls", why: "regression: rel
   })()`);
   record("deep lesson: opposing touch controls release independently, the first silent ring drains visibly, and paper ebbs", Object.values(r).every(Boolean), JSON.stringify(r));
 } };
-scene("deep", { query: "character=portlandhodl&pos=0", steps: [deepLessonControls, trip("deep")] });
+const deepBoardKeys = { name: "deep board keys", why: "regression: after a mouse press on a board, its arrow keys drove the world behind and Escape also rode the bubble out of the Deep", run: async (b) => {
+  await b.evaluate(`(() => { const board = __ooga.deep.rooms.boardOf("menu"); board.go(0); BL.scenes.deep.debug.hud.openBoard(board); window.__board = board; })()`);
+  const at = (selector) => b.evaluate(`(() => { const r = document.querySelector("#board-modal " + ${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const pages = [];
+  for (const selector of ["[data-action=board-next]", ".board-dot"]) {
+    await b.click(...await at(selector));
+    const from = await b.evaluate("__board.index");
+    await b.key("ArrowRight");
+    pages.push([from, await b.evaluate("__board.index"), await b.evaluate("__board.count")]);
+  }
+  await b.key("Escape");
+  await b.sleep(300);
+  const left = await b.evaluate(`({ open: document.getElementById("board-modal").open, lift: [...document.querySelectorAll("button")].some((x) => /^Bubble rising/.test(x.textContent)), scene: document.body.dataset.activeScene })`);
+  record("deep board keys: after a press on Next or a dot the arrows still turn a board's pages, and Escape closes the board alone",
+    pages.every(([from, to, count]) => to === (from + 1) % count) && !left.open && !left.lift && left.scene === "deep", JSON.stringify({ pages, left }));
+} };
+scene("deep", { query: "character=portlandhodl&pos=0", steps: [deepLessonControls, deepBoardKeys, trip("deep")] });
 // The diver's box is an Ooga's height about the swimmer's middle (scene-deep.js hangs the body 0.55 down), through the camera. A money is rung so the note stands with the way. The foot
 // is where the two newest status lines stand. The rail is a signed-in player's on a hosted page: mic, Sign out, bell and Menu.
 const deepClearDiver = { name: "deep clear diver", why: "regression: on a phone the Deep's tips lay over the diver, and sideways the rise and sink buttons over the status lines", run: async (b) => {
