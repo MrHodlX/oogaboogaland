@@ -52580,7 +52580,7 @@ scene("block", { label: "block phone", opts: PHONE_SIZE, steps: [phone("block", 
 }, blockThrowScore, blockMirage] });
 // The whole mission on a phone, stopped at each step: nothing the flight reads by lies over anything else, and what it
 // says to do is on the screen, never a key.
-const orbitFlightPhone = { name: "orbit flight phone", why: "regression: on a phone the button to let go covered the gauge that times it, held sideways the instruments hid the right stick and ran off the screen, and every prompt named a key", run: async (b) => {
+const orbitFlightPhone = { name: "orbit flight phone", why: "regression: on a phone the button to let go covered the gauge that times it, held sideways the instruments hid the right stick and ran off the screen, every prompt named a key and the Build label was dark on dark", run: async (b) => {
   const out = [], sizes = [[390, 664], [320, 568], [844, 340], [568, 320]];
   const stops = [
     ["ignite", "O.launch(); O.simulate(3.05); O.simulate(1);", "RELEASE!"],
@@ -52617,6 +52617,9 @@ const orbitFlightPhone = { name: "orbit flight phone", why: "regression: on a ph
         const button = document.getElementById("act").textContent.trim().toUpperCase(), word = ${JSON.stringify(word)};
         if (word && (button !== word || !said.some((line) => line.includes(word)) && !(window.__ooga.orbit.phase === "eva" && window.__ooga.orbit.eva.near !== "rock"))) bad.push("button " + button + ", want " + word);
         if (window.__ooga.orbit.phase !== ${JSON.stringify(phase)}) bad.push("phase " + window.__ooga.orbit.phase);
+        // The strip's buttons are dark glass, so a label as dark as the arcade's stone buttons wear cannot be read on it.
+        const build = getComputedStyle(document.getElementById("orbit-build-btn")), sum = (c) => c.match(/[\\d.]+/g).slice(0, 3).reduce((n, v) => n + Number(v), 0);
+        if (Math.abs(sum(build.color) - sum(build.backgroundColor)) < 380) bad.push("Build label " + build.color + " on " + build.backgroundColor);
         return { at: ${JSON.stringify(phase)} + " " + innerWidth + "x" + innerHeight, said, bad };
       })()`));
     }
