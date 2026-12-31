@@ -7505,6 +7505,122 @@ body[data-active-scene] :is(.mic-note, .pet-note) { top: var(--hub-equipment-bot
 
 }
 
+/* Orbit's flight under two thumbs. The release gauge lies under the sticks and the button, never behind them, and the
+   notice stands clear above the sticks. */
+@media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 480px) {
+  .orbit-gauge {
+    bottom: calc(max(48px, var(--stick-inset) - var(--home-chrome)) + var(--safe-bottom) - 30px);
+  }
+
+  #orbit-notice {
+    bottom: calc(max(48px, var(--stick-inset) - var(--home-chrome)) + var(--stick-size) + var(--safe-bottom) + 12px);
+    width: max-content;
+    line-height: 1.4;
+  }
+
+  .orbit-small:last-child b {
+    display: inline;
+    margin-left: 5px;
+  }
+}
+
+/* On the narrowest phones a notice wraps to three lines, so the instruments stop short of it. */
+@media (pointer: coarse) and (max-width: 360px) {
+  .orbit-altimeter {
+    height: 60px;
+  }
+}
+
+/* Held sideways the instruments lie flat above the right stick, the mission line beside them, and the foot of the
+   screen carries the gauge with the notice under it. */
+@media (pointer: coarse) and (max-height: 480px) {
+  .orbit-card-panel {
+    top: calc(52px + var(--safe-top));
+    padding: 4px;
+    border-width: 2px;
+  }
+
+  .orbit-card-panel h3,
+  .orbit-big small,
+  .orbit-mission li:not([data-state="now"]),
+  .orbit-meter:nth-child(2),
+  .orbit-meter:nth-child(5) {
+    display: none;
+  }
+
+  .orbit-mission-card {
+    left: calc(8px + var(--safe-left));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: min(320px, calc(100vw - 270px - var(--safe-left) - var(--safe-right)));
+  }
+
+  .orbit-mission {
+    flex: 1;
+  }
+
+  .orbit-eva {
+    width: auto;
+    margin: 0;
+  }
+
+  .orbit-flight {
+    right: calc(8px + var(--safe-right));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    width: 246px;
+  }
+
+  .orbit-flight-head,
+  .orbit-flight-body {
+    margin: 0;
+    padding: 5px 8px;
+  }
+
+  .orbit-big b {
+    font-size: 22px;
+  }
+
+  .orbit-small b {
+    font-size: 13px;
+  }
+
+  .orbit-flight-body {
+    grid-template-columns: 1fr 34px;
+    gap: 6px;
+  }
+
+  .orbit-meters {
+    gap: 2px;
+  }
+
+  .orbit-altimeter {
+    width: 12px;
+    height: 72px;
+  }
+
+  .orbit-gauge {
+    bottom: calc(max(48px, var(--act-inset) - var(--home-chrome)) + var(--safe-bottom) - 28px);
+    width: min(360px, calc(100vw - 2 * (var(--stick-size) + 28px) - var(--safe-left) - var(--safe-right)));
+  }
+
+  #orbit-notice {
+    bottom: calc(8px + var(--safe-bottom));
+    max-width: calc(100vw - 32px - var(--safe-left) - var(--safe-right));
+    padding: 5px 12px;
+    font-size: 12.5px;
+  }
+}
+
+/* On a wider phone the button stands in the message stack, so it is lifted off the gauge there. */
+@media (pointer: coarse) and (max-height: 480px) and (min-width: 721px) {
+  body[data-active-scene="orbit"] #act {
+    margin-bottom: 32px;
+  }
+}
+
 /* Desktop messages share a bottom stack beneath the Space action. */
 @media (min-width: 721px) {
   .bottom-hud {
@@ -10546,27 +10662,28 @@ body:is([data-cabinet-phase="shrinking"], [data-cabinet-phase="leaving"]) :is(.c
 .cabinet-exit { position: fixed; top: calc(12px + var(--safe-top)); left: calc(12px + var(--safe-left)); bottom: auto; z-index: 100; padding: 8px 12px; }
 
 /* Cloud Hopper's action palette throughout the arcade: gold plays, green chooses,
-   light stone goes back/resumes, dark stone leaves. Text and pressed/disabled states remain explicit. */
-.arcade-game :is(.race, .presets) button {
+   light stone goes back/resumes, dark stone leaves. Text and pressed/disabled states remain explicit.
+   The top strip (.presets) keeps its own glass and light text. */
+.arcade-game .race button {
   --arcade-button: linear-gradient(#a6d97f, #5f9e3f);
   --arcade-button-hover: linear-gradient(#c2e8a3, #a6d97f);
   background: var(--arcade-button); color: #13260b;
 }
-.arcade-game :is(.race, .presets) button:is(.game-intro-go, .race-go, .act,
+.arcade-game .race button:is(.game-intro-go, .race-go, .act,
   [data-action$="-start"], [data-action$="-again"], [data-action$="-next"], [data-action="orbit-launch"], [data-action="carnival-act"]) {
   --arcade-button: linear-gradient(#ffe27a, #f0b62a);
   --arcade-button-hover: linear-gradient(#fff0a8, #ffe27a); color: var(--accent-ink);
 }
-.arcade-game :is(.race, .presets) button:is([data-action$="-pause"], [data-action$="-resume"],
+.arcade-game .race button:is([data-action$="-pause"], [data-action$="-resume"],
   [data-action="garage"], [data-action="orbit-build"], [data-action="mine-card-close"], .panel-fold) {
   --arcade-button: linear-gradient(#bdb8b0, #87827b);
   --arcade-button-hover: linear-gradient(#d1cdc6, #bdb8b0); color: var(--accent-ink);
 }
-.arcade-game :is(.race, .presets) button:is([data-action="leave"], [data-action="mine-abandon"]) {
+.arcade-game .race button:is([data-action="leave"], [data-action="mine-abandon"]) {
   --arcade-button: linear-gradient(#77706a, #4a4541);
   --arcade-button-hover: linear-gradient(#8a837c, #77706a); color: var(--paper);
 }
-.arcade-game :is(.race, .presets) button:is(:hover, .virtual-hover):not(:disabled) { background: var(--arcade-button-hover); }
+.arcade-game .race button:is(:hover, .virtual-hover):not(:disabled) { background: var(--arcade-button-hover); }
 .arcade-game :is(.race, .presets) button:disabled { opacity: 0.55; cursor: default; }
 /* The same palette on Block Frenzy's and The Ember Den's cards and the arcade hall's prize counter, none of them an
    arcade game's scene, so every game card's buttons match: gold plays, green chooses, light stone goes back, dark
