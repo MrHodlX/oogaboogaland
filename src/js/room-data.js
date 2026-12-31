@@ -23,6 +23,7 @@
   const id = s => typeof s === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(s);
   const plainText = (s, length) => typeof s === "string" && s.trim() && s.length <= length
     && !/[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(s);
+  const validHint = s => plainText(s, 80);
   const anchor = a => vector(a, 3, 4.5) && Math.abs(a[0]) <= 3.75 && a[1] >= 0 && a[1] <= 4.25;
   const array = (encoded, Type, at) => {
     requireField(typeof encoded === "string", at);
@@ -168,15 +169,18 @@
     const ids = new Set(), feeding = new Set();
     for (const a of actions) {
       const base = ["id", "kind", "at"];
-      const grouped = !pilot && a?.kind === "turn" && a.nodes !== undefined;
+      const turning = !pilot && a?.kind === "turn";
+      const grouped = turning && a.nodes !== undefined;
+      if (turning) base.push("hint");
       const extra = a?.kind === "seat" ? ["yaw"] : grouped ? ["nodes", "pivot", "yaw"] : a?.kind === "turn" ? ["node", "yaw"]
         : ["reach", "label", "hint", "eaters", "treats", "seenBy"];
       fields(a, base.concat(extra), "interaction");
       requireField(id(a.id) && !ids.has(a.id) && anchor(a.at), "interaction anchor");
+      if (turning && a.hint !== undefined) requireField(validHint(a.hint), "turn hint");
       ids.add(a.id);
       if (a.kind === "feed") {
         requireField(a.seenBy === "self" && range(a.reach, 0.1, 2) && a.label === "FEED"
-          && plainText(a.hint, 80), "feed");
+          && validHint(a.hint), "feed");
         const targets = new Set();
         for (const group of [a.eaters, a.treats]) {
           requireField(list(group, 16, "feed targets").length, "feed targets");

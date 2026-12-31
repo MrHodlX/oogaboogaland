@@ -456,9 +456,32 @@ shared behavior. They confer no ability to move or occupy anything.
 | Kind | Other fields | Meaning |
 | --- | --- | --- |
 | seat | yaw | One proposed seat facing an absolute heading |
-| turn | node, yaw | Turn a named part about its local vertical axis by this angle |
-| turn | nodes, pivot, yaw | Turn several parts together around one vertical axis |
+| turn | node, yaw, optional hint | Turn a named part about its local vertical axis by this angle |
+| turn | nodes, pivot, yaw, optional hint | Turn several parts together around one vertical axis |
 | feed | reach, eaters, treats, label, hint, seenBy | Local visual response only |
+
+Room owners should be able to choose names, labels and other safe
+presentation details in their own Ooga repositories without an OBL PR.
+Set layout names in `main-room/room.json`. In `main-room/room-data.json`
+or `main-room/room-data-2.json`, give each turn its own `hint` to tell
+visitors what will move.
+
+```json
+{"kind":"turn","id":"tv","at":[-1.15,2.2,2],"node":"television","yaw":-0.7,"hint":"Turn the TV"}
+```
+
+Omit `hint` for “Turn decoration”. Both kinds of turn use the same hint
+rule as `feed`. Use nonblank plain text of 1–80 UTF-16 units without control
+characters, line breaks, bidirectional embeddings, overrides or isolates.
+Markup appears literally. Leave the key or button out of your text.
+An invalid hint rejects that design's update. Only the active design supplies
+prompts to the owner and admitted guests. OBL supplies the input cue and
+the action button label (`TURN`, `SIT` or `FEED`) and controls what happens.
+
+Wait for the Worker and page with turn hint support to be deployed before
+publishing this field. Older readers reject it. An older Worker keeps the
+last accepted design, and an older open page can show the standard room
+instead of the new art. Reload the page after the release.
 
 For a picture and its frame, keep the interaction point separate from
 the hinge. Give two or more distinct names in `nodes` and one `pivot`
