@@ -300,8 +300,11 @@ Preflight reads the default branch, including commit metadata which can identify
 and the Git tree. It retains only the land, invitation, OBL revision and verified owner commit
 in the private review directory. It discards author details, commit messages and the Git tree.
 The local release store retains the invitation with tag, commit, release and asset identifiers,
-checksums and package bytes. It stores no App key or token. Keep previews private and discard
-them with the review directory. There is no player data in the requests.
+checksums, package bytes and the selected review and baseline commit IDs. It stores no App key
+or token. Previews and [review patches](native-land-rehearsal.md#review-an-owner-update) contain
+source text that may identify contributors. Keep them private and discard them with the review
+directory, including any partial comparisons. Keep local review commits private and reachable
+while needed for verification or rollback. There is no player data in the requests.
 The [Worker plan](native-land-rehearsal.md#prepare-a-reviewed-worker-plan) keeps the frozen module,
 local service settings and review identifiers alongside those packages. Discard them together after
 review, including any incomplete builds. A temporary copy of committed OBL modules is removed on exit
