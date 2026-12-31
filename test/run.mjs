@@ -8871,6 +8871,25 @@ const environmentSoundChecks = async () => {
   record("environment sound: saved mute, live footsteps, new effects, storage failure, cross-tab changes and disposal share one gate",
     startsMuted && opened && quiet && countsQuiet && released && reused && blockedStorage && newMuted && crossTab && output.gain.calls === closedCalls,
     JSON.stringify({ startsMuted, opened, quiet, countsQuiet, released, reused, blockedStorage, newMuted, crossTab }));
+  {
+    // An iPhone interrupts every context for a call, Siri or a locked screen and leaves it so.
+    const heard = [], page = { hidden: true }, phone = { window: { addEventListener: (k, fn) => heard.push([k, fn]) }, document: page, localStorage: { getItem: () => null, setItem() {} } };
+    runInNewContext(await readFile(join(root, "src/js/sound.js"), "utf8"), phone);
+    const fire = (kind, isTrusted = true) => { for (const [k, fn] of heard) if (k === kind) fn({ isTrusted }); };
+    const kept = ["interrupted", "suspended", "running", "closed"].map(state => { const c = new AudioContext(); phone.window.BL.sound.output(c); c.state = state; c.woken = 0;
+      c.resume = () => { c.woken++; return c.refuse ? Promise.reject(Error("still in the call")) : (c.state = "running", Promise.resolve()); }; return c; });
+    const woken = () => kept.map(c => c.woken).join();
+    const lost = kept[0], returns = {};
+    fire("visibilitychange"); returns.hidden = woken();
+    page.hidden = false; lost.refuse = true; fire("visibilitychange"); returns.back = woken();
+    fire("pointerup", false); returns.scripted = woken();
+    lost.refuse = false; fire("pointerup"); returns.tap = woken(); returns.state = lost.state;
+    fire("pointerup"); fire("keydown"); returns.after = woken();
+    lost.state = "interrupted"; fire("keydown"); returns.key = woken();
+    record("environment sound: a sound the phone interrupted wakes as the page is shown again or at the next tap or key, and one its place put to sleep is left asleep",
+      returns.hidden === "0,0,0,0" && returns.back === "1,0,0,0" && returns.scripted === "1,0,0,0" && returns.tap === "2,0,0,0" && returns.state === "running"
+        && returns.after === "2,0,0,0" && returns.key === "3,0,0,0", JSON.stringify(returns));
+  }
   const BL=context.window.BL,S=BL.scene,owner={root:S.createNode(),parts:{torso:S.createNode()},pet:{node:S.createNode(),mode:4,ride:{kind:2,yaw:0,stomach:{x:0,y:0,z:0}}}};
   BL.crew={poseStomachRide(){}};
   const near={root:S.createNode({position:{x:2,y:0,z:0}})},far={root:S.createNode({position:{x:3,y:0,z:0}})};
