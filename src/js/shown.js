@@ -21,7 +21,8 @@
     card: ".race-results", dice: "#keep-dice", dsb: "#dsb-context, #dsb-ticket", duel: "#duel-stack > *",
     gear: "#weapon-hud, #magazine-hud, #jetpack-hud, #gorilla-smash-hud", mic: "#mic-note", music: "#keep-now", occasion: "#block-occasion",
     paint: "#block-paint", panel: "#players-panel, #chat-panel, #cloud-panel, #poker-panel", radar: "#minimap", reload: "#reload-notice",
-    tables: '#poker-panel [data-den-page="tables"], #blackjack-list', views: ".presets", vitals: "#keep-side"
+    tables: '#poker-panel [data-den-page="tables"], #blackjack-list', views: ".presets", vitals: "#keep-side",
+    war: "#keep-shipwars"
   };
   for (const name in PAGE) watch(name, ...document.querySelectorAll(PAGE[name]));
   BL.shown = { watch };

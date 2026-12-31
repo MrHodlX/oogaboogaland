@@ -8371,6 +8371,7 @@
     const out = helmLeave();
     out.textContent = "Leave helm"; out.hidden = false;
     shipBar(w);
+    BL.hud.clearToast("captain");
     // Red Sails: at a small longship's wheel, out after the red sails.
     if (!w.sw && w.at.scale < 0.2 && quests.stage("sails") === "helm" && quests.advance("sails", "hunt")) hud.toast("Quest updated: sail west and find the three ships with red sails");
     hud.hint(COARSE ? "The stick sails and steers. Tap the water to fire at it. Drag to look, pinch to see further." : "W S: sail · A D: steer · Mouse: lay the guns · Click: fire · Drag: look · Scroll: nearer or further · X: leave the helm", 10000);
@@ -9235,7 +9236,7 @@
     else if (kind === "thor") { const w = swRigOf(s, e[2]); if (w) audio.swordRaise(w.at.x, L.SEA + w.at.helm.y, w.at.z); }
     else if (kind === "ram") { const w = swRigOf(s, e[2]), r = swRigOf(s, e[3]); if (w && r && s.sail !== w) ramBlow(s, w, r); if (r && sw.joined && e[3] === sw.s) hud.toast("Rammed!"); }
     else if (kind === "bolt") { const w = swRigOf(s, e[2]); if (w) swBolt(s, w); }
-    else if (kind === "captain" && e[3] === me) hud.toast("You are her captain now. Take the helm.");
+    else if (kind === "captain" && e[3] === me) hud.toast("You are her captain now. Take the helm.", "captain");
     else if (kind === "halving") { if (sw.joined) { hud.toast(`Halving: islands now mine a block every ${SW.mineFor(e[2])} s.`); audio.quest(); } }
     else if (kind === "count") { if (audio && (sw.joined || SWH.state().lobby.some((r) => r[0] === me))) audio.quest(); }
   };

@@ -2366,6 +2366,34 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .keep-shipw
   .keep-boat[data-helm] .keep-hull-ship { width: 108px; height: 54px; }
 }
 
+/* ShipWars on a phone: its bar stands right under the header in place of the music bar, the badges start under it, and in
+   a battle the map stands at the right under it, with the hull over the stick
+   and the skipper's own column put away on all but a tall screen. */
+@media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  body:has(#keep-shipwars[data-shown="war"]) #keep-now[data-row="below"] { visibility: hidden; }
+  body:has(#keep-shipwars[data-shown="war"]) .keep-shipwars.keep-shipwars { top: var(--banner-controls-bottom, 58px); max-width: calc(100vw - 16px - var(--safe-left, 0px) - var(--safe-right, 0px)); }
+  body:has(#keep-shipwars[data-shown="war"]) .keep-shipwars .keep-sw-scroll { padding: 5px 12px 4px; }
+}
+@media (pointer: coarse) and (max-width: 720px) and (orientation: portrait) {
+  body:has(#keep-shipwars[data-shown="war"]) .keep-side { --side-top: calc(var(--banner-controls-bottom, 58px) - var(--safe-top, 0px) + 58px); }
+  body:has(#keep-shipwars-map[data-shown="arena"]) .keep-sw-map { top: calc(var(--banner-controls-bottom, 58px) + 62px); }
+  body:has(#keep-shipwars-map[data-shown="arena"]) #keep-status {
+    top: auto; left: calc(74px + var(--safe-left, 0px)); transform: none;
+    bottom: calc(max(48px, var(--stick-inset) - var(--home-chrome)) + var(--safe-bottom, 0px) + var(--stick-size) + 2px);
+  }
+  body:has(#keep-shipwars-map[data-shown="arena"]) .keep-boat[data-helm] .keep-hull-ship { width: 108px; height: 54px; }
+}
+@media (pointer: coarse) and (max-height: 800px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) {
+  body:has(#keep-shipwars-map[data-shown="arena"]) .keep-side.keep-sail-side { display: none; }
+}
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  body:has(#keep-shipwars-map[data-shown="arena"]) .keep-sw-map { top: var(--banner-controls-bottom, 58px); width: 100px; height: 100px; }
+}
+/* On the narrowest of those the bar keeps to the left, clear of the map. */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 720px) and (orientation: landscape) {
+  body:has(#keep-shipwars-map[data-shown="arena"]) .keep-shipwars { left: calc(8px + var(--safe-left, 0px)); transform: none; }
+}
+
 /* The narrowest have width for two columns of a ship's badges and two of the skipper's, so three must stand in each. */
 @media (pointer: coarse) and (max-height: 700px) and (max-width: 359px) and (orientation: portrait) {
   .keep-side .keep-ship { row-gap: 0; }
