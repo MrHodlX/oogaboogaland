@@ -725,6 +725,24 @@ test("contract: an interior stages with Home and compares using its validated co
   assert.deepEqual(comparison.layouts.map(row => row.status), ["Unchanged", "Unchanged", "Changed"]);
   assert.equal(pictures.at(-1).art, JSON.stringify(data));
   assert.ok(!JSON.stringify(comparison).includes("geometries"));
+  const empty = dir("empty"), one = dir("one"), pair = dir("pair"), both = dir("both");
+  designRoom("--new", key, empty);
+  addInterior(empty, "First", file, one);
+  const other = repo => join(repo, "main-room", "room-data-2.json");
+  const two = addInterior(one, "Second", path(staged), pair);
+  assert.deepEqual(verifyRoom(pair), two);
+  assert.equal(text(path(pair)), text(file));
+  assert.equal(text(other(pair)), text(path(staged)));
+  assert.throws(() => addInterior(pair, "Third", file, dir("bad")), /existing interior/);
+  assert.deepEqual(stageRoom(empty, join(pair, "main-room", "room.json"), both), two);
+  const edited = dir("edited");
+  designRoom(both, key, edited, "palette=midnight");
+  assert.deepEqual(verifyRoom(edited).alternatives, two.alternatives);
+  assert.equal(text(other(edited)), text(other(pair)));
+  assert.deepEqual(previewPlan(edited, dir("views"), { compare: one }).comparison.layouts.map(r => r.status),
+    ["Changed", "Unchanged", "Added"]);
+  writeFileSync(other(one), "unreferenced");
+  assert.throws(() => addInterior(one, "Second", file, dir("bad")), /room-data-2.json/);
   symlinkSync(file, path(home));
   assert.throws(() => addInterior(home, "Gallery", file, dir("bad")), /regular file/);
 });

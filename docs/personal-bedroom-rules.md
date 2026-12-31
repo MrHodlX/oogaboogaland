@@ -19,8 +19,8 @@ who owns them.
   give you the right to claim someone's door.
 
 On a Worker with personal artwork enabled, you can publish validated custom
-interior data from your own Ooga repository and choose it in My Room, including
-the former fixed bedrooms. Use the [interior format and checker](personal-room-format.md).
+interior data for up to two variations from your own Ooga repository and
+choose one in My Room, including in the former fixed bedrooms. Use the [interior format and checker](personal-room-format.md).
 Once supported on the island, every custom room can include a
 [resting spot for its owner's walking pet](personal-room-format.md#pet-resting-spot)
 without asking permission.
@@ -93,7 +93,9 @@ A published layout belongs to the verified owner, not to its door. Keep its
 name and source separate from the live room assignment. Publishing a new
 layout must not overwrite an existing private layout, change the active
 choice without confirmation or replace protected originals. The current
-library allows three designs; if it is full the owner chooses what to free.
+library allows three designs. Private copies stay until the owner frees a
+slot. When Home and two custom designs fill the library, an inactive
+protected original returns under its saved name as soon as a slot opens.
 
 If a design fails validation, cannot fit or cannot be loaded, preserve the
 last valid design and give the owner a clear repair path. Use the ordinary

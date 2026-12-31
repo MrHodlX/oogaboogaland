@@ -128,20 +128,25 @@ const file = async (full, sha, path, limit) => {
   return text;
 };
 
-// Only this fixed sibling at the very same verified commit can supply
-// the variation. Never follow an owner URL or run a repository builder.
-const readDesigns = async (env, full, sha, claimed) => {
+// Only the fixed siblings at the verified commit can supply artwork.
+// Studio needs a complete validation before writing. During sync retain
+// failed references so a rejection cannot be mistaken for withdrawal.
+const readDesigns = async (env, full, sha, claimed, errors) => {
   const text = await file(full, sha, MAIN_ROOM_PATH, MAIN_ROOM_BYTES);
   if (!editing(env)) return { primary: parseMainRoom(text) };
   const designs = parseDesigns(text, personalArt(env));
-  const slot = designs.alternatives.find(s => s.base.interior);
-  if (slot) {
+  for (const slot of designs.alternatives) if (slot.file) {
     if (!claimed) throw refusal(MAIN_ROOM_PATH + ": publish Home and claim your door before adding an interior.");
     const { MAX_ART, publication } = globalThis.BL.roomData;
-    const art = await file(full, sha, "main-room/room-data.json", MAX_ART);
-    try { slot.art = JSON.stringify(publication(art)); }
-    catch { throw refusal(MAIN_ROOM_PATH + ": check room-data.json with the OBL interior preview and publication limits."); }
-    slot.base.interior = await digestOf(slot.art);
+    try {
+      const art = await file(full, sha, "main-room/" + slot.file, MAX_ART);
+      try { slot.art = JSON.stringify(publication(art)); }
+      catch { throw refusal(MAIN_ROOM_PATH + ": check " + slot.file + " with the OBL interior preview and publication limits."); }
+      slot.base.interior = await digestOf(slot.art);
+    } catch (e) {
+      if (!errors || !e.refusal) throw e;
+      errors.push(e.message);
+    }
   }
   return designs;
 };
@@ -384,6 +389,9 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
     AND NOT EXISTS (SELECT 1 FROM island_pauses WHERE name = 'publishing')`;
   const publish = (id, app, token) => `${current(id, app, token, true)} AND ${allowedNow(id)}`;
   let error = link.error ?? null, head = link.head ?? null, repo = link.repo ?? null, repoId = link.repo_id ?? null, verified = link.verified_at ?? 0;
+  // A single-file Worker may already have cached the same rejected
+  // commit. Re-read it once under the new grammar.
+  if (error?.includes("An enabled room may use one standalone room-data.json variation.")) head = null;
   // undefined keeps the previous snapshot, null withdraws it.
   let outfits, decoration, alternatives, checkedFiles = false, checkedHead = null;
   const changes = await moveToCast(env, player, current("?3", "?4", "?5"), [grant, sync]), notices = [];
@@ -432,7 +440,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
           let held = await heldBack(env, playerId);
           const { standard, characters: handles, wardrobe, mainRoom, movements, pets } = found.manifest || parseManifest(await file(info.full_name, sha, "ooga.json", MANIFEST_BYTES));
           head = null;
-          const problems = [], kept = new Set();
+          const problems = [], artErrors = [], kept = new Set();
           let presets, layout, collection = null, skipped = false;
           // One bounded validation pass per changed manifest or forced
           // check, even if all its files are rejected. Keep removals free.
@@ -460,7 +468,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
             try {
               // main_room_relink keeps this player's door across a repository
               // replacement. Read the same files Studio will see after relink.
-              ({ primary: layout, alternatives } = await readDesigns(env, info.full_name, sha, link.room_key));
+              ({ primary: layout, alternatives } = await readDesigns(env, info.full_name, sha, link.room_key, artErrors));
             } catch (e) { if (!e.refusal) throw e; problems.push(e.message); }
           }
           if (!wardrobe || !handles.length) outfits = null;
@@ -472,7 +480,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
             const handle = castName(named, info.owner.login);
             // Named by its former handle and its own: its own is the one that counts.
             if (handle !== named && handles.some((h) => h.toLowerCase() === handle.toLowerCase())) continue;
-            if (held || pets && !collection || wardrobe && !presets || mainRoom && !layout) { skipped = true; kept.add(handle.toLowerCase()); continue; }
+            if (held || pets && !collection || wardrobe && !presets || mainRoom && !layout || artErrors.length) { skipped = true; kept.add(handle.toLowerCase()); continue; }
             try {
               const { text, body, digest } = await checkedPublication(await file(info.full_name, sha, characterPath(standard, named), baked.LIMITS.bytes), named, info.owner.login, openJoining(env));
               const old = await env.DB.prepare("SELECT player_id, digest, movements, pets FROM character_published WHERE handle = ?").bind(handle).first();
@@ -564,6 +572,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
             await dropUnnamed(env, digest);
           }
           if (layout && !held && !problems.length) decoration = layout;
+          problems.push(...artErrors);
           if (presets && !held && !problems.length) outfits = JSON.stringify(presets);
           if (!held) {
             head = sha;
@@ -610,7 +619,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
   if (!following && link.has_library && (link.repo_id !== repoId || decoration !== undefined))
     room.push(...detachArt(env.DB, "SELECT player_id FROM character_repos WHERE player_id = ? AND sync_id = ?", playerId, committed));
   if (!following && decoration && alternatives?.length && repoId)
-    room.push(...provision(env.DB, playerId, repoId, decoration, alternatives, committed));
+    room.push(...provision(env.DB, playerId, repoId, decoration, alternatives.filter(s => !s.file || s.art), committed));
   const result = await env.DB.batch([update, ...(room || []),
     env.DB.prepare("SELECT error, head FROM character_repos WHERE player_id = ?").bind(playerId)]);
   // Earlier handle transactions stand even when another read finished
@@ -625,7 +634,10 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
       change.digest = latest?.digest ?? null;
     }
   } else ({ error, head } = result.at(-1).results[0]);
-  if (!superseded && decoration && !error && (following ? !room || !result[1].meta.changes : !result[2].meta.changes && !result[4].meta.changes)) {
+  // A per-file rejection can accompany an accepted sibling. Still retry
+  // that sibling if an intervening owner edit won the library version.
+  if (!superseded && decoration && (following ? !room || !result[1].meta.changes :
+      !error && !result[2].meta.changes && !result[4].meta.changes)) {
     error = following ? "Room changed during publication. Check again." : "This door is taken or you already have a room or a pending claim.";
     await env.DB.prepare("UPDATE character_repos SET error = ?, head = CASE WHEN ? THEN NULL ELSE head END WHERE player_id = ? AND sync_id = ?")
       .bind(error, following ? 1 : 0, playerId, committed).run();

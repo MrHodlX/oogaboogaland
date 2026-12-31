@@ -195,12 +195,17 @@ Moving, swapping or losing a room keeps the library with its owner. Deleting
 the account deletes the library. The editor writes nothing to GitHub.
 
 When the [interior pilot](personal-room-format.md#publication-pilot) is enabled,
-D1 keeps one validated artwork document in the owner's library. The active
-layout holds its content digest. The public room feed supplies a revision
+D1 keeps up to two validated artwork documents in the owner's private
+library, each limited to 128 KiB of normalized JSON. Each keeps its fixed
+source filename. An owner preview can request both. The active layout
+holds only the selected artwork's content digest. The public room feed supplies a revision
 for fetching that artwork on demand. The Worker serves only the currently
 visible version, including an approved rollback. The previous version may
-remain for seven days under the same room moderation rules. Removing the
-variation also removes the stored artwork and its rollback copy. Local
+remain for seven days under the same room moderation rules. The private
+library tracks which file supplied that one rollback. Removing a variation
+also removes its stored artwork and any rollback from that file. Repository
+replacement removes both artwork links. A protected original keeps its
+private label while both custom designs are saved. Local
 hiding uses the existing publisher preference. No new preference is stored.
 
 Migration `0053` also records the account and kind of each qualifying built-in

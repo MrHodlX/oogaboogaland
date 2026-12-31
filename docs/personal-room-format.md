@@ -1,56 +1,64 @@
 # Personal bedroom interior data
 
-The local tools never activate a room. Keep artwork out of live manifests
-until the pilot is enabled. Existing settings, door assignments and the
-2 KiB limit for `main-room/room.json` remain in place.
+You can keep Home and two custom designs in a claimed HQ or B1 bedroom.
+Publish them for free in your own public Ooga repository. You can switch
+designs in **My Room** without pushing another commit or opening an OBL PR.
+Local tools only check and preview files.
 
 ## Publication pilot
 
-The Worker switch `PERSONAL_ROOM_ART=1` requires bedroom editing, access,
-privacy and interiors. Staging requests it for the hosted pilot; production remains off until a
-separately verified activation. The migration or a merge alone does not activate it. Use an isolated staging window and verify the matched Worker,
-client and hosted acceptance before the first production rollout. Setting it
-to 0 disables artwork without taking away a bedroom claim or private layouts.
-Imported historical assignments retain their previous tenure until relinquished;
-new claims follow the normal inactivity rule. Existing open tabs retain the
-39-door reading; reload to see all 42 doors.
-For a disposable pilot account on an enabled Worker, use the following steps.
+Use a Worker with bedroom editing, access, privacy, interiors and
+`PERSONAL_ROOM_ART=1`. Wait for a Worker that supports both filenames
+before adding a second reference. An older reader rejects the new manifest
+and keeps the previous publication. After an upgrade, use **Check now** if
+a push still shows an old error. Reload older tabs to see the current room.
 
-1. Claim a permanent eligible bedroom with the existing standard 2
-   `mainRoom` setting. Leave one of the three saved layout slots free.
-2. Keep your builder and artwork in your own repository. Export the
-   document below as `main-room/room-data.json`. Run
-   `node scripts/room-format.mjs --portable /path/to/room-data.json`,
-   then use the destination preview below. Publication checks the full
-   boundary and the shortest eligible entry, even for an upstairs room.
-   Both the submitted and normalized JSON must fit 128 KiB. You can
-   place up to 48 parts (nodes) using up to 24 meshes. Each placement
-   counts toward the 8,000-triangle limit, even when parts share a mesh.
-   All picture, vertex, face, motion and interaction checks still apply.
-   Wait for the updated Worker and page before publishing larger designs.
-   Older tabs may show the standard room until you reload.
-3. Keep your existing Home settings. Append one separate variation to
-   `layouts` in `main-room/room.json`. For example, an existing claim with
-   an empty Home might use this file.
+1. Claim your permanent bedroom with the existing standard 2 `mainRoom`
+   setting first. Keep your current door and Home. Each variation uses
+   one of three saved slots. If a private copy occupies a slot you need,
+   choose what to free in **Manage**. The Worker preserves private copies.
+   If your protected original is active, select Home or your first custom
+   design before adding the second. The original keeps its name and
+   returns to the list when a slot opens.
+2. Export one design to `main-room/room-data.json` and optionally another
+   to `main-room/room-data-2.json`. Run
+   `node scripts/room-format.mjs --portable /path/to/room-data.json`
+   and the destination preview below for **each** file. The full boundary,
+   shortest eligible entry, clearances and all picture, motion and interaction
+   checks apply separately. Each submitted and normalized file must fit
+   128 KiB. Each design can place 48 parts using up to 24 meshes and three
+   lights. Every placement counts toward the 8,000-triangle limit.
+3. Keep `main-room/room.json` within 2 KiB. Add each reference once, with
+   its own unique name and no other settings. For example, an existing
+   claim with an empty Home could use this file.
 
    ```json
    {
      "format": 1,
      "room": "HQ-13",
-     "layouts": [{ "name": "Gallery", "interior": "room-data.json" }]
+     "layouts": [
+       { "name": "Cabin", "interior": "room-data.json" },
+       { "name": "Fireplace", "interior": "room-data-2.json" }
+     ]
    }
    ```
 
-4. Publish both files together. The Worker reads that one fixed sibling
-   from the same verified commit. Use **My Room** to preview the saved
-   variation before selecting it. It uses the standard shell and bed.
-   It cannot inherit a desk, media, custom walls, a partition or another
-   layout's placements. Change the design in the repository. Keep its
-   original name there even after an in-game rename.
-5. A later valid push updates the selected art through the room feed.
-   Invalid art leaves the last accepted design in place. Remove the
-   variation to withdraw it and free its slot. OBL returns an active
-   interior to Home or the primary preset if Home is unavailable.
+4. Push the manifest and referenced files together. The Worker reads
+   only these fixed siblings at the same verified commit. Each interior
+   starts with the standard shell and bed, independent of Home's furnishings,
+   desk, media, architecture and placements. In your profile open **My Room**,
+   preview a design by name, choose **Use layout** and confirm. Everyone
+   in the room returns to the hall when you switch.
+5. Keep each variation's repository name and filename paired, even after renaming
+   a layout in the game. Order does not matter. Replace either file to
+   update it. A missing, invalid or oversized artwork file leaves its
+   last accepted design in place while the other file can update.
+   An invalid shared manifest stops the entire room update. Remove a
+   reference from `layouts` to withdraw just that design. The other file
+   can remain on its own, including `room-data-2.json`. Withdrawing the
+   active design returns the room to Home or the primary preset if Home
+   is unavailable. Changing repositories removes both old artwork links
+   and keeps private layouts until you choose one again.
 
 The WebGL visitor loads only nearby art for the visible revision. The
 standard room remains while loading or when the bytes fail validation.
@@ -80,7 +88,12 @@ npm run build
 node --test worker/test/character-repos.test.mjs worker/test/open-joining.test.mjs worker/test/revision-moderators.test.mjs
 node test/room-art-pilot.mjs /path/to/room-data.json
 node test/room-seat-pilot.mjs
+node test/room-variations.mjs
 ```
+
+The variations rehearsal uses a disposable repository feed and authenticated
+local Worker routes. It previews and confirms both designs and Home through
+the profile at HQ 13 and B1-10, and checks a guest cannot select them.
 
 The Worker checks use isolated accounts and storage. They exercise private
 selection, a changed push, invalid replacement, moderation and withdrawal.
@@ -136,7 +149,8 @@ with Space and touch. Check that another visitor sees
 neither local effect, a person in the swept area blocks a turn, a revoked visit
 offers no further actions and existing room controls still work.
 
-Withdraw the variation, confirm the old artwork is unavailable, release the
+Switch between both designs. Withdraw the inactive one and check the active
+one stays visible. Withdraw the last one, confirm the old artwork is unavailable, release the
 test claim, and restore the staging switch to its previous setting. Record
 the staging revision and device results separately from local checks.
 
@@ -381,7 +395,7 @@ lies down. No separate permission or OBL pull request is needed. Wait for
 the Worker and page to support this field before publishing it. Older
 readers reject unknown fields.
 
-Add one optional top-level field to `main-room/room-data.json`. For example,
+Add one optional top-level field to either artwork file. For example,
 this puts the pet on a cushion 27 cm above the floor.
 
 ```json
@@ -527,7 +541,9 @@ down into the editor too. Ceiling top faces can hide the entire room.
 Review the interactions separately in the gated pilot before rollout.
 
 With a valid portable file and an existing Home, stage one proposal
-outside the personal checkout. Keep the proposal offline during review.
+outside the personal checkout. The command uses the first unreferenced
+filename and preserves existing artwork. To add another, use the first
+proposal as the checkout and choose a fresh output directory.
 
 ```sh
 node scripts/personal-ooga.mjs room-interior "$checkout" Gallery "$art" untracked/proposal
