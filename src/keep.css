@@ -2383,11 +2383,13 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .keep-shipw
   }
   body:has(#keep-shipwars-map[data-shown="arena"]) .keep-boat[data-helm] .keep-hull-ship { width: 108px; height: 54px; }
 }
-@media (pointer: coarse) and (max-height: 800px) and (orientation: portrait), (pointer: coarse) and (max-height: 500px) {
+@media (pointer: coarse) and (max-height: 800px) {
   body:has(#keep-shipwars-map[data-shown="arena"]) .keep-side.keep-sail-side { display: none; }
 }
 @media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
   body:has(#keep-shipwars-map[data-shown="arena"]) .keep-sw-map { top: var(--banner-controls-bottom, 58px); width: 100px; height: 100px; }
+  body:has(#keep-shipwars-map[data-shown="arena"]) .keep-boat[data-helm] .keep-hull-ship { width: 108px; height: 54px; }
+  body:has(#keep-shipwars-map[data-shown="arena"]) #keep-status { margin-bottom: 12px; }
 }
 /* On the narrowest of those the bar keeps to the left, clear of the map. */
 @media (pointer: coarse) and (max-height: 500px) and (max-width: 720px) and (orientation: landscape) {

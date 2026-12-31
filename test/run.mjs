@@ -53367,7 +53367,7 @@ const keepWarPhone = { name: "keep phone shipwars", why: "regression: in a ShipW
   const bad = [], seen = [], rail = (hidden) => b.evaluate(`for (const id of ["account-top", "rail-mic"]) document.getElementById(id).hidden = ${hidden}`);
   const wait = (what) => untilPage(b, what, 20000);
   const look = async (when, needs) => {
-    for (const [w, h, side = 0, bar = 0] of [[390, 844], [360, 740], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21]]) {
+    for (const [w, h, side = 0, bar = 0] of [[390, 844], [360, 740], [390, 664], [375, 548], [360, 560], [320, 568], [844, 340], [667, 375], [568, 320], [812, 375, 44, 21], [1024, 768]]) {
       await b.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: bar, bottomMax: bar } });
       await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
       await b.sleep(250);
