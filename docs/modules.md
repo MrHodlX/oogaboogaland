@@ -92,6 +92,10 @@ share `worker/src/land/wire.js` for the allowed pose and interaction messages.
 For the offline [native land rehearsal](native-land-rehearsal.md), `scripts/native-land-source.mjs`
 exports selected Valhodl or DSB Land history to a private repository. `scripts/native-land-release.mjs`
 checks the committed sources and rehearses switching each land's code independently.
+`scripts/native-land-owner.mjs` adds the standalone packager in `scripts/native-owner/package.mjs`
+and the tag workflow template in `scripts/native-owner/release.yml` to a private export.
+`scripts/native-land-intake.mjs` uses the shared
+Lands App reader to stage verified owner releases for review. Selection stays manual.
 `scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
 `scripts/native-land-host.mjs` prepares a local private game Worker from trusted OBL code.
 `scripts/native-land-plan.mjs` ties that build to a reviewed source selection and verifies the retained

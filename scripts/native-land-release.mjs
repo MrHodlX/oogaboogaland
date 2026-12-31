@@ -1,17 +1,18 @@
 // Offline native source releases. Keep the operator's reviewed commit separate
 // from the incoming archive. No package code, checkout hooks or deploys run here.
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { check, digest } from "./land-package.mjs";
+import { limit, syntax } from "./native-owner/package.mjs";
 import { pathsFor } from "./native-land-source.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const limit = 32 * 1024 * 1024;
 const shared = {
   valhodl: ["src/js/keep-progress.js"],
   dsb: ["src/js/studio-catalogue.js", "src/js/studio-stage.js", "src/js/rescue-shared.js", "worker/src/rescue-routes.js"]
@@ -103,6 +104,13 @@ function encoded(land, commit, files) {
   return raw;
 }
 
+// Both tags have passed the stable release check.
+function newer(tag, prior) {
+  const a = tag.slice(1).split("."), b = prior.slice(1).split(".");
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return BigInt(a[i]) > BigInt(b[i]);
+  return false;
+}
+
 export function releaseDesk(land, dir, core = root) {
   const stat = lstatSync(dir);
   check(stat.isDirectory() && stat.uid === process.getuid() && !(stat.mode & 0o077), "Use a private release directory");
@@ -144,6 +152,44 @@ export function releaseDesk(land, dir, core = root) {
     db.prepare("UPDATE selection SET revision=?, active=?, previous=? WHERE id=1").run(revision, active, previous);
     return { land, base, revision, active, previous };
   }
+  function stage(commit, data, files, incoming, revision) {
+    const changes = paths.filter(path => files[path] !== original[path]);
+    check(!changes.some(path => shared[land].includes(path)), "Shared source needs Core review");
+    return transaction((db, state) => {
+      if (incoming) {
+        check(state.revision === revision && git(["rev-parse", "HEAD"]).toString().trim() === head,
+          "Selection or Core changed during inspection");
+        db.exec("CREATE TABLE IF NOT EXISTS incoming (tag TEXT PRIMARY KEY, receipt TEXT NOT NULL, id TEXT NOT NULL) STRICT");
+        const last = db.prepare("SELECT receipt, id FROM incoming ORDER BY rowid DESC LIMIT 1").get();
+        if (last) {
+          const prior = JSON.parse(last.receipt);
+          check(isDeepStrictEqual(prior.pin, incoming.pin), "Different owner invitation");
+          if (prior.tag === incoming.tag) {
+            check(isDeepStrictEqual(prior, incoming), "Published tag or package changed");
+            const row = stored(db, last.id);
+            check(digest(row.data) === incoming.sha256, "Changed candidate");
+            const status = last.id === state.active ? "current" : row.revision === revision ? "pending" : "held";
+            return { land, tag: incoming.tag, id: last.id, changes, status };
+          }
+          check(newer(incoming.tag, prior.tag), "Expected a newer stable release");
+        } else check(!changes.length, "First release must match OBL");
+      }
+      check(state.active || !changes.length, "First release must match OBL");
+      const sha256 = digest(data);
+      // Staging the selected package again must not use up the rollback slot.
+      const same = state.active && digest(stored(db, state.active).data) === sha256;
+      const id = same ? state.active : receipt(state.revision, data);
+      if (!same) {
+        db.prepare("INSERT OR IGNORE INTO packages VALUES(?, ?, ?)").run(id, state.revision, data);
+        stored(db, id);
+      }
+      if (incoming) {
+        db.prepare("INSERT INTO incoming VALUES(?, ?, ?)").run(incoming.tag, JSON.stringify(incoming), id);
+        return { land, tag: incoming.tag, id, changes, status: same ? "current" : "pending" };
+      }
+      return { land, commit, base, changes, id, sha256 };
+    });
+  }
   return {
     pack(repo, commit) {
       const files = sources(repository(repo), commit, paths);
@@ -159,20 +205,38 @@ export function releaseDesk(land, dir, core = root) {
       const data = readFileSync(archive), files = sources(repository(repo), commit, paths);
       check(gunzipSync(data, { maxOutputLength: limit }).equals(encoded(land, commit, files)),
         "Package differs from reviewed source");
-      const changes = paths.filter(path => files[path] !== original[path]);
-      check(!changes.some(path => shared[land].includes(path)), "Shared source needs Core review");
-      return transaction((db, state) => {
-        check(state.active || !changes.length, "First release must match OBL");
-        const sha256 = digest(data);
-        // Staging the selected package again must not use up the rollback slot.
-        const same = state.active && digest(stored(db, state.active).data) === sha256;
-        const id = same ? state.active : receipt(state.revision, data);
-        if (!same) {
-          db.prepare("INSERT OR IGNORE INTO packages VALUES(?, ?, ?)").run(id, state.revision, data);
-          stored(db, id);
-        }
-        return { land, commit, base, changes, id, sha256 };
-      });
+      return stage(commit, data, files);
+    },
+    receive(incoming, data, tree, revision) {
+      const { commit, sha256 } = incoming;
+      check(data.length <= limit && digest(data) === sha256, "Changed candidate");
+      check(tree?.truncated === false && Array.isArray(tree.tree), "Incomplete tagged tree");
+      const blobs = new Map(tree.tree.map(row => [row.path, row]));
+      check(blobs.size === tree.tree.length, "Duplicate tree entry");
+      const raw = gunzipSync(data, { maxOutputLength: limit }), files = JSON.parse(raw).files;
+      check(files && isDeepStrictEqual(Object.keys(files), paths) && raw.equals(encoded(land, commit, files)),
+        "Unexpected native package");
+      for (const path of paths) {
+        const entry = blobs.get(path), text = files[path];
+        // Compare the Git blob ID for each path with the tree at the peeled commit.
+        check(entry?.type === "blob" && entry.mode === "100644" && typeof text === "string" && text.length &&
+          text.isWellFormed() &&
+          entry.sha === createHash("sha1").update("blob " + Buffer.byteLength(text) + "\0").update(text).digest("hex"),
+          "Source differs from tagged file " + path);
+        if (text !== original[path]) syntax(path, text);
+      }
+      return stage(commit, data, files, incoming, revision);
+    },
+    preview(id) {
+      const data = transaction(db => stored(db, id).data);
+      const { commit, files } = JSON.parse(gunzipSync(data, { maxOutputLength: limit }));
+      const directory = mkdtempSync(join(dir, "preview-"));
+      for (const path of paths) {
+        const file = join(directory, path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, files[path], { flag: "wx" });
+      }
+      return { land, id, commit, directory, sha256: digest(data) };
     },
     status: () => transaction((db, state) => state),
     review(id, commit, previous = false) {
@@ -214,8 +278,8 @@ export function releaseDesk(land, dir, core = root) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, land, dir, ...args] = process.argv.slice(2);
-  const counts = { pack: 2, stage: 3, status: 0, select: 1, rollback: 1, copy: 0 };
+  const counts = { pack: 2, stage: 3, preview: 1, status: 0, select: 1, rollback: 1, copy: 0 };
   check(dir && Object.hasOwn(counts, action) && args.length === counts[action],
-    "Use <pack|stage|status|select|rollback|copy> <valhodl|dsb> <private directory> [arguments]");
+    "Use <pack|stage|preview|status|select|rollback|copy> <valhodl|dsb> <private directory> [arguments]");
   console.log(JSON.stringify(releaseDesk(land, dir)[action](...args), null, 2));
 }

@@ -1,13 +1,12 @@
-// Operator-only, one scan at a time. The App can read Breakwater. Its
-// installation token never leaves the GitHub API or reaches builder code.
+// Shared operator release reader. Every scan requests read-only access to
+// one pinned repository. Never send credentials to the download host.
 import { lstatSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { signAppJwt } from "../worker/src/character-app.js";
 import { asset, check, digest, inspectPackage, invitation, maxDownload, positive,
-  ReleaseError, repository, restore, stage, version } from "./land-package.mjs";
+  ReleaseError, restore, stage, version } from "./land-package.mjs";
 
-const base = "/repos/" + repository;
 const readOnly = permissions => permissions?.contents === "read" && Object.entries(permissions)
   .every(([key, value]) => (key === "contents" || key === "metadata") && value === "read");
 const commitId = value => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
@@ -25,6 +24,7 @@ async function read(response, limit) {
 }
 
 async function github(request, jwt, pin) {
+  const { repository } = pin, base = "/repos/" + repository;
   async function api(path, token, body, accept = "application/vnd.github+json") {
     const headers = { accept, authorization: "Bearer " + token, "user-agent": "obl-land-release" };
     if (body) headers["content-type"] = "application/json";
@@ -38,7 +38,7 @@ async function github(request, jwt, pin) {
   check(install.id === pin.installationId && install.app_id === pin.appId && !install.suspended_at &&
     install.repository_selection === "selected" && readOnly(install.permissions) &&
     install.account?.type === "User" && install.account.id === pin.ownerId &&
-    install.account.login === "w-s-bitcoin", "Unexpected App installation");
+    install.account.login === repository.split("/")[0], "Unexpected App installation");
   const access = await json(await api("/app/installations/" + pin.installationId + "/access_tokens", jwt,
     { repository_ids: [pin.repositoryId], permissions: { contents: "read" } }));
   check(access.token && readOnly(access.permissions), "Expected a read-only token");
@@ -80,7 +80,7 @@ async function target(get, tag) {
   return { ref: ref.object.sha, commit: object.sha };
 }
 
-function releaseAsset(release, tag) {
+function releaseAsset(release, tag, asset, maxDownload) {
   check(positive(release.id) && release.draft === false && release.published_at &&
     release.tag_name === tag && typeof release.prerelease === "boolean", "Expected a published release");
   const found = release.assets.filter(row => row.name === asset);
@@ -90,33 +90,46 @@ function releaseAsset(release, tag) {
   return file;
 }
 
-export async function scan(root, requested, credentials, request = fetch) {
-  const { pin } = invitation(root);
+export async function readRelease(pin, requested, credentials, request, format) {
   check(requested === undefined || version(requested), "Expected a release tag");
-  const { get, source, download } = await github(request, await credentials(pin.appId), pin);
+  const api = await github(request, await credentials(pin.appId), pin);
+  const { get, download } = api;
   const release = await get(requested ? "/releases/tags/" + requested : "/releases/latest");
   const tag = requested ?? release.tag_name;
   check(version(tag) && (requested || (!tag.includes("-") && release.prerelease === false)), "Expected a stable tag");
-  const file = releaseAsset(release, tag);
+  const file = releaseAsset(release, tag, format.asset, format.maxDownload);
   const { ref, commit } = await target(get, tag);
-  const manifest = await source("land.json", commit);
-  const coast = await source("coast-assets.json", commit);
-  check(manifest && coast && typeof coast === "object" && !Array.isArray(coast), "Missing tagged source");
+  const verified = await format.source(api, commit);
   const data = await download(file);
-  inspectPackage(data, commit, manifest, coast);
 
   // A published release or its tag can move during a large download.
   const final = await get("/releases/tags/" + tag);
-  const current = releaseAsset(final, tag);
+  const current = releaseAsset(final, tag, format.asset, format.maxDownload);
   const end = await target(get, tag);
   check(final.id === release.id && final.prerelease === release.prerelease && file.id === current.id &&
     file.size === current.size && file.digest === current.digest && ref === end.ref && commit === end.commit,
     "Release changed during inspection");
-  return stage(root, { pin, tag, ref, commit, releaseId: release.id, prerelease: release.prerelease,
-    assetId: file.id, sha256: file.digest.slice(7) }, data);
+  const receipt = { pin, tag, ref, commit, releaseId: release.id, prerelease: release.prerelease,
+    assetId: file.id, sha256: file.digest.slice(7) };
+  return { receipt, data, verified };
 }
 
-async function credentials(id) {
+export async function scan(root, requested, credentials, request = fetch) {
+  const { pin } = invitation(root);
+  const { receipt, data, verified } = await readRelease(pin, requested, credentials, request, {
+    asset, maxDownload,
+    async source({ source }, commit) {
+      const manifest = await source("land.json", commit);
+      const coast = await source("coast-assets.json", commit);
+      check(manifest && coast && typeof coast === "object" && !Array.isArray(coast), "Missing tagged source");
+      return { manifest, coast };
+    }
+  });
+  inspectPackage(data, receipt.commit, verified.manifest, verified.coast);
+  return stage(root, receipt, data);
+}
+
+export async function credentials(id) {
   const file = process.env.OBL_LANDS_KEY_FILE;
   check(file, "Set OBL_LANDS_KEY_FILE");
   const stat = lstatSync(file);

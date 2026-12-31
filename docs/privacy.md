@@ -284,6 +284,11 @@ Keep each export private, never upload it and discard it after review, including
 The [offline release rehearsal](native-land-rehearsal.md#rehearse-a-code-release) keeps source packages,
 commit IDs and local selections in a private working directory until the operator discards it.
 The packages omit Git history and game saves. Source text can still identify contributors.
+The [owner release tools](native-land-rehearsal.md#check-owner-releases) use private invitations
+with public repository names and numeric owner, repository, App and installation IDs.
+The local release store retains the invitation with tag, commit, release and asset identifiers,
+checksums and package bytes. It stores no App key or token. Keep previews private and discard
+them with the review directory. There is no player data in the requests.
 The [Worker plan](native-land-rehearsal.md#prepare-a-reviewed-worker-plan) keeps the frozen module,
 local service settings and review identifiers alongside those packages. Discard them together after
 review, including any incomplete builds. A temporary copy of committed OBL modules is removed on exit
