@@ -56,8 +56,8 @@
   const POP = [{ opacity: 0, transform: `${CENTRE} scale(1.7)` }, { opacity: 1, transform: `${CENTRE} scale(1)`, offset: 0.22 },
     { opacity: 1, transform: `${CENTRE} scale(1)`, offset: 0.75 }, { opacity: 0, transform: `${CENTRE} scale(0.92)` }];
   const FADE = [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }];
-  const RESULT_IN = [{ opacity: 0, transform: `${CENTRE} scale(0.6)` }, { opacity: 1, transform: `${CENTRE} scale(1.08)`, offset: 0.07 },
-    { opacity: 1, transform: `${CENTRE} scale(1)`, offset: 0.12 }, { opacity: 1, transform: `${CENTRE} scale(1)`, offset: 0.88 }, { opacity: 0, transform: `${CENTRE} scale(1)` }];
+  const RESULT_IN = [{ opacity: 0, transform: "scale(0.6)" }, { opacity: 1, transform: "scale(1.08)", offset: 0.07 },
+    { opacity: 1, transform: "scale(1)", offset: 0.12 }, { opacity: 1, transform: "scale(1)", offset: 0.88 }, { opacity: 0, transform: "scale(1)" }];
   const FLASH = [{ opacity: 1 }, { opacity: 0 }], FLASH_SOFT = [{ opacity: 0.55 }, { opacity: 0 }];
   const COUNT_MS = 950, RESULT_MS = 4200, FLASH_MS = 520;
   const RESULT_TITLE = { won: "VICTORY", lost: "DEFEATED", draw: "DRAW", over: "DUEL OVER" };
@@ -266,13 +266,14 @@
       if (before) before.cancel();
       box.hidden = false;
       const anim = box.animate(frames, { duration: ms, easing: "ease-out", fill: "forwards" });
-      anim.onfinish = () => { box.hidden = true; anim.cancel(); };
+      anim.onfinish = () => { box.hidden = true; anim.cancel(); if (box === resultBox) BL.hud.placeMic(); };
       return anim;
     };
     const stopShows = () => {
       for (const anim of [countAnim, flashAnim, resultAnim]) if (anim) anim.cancel();
       countAnim = flashAnim = resultAnim = null;
       countBox.hidden = flashBox.hidden = resultBox.hidden = true;
+      BL.hud.placeMic();
     };
     // The visitor took a blow from player `by`: the screen's edge flashes, an arrow points at where it came from and
     // a pad shakes, all as hard as the blow (`weight`, 0 to 1).
@@ -313,6 +314,7 @@
       resultTitle.textContent = RESULT_TITLE[kind];
       resultLine.textContent = line;
       resultAnim = play(resultBox, resultAnim, CALM.matches ? FADE : RESULT_IN, RESULT_MS);
+      BL.hud.placeMic();
     };
 
     const placeFlag = (d) => {
@@ -362,6 +364,8 @@
         hpShown[0] = hpShown[1] = -1; farShown[0] = farShown[1] = -2; timeKey = Infinity; clockKey = noteKey = -2; note.hidden = true;
         hudBox.hidden = false;
         const [first, second] = d.a === me ? [d.a, d.b] : [d.b, d.a];
+        // The last duel's result gives way to this one.
+        if (!resultBox.hidden) resultAnim.finish();
         names[0].textContent = names[0].title = nameOf(first); names[1].textContent = names[1].title = nameOf(second);
         BL.hud.placeMic();
         BL.hud.toast(`Duel with ${nameOf(opponent())} · stay within ${R.RADIUS} m of the flag`);
