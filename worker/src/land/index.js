@@ -96,7 +96,7 @@ export class BreakwaterRoom extends DurableObject {
   async refresh(seat) {
     if (!open(this.env)) return null;
     try {
-      return await this.env.LAND_SESSIONS.look(this.env.RELEASE, seat.owner, seat.session, seat.handle, seat.digest);
+      return await this.env.LAND_SESSIONS.look(this.env.RELEASE, seat.owner, seat.session, seat.handle, seat.digest, seat.consent);
     } catch { return null; }
   }
   async fetch(request) {
@@ -104,7 +104,7 @@ export class BreakwaterRoom extends DurableObject {
     if (request.url !== "https://land-room.internal/join" || h.get("upgrade") !== "websocket" ||
         h.get("x-land-release") !== this.env.RELEASE) return deny(403);
     const who = { owner: Number(h.get("x-land-owner")), session: h.get("x-land-session"),
-      handle: h.get("x-land-handle"), digest: h.get("x-land-digest") || null };
+      handle: h.get("x-land-handle"), digest: h.get("x-land-digest") || null, consent: h.get("x-land-consent") };
     who.look = await this.refresh(who);
     if (!who.look || !open(this.env)) return deny(403);
     // An invited visit deliberately ends on service restart. Re-entry

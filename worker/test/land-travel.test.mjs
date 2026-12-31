@@ -67,6 +67,16 @@ async function visitLand(t, target) {
   assert.ok(page.includes('data-origin="' + coast.origin + '"'));
   assert.ok(page.includes('data-scenery="' + (target.sceneryBytes || 0) + '"'));
   assert.ok(!page.includes("players") && !page.includes(profile.login));
+  const terms = html => JSON.parse(decodeURIComponent(html.match(/data-visit="([^"]+)"/)[1]));
+  const stamp = html => html.match(/data-consent="([a-f0-9]{64})"/)[1];
+  assert.deepEqual(Object.keys(terms(page)).sort(), ["description", "disclosure", "id", "name", "sharing"]);
+  assert.equal(terms(page).id, coast.id);
+  assert.ok(terms(page).sharing);
+  assert.ok(!page.includes("LAND_BREAKWATER_ROOM") && !page.includes("bundled"));
+  coast.consent = stamp(page);
+  for (const path of ["/x/unknown", "/x/constructor", "/x/breakwater/extra", "/x/breakwater/"]) {
+    assert.equal((await request(path, { headers: { cookie } })).status, 404);
+  }
   const me = await (await request("/api/me", { headers: { cookie } })).json();
   assert.equal(me.character.handle, profile.login);
   const post = (op, body, who = cookie) => request("/api/land-travel/" + op, {
@@ -87,7 +97,8 @@ async function visitLand(t, target) {
   delete env.BREAKWATER_PILOT;
   assert.equal((await ask()).status, 404);
   assert.equal((await request(coast.path, { headers: { cookie } })).status, 404);
-  for (const patch of [{ players: [] }, { players: [123, 124] }, { players: [1, 2, 3] }, { until: 1 }, { digest: "unknown" }]) {
+  for (const patch of [{ players: [] }, { players: [123, 124] }, { players: [1, 2, 3] }, { until: 1 },
+    { rooms: "true" }, { digest: "unknown" }]) {
     env.BREAKWATER_PILOT = { ...config, ...patch };
     assert.equal((await ask()).status, 404);
   }
@@ -121,6 +132,10 @@ async function visitLand(t, target) {
   assert.equal((await ask(null, { ...coast, file: "other.html" })).status, 403);
   assert.equal((await ask(null, { ...coast, origin })).status, 403);
   assert.equal((await ask(null, { ...coast, handle: "someone" })).status, 403);
+  assert.equal((await ask(null, { ...coast, id: "unknown" })).status, 404);
+  assert.equal((await ask(null, { ...coast, path: "/x/other" })).status, 403);
+  assert.equal((await ask(null, { ...coast, consent: undefined })).status, 403);
+  assert.equal((await ask(null, { ...coast, consent: "f".repeat(64) })).status, 403);
   const previous = await issue(), code = await issue();
   assert.equal((await visit(previous)).status, 403);
   assert.equal((await post("exchange", { ...coast, code, verifier: randomToken() })).status, 403);
@@ -155,11 +170,48 @@ async function visitLand(t, target) {
   assert.equal(forwarded.headers.has("sec-websocket-protocol"), false);
   assert.equal(forwarded.headers.has("x-land-arena"), false);
   const sessions = new LandSessions({}, env);
-  const refresh = () => sessions.look(release, profile.id, forwarded.headers.get("x-land-session"), me.character.handle, null);
+  assert.equal(forwarded.headers.get("x-land-consent"), coast.consent);
+  // Follow the private upgrade through the room and the real session lookup.
+  // Stop before opening a Cloudflare socket in the Node fixture.
+  const { BreakwaterRoom } = await import("../src/land/index.js");
+  let resolved;
+  const room = new BreakwaterRoom({}, { ENVIRONMENT: environment, OPEN: "1", RELEASE: release,
+    UNTIL: String(config.until), LAND_SESSIONS: { async look(...args) {
+      resolved = await sessions.look(...args);
+      return null;
+    } } });
+  const refresh = async () => {
+    resolved = undefined;
+    const response = await room.fetch(new Request("https://land-room.internal/join", { headers: forwarded.headers }));
+    assert.equal(response.status, 403);
+    return resolved;
+  };
   assert.equal((await refresh()).equipment.size, 100);
   DB.raw.prepare("INSERT INTO player_equipment(player_id, revision, size, updated_at) VALUES (?, 1, 110, unixepoch())")
     .run(profile.id);
   assert.equal((await refresh()).equipment.size, 110);
+  // Same game bytes, different permissions. Reject stale pages, live
+  // sockets and unspent proofs, even if the caller supplies the new stamp.
+  const priorRoom = (await (await roomRequest()).json()).code;
+  env.BREAKWATER_PILOT = { ...config, rooms: false };
+  const soloPage = await (await request(coast.path, { headers: { cookie } })).text();
+  assert.equal(terms(soloPage).sharing, null);
+  const solo = { ...coast, consent: stamp(soloPage) };
+  assert.notEqual(solo.consent, coast.consent);
+  assert.equal((await connect(priorRoom)).status, 403);
+  assert.equal((await check()).status, 403);
+  assert.equal((await ask()).status, 403);
+  assert.equal(await refresh(), null);
+  assert.equal((await post("room-request", { ...solo, challenge, revision: null })).status, 403);
+  const soloCode = await issue(null, solo);
+  assert.equal((await visit(soloCode, cookie, solo)).status, 200);
+  const unused = await issue(null, solo);
+  env.BREAKWATER_PILOT = config;
+  assert.equal((await visit(unused)).status, 403);
+  env.BREAKWATER_PILOT = { ...config, until: config.until + 1 };
+  assert.equal((await check()).status, 403);
+  assert.equal(await refresh(), null);
+  env.BREAKWATER_PILOT = config;
   env.LAND_TRAVEL = "0";
   assert.equal(await refresh(), null);
   env.LAND_TRAVEL = "1";
