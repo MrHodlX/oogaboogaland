@@ -19,8 +19,14 @@
   const KNOB = 18;
   // A thumb this many ring radii from the stick's middle runs, until it comes back inside the ring.
   const RUN_PAST = 1.15;
+  // A driven Ooga's stick, in ring radii of travel from where the thumb came down: how much does nothing, where the walk
+  // is at full speed, and how gently it starts in between.
+  const REST = 0.1, FULL = 0.75, EASE = 1.3;
+  // A press that strays no farther and lifts no later is a tap on the world, as interact.js reads one. Two fingers that
+  // come down this close together in time are a pinch, not two thumbs.
+  const TAP_PX = 7, TAP_MS = 420, TOGETHER_MS = 150;
   const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
-  const THUMB_EVENTS = ["pointerdown", "pointerup", "pointercancel"];
+  const THUMB_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
   // How long after a press's pointer lifts its own click may still arrive (a phone sends it a beat later).
   const CLICK_GRACE = 1000;
   const SHIFT_KEYS = ["ShiftLeft", "ShiftRight", "Shift"];
@@ -36,18 +42,34 @@
   // a change of scene never reports its end at all. So beyond up, cancel and lost capture, a stick lets go when the
   // page loses focus or is hidden, and when a touch event shows its finger is no longer on the screen; and a fresh
   // press on the stick always takes it over, so tapping the stick again stops a walk whose end went missing.
-  const joystick = (el, runs = false) => {
+  // `soft` is a driven Ooga's stick: its ring grows while held (style.css), and comes to a thumb that comes down on the
+  // view beside it (`land`) until the lift.
+  const joystick = (el, runs = false, soft = false) => {
     const knob = el.firstElementChild;
     // `touch`: the identifier of the finger on the stick, from its touchstart, which `touches` names on every later
     // touch event while that finger is down (pointer ids and touch identifiers are unrelated numbers).
     const s = { x: 0, y: 0, run: false, id: null, touch: null };
+    // A soft stick's press: the middle its push is measured from (the ring's own, or where the thumb came down on the
+    // view), when, the ring's radius at rest, `view` for one on the view, `moved` once it is no tap, `end` told how it ended.
+    const press = { x: 0, y: 0, at: 0, radius: 1, view: false, moved: false, end: null };
     const setRun = (on) => {
       if (s.run === on) return;
       s.run = on;
       el.toggleAttribute("data-run", on);
     };
+    const follow = (e) => {
+      const dx = e.clientX - press.x, dy = e.clientY - press.y, d = Math.hypot(dx, dy), push = d / press.radius;
+      if (d > TAP_PX) press.moved = true;
+      setRun(runs && push > (s.run ? 1 : RUN_PAST));
+      const ring = el.offsetWidth / 2, room = s.run ? ring : ring - knob.offsetWidth / 2, k = s.run || d > room ? room / d : 1;
+      knob.style.transform = `translate(${Math.round(dx * k)}px, ${Math.round(dy * k)}px)`;
+      const speed = d ? Math.pow(clamp((push - REST) / (FULL - REST), 0, 1), EASE) / d : 0;
+      s.x = dx * speed;
+      s.y = -dy * speed;
+    };
     const onMove = (e) => {
       if (e.pointerId !== s.id) return;
+      if (soft) { follow(e); return; }
       const r = el.getBoundingClientRect();
       const max = Math.max(1, r.width / 2 - KNOB);
       let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
@@ -62,12 +84,31 @@
       s.x = dx / max;
       s.y = -dy / max;
     };
-    const release = () => {
+    // `tap`: the event that lifted a thumb from the view before it moved.
+    const release = (tap = null) => {
+      const end = press.end;
+      press.view = press.moved = false;
+      press.end = null;
       s.id = s.touch = null;
       s.x = s.y = 0;
       setRun(false);
       knob.style.transform = "";
       el.classList.remove("live");
+      if (soft) el.style.transform = "";
+      if (end) end(tap);
+    };
+    const letGo = () => release();
+    const hold = (e, view) => {
+      // Read at rest, so a press still held from before (its end unheard) lets go first.
+      const touch = s.touch;
+      if (s.id !== null) release();
+      s.touch = touch;
+      const r = el.getBoundingClientRect(), half = r.width / 2;
+      press.view = view; press.at = e.timeStamp; press.radius = Math.max(1, half);
+      press.x = view ? e.clientX : r.left + half; press.y = view ? e.clientY : r.top + half;
+      if (!view) return;
+      const x = clamp(e.clientX, half + 6, window.innerWidth - half), y = clamp(e.clientY, half, window.innerHeight - half - 6);
+      el.style.transform = `translate(${Math.round(x - r.left - half)}px, ${Math.round(y - r.top - half)}px)`;
     };
     const onDown = (e) => {
       // One finger per stick: a new press while the stick still holds one means the old one ended unseen (a lift the
@@ -76,13 +117,39 @@
       // first, which only a thumb shuffle on one stick does; the first finger's later events no longer match `s.id`.
       e.preventDefault();
       if (e.pointerType !== "touch") s.touch = null;
+      if (soft) hold(e, false);
       s.id = e.pointerId;
       el.setPointerCapture(e.pointerId);
       el.classList.add("live");
       onMove(e);
     };
     const onUp = (e) => {
-      if (e.pointerId === s.id) release();
+      if (e.pointerId !== s.id) return;
+      release(e.type === "pointerup" && press.view && !press.moved && e.timeStamp - press.at < TAP_MS ? e : null);
+    };
+    // A finger that came down on the view takes the stick when that is the stick's own corner: the lower part of the
+    // screen's left side. `end` hears the lift, with its event if the finger only tapped.
+    s.land = (e, end) => {
+      if (s.id !== null || !el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return false;
+      const r = el.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+      if (e.clientX > Math.max(w * 0.42, r.right) || e.clientY < Math.min(h * (h > w ? 0.5 : 0.32), r.top)) return false;
+      s.touch = null;
+      hold(e, true);
+      press.end = end;
+      s.id = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("live");
+      return true;
+    };
+    // The press that took the stick from the view, given back when `e` came down so soon after it, and so near, that
+    // the two are a pinch; else null.
+    s.unland = (e) => {
+      if (!press.view || press.moved || e.timeStamp - press.at > TOGETHER_MS
+        || Math.hypot(e.clientX - press.x, e.clientY - press.y) > Math.max(window.innerWidth, window.innerHeight) / 2) return null;
+      const first = { pointerId: s.id, pointerType: "touch", clientX: press.x, clientY: press.y };
+      press.end = null;
+      release();
+      return first;
     };
     // Every touch event lists every finger still down: when the stick's finger is not among them, its end was lost.
     // A touchstart on the stick only updates which finger it follows, so it holds whichever of its pointerdown and
@@ -90,7 +157,9 @@
     const onTouch = (e) => {
       if (e.type === "touchstart") for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
-        if (t.target instanceof Node && el.contains(t.target)) s.touch = t.identifier;
+        // One that took the stick from the view keeps the view as its target, so its place tells it.
+        if (t.target instanceof Node && el.contains(t.target)
+          || press.view && s.touch === null && Math.hypot(t.clientX - press.x, t.clientY - press.y) < 1) s.touch = t.identifier;
       }
       if (s.id === null || s.touch === null) return;
       for (let i = 0; i < e.touches.length; i++) if (e.touches[i].identifier === s.touch) return;
@@ -107,13 +176,13 @@
       el[method]("pointercancel", onUp);
       el[method]("lostpointercapture", onUp);
       for (const type of TOUCH_EVENTS) window[method](type, onTouch, { capture: true, passive: true });
-      window[method]("blur", release);
-      window[method]("pagehide", release);
+      window[method]("blur", letGo);
+      window[method]("pagehide", letGo);
       document[method]("visibilitychange", onHidden);
     };
     let listening = true;
     listen(true);
-    s.reset = release;
+    s.reset = letGo;
     s.resume = () => {
       if (listening) return;
       listening = true;
@@ -127,6 +196,17 @@
     };
     return s;
   };
+  // The stick of the Ooga driven by touch, while there is one: interact.js offers it each finger that comes down on the
+  // view (`land`, `unland`), and shows where the other thumb is turning the view (`markLook`, away without a place).
+  let floating = null;
+  const driving = () => !!floating;
+  const land = (e, end = null) => !!floating && e.pointerType === "touch" && floating.land(e, end);
+  const unland = (e) => floating && e.pointerType === "touch" ? floating.unland(e) : null;
+  const markLook = (x = null, y = 0) => {
+    const mark = document.getElementById("look-mark");
+    if (x !== null) mark.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    mark.toggleAttribute("data-on", x !== null);
+  };
   // Joystick bases, a hold-to-climb button, a canvas whose mouse chord walks, and a Space handler
   // The keys physically down, whichever scene is listening. A scene's controls learn of a key only from its events, so a
   // key held across a change of scene is lost to them (at once where a later key has stopped its auto-repeat).
@@ -139,8 +219,8 @@
   window.addEventListener("keyup", (e) => physical.delete(e.code || e.key), true);
   window.addEventListener("blur", () => physical.clear());
   // `thumbs`: on a touch screen a drag looks, so the look stick steps aside and the action and attack buttons stand in its
-  // place (style.css, `body[data-thumbs]`) for as long as these controls listen.
-  const create = ({ move = null, runs = false, look = null, boost = null, chord = null, onAction = null, pressActions = false, tabNavigation = false, thumbs = false, shooter = () => false, canDescend = () => true } = {}) => {
+  // place (style.css, `body[data-thumbs]`) for as long as these controls listen. `onDrag(e, dx, dy)` hears a drag from them.
+  const create = ({ move = null, runs = false, look = null, boost = null, chord = null, onAction = null, onDrag = null, pressActions = false, tabNavigation = false, thumbs = false, shooter = () => false, canDescend = () => true } = {}) => {
     const held = { forward: 0, back: 0, left: 0, right: 0, yawLeft: 0, yawRight: 0, pitchDown: 0, pitchUp: 0, up: 0, space: 0, down: 0, boost: 0, chord: 0, sprint: 0, peek: 0 };
     const axes = { x: 0, y: 0, up: 0, yaw: 0, pitch: 0, keyPitch: 0, orbitYaw: 0, sprint: 0, peek: 0, shiftTap: 0 };
     // `moveTap`: a movement key pressed since the last `read`, so a tap between frames still counts for `moving`.
@@ -239,7 +319,7 @@
       window.addEventListener("keyup", captureKeyUp, true);
       window.addEventListener("blur", blurKeys);
     }
-    const moveStick = move ? joystick(move, runs) : null;
+    const moveStick = move ? joystick(move, runs, thumbs) : null;
     const lookStick = look ? joystick(look) : null;
     // A pointer press has the same action/thrust priority as Space.
     // Consume its later click so a tap never acts twice or jumps on landing: the press owns its click until it
@@ -348,18 +428,37 @@
     };
     // Their pressed look is set here, since a touch does not reliably match `:active`. A touch's later events keep the
     // button it began on as their target; one whose end went missing (`joystick`) lets go with the page's focus.
+    // A thumb that drags from one turns the view as well (`onDrag`), the button still held.
+    const drag = { id: null, x: 0, y: 0, on: false };
+    const endDrag = () => {
+      if (drag.on) markLook();
+      drag.id = null;
+      drag.on = false;
+    };
     const pressThumb = (e) => {
+      if (e.type === "pointermove") {
+        if (e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.on && Math.hypot(dx, dy) <= TAP_PX) return;
+        drag.on = true;
+        drag.x = e.clientX; drag.y = e.clientY;
+        onDrag(e, dx, dy);
+        return;
+      }
       const button = e.target instanceof Element && e.target.closest(".act");
       if (button) button.toggleAttribute("data-pressed", e.type === "pointerdown");
+      if (e.type !== "pointerdown") { if (e.pointerId === drag.id) endDrag(); }
+      else if (button && onDrag && drag.id === null && e.pointerType === "touch") { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; }
     };
-    const releaseThumbs = () => { for (const button of document.querySelectorAll(".act[data-pressed]")) button.removeAttribute("data-pressed"); };
+    const releaseThumbs = () => { endDrag(); for (const button of document.querySelectorAll(".act[data-pressed]")) button.removeAttribute("data-pressed"); };
     const setThumbs = (on) => {
       if (!thumbs) return;
       document.body.toggleAttribute("data-thumbs", on);
       const method = on ? "addEventListener" : "removeEventListener";
       for (const type of THUMB_EVENTS) window[method](type, pressThumb, true);
       window[method]("blur", releaseThumbs);
-      if (!on) releaseThumbs();
+      if (on) floating = moveStick;
+      else { releaseThumbs(); if (floating === moveStick) { floating = null; markLook(); } }
     };
     setThumbs(true);
     let listening = true;
@@ -457,5 +556,5 @@
   };
   // A prompt written for the keyboard, with "Space" named as the controller's button when the pad was last used.
   const words = (text) => usingPad() && text.includes("Space") ? text.replace(/\bSpace\b/g, label("act")) : text;
-  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words };
+  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, markLook };
 })();
