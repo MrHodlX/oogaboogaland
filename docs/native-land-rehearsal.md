@@ -117,8 +117,9 @@ Verification rebuilds the expected paths and bytes from OBL. Extra entries (incl
 missing files, links, executable files and changed bytes fail the check. Compare the land, commit,
 file count and SHA-256 with the separately agreed receipt. On failure, discard the copy and
 start fresh. After verification, run `node package.mjs check` in the starter. The scene still
-needs OBL to play. Once authorized, initialize a new repository with only these files. Keep
-the first game files identical to the agreed OBL baseline.
+needs OBL to play. Once authorized, start an empty repository with only these files. Make
+one initial commit, including the hidden workflow directory. Do not initialize the remote
+with a README, license or other history. Wait for OBL to verify that commit before tagging it.
 
 After onboarding, a stable tag such as `v1.0.0` in the owner's repository would trigger
 the workflow. Its read-only job checks JavaScript syntax and packages the declared files.
@@ -144,9 +145,36 @@ Store the pins in `valhodl.owner.json` for `rules-without-rulers` or `dsb.owner.
 
 Set `desk` to the private directory and `land` to `valhodl` or `dsb`. Keep the App key outside
 both repositories in an owner-only file and set `OBL_LANDS_KEY_FILE` to its path.
-A missing invitation disables that land. Run one pass manually or from an approved
-operator job. Omit the land to check both. A blocked release sets a failing exit status after
-checking the other owner.
+A missing invitation disables release scans for that land.
+
+### Before the first tag
+
+After the owner pushes the starter, the operator runs the following command from a trusted
+OBL checkout. Use the same independently approved full OBL commit as for the starter.
+The [tooling decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2196#issuecomment-8267302738)
+covers simulated GitHub replies only. A real connection needs separate approval.
+
+```sh
+node scripts/native-land-intake.mjs "$desk" "$land" preflight "$approved"
+```
+
+Preflight checks the invited account, repository and read-only installation. It requires
+the default branch to point to a single commit with no parents. It compares the entire
+Git tree with the approved starter, including directories, file modes and the workflow.
+If the branch moves during inspection or the invitation changes, retry after checking why.
+OBL runs no owner code. A `verified` result records the invitation and both commit IDs
+in that land's private store. Compare the returned `commit` with the owner's local commit.
+Repeating the same check is safe. A new invitation or baseline needs a separate reviewed
+directory. Keep the existing directory for recovery.
+
+Once authorized, the owner tags exactly that commit. Wait for review and selection of
+the first release before publishing updates. Keep the verified directory and original OBL
+checkout for later scans. Preflight checks the initial commit only.
+
+### Scan published releases
+
+Run one pass manually or from an approved operator job. Omit the land to check both.
+A blocked release sets a failing exit status after checking the other owner.
 
 ```sh
 node scripts/native-land-intake.mjs "$desk" "$land"
@@ -154,7 +182,8 @@ node scripts/native-land-release.mjs preview "$land" "$desk" "$id"
 ```
 
 The first command verifies the latest stable release, rechecks the tag and asset and compares
-the package with the tagged Git tree. The first release must match OBL. A moved tag, older
+the package with the tagged Git tree. The first release must match OBL and point to the
+verified owner commit, even if another commit packages identical game files. A moved tag, older
 version or changed shared file stops intake. Never reuse a tag for a correction.
 For a `pending` result, set `id` to its ID for the second command. It writes only the known land paths
 to a fresh private directory. Compare those files with the trusted checkout and the previous

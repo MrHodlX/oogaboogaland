@@ -11,7 +11,7 @@ import "./cloudflare-host.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { githubRelease, pin } from "./land-github.mjs";
 import { asset } from "../../scripts/native-owner/package.mjs";
-const { scanOwner, scanOwners } = await import("../../scripts/native-land-intake.mjs");
+const { preflightOwner, scanOwner, scanOwners } = await import("../../scripts/native-land-intake.mjs");
 const { releaseDesk } = await import("../../scripts/native-land-release.mjs");
 const { handoff } = await import("../../scripts/native-land-handoff.mjs");
 const { DatabaseSync } = await import("node:sqlite");
@@ -164,11 +164,13 @@ function published(source, repository, tag) {
   source.node("package.mjs", "pack");
   const bytes = readFileSync(join(source.dir, asset));
   unlinkSync(join(source.dir, asset));
-  const tree = source.git("ls-tree", "-r", commit).split("\n").map(row => {
+  const tree = source.git("ls-tree", "-rt", commit).split("\n").map(row => {
     const [mode, type, sha, path] = row.split(/\s+/);
     return { mode, type, sha, path };
   });
-  return { repository, asset, commit, tag, bytes, tree: { truncated: false, tree } };
+  const parents = source.git("show", "-s", "--format=%P", commit).split(" ").filter(Boolean).map(sha => ({ sha }));
+  return { repository, asset, commit, tag, bytes, parents,
+    tree: { sha: source.git("rev-parse", commit + "^{tree}"), truncated: false, tree } };
 }
 
 function ownerFixture(t) {
@@ -232,11 +234,45 @@ test("contract: each history-free starter verifies against the approved commit a
       "README.md", ".github/workflows/native-release.yml"];
     assert.deepEqual(owner.git("ls-files").split("\n"), expected.sort());
     const repository = login + "/fixture";
-    writeFileSync(join(dir, land + ".owner.json"), JSON.stringify({ ...pin, repository }));
+    const invite = name => writeFileSync(join(dir, land + ".owner.json"), JSON.stringify({ ...pin, repository: name }));
+    invite(repository);
     const first = published(owner, repository, "v1.0.0");
-    const review = await scanOwner(dir, land, { core: core.dir, ...githubRelease(first) });
+    const offline = changes => ({ core: core.dir, ...githubRelease({ ...first, ...changes }) });
+    const verifyRepo = changes => preflightOwner(dir, land, start, offline(changes));
+    await assert.rejects(preflightOwner(dir, land, core.first, offline()), /approved OBL commit/);
+    await assert.rejects(verifyRepo({ install: { id: 31 } }), /installation/);
+    await assert.rejects(verifyRepo({ access: { permissions: { contents: "write" } } }), /read-only/);
+    await assert.rejects(verifyRepo({ repo: { id: 41 } }), /invited public repository/);
+    await assert.rejects(verifyRepo({ move: true }), /changed during inspection/);
+    const rows = first.tree.tree;
+    const verifyTree = tree => verifyRepo({ tree: { ...first.tree, tree } });
+    await assert.rejects(verifyRepo({ tree: { ...first.tree, truncated: true } }), /Incomplete/);
+    await assert.rejects(verifyTree([...rows, rows[0]]), /Duplicate/);
+    await assert.rejects(verifyTree([...rows, { ...rows[0], path: "extra" }]), /Unexpected starter/);
+    await assert.rejects(verifyTree(rows.filter(row => row.path !== "CREDITS.md")), /CREDITS.md/);
+    await assert.rejects(verifyTree(rows.map(row => row.path === "package.mjs" ?
+      { ...row, mode: "100755" } : row)), /package.mjs/);
+    await assert.rejects(verifyTree(rows.map(row => row.path.endsWith(".yml") ?
+      { ...row, sha: "b".repeat(40) } : row)), /native-release.yml/);
+    await assert.rejects(verifyRepo({ onTree: () => invite(repository + "-new") }), /Invitation changed/);
+    invite(repository);
+    await assert.rejects(scanOwner(dir, land, offline()), /Run owner preflight/);
+    const verified = { land, source: start, commit: first.commit, status: "verified" };
+    assert.deepEqual(await verifyRepo(), verified);
+    assert.deepEqual(await scanOwners(dir, land, { ...offline(), source: start }), [verified]);
+    await assert.rejects(verifyRepo({ commit: "a".repeat(40) }), /Different verified starter/);
+    invite(repository + "-new");
+    await assert.rejects(scanOwner(dir, land, offline()), /Different verified starter/);
+    invite(repository);
+    owner.write("README.md", "Another commit with the same game\n");
+    owner.commit();
+    const other = published(owner, repository, "v1.0.1");
+    await assert.rejects(scanOwner(dir, land, offline(other)), /verified starter commit/);
+    const review = await scanOwner(dir, land, offline());
     assert.equal(review.status, "pending");
     assert.deepEqual(review.changes, []);
+    await assert.rejects(scanOwner(dir, land, offline(other)), /verified starter commit/);
+    assert.deepEqual(await verifyRepo(), verified);
     assert.equal(releaseDesk(land, dir, core.dir).status().active, null);
   }
 });
@@ -250,12 +286,17 @@ test("contract: owner exports package stable releases for separate review withou
   for (const [land, login] of [["valhodl", "rules-without-rulers"], ["dsb", "YellowBrokeIt"]]) {
     const repo = login + "/fixture", scene = scenes[land];
     const receipt = JSON.parse(core.node("scripts/native-land-owner.mjs", land, join(dir, land)));
-    const owner = checkout(receipt.repo);
+    const history = checkout(receipt.repo);
     assert.equal(receipt.source, start);
-    assert.equal(owner.git("remote"), "");
-    assert.deepEqual(owner.git("ls-files").split("\n"), pathsFor(land, page).sort());
-    assert.match(readFileSync(join(owner.dir, ".github/workflows/native-release.yml"), "utf8"), /node package.mjs pack/);
-    owner.node("package.mjs", "check");
+    assert.equal(history.git("remote"), "");
+    assert.deepEqual(history.git("ls-files").split("\n"), pathsFor(land, page).sort());
+    assert.match(readFileSync(join(history.dir, ".github/workflows/native-release.yml"), "utf8"), /node package.mjs pack/);
+    history.node("package.mjs", "check");
+    history.commit();
+    const archived = published(history, repo, "v1.9.0");
+    const owner = checkout(join(dir, land + "-starter"));
+    handoff("prepare", land, start, owner.dir, core.dir);
+    owner.git("init", "--quiet", "--template=", "--initial-branch=rock");
     owner.commit();
     const first = published(owner, repo, "v1.9.0");
     owner.write(scene, 'throw Error("Review only · never execute");\n');
@@ -267,6 +308,8 @@ test("contract: owner exports package stable releases for separate review withou
     invite(land, "other/fixture");
     await assert.rejects(scan(first), /Invalid owner/);
     invite(land, repo);
+    await assert.rejects(preflightOwner(dir, land, start, offline(archived)), /single initial/);
+    await preflightOwner(dir, land, start, offline(first));
     await assert.rejects(scan(second), /First release/);
     await assert.rejects(scan({ ...first, move: true }), /changed during inspection/);
     await assert.rejects(scan({ ...first, tree: { ...first.tree, truncated: true } }), /Incomplete/);

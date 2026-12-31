@@ -72,6 +72,29 @@ async function github(request, jwt, pin) {
   };
 }
 
+// A starter has no release yet. Read the default branch on each side
+// of the tree fetch. Only the invited installation can supply these reads.
+export async function readStarter(pin, sign, request) {
+  const { get } = await github(request, await sign(pin.appId), pin);
+  async function tip() {
+    const repo = await get(""), name = repo.default_branch;
+    check(repo.id === pin.repositoryId && repo.full_name === pin.repository && repo.owner?.id === pin.ownerId &&
+      repo.private === false && !repo.archived && !repo.disabled && typeof name === "string" && name &&
+      name !== "." && name !== "..", "Unexpected starter repository");
+    const branch = await get("/branches/" + encodeURIComponent(name));
+    const commit = branch.commit;
+    check(branch.name === name && commitId(commit?.sha) && commitId(commit.commit?.tree?.sha) &&
+      Array.isArray(commit.parents) && !commit.parents.length, "Expected a single initial starter commit");
+    return { name, commit: commit.sha, tree: commit.commit.tree.sha };
+  }
+  const start = await tip();
+  const tree = await get("/git/trees/" + start.tree + "?recursive=1");
+  const end = await tip();
+  check(start.name === end.name && start.commit === end.commit && start.tree === end.tree &&
+    tree.sha === start.tree, "Starter changed during inspection");
+  return { commit: start.commit, tree };
+}
+
 async function target(get, tag) {
   const ref = await get("/git/ref/tags/" + tag);
   check(ref.ref === "refs/tags/" + tag && commitId(ref.object?.sha), "Unexpected tag");

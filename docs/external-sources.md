@@ -23,6 +23,10 @@ No YouTube player script is added to the island.
 The [owner release tools](https://github.com/OogaBoogaX/oogaboogaland/issues/2188#issuecomment-8266147307)
 reuse the operator-only GitHub App requests below for separately invited Valhodl and DSB Land
 repositories. They read the tagged Git tree from `api.github.com` to compare every declared file.
+The [owner preflight](https://github.com/OogaBoogaX/oogaboogaland/issues/2196#issuecomment-8267302738)
+uses that same read-only access to read the invited repository, its default branch and the
+recursive Git tree at the branch tip before the first release. It checks the branch again
+after reading the tree. It makes no repository writes or release downloads.
 The owner workflow template publishes an archive on a stable tag only in an owner's repository
 after onboarding. The OBL operator command can stage a release for review. OBL installs no
 scheduled job and adds no browser or game Worker requests.
