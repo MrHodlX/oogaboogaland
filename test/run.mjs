@@ -36452,6 +36452,23 @@ const hostedChatsIsland = (phone) => ({ name: phone ? "hosted chats island phone
   await click('.hc-start button[type="submit"]');
   await showStage();
   const hosting = await until((s) => s.chip === "Requests 2");
+  // A host who inherited a paused stream has never confirmed this connection's warning.
+  const resumeWarning = await b.evaluate(`(async () => {
+    const room = BL.chatCall.room, broker = BL.chatCall.gameplay(room.id);
+    const send = action => broker.call("gameplay", { action, connection: room.connection });
+    await send("start");
+    try {
+      await send("pause");
+      const resume = document.querySelector('button[aria-label="Resume gameplay"]');
+      if (!resume || resume.hidden || resume.disabled) return false;
+      resume.click();
+      const pop = document.querySelector(".hc-confirm:not([hidden])");
+      if (!pop || !/private rooms.*your cards/.test(pop.textContent)) return false;
+      const fits = pop.scrollWidth <= pop.clientWidth && pop.getBoundingClientRect().right <= innerWidth + 1;
+      [...pop.querySelectorAll("button")].find(el => el.textContent === "Cancel").click();
+      return fits && pop.hidden && !resume.hidden && !BL.broadcastCamera.active;
+    } finally { await send("stop"); }
+  })()`);
   // A hidden listener changes appearance without the hosted roster changing.
   const listenerRefresh = await b.evaluate(`(async () => {
     const panel = document.getElementById("cloud-panel"), roster = BL.chatCall.state.audience;
@@ -36585,7 +36602,7 @@ const hostedChatsIsland = (phone) => ({ name: phone ? "hosted chats island phone
   const rejoined = await until((s) => s.offer === 0 && s.foot.includes("Listen only") && /\(you\), co-host, speaking/.test(s.tiles));
   await click(".hc-leave");
   const left = await until((s) => s.space === "list");
-  const ok = { listenerRefresh, list: list.space === "list" && list.rows === 2 && !list.call,
+  const ok = { resumeWarning, listenerRefresh, list: list.space === "list" && list.rows === 2 && !list.call,
     dialog: dialog.open && dialog.title.endsWith("'s chat") && dialog.zones === "none:true,live:false" && dialog.layer,
     links: voiceLink === "https://ooga.chat/fixtureStarted01" && liveLink === "https://ooga.chat/fixtureChatOak01",
     hosting: hosting.space === "on" && hosting.call && hosting.foot.includes("End chat") && /asked to speak/.test(hosting.toast) && hosting.chipBeside
@@ -39346,6 +39363,14 @@ const droneScenery = { name: "drone scenery", why: "regression: crossing ordinar
     B.dsb?.entrance?.skip();
     B.advance(.1);
     const player = B.pilot.player, {x,z} = player.root.position, ground = space.ground(x,z);
+    const parent = BL.scene.createNode(), observer = BL.broadcastGear.observer(parent);
+    const rec = { camera: [0,200,10000,0,0,0,0], cameraAt: BL.net.serverNow(), zone: B.scene, cameraZone: B.scene };
+    observer.update(player,rec,.05,false);
+    const distant = parent.children[0].position.z === 100;
+    rec.camera = [0,200,0,0,0,4,0];
+    observer.update(player,rec,.05,false);
+    const caughtUp = distant && parent.children[0].position.z === 0;
+    observer.dispose();
     const source = document.createElement("canvas");
     let frames = 0, renders = 0, covered = false;
     const renderer = {render() { renders++; return true; }};
@@ -39412,11 +39437,11 @@ const droneScenery = { name: "drone scenery", why: "regression: crossing ordinar
       home.click();
       let returned = true;
       for (let i=0;i<80 && camera.detached;i++) if (!step()) { returned = false; break; }
-      return {initial,flying,near,down,up,tree,building,underground,edge,locked,far,parked,bounded,returned:returned && !camera.detached && selected(home,fly)};
+      return {initial,flying,near,down,up,tree,building,underground,edge,locked,far,parked,bounded,caughtUp,returned:returned && !camera.detached && selected(home,fly)};
     } finally { menu.show(false); camera.stop(); }
   })()`);
   record("broadcast drone crosses scenery, flies and parks beyond 55 m and respects public scene and pose bounds",
-    result.initial && result.flying && result.near && result.down && result.up && result.tree && result.building && result.underground && result.edge && result.locked && result.far && result.parked && result.bounded && result.returned, JSON.stringify(result));
+    result.initial && result.flying && result.near && result.down && result.up && result.tree && result.building && result.underground && result.edge && result.locked && result.far && result.parked && result.bounded && result.caughtUp && result.returned, JSON.stringify(result));
 } };
 // Use local WebRTC peers so a stalled encoder cannot pass just because the editor says LIVE.
 const droneTravel = { name: "drone tab and travel", why: "regression: switching tabs froze the drone and leaving its zone ended the stream", run: async b => {

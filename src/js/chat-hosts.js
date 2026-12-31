@@ -209,6 +209,7 @@
     el.type = "button";
     return el;
   };
+  const streamWarning = "Viewers can see your gameplay in private rooms and your cards at the table. Voice chat stays separate.";
   const startDialog = ({ zone: first = "none", openIsland, submit }) => {
     const dialog = make("dialog", "hc-start"), heading = make("h2", "", "Start a chat");
     heading.id = "hc-start-head";
@@ -252,7 +253,7 @@
       }
       // The island confirms the new chat's settings before starting a stream.
       setup.hidden = value !== "live";
-      setup.textContent = !openIsland ? "Viewers can see your gameplay in private rooms and your cards at the table. Voice chat stays separate."
+      setup.textContent = !openIsland ? streamWarning
         : existing ? "Open Ooga Booga Land in a new tab and choose Go live there. Your microphone and room stay here."
         : "Choose your camera and start streaming in Ooga Booga Land.";
       go.textContent = value !== "live" ? "Start chat" : !openIsland ? "Start stream"
@@ -644,7 +645,8 @@
       move.addEventListener("click", transfer.open, { signal });
       space.parts.list.before(move);
     }
-    const gameplay = BL.chatGameplay.create(chats, space.parts.list, make, button, !openIsland, signal, say);
+    const gameplay = BL.chatGameplay.create(chats, space.parts.list, make, button, !openIsland, signal, say,
+      (at, resume) => confirm(at, streamWarning, "Resume gameplay", resume));
     const goLive = tap("foot-button foot-primary", BL.nativeIcons.svg("stream"), "Go live");
     goLive.setAttribute("aria-haspopup", "dialog");
     const voiceBar = make("section", "hc-gameplay hc-voice-mode", make("div", "hc-live-controls",

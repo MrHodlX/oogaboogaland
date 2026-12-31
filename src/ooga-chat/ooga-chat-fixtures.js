@@ -277,7 +277,7 @@
     const chats = async () => ({ chats: listing() });
     const playerChat = async (boot, player) => ({ chat: listing().find(({ id }) =>
       rooms.get(id).cast.some(p => p.id === `gh:${player}` && (p.via === "island" || p.role === "speaker"))) || null });
-    const chatInfo = (r) => ({ throws: r.throws, id: r.id, title: r.title, zone: r.zone, startedAt: r.startedAt, ...(r.zone === "live" ? { gameplay: { phase: r.sample || r.stream ? "live" : "paused" } } : {}), host: r.host, cohosts: [...r.cohosts.keys()], offers: [...r.offers.keys()], open: !!r.open });
+    const chatInfo = (r) => ({ throws: r.throws, id: r.id, title: r.title, zone: r.zone, startedAt: r.startedAt, ...(r.zone === "live" ? { gameplay: { phase: r.sample || r.stream && !r.stream.paused ? "live" : "paused" } } : {}), host: r.host, cohosts: [...r.cohosts.keys()], offers: [...r.offers.keys()], open: !!r.open });
     // How a sample answers a co-host offer, a moment after it is made: Sample Pebble accepts, Sample Otter says not now,
     // and everyone else leaves it open, so a host sees every state (docs/ooga-chat-hosts.md, Roles).
     const COHOST_ANSWERS = { "sample-pebble": true, "sample-otter": false };
@@ -626,6 +626,10 @@
       const link = {
         gameplay(action, linked = true) {
           if (!r || r.ended || r.host !== self()[0]?.id) return false;
+          if (action === "pause" && r.stream) {
+            r.stream.paused = true;
+            message({ type: "chat", chat: chatInfo(r), you: you() });
+          }
           if (action === "start" || action === "stop") {
             r.zone = action === "start" ? "live" : "none";
             r.stream = action === "start" ? { key: "fixture-" + now(), revision: 0, linked,

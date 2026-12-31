@@ -20,7 +20,7 @@
     const timer = setTimeout(done, 1500);
     pc.addEventListener("icegatheringstatechange", change);
   });
-  const create = (chats, list, make, button, island, signal, say) => {
+  const create = (chats, list, make, button, island, signal, say, confirmResume) => {
     const { icon, OC_MODES } = BL.chatHosts;
     const liveStatus = island ? "Live" : "Live video";
     const tool = (className, label, ...paths) => {
@@ -64,6 +64,8 @@
     let waiting = "", retry = 0, attempts = 0, poor = false, paused = false, full = false, connection = "";
     // `wanted`: this viewer pressed Watch and has not closed it. `halted`: why their picture waits for Try again.
     let wanted = false, halted = "";
+    // A handover or a fresh connection must never inherit the previous host's consent.
+    let consent = false, revision = 0;
     const control = (action, fields) => chats.media(room.id).call("gameplay", { connection, action, ...fields });
     const paint = () => {
       if (camera) camera.show(!!room && host && (!!peer || room.chat?.gameplay?.phase !== "live"), !!peer || !!retry);
@@ -187,7 +189,7 @@
       }, 2000);
     };
     const connect = async () => {
-      if (peer || !room || !connection) return;
+      if (peer || !room || !connection || host && !consent) return;
       if (host && !BL.gameplayCapture?.safe) { paused = true; waiting = "Gameplay paused · resume once the game is connected."; paint(); return; }
       if (!host && (reason() || room.chat?.gameplay?.full)) {
         halted = reason() || "All 25 places are taken. Voice and chat are still available.";
@@ -286,6 +288,14 @@
     watch.onclick = () => {
       wanted = !host;
       attempts = 0;
+      if (host && !consent) {
+        const asked = revision;
+        return confirmResume(watch, () => {
+          if (asked !== revision || signal.aborted || document.hidden || watch.hidden || watch.disabled) return;
+          consent = true;
+          connect();
+        });
+      }
       connect();
       if (wanted) close.focus({ preventScroll: true });
     };
@@ -300,6 +310,8 @@
     };
     stop.onclick = async () => {
       const current = room, key = connection;
+      revision++;
+      consent = false;
       startId = startKey = "";
       cancel(false);
       stop.disabled = true;
@@ -340,6 +352,7 @@
     const startHere = () => {
       if (!host || !connection || startId !== room.id || startKey && startKey !== connection) return;
       startId = startKey = "";
+      consent = true; // The host confirmed the warning in the start dialog.
       if (document.hidden || startPlaced && !BL.broadcastCamera.detached) { paused = true; paint(); }
       else connect();
     };
@@ -356,6 +369,8 @@
       const key = next?.connection || "";
       if (room !== next || owner !== host || connection !== key) {
         cancel();
+        revision++;
+        consent = false;
         // The same chat on a new connection keeps what this viewer was watching.
         if (owner || next?.id !== room?.id) wanted = localMute = false;
         connection = key;
