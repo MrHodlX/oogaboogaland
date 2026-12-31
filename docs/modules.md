@@ -88,6 +88,10 @@ share `worker/src/land/wire.js` for the allowed pose and interaction messages.
 `scripts/land-release.mjs` checks a builder release through the read-only Lands App.
 `scripts/land-package.mjs` verifies and stores the package for private review and offline recovery.
 
+For the offline [native land rehearsal](native-land-rehearsal.md), `scripts/native-land-source.mjs`
+exports selected Valhodl or DSB Land history to a private repository. Separately,
+`scripts/native-land-rehearsal.mjs` moves synthetic saves between temporary local stores.
+
 The pilot and the [local hosted room](movement-ownership.md#independent-land-rooms) use
 `worker/src/land/room.js` for membership, rechecks and public messages. Under the same directory,
 `host.js` coordinates private joins, `homes.js` holds the sockets, `scaling.js` controls placement,
