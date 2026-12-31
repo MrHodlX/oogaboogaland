@@ -27,7 +27,7 @@ import { announce, characterReposEnabled, dropFiles, forgetFiles, publishedDiges
 import { openJoining } from "./open-joining.js";
 import { canBan } from "./character-moderation.js";
 import { teamMember } from "./poker-hosting.js";
-import { profileDatesEnabled, readCoverage, readVisibility, saveVisibility } from "./ooga-plus.js";
+import { profileDatesEnabled, readCoverage, readHostingUsage, readVisibility, saveVisibility } from "./ooga-plus.js";
 
 const BODY_MAX = 1024;
 
@@ -59,7 +59,13 @@ const plusAccount = async (request, env, url) => {
     }
     const { active, since, paidThrough } = await readCoverage(env.DB, id, checkedAt);
     const visibility = dates ? await readVisibility(env.DB, id) : null;
-    return json({ version: 1, id, checkedAt, active, since, paidThrough, ...(visibility ? { visibility } : {}) }, 200,
+    const result = { version: 1, id, checkedAt, active, since, paidThrough };
+    if (visibility) result.visibility = visibility;
+    if (env.OOGA_PLUS_USAGE === "1") {
+      try { result.hosting = await readHostingUsage(env.DB, id, checkedAt, since); }
+      catch { result.hosting = null; }
+    }
+    return json(result, 200,
       { "cache-control": "private, no-store", "cross-origin-resource-policy": "same-origin" });
   } catch { return json({ error: "unavailable" }, 503, { "retry-after": "5" }); }
 };

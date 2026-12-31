@@ -13,6 +13,8 @@ dialog clears private dates.
 When profile dates are available, the owner previews the line in this dialog,
 checks or clears **Show Ooga+ membership on my profile** and selects **Save preference**.
 The public line sits below the name, separate from the bio and earned badges.
+Optional private hosting details use the same scrolling panel. A stop or reset
+deadline clears old usage without interrupting a change to profile visibility.
 
 At startup the jungle curtain covers restored windows, notices and account prompts.
 The donation link and sign-in or X linking results open their dialogs once the curtain has lifted.
