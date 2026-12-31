@@ -2385,12 +2385,13 @@ export class Room extends DurableObject {
       p.w = ooga && msg.w ? msg.w : 0;
       p.sg = ooga && msg.sg ? msg.sg : 0;
       p.camera = null;
-      if (msg.bc && p.body && (ooga || msg.bc.length === 7) && broadcastWire.scope(p.zone) && !p.suite && !p.suiteEntry && this.chatRosters) {
+      const cameraScope = msg.bc && broadcastWire.scope(p.zone);
+      if (cameraScope && p.body && (ooga || msg.bc.length === 7) && !p.suite && !p.suiteEntry && this.chatRosters) {
         for (const [id, chat] of this.chatRosters) if (chat.publisher === "gh:" + p.id) {
           const a = msg.bc;
           // A hovering drone can stay anywhere in its public exterior while the
           // host walks away. Keep the old reach check for legacy mounts.
-          const drone = a[5] === 0 && (p.zone === "outside" || p.zone === "dsb-outside");
+          const drone = a[5] === 0 && (cameraScope === "main" || cameraScope === "dsb");
           if (a[5] === 4 || drone || Math.hypot(a[0]/100-p.x,a[1]/100-p.y,a[2]/100-p.z) <= 55.02) {
             p.camera = a; p.cameraAt = p.seenAt; p.cameraZone = p.zone; p.cameraChat = id;
           }
