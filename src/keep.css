@@ -2074,6 +2074,7 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .message-li
    button; on a phone's side, where it stands between those two, it is no wider than the gap. */
 @media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) :is(.message-line, .message-hint .hint) { padding: 8px 18px 6px; }
+  .message-feed > .keep-dock-note { min-height: 44px; }
 }
 @media (pointer: coarse) and (max-width: 720px) and (orientation: portrait) {
   body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .message-feed { bottom: calc(4px + var(--safe-bottom)); }
@@ -2345,6 +2346,26 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .keep-shipw
   }
 }
 
+/* At a ship's helm on a phone "Leave helm" stands over the action button with the skipper's column ending over it, and the
+   hull is a small one beside it, over the stick. */
+@media (pointer: coarse) { .keep-ship-key { display: none; } }
+@media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  body:has(#keep-boat[data-helm][data-shown="boat"]) .keep-cannon-leave { padding: 0 10px; font-size: 14px; }
+}
+@media (pointer: coarse) and (max-height: 800px) and (orientation: portrait) {
+  body:has(#keep-boat[data-helm][data-shown="boat"]) .keep-side.keep-sail-side {
+    top: auto; bottom: calc(var(--stick-bottom) + var(--stick-size) + 64px); transform: none; flex-flow: column wrap-reverse; width: 64px;
+    max-height: calc(100dvh - var(--side-top) - var(--safe-top, 0px) - var(--stick-bottom) - var(--stick-size) - 64px); gap: 4px 8px;
+  }
+}
+@media (pointer: coarse) and (max-height: 700px) and (orientation: portrait) {
+  body:has(#keep-boat[data-helm][data-shown="boat"]) .keep-status {
+    top: auto; left: calc(74px + var(--safe-left, 0px)); transform: none;
+    bottom: calc(max(48px, var(--stick-inset) - var(--home-chrome)) + var(--safe-bottom, 0px) + var(--stick-size) + 2px);
+  }
+  .keep-boat[data-helm] .keep-hull-ship { width: 108px; height: 54px; }
+}
+
 /* The narrowest have width for two columns of a ship's badges and two of the skipper's, so three must stand in each. */
 @media (pointer: coarse) and (max-height: 700px) and (max-width: 359px) and (orientation: portrait) {
   .keep-side .keep-ship { row-gap: 0; }
@@ -2362,6 +2383,8 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .keep-shipw
   /* A place's name goes under that row, beside the stick. */
   body:has(#keep-now[data-row="below"][data-shown="music"]) .keep-area { top: calc(var(--banner-controls-bottom, 58px) + 118px); left: calc(124px + var(--safe-left, 0px)); }
   body:has(#minimap[data-shown="radar"]) .keep-side.keep-sail-side { right: calc(152px + var(--safe-right, 0px)); }
+  /* "Leave helm" stands over the stick, clear of that row. */
+  body[data-thumbs]:has(#keep-boat[data-helm][data-shown="boat"]) .keep-cannon-leave { right: auto; left: calc(16px + var(--safe-left, 0px)); bottom: calc(var(--stick-bottom) + var(--stick-size) + 6px); }
   .keep-side :is(.keep-arms-open, .keep-quests-open, .keep-level-card, .keep-map-open)::after {
     left: 50%; right: auto; top: -7px; border-width: 0 7px 8px; border-color: transparent transparent #fff; transform: translateX(-50%);
   }
@@ -2373,4 +2396,11 @@ body:is([data-active-scene="keep"], [data-active-scene="keephalls"]) .keep-shipw
   .keep-dice-cue::after { left: 50%; right: auto; top: 100%; border-width: 14px 11px 0; border-color: #ff9f3a transparent transparent; transform: translateX(-50%); }
   body:is([data-active-scene="keep"], [data-active-scene="keephalls"]):has(#keep-side[data-shown="vitals"]) .message-feed { bottom: calc(84px + var(--over-cue, 0px) + var(--safe-bottom)); }
   body:has(#keep-dice[data-cue]:not([data-helm])) { --over-cue: 70px; }
+}
+
+/* The narrowest of those have no middle left for the hull: it stands between "Leave helm" and the row. */
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 720px) and (orientation: landscape) {
+  body:has(#keep-boat[data-helm][data-shown="boat"]) .keep-status { left: calc(144px + var(--safe-left, 0px)); transform: none; }
+  .keep-boat[data-helm] .keep-hull-ship { width: 112px; height: 56px; }
+  .keep-side .keep-ship { column-gap: 12px; }
 }
