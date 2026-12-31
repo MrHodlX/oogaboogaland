@@ -44804,6 +44804,41 @@ const raidSecrets = { name: "raid secrets", why: "rule: the Konami code on the t
 // the tablet, which fits the screen with every toggle under a thumb; a tap turns a secret on and a tap outside closes it,
 // the card still up, under a run with it and no mark in the strip (big heads only change the look, so the run counts).
 // Every secret is turned off again at the end.
+const raidThumbs = { name: "raid thumbs clear", why: "regression: on short phones Jump! and Fire covered the raid's score and shot, and on narrow ones its two panels ran into each other", run: async (b) => {
+  const bad = [], read = [];
+  await b.evaluate(`document.querySelector('[data-intro="raid"]:not([hidden]) [data-action="intro-go"]')?.click()`);
+  for (const [w, h] of [[390, 844], [390, 664], [375, 600], [375, 548], [360, 560], [320, 568], [320, 640], [560, 600], [844, 340], [667, 375], [568, 320]]) {
+    await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await b.sleep(250);
+    // The longest words a run shows, both extras on.
+    const r = await b.evaluate(`(() => {
+      const say = { "raid-score": "1,234,560", "raid-best": "Best 1,234,560", "raid-weapon": "Spread", "raid-rapid": "Rapid", "raid-lives": "10" };
+      const kept = Object.keys(say).map((id) => [id, document.getElementById(id).textContent]);
+      __ooga.advance(0.1, 1 / 60);
+      for (const id in say) document.getElementById(id).textContent = say[id];
+      const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      const out = { lives: box("#raid-strip .race-hud-left"), score: box("#raid-strip .race-hud-right"), stick: box("#joy-move"), jump: box("#act"), fire: box("#raid-fire") };
+      for (const [id, t] of kept) document.getElementById(id).textContent = t;
+      const raid = document.getElementById("raid"), tall = raid.dataset.raidFit === "tall";
+      // Tall, the picture ends HUD_GAP over the strip.
+      return { out, tall, foot: tall ? parseFloat(raid.style.getPropertyValue("--raid-hud-top")) - 12 : 0 };
+    })()`);
+    const names = Object.keys(r.out);
+    read.push(`${w}x${h} ${r.tall ? "tall" : "wide"} ${names.map((n) => `${n} ${r.out[n].join(",")}`).join(" ")}`);
+    for (const [i, n] of names.entries()) {
+      const a = r.out[n];
+      if (a[2] - a[0] < 40 || a[3] - a[1] < 24) bad.push(`${w}x${h} ${n} not shown`);
+      if (a[0] < 0 || a[1] < 0 || a[2] > w || a[3] > h) bad.push(`${w}x${h} ${n} off screen`);
+      if (r.tall && a[1] < r.foot) bad.push(`${w}x${h} ${n} on the picture`);
+      for (const m of names.slice(i + 1)) {
+        const c = r.out[m];
+        if (a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3]) bad.push(`${w}x${h} ${n} on ${m}`);
+      }
+    }
+  }
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  record("raid phone: the lives, the score, the stick, Jump! and Fire stand clear of each other and of the picture on every phone", bad.length === 0, bad.length ? bad.join("; ") : read.join(" | "));
+} };
 const raidPhoneSecrets = { name: "raid phone secrets", why: "rule: the Konami code on the title card opens Shaman's Secrets on a phone too, as swipes and taps, and the tablet fits a phone", run: async (b) => {
   await b.evaluate(`(() => { for (const id of BL.game.RAID_CHEATS) __ooga.raid.cheats.set(id, false); return true; })()`);
   const p = await b.evaluate(`(() => { const r = document.querySelector('[data-intro="raid"] .game-intro-title').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
@@ -52805,7 +52840,7 @@ for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label:
 scene("arcade", { query: "pos=0", opts: PHONE_SIZE, steps: [phone("arcade", { required: ["#joy-move", "#act"] })] });
 for (const id of ["arcade", "keep"]) scene(id, { label: `${id} phone arrival`, query: "pos=0", opts: PHONE_SIZE, steps: [phoneArrival(id)] });
 // pos=0 hides the debug position readout, which otherwise stands over the nav's Pause.
-scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] })] });
+scene("raid", { query: "pos=0", opts: PHONE_SIZE, steps: [raidPhoneSecrets, raidThumbs, phone("raid", { card: '[data-intro="raid"]', required: ["#joy-move", "#act", "#raid-fire", "#raid-pause-btn", PHONE_LEAVE] })] });
 
 // Focused component fixtures enter DSB directly with the selected Ooga.
 // The Bifrost entrance playthrough separately exercises the real travel windows.
