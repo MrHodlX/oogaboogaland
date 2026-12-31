@@ -137,6 +137,15 @@ test("the bootstrap's island: a bare https origin, only with chats on, for a cha
     assert.equal(islandOrigin({ ISLAND_ORIGIN: bad }), null, String(bad));
   const off = await (await get(edge({ ISLAND_ORIGIN: "https://oogabooga.land" }), "/api/bootstrap")).json();
   assert.equal(off.island, undefined, "chats off: no island");
+  const link = async flag => {
+    const OBL = bound(island({ OOGA_CHAT_FEATURES: "bridge,chats", DB: {}, OOGA_PLUS_ACCOUNT: flag }));
+    return bootstrap(edge({ FEATURES: "github,listen,chats", ISLAND_ORIGIN: "https://island.example", OBL }));
+  };
+  const enabled = await link("1"), disabled = await link("0");
+  assert.equal(enabled.oogaPlus, true);
+  assert.equal(enabled.island, "https://island.example");
+  assert.equal(disabled.oogaPlus, undefined);
+  assert.deepEqual(enabled, { ...disabled, oogaPlus: true }, "only link availability crosses the bridge");
 });
 
 test("health says what is off without naming anyone; version names the deployment", async () => {

@@ -1644,6 +1644,7 @@
       state.equipment = data.equipment === true;
       state.characterRepos = data.characterRepos === true;
       state.bedroomAccess = data.bedroomAccess === true;
+      state.oogaPlus = data.oogaPlus === true;
       state.openJoining = data.openJoining === true;
       // The Ember Den table keeping their chair since their page went (`until` on this page's clock), for held-seat.js.
       const seat = data.seat;
@@ -1692,7 +1693,8 @@
   const login = () => {
     if (!state.backend) return;
     const query = new URLSearchParams(location.search);
-    const next = query.get("goLive") === "1" ? "/?goLive=1" : query.get("listenChat") === "1" ? "/?listenChat=1" : "/";
+    const next = query.get("goLive") === "1" ? "/?goLive=1" : query.get("listenChat") === "1" ? "/?listenChat=1"
+      : query.get("oogaPlus") === "1" ? "/?oogaPlus=1" : "/";
     location.assign("/auth/login?next=" + encodeURIComponent(next));
   };
 

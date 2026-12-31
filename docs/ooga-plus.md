@@ -1,9 +1,10 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P03](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P04](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
-and benefit decisions. No live route enables them. Checkout, access, collections and profiles are unchanged.
+and benefit decisions. The private account view is off by default. Checkout, access,
+collections and profiles are unchanged.
 
 ## What a player can do
 
@@ -15,7 +16,7 @@ interior and at most one active pet. The extra slots hold choices for that same 
 | Capability | Free after the transition | Ooga+ or eligible Team member | Where to check |
 |---|---|---|---|
 | `library.oogas` | 1 | 3 | Studio, body selection and repository sync |
-| `library.rooms` | Home + 1 | Home + 3 | My Room, layout selection and repository sync |
+| `library.rooms` | 1 | 3 | My Room, layout selection and repository sync |
 | `library.pets` | 1 | 3 | Studio, pet selection and repository sync |
 | `library.outfits` | 1 | 5 | Studio, wardrobe and repository sync |
 | `chat.host` | Existing grants | Start Voice Only | Start a chat in either app |
@@ -114,7 +115,31 @@ or overflow of the bounded history as unavailable. Never downgrade on that resul
 This answers only whether a term covers the account. Eligibility and access checks are separate.
 
 Migration 0059 is additive. Older Workers ignore the new table. Stage the migration
-before production and leave the table in place on a Worker rollback. No route needs it yet.
+before production and leave the table in place on a Worker rollback. The private
+account view needs this table. Missing data must never appear as expired coverage.
+
+## My Ooga+
+
+With `OOGA_PLUS_ACCOUNT=1` on the island Worker, signed-in players can open
+**Menu → Ooga+** on the island or in Studio. The [panel](../src/js/ooga-plus.js)
+shows prepaid coverage and the renewal deadline in UTC. The planned slots and
+hosting options do not confer access. Usage and primary designs have no readers
+yet. Keep them labelled as upcoming, and leave the profile option disabled until
+the owner can give consent. There is no checkout or automatic charge.
+
+The island advertises availability on `/api/me`. Only a current session matching
+the page’s account can read `GET /api/me/ooga-plus`. Version 1 returns the numeric
+account ID, check time, active state, continuous start and exclusive end. The panel
+clears private data on close, account change, offline or tab hide. When two windows
+stay visible, a same-origin `BroadcastChannel` refresh signal clears the other
+view on account discovery or sign-out. The panel rechecks on return to a hidden
+tab and discards aged or expired results. An old Worker, a failed read or
+an unknown response never supplies a membership decision.
+
+[Ooga Chat](ooga-chat-app.md#the-bootstrap-contract-v1) can open the island view
+in a new tab. The island authenticates its own session. Older peers ignore the new
+fields and omit the link. Disable the switch to stop new reads without changing
+any stored terms. Test the migration on staging before enabling the view.
 
 ## Checking a benefit on the server
 

@@ -24,13 +24,21 @@ new arrivals. The Commons has a separate audience and draft.
 
 A signed-in player's Character Profile, whatever of it they chose to publish (display name, bio, sayings, Nostr npub, links and Bitcoin tip details: an LNURL or Lightning Address, an on-chain address, a Silent Payments address), is kept in D1 (`player_profiles`, by account id, with its Ooga's handle and a revision) and shown to anyone who opens that Ooga's profile, signed in or not, with the account's island display name (which elsewhere only signed-in players see). It is read through the account that owns the Ooga now, never by a handle it once held, so a GitHub login given up and taken by someone else shows nothing of the old owner's; it is removed with the account. When you select another Ooga on the island, the card checks their public profile for a tip address, even when the owner is offline. Zap sats shows their published Lightning, on-chain or Silent Payments address as a QR code generated in your browser. You can copy the address or scan it with your own wallet. The island sends no profile details to a payment service and makes no payment.
 
-The [Ooga+ coverage module](ooga-plus.md#private-coverage) has no live caller. Only offline tests
-write synthetic terms. Its private D1 table links a numeric account ID to an opaque reference,
+Only offline tests write synthetic [Ooga+ terms](ooga-plus.md#private-coverage).
+The private D1 table links a numeric account ID to an opaque reference,
 the source (payment or gift), offer version, calendar term and grant and reversal times.
 The history stays until the account is deleted, including expired and reversed terms.
 Deleting the account removes the rows. Only the database sequence survives to prevent ID reuse.
 No payment details or public profile fields are stored here. Live retention terms need approval
 before accepting real payments or gifts.
+
+The optional [My Ooga+ panel](ooga-plus.md#my-ooga) reads only the current island
+account’s ID, check time, coverage status and dates in a private, uncached response.
+It saves nothing in browser storage. Where supported, same-origin tabs send only
+a refresh signal on account discovery or sign-out so another window can clear old
+details. Profiles and rosters receive no membership data.
+Ooga Chat learns only whether the island offers the link. It passes no account or
+session information in that link.
 
 A signed-in player's achievements are kept in D1 by account id: each one earned and when (`player_achievements`), and how far they are toward one, such as which lesson pages of the EntropyLab hall they have opened, whether they have started a sweep of it, and when each was last added to (`achievement_steps`). What they earned and the date show to anyone who opens their Ooga's profile, signed in or not; their progress is answered to them alone. Nothing is kept for a signed-out visitor, nothing is kept in the browser, and both go with the account.
 

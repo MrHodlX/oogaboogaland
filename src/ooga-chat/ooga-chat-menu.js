@@ -1,6 +1,6 @@
 // Ooga Chat's bar over its frame: the name or the way back from The Commons, shortcuts to The Commons and Sound,
 // the visitor's own Ooga's face and the island's menu (game-menu.js) in its look and markup
-// (`.game-menu-*`): Feed the Oogas, The Commons, Microphone, Sound, Open the island, Install Ooga Chat where the browser
+// (`.game-menu-*`): Feed the Oogas, The Commons, Microphone, Sound, Open the island, My Ooga+, Install Ooga Chat where the browser
 // offers it, and the account at its foot. `create({ root, ctx, shell, install })` wires the bar index.html holds and
 // builds the menu; `update(state)` follows the app's state; `dispose` takes down everything it added. The face opens the
 // visitor's own Character Profile (character-profile.js, through `ctx.profile`), the island's face button's pop-up; an
@@ -18,6 +18,7 @@
     messages: ["M5 4h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 9h5", "M20 8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2v3l-4-3h-5"],
     globe: ["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20"],
     sound: ["M4 9.5h4L13 5v14l-5-4.5H4z", "M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"],
+    plus: ["M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0", "M12 7v10M7 12h10"],
     install: ["M12 4v11", "M7 10l5 5 5-5", "M5 19h14"]
   };
   const SHARED = { feed: "bananas", commons: "chat", island: "obl", mic: "sliders" };
@@ -55,7 +56,9 @@
       return button;
     };
     const rows = { feed: row("feed", "Feed the Oogas"), commons: row("commons", "The Commons"), mic: row("mic", "Microphone"),
-      sound: row("sound", "Sound"), island: row("island", "Open the island"), install: row("install", "Install Ooga Chat") };
+      sound: row("sound", "Sound"), island: row("island", "Open the island"), plus: row("plus", "My Ooga+"),
+      install: row("install", "Install Ooga Chat") };
+    rows.plus.hidden = true;
     const note = (name, text) => set(rows[name].querySelector("small"), "textContent", text);
     const close = make("button", "game-menu-close", "×");
     close.type = "button";
@@ -222,6 +225,9 @@
       mic: () => micPicker.button.click(),
       sound: soundDialog,
       island: () => window.open(ctx.island() || ISLAND, "_blank", "noopener,noreferrer"),
+      plus: () => {
+        if (!rows.plus.hidden && ctx.island()) window.open(ctx.island() + "/?oogaPlus=1", "_blank", "noopener,noreferrer");
+      },
       install: () => {
         if (state.device.install === "prompt") install();
         else if (state.device.install === "ios") showDialog("Install Ooga Chat", "oc-install-title",
@@ -313,9 +319,11 @@
       set(rows.sound, "disabled", !session);
       note("sound", session ? "Adjust everyone’s voice volume" : "Sign in to set");
       note("island", "Ooga Booga Land, in a new tab");
+      set(rows.plus, "hidden", !session || session.identity.provider !== "github" || !state.boot.features.oogaPlus || !!state.busy);
+      note("plus", "Open your island account in a new tab");
       const way = state.device?.install;
       set(rows.install, "hidden", !way);
-      // The rail and the bar already hold these on desktop, which leaves the menu the account and the install offer.
+      // The rail and the bar already hold these on desktop. Account actions stay in the menu.
       for (const name of ["feed", "commons", "mic", "sound", "island"]) set(rows[name], "hidden", !rail.hidden);
       note("install", way === "ios" ? "How to add it to your Home Screen" : "Keep it on your home screen");
       set(whoLabel, "textContent", session ? "Signed in as" : "Not signed in");

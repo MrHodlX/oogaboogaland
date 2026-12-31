@@ -1,0 +1,30 @@
+/* Keep the close target above a single scrolling body, including in phone landscape. */
+#ooga-plus:not([open]) { display: none; }
+#ooga-plus {
+  --ui-close-size: 44px;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  padding: 12px 16px 16px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#ooga-plus header { display: flex; flex: none; align-items: center; justify-content: space-between; }
+#ooga-plus h2 { margin: 0; font: 750 20px var(--ui-font); color: var(--ui-gold-bright); }
+#ooga-plus h3, #ooga-plus p { margin: 0; overflow-wrap: anywhere; }
+#ooga-plus h3 { font-size: 15px; }
+#ooga-plus p { color: var(--ui-muted); font-size: 13px; }
+#ooga-plus strong { font-size: 16px; }
+#ooga-plus .ooga-plus-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#ooga-plus .slab { padding: 12px 14px; display: grid; gap: 8px; }
+#ooga-plus-details .slab { margin-top: 10px; }
+#ooga-plus-date { white-space: pre-line; }
+#ooga-plus :is(#ooga-plus-date, #ooga-plus-owner):empty { display: none; }
+#ooga-plus .menu-button, #game-menu-plus { min-height: 44px; }
+#ooga-plus table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#ooga-plus :is(th, td) { padding: 5px 2px; text-align: center; }
+#ooga-plus th:first-child { text-align: left; font-weight: 500; }
+#ooga-plus thead { color: var(--ui-muted); font-size: 12px; }
+#ooga-plus tr > :last-child { color: var(--ui-on-text); font-weight: 700; }
+#ooga-plus tbody tr { border-top: 1px solid var(--ui-edge); }
+#ooga-plus label { display: flex; gap: 6px; align-items: center; font-size: 13px; }

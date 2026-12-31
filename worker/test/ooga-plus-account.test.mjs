@@ -1,0 +1,77 @@
+// Drive the island Worker boundary with disposable players. The expected ID only detects stale pages.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { memoryD1 } from "./cloudflare-host.mjs";
+import { routeFixture } from "./routes.mjs";
+import { createSession, deleteSession, upsertPlayerFromGitHub } from "../src/db.js";
+import { bindTerm, recordTermEvent } from "../src/ooga-plus.js";
+
+const { handleProfiles, profileOps } = await import("../src/profiles.js");
+const { castRows } = await import("../src/chat-public.js");
+
+test("contract: only the current island account can read its coverage, never through a stale tab or public surface", async t => {
+  const DB = memoryD1(new URL("../migrations/", import.meta.url)), SITE_ORIGIN = "https://island.invalid";
+  t.after(() => DB.raw.close());
+  const env = { DB, SITE_ORIGIN };
+  const lookup = Object.assign(async name => ({ handle: name }), { fresh: () => true });
+  const { worker } = routeFixture({ lookup });
+  const id = 851, other = 852;
+  for (const player of [id, other]) await upsertPlayerFromGitHub(DB, { id: player, login: "zz-plus-" + player });
+  const a = await createSession(DB, id, "first"), b = await createSession(DB, id, "second");
+  const c = await createSession(DB, other, "changed account");
+  const path = "/api/me/ooga-plus";
+  const read = (token, expected = id, url = path, options = {}) => worker.fetch(new Request(SITE_ORIGIN + url, {
+    method: options.method, headers: { "sec-fetch-site": "same-origin", cookie: "__Host-obl_session=" + token,
+      "x-obl-player": String(expected), ...options.headers },
+  }), env);
+  const me = async () => (await read(a, id, "/api/me")).json();
+  assert.equal((await read(a)).status, 404);
+  assert.equal((await me()).oogaPlus, undefined);
+  env.OOGA_PLUS_ACCOUNT = "1";
+  assert.equal((await read("")).status, 401);
+  assert.equal((await read(a, id, path, { method: "POST" })).status, 405);
+  assert.equal((await read(a, id, path, { headers: { origin: "https://chat.invalid" } })).status, 403);
+  assert.equal((await read(a, id, path, { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
+  assert.equal((await read(a, id, path + "?id=" + other)).status, 403);
+  const noId = await worker.fetch(new Request(SITE_ORIGIN + path, {
+    headers: { origin: SITE_ORIGIN, cookie: "__Host-obl_session=" + a },
+  }), env);
+  assert.equal(noId.status, 409);
+  assert.equal((await read(a, other)).status, 409);
+  assert.equal((await read(c)).status, 409);
+  const handle = "zz-plus-" + id, url = new URL("/api/profile/" + handle, SITE_ORIGIN);
+  const publicProfile = async () => (await handleProfiles(new Request(url), env, url)).json();
+  const before = await publicProfile();
+  assert.equal(before.profile.handle, handle);
+  const since = Date.now() - 60000;
+  const term = await bindTerm(DB, { playerId: id, origin: "private-order", offer: "monthly-v1", source: "payment" });
+  await recordTermEvent(DB, term, "grant", since);
+  const info = await me();
+  assert.equal(info.oogaPlus, true);
+  for (const field of ["since", "paidThrough", "active", "memberSince", "moderator"]) assert.ok(!Object.hasOwn(info, field));
+  assert.deepEqual(await publicProfile(), before);
+  const bridge = profileOps({ contributorForEnv: () => lookup });
+  assert.deepEqual(await bridge.profile.run(env, { payload: { handle } }), before);
+  for (const session of [a, b]) {
+    const reply = await read(session);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get("cache-control"), "private, no-store");
+    assert.equal(reply.headers.get("cross-origin-resource-policy"), "same-origin");
+    const body = await reply.json();
+    assert.deepEqual(castRows([{ handle, ...body }]), castRows([{ handle }]));
+    assert.ok(body.checkedAt >= since && body.paidThrough > body.checkedAt);
+    assert.deepEqual(body, { version: 1, id, checkedAt: body.checkedAt, active: true, since, paidThrough: body.paidThrough });
+  }
+  const free = await (await read(c, other)).json();
+  assert.deepEqual(free, { version: 1, id: other, checkedAt: free.checkedAt, active: false, since: null, paidThrough: null });
+  await deleteSession(DB, a);
+  assert.equal((await read(a)).status, 401);
+  await recordTermEvent(DB, term, "reverse", since + 1);
+  assert.equal((await (await read(b)).json()).active, false);
+  DB.raw.prepare("UPDATE players SET banned_at = 1 WHERE id = ?").run(other);
+  assert.equal((await read(c, other)).status, 401);
+  DB.raw.exec("DROP TABLE ooga_plus_terms");
+  const failed = await read(b);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), { error: "unavailable" });
+});
