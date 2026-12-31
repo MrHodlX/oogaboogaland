@@ -269,6 +269,7 @@
     const render = () => {
       placeMove();
       if (panel.hidden) return;
+      const held = panel.contains(document.activeElement); // The rows are made afresh, and the keyboard stays in the list.
       const out = !fixture && !net.state.me;
       signin.hidden = !out; foot.hidden = out;
       if (out) {
@@ -287,7 +288,8 @@
       for (const row of knocks.values()) reviewList.prepend(row.node);
       islandHead.hidden = !shown.length; reviewHead.hidden = !reviews.length && !knocks.size && !showGuide();
       empty.hidden = shown.length + reviews.length + knocks.size > 0 || !!move?.needed || !!showGuide();
-      clear.disabled = !reviews.length && !move?.dismissible;
+      clear.disabled = !reviews.length && !island.length && !move?.dismissible;
+      if (held && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
     };
     const unpop = (card) => {
       window.clearTimeout(card.timer);

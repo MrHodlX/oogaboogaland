@@ -1478,7 +1478,12 @@
       places = lands = []; placeInfo.clear(); landInfo.clear(); captions.clear(); placesList.replaceChildren(); playersList.replaceChildren();
       playersList.style.removeProperty("--after");
       visitorRow = null; playerRows.length = rowIndex = 0;
-      if (!on) { releaseScene(); show(false); }
+      if (!on) {
+        // Only the pictures go: the marker and the tracked player last while the scene does.
+        const marked = pin.on, followed = tracked, scene = lastScene;
+        releaseScene(); show(false);
+        pin.on = marked; tracked = followed; lastScene = scene;
+      }
       if (chosen) document.getElementById("scene")?.focus({ preventScroll: true });
       BL.destinationMap.mergedClosed?.(chosen);
     };
@@ -1642,6 +1647,8 @@
       const touch = window.matchMedia?.("(pointer: coarse)").matches;
       if (!fullOpen) BL.hud?.toast?.(touch ? (on ? "Corner minimap on · tap it for the full map" : "Corner minimap off") : on ? "Corner minimap on · I opens the map, Shift+I hides it" : "Corner minimap off · Shift+I shows it, I opens the map");
       if (!on && !fullOpen) { releaseScene(); show(false); }
+      // Inside the full map only the marker and the tracked player go; closing it lets go of the rest.
+      else if (!on) { pin.on = false; tracked = ""; if (selected.kind === "pin") select("", "", 0, 0); else showCard(); }
     };
 
     const onWheel = e => { e.preventDefault(); setZoom(zoomIndex + (e.deltaY > 0 ? 1 : -1)); };
