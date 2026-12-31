@@ -15,6 +15,8 @@
 // again when the visitor has walked `RESURVEY_MOVE` from where it was taken or climbed or dropped `RESURVEY_RISE`; the
 // last plan stays up meanwhile. A wider view adds a survey of the whole land behind this close detail. The games
 // (`GAMES`, and the arcade's machines) show none.
+// A floor chosen on the full map borrows the overview for a survey at that floor's height and bounds.
+// The close picture and the visitor's coordinates stay with the radar.
 //
 // I, Map, or a tap on the radar (or its ⤢) opens the full-screen map whether the radar shows or not: a modal dialog over
 // the world, which goes on running, with a panel beside it (below it on a narrow screen) that lists the scene's places
@@ -280,7 +282,7 @@
         }
       }
     };
-    function* surveySteps(root, measure = false) {
+    function* surveySteps(root, measure = false, bottom = -Infinity) {
       stack.length = 0; stack.push(root);
       let work = 0;
       while (stack.length) {
@@ -294,7 +296,8 @@
         const scale = Math.sqrt(Math.max(m[0] * m[0] + m[1] * m[1] + m[2] * m[2], m[4] * m[4] + m[5] * m[5] + m[6] * m[6], m[8] * m[8] + m[9] * m[9] + m[10] * m[10]));
         const reach = b.radius * scale + 0.5;
         const wx = m[0] * c[0] + m[4] * c[1] + m[8] * c[2] + m[12], wy = m[1] * c[0] + m[5] * c[1] + m[9] * c[2] + m[13], wz = m[2] * c[0] + m[6] * c[1] + m[10] * c[2] + m[14];
-        if (wy - reach > sCut || !sWide && (Math.abs(wx - sX) > SURVEY_HALF + reach || Math.abs(wz - sZ) > SURVEY_HALF + reach)) continue;
+        if (wy - reach > sCut || wy + reach < bottom) continue;
+        if ((!sWide || preview && !sOpen) && (Math.abs(wx - sX) > sSpan / 2 + reach || Math.abs(wz - sZ) > sSpan / 2 + reach)) continue;
         // The bounding sphere of a wide ceiling or gallery can reach well
         // below its floor. The lowest transformed box corner is a tighter
         // bound on every vertex, including under rotation or reflection.
@@ -329,7 +332,7 @@
             if (Y > top) top = Y;
             sum += Y;
           }
-          if (sum / n > sCut || top > sCut + 0.4) continue;
+          if (top < bottom || sum / n > sCut || top > sCut + 0.4) continue;
           if (measure) {
             const box = overviewBounds;
             for (let k = 0; k < n * 3; k += 3) {
@@ -352,6 +355,12 @@
     // Lands with a navigation map already know their extent. Else measure just the faces the plan can show,
     // so a sky or a ceiling can't set the scale. Both walks yield to the same frame budget.
     function* surveyLand(scene) {
+      if (preview && !sOpen) {
+        sSpan = 2 * preview.radius * 1.04;
+        sMinX = sMinZ = -sSpan / 2;
+        yield* surveySteps(preview.root, false, preview.bottom);
+        return;
+      }
       // Valhodl hides distant islands from the camera. Use the same ground as its own map, even at sea.
       if (scene.id === "keep") {
         const land = BL.keepLayout, bounds = land.BOUNDS, b = overviewBounds;
@@ -407,11 +416,12 @@
     }
     const startSurvey = (scene, p, open, whole = false) => {
       // A plan of the other kind (outdoors over the terrain, or a floor under it) is no use while the new one is taken.
-      if (open !== planOpen) planReady = false;
-      if (!whole) {
+      if (!whole || preview) {
+        if (!preview && open !== planOpen) planReady = false;
         if (open !== sOpen || scene.id !== "keep" && Math.abs(p.y - sY) > RESURVEY_RISE ||
           scene.id === "keephalls" && overviewReady && (p.x < overviewBounds.minX || p.x > overviewBounds.maxX || p.z < overviewBounds.minZ || p.z > overviewBounds.maxZ)) overviewReady = false;
-        surveyScene = scene; sOpen = open; sX = p.x; sY = p.y; sZ = p.z; sCut = p.y + (open && !map.floor ? OPEN_CUT : CUT); sLevel = p.y - 0.6;
+        surveyScene = scene; sOpen = open; sX = preview ? 0 : p.x; sY = p.y; sZ = preview ? 0 : p.z;
+        sCut = p.y + (open && !map.floor ? OPEN_CUT : CUT); sLevel = p.y - 0.6;
       }
       sWide = whole; sSpan = SURVEY_SPAN; sMinX = sX - SURVEY_HALF; sMinZ = sZ - SURVEY_HALF;
       if (floorY) { floorY.fill(-Infinity); floorRGB.fill(0); }
@@ -483,14 +493,16 @@
     // "terrain" over a scene's map, "floor" over the survey of its graph, "" where neither can be drawn.
     let mode = "", under = false, floorTitle = "", lastZone = "", lastScene = null;
     let fcx = 0, fcz = 0, frange = FULL_START, follow = true, fit = false, northUp = true, cardAt = 0;
-    const landBounds = () => mode === "terrain" ? map.bounds : overviewReady ? overviewBounds : null;
+    const viewMode = () => preview ? (preview.surface ? "terrain" : "floor") : mode;
+    const landBounds = () => viewMode() === "terrain" ? map.bounds : preview || overviewReady ? overviewBounds : null;
     // The panel: its tab, the floor its list and the map show, and the places and lands read as the map opened.
     let tab = "places", layer = "all", places = [], lands = [];
     const empty = [];
-    let floorPlaces = null, localPlaces = null, level = null, floorRevision = 0;
-    let bedroom = null, bedroomPoints = null;
-    const landmarks = () => bedroomPoints || baseLandmarks();
-    const baseLandmarks = () => mode === "terrain" ? map.points : localPlaces || (map ? empty : fullOpen ? places : floorPlaces || empty);
+    let floorPlaces = null, localPlaces = null, level = null, floorRevision = 0, preview = null;
+    let bedroom = null;
+    const landmarks = () => preview?.points || (mode === "terrain" ? map.points : localPlaces || (map ? empty : fullOpen ? places : floorPlaces || empty));
+    const homeLayer = () => localPlaces?.[0]?.layer || (under ? lastZone : "surface");
+    const showSelf = () => !preview || layer === homeLayer();
     const placeInfo = new Map(), landInfo = new Map();
     // The Keep's rooms stack at the same coordinates. Only mark the room on the visitor's floor.
     const onLayer = p => {
@@ -561,14 +573,15 @@
 
     // ---------- players ----------
     // Everyone in the visitor's own coordinates this frame, into fixed slots.
-    const players = Array.from({ length: PLAYERS_MAX }, () => ({ id: "", name: "", body: "", x: 0, y: 0, z: 0 }));
+    const players = Array.from({ length: PLAYERS_MAX }, () => ({ id: "", name: "", body: "", zone: "", x: 0, y: 0, z: 0 }));
+    const onPlan = p => !preview || (preview.surface ? !mapScene.navigationLevel(p.zone) && p.zone !== "disc" : p.zone === preview.zone);
     let playerCount = 0, collectMine = "";
     const collect = rec => {
       if (playerCount >= PLAYERS_MAX || !rec.body || rec.poseZone !== rec.zone || BL.mainRoom?.privateAt?.(rec)) return;
       const Z = BL.zoneMap;
       if (!(BL.voiceBlend?.sameFrame(rec.zone, collectMine) || Z.sharedFrame(rec.zone, collectMine))) return;
       const o = Z.offsetOf(rec.zone), p = players[playerCount++];
-      p.id = rec.id; p.name = rec.display || rec.login || "Player"; p.body = rec.body;
+      p.id = rec.id; p.name = rec.display || rec.login || "Player"; p.body = rec.body; p.zone = rec.zone;
       p.x = rec.x + o.x; p.y = rec.y; p.z = rec.z + o.z;
     };
     const collectPlayers = () => {
@@ -623,9 +636,11 @@
       const tx = out.x, ty = out.y, inside = out.in;
       project(v, at.x, at.z, 1e9);
       const quiet = still();
-      g.setLineDash(DASH); g.lineDashOffset = quiet ? 0 : -t * 12 * k;
-      g.beginPath(); g.moveTo(out.x, out.y); g.lineTo(tx, ty);
-      g.lineWidth = 2 * k; g.strokeStyle = glow; g.stroke(); g.setLineDash(NO_DASH);
+      if (showSelf()) {
+        g.setLineDash(DASH); g.lineDashOffset = quiet ? 0 : -t * 12 * k;
+        g.beginPath(); g.moveTo(out.x, out.y); g.lineTo(tx, ty);
+        g.lineWidth = 2 * k; g.strokeStyle = glow; g.stroke(); g.setLineDash(NO_DASH);
+      }
       const pulse = quiet ? 0.5 : 0.5 + 0.5 * Math.sin(t * 5);
       if (inside || !v.round) {
         g.save(); g.translate(tx, ty);
@@ -639,7 +654,7 @@
     };
 
     const drawWorld = (v, t) => {
-      const g = v.g, floor = mode === "floor";
+      const g = v.g, floor = viewMode() === "floor";
       g.fillStyle = floor ? v.floorFill : v.fill; g.fillRect(0, 0, v.w, v.h);
       // The terrain or the floor plan, laid in the world's own frame.
       const a = -v.cos * v.scale, b = -v.sin * v.scale, c = v.sin * v.scale, d = -v.cos * v.scale;
@@ -648,7 +663,7 @@
       if (!floor) g.drawImage(bake, minX, minZ, span, span);
       else current()?.floorBase?.(g);
       if (overviewReady) g.drawImage(overview, overviewX, overviewZ, overviewSpan, overviewSpan);
-      if (planReady && planOpen !== floor) {
+      if (!preview && planReady && planOpen !== floor) {
         if (!overviewReady || surveyScene.id === "keep" || (v.round ? zoomIndex !== RANGES.length - 1 : !fit)) {
           g.imageSmoothingEnabled = false; g.drawImage(plan, planMinX, planMinZ, SURVEY_SPAN, SURVEY_SPAN);
         }
@@ -666,9 +681,9 @@
       }
       if (!v.round) {
         // A grid across the map, ten metres close up and fifty far out.
-        const x0 = !floor ? minX : overviewReady ? overviewX : planMinX;
-        const z0 = !floor ? minZ : overviewReady ? overviewZ : planMinZ;
-        const size = !floor ? span : overviewReady ? overviewSpan : SURVEY_SPAN;
+        const x0 = !floor ? minX : overviewReady ? overviewX : preview ? sMinX : planMinX;
+        const z0 = !floor ? minZ : overviewReady ? overviewZ : preview ? sMinZ : planMinZ;
+        const size = !floor ? span : overviewReady ? overviewSpan : preview ? sSpan : SURVEY_SPAN;
         const step = v.scale > 6 * v.dpr ? 10 : 50;
         g.lineWidth = v.dpr / v.scale; g.strokeStyle = INK.grid; g.beginPath();
         for (let x = Math.ceil(x0 / step) * step; x <= x0 + size; x += step) { g.moveTo(x, z0); g.lineTo(x, z0 + size); }
@@ -740,12 +755,12 @@
     // Use CSS pixels per metre so zoom and available map space both count, independent of screen density.
     const showLabels = v => !v.round && v.scale >= 2.4 * v.k;
     const drawLandmarks = v => {
-      if (mode === "floor") current()?.floorGuide?.(v, project);
+      if (viewMode() === "floor") current()?.floorGuide?.(v, project);
       if (!showPlaces.checked && !bedroom) return;
       const points = landmarks();
       const g = v.g, k = v.k, labels = showLabels(v), size = v.round ? radarIconScale() : 1, r0 = (v.round ? 7 * size : 13) * k;
       if (labels) project(v, at.x, at.z, 1e9);
-      const selfX = out.x, selfY = out.y;
+      const selfX = showSelf() ? out.x : Infinity, selfY = out.y;
       for (let i = 0; i < points.length; i++) {
         const p = points[i];
         if (!showPlaces.checked && p !== bedroom) continue;
@@ -785,6 +800,7 @@
       if (!showPeople.checked) return;
       const g = v.g, k = v.k, r = (v.round ? 6 * radarIconScale() : 15) * k, rim = v.round ? v.mx - 4 * k - r : -r;
       for (let i = 0; i < playerCount; i++) {
+        if (!onPlan(players[i])) continue;
         const p = players[i], face = faceOf(p.body);
         project(v, p.x, p.z, rim);
         if (!out.in) {
@@ -820,10 +836,10 @@
     };
     const drawMarks = (v, t) => {
       const guided = BL.destinationMap.guiding?.(way) || "";
-      if (guided) lineTo(v, way.x, way.z, INK.way, INK.wayGlow, t, true);
+      if (guided && showSelf()) lineTo(v, way.x, way.z, INK.way, INK.wayGlow, t, true);
       if (pin.on) lineTo(v, pin.x, pin.z, INK.pin, INK.pinGlow, t, false);
       const p = tracked ? playerById(tracked) : null;
-      if (p) lineTo(v, p.x, p.z, INK.track, INK.trackGlow, t, true);
+      if (p && onPlan(p)) lineTo(v, p.x, p.z, INK.track, INK.trackGlow, t, true);
       return guided;
     };
     // On a phone, panning can put any marker under a compass drawn over the map.
@@ -942,15 +958,15 @@
       if (fit && b) {
         frange = Math.min(MAX_RANGE, needed);
         const shift = v.top * frange / (2 * Math.min(v.mx, v.my));
-        fcx = (needed > MAX_RANGE ? at.x : (b.minX + b.maxX) / 2) + v.sin * shift;
-        fcz = (needed > MAX_RANGE ? at.z : (b.minZ + b.maxZ) / 2) + v.cos * shift;
+        fcx = (needed > MAX_RANGE && !preview ? at.x : (b.minX + b.maxX) / 2) + v.sin * shift;
+        fcz = (needed > MAX_RANGE && !preview ? at.z : (b.minZ + b.maxZ) / 2) + v.cos * shift;
       } else if (follow) { fcx = at.x; fcz = at.z; }
       v.cx = fcx; v.cz = fcz;
       v.scale = Math.min(v.mx, v.my) / frange;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, v.w, v.h);
       drawWorld(v, t);
-      drawCone(v);
+      if (showSelf()) drawCone(v);
       drawLandmarks(v);
       if (selected.kind === "ground") {
         project(v, selected.x, selected.z, 1e9);
@@ -959,7 +975,7 @@
       }
       drawMarks(v, t);
       drawPlayers(v, t, 0);
-      drawSelf(v);
+      if (showSelf()) drawSelf(v);
       drawCompass(v, 20 * k, 0);
       // The scale bar's metres: the round number nearest a fifth of the width.
       const want = v.w / 5 / v.scale, step = want > 100 ? 100 : want > 50 ? 50 : want > 20 ? 20 : want > 10 ? 10 : 5;
@@ -974,7 +990,8 @@
     // Do not report a destination directly above or below the visitor as zero metres away.
     const floorNote = info => {
       if (info.storey !== undefined) return info.status;
-      if (!under || mapScene.id !== "hub" || localPlaces?.includes(info)) return "";
+      if (mapScene.id !== "hub" || !under && !preview || localPlaces?.includes(info)) return "";
+      if (preview && (info.layer || "surface") === homeLayer()) return "";
       if (info.layer === "hq") return "HQ level";
       if (info.layer === "basement") return "B1";
       if (info.layer === "disc") return "Disc";
@@ -1103,7 +1120,10 @@
       row.addEventListener("click", () => { if (expanded === row) select(""); else open(); });
     };
     // This is a one-shot pan. Follow would fit the whole floor again at wide zoom.
-    const centerSelf = () => { fcx = at.x; fcz = at.z; fit = follow = false; };
+    const centerSelf = () => {
+      if (preview && !showSelf()) return onCenter();
+      fcx = at.x; fcz = at.z; fit = follow = false;
+    };
     const turnTo = (x, y, z) => { closeFull(true); BL.pilot?.turnToward?.(x, y, z); };
     const onCardA = () => {
       const kind = selected.kind;
@@ -1154,24 +1174,34 @@
     const heading = (text, ink) => { const h = document.createElement("h3"); h.textContent = text; if (ink) h.style.color = ink; return h; };
     // A place chosen in the list: its card, and the map brought round to it where it lies on this floor.
     const pickPlace = info => {
-      if (Number.isFinite(info.x) && (!under || info.marker)) {
+      if (Number.isFinite(info.x) && (info.marker || !under && !preview)) {
         fcx = info.x; fcz = info.z; follow = fit = false;
-        if (info.marker) frange = Math.min(frange, FULL_START);
+        if (info.marker) frange = info === bedroom ? RANGES[0] : Math.min(frange, FULL_START);
       }
-      select("poi", info.name, 0, 0);
+      select("poi", info.name, 0, 0, info === bedroom);
     };
-    const buildPlaces = () => {
+    const buildPlaces = (value = localPlaces?.[0]?.layer || "all") => {
       placesList.replaceChildren(); placeInfo.clear(); landInfo.clear(); captions.clear();
-      const home = localPlaces?.[0]?.layer;
-      const stops = !localPlaces && current().floorPlaces?.();
-      places = localPlaces || stops || BL.destinationMap.places();
-      if (home) places = places.concat(BL.destinationMap.places().filter(p => p.landing || p.layer !== home));
-      if (bedroom) {
-        places = [bedroom, ...places];
-        bedroomPoints = [...baseLandmarks(), bedroom];
+      const stops = !preview && !localPlaces && current().floorPlaces?.();
+      if (preview) {
+        const scene = current();
+        preview.revision = scene.navigationFloorRevision(preview.zone);
+        places = BL.destinationMap.places();
+        if (preview.zone) places = places.concat(scene.navigationFloor(preview.zone, preview.y));
+        if (bedroom) {
+          // The profile's highlight takes the place of this room's normal icon and row.
+          places = places.filter(p => p.name !== preview.omitLanding && (p.layer !== bedroom.layer || p.x !== bedroom.x || p.z !== bedroom.z));
+          places.unshift(bedroom);
+        }
+        preview.points = places.filter(p => (p.layer || "surface") === value);
+      } else {
+        const home = localPlaces?.[0]?.layer;
+        places = localPlaces || stops || BL.destinationMap.places();
+        if (home) places = places.concat(BL.destinationMap.places().filter(p => p.landing || p.layer !== home));
       }
       lands = localPlaces ? empty : BL.destinationMap.lands();
-      lists.places.kind = ""; lists.places.scroll = 0;
+      if (!bedroom || lists.places.id !== bedroom.name) lists.places.kind = "";
+      lists.places.scroll = 0;
       placesList.style.removeProperty("--after");
       const groups = new Map();
       for (const info of places) {
@@ -1212,7 +1242,7 @@
       }
       if (!placesList.children.length) placesList.append(heading("No places to choose here"));
       layersBar.hidden = !places.some(p => p.layer);
-      setLayer(home || "all");
+      setLayer(value);
     };
     const setLayer = value => {
       layer = value;
@@ -1221,7 +1251,30 @@
       for (const section of placesList.children) if (section.tagName === "SECTION") section.hidden = !section.querySelector("button[aria-expanded]:not([hidden])");
       if (expanded?.hidden && placesList.contains(expanded)) { selected.kind = ""; placeCard(); }
     };
-    const onLayers = e => { const value = e.target.closest?.("[data-map-layer]")?.dataset.mapLayer; if (value) setLayer(value); };
+    // Cancel unfinished rows on every change. The next update starts the selected
+    // survey, or resumes following the visitor with the retained close picture.
+    const changePlan = next => {
+      clearSurvey(true);
+      preview = next;
+      hideAt = 0;
+      if (preview && !preview.surface) {
+        const r = preview.radius;
+        overviewBounds.minX = overviewBounds.minZ = -r;
+        overviewBounds.maxX = overviewBounds.maxZ = r;
+      }
+    };
+    const chooseLayer = (value, room = null) => {
+      let next = value ? current().navigationPlan?.(value, room) : null;
+      if (value === "surface" && under && mapScene.id === "hub") next = { name: map.title, y: 0, surface: true };
+      if (!preview && !next) return setLayer(value);
+      if (!room) bedroom = null;
+      changePlan(next);
+      buildPlaces(value);
+      if (tab === "places") { placeCard(); panel.scrollTop = 0; }
+      fullTitle.textContent = preview?.name || titleText() || "Map";
+      fit = !!preview; follow = !fit; frange = FULL_START;
+    };
+    const onLayers = e => { const value = e.target.closest?.("[data-map-layer]")?.dataset.mapLayer; if (value) chooseLayer(value); };
     const setTab = next => {
       if (fullOpen && tab === next) return;
       if (fullOpen) selected.scroll = panel.scrollTop;
@@ -1315,25 +1368,27 @@
       const v = wide, reach = TAP_PX * v.dpr;
       let best = reach, kind = "", id = "";
       for (let i = 0; showPeople.checked && i < playerCount; i++) {
+        if (!onPlan(players[i])) continue;
         project(v, players[i].x, players[i].z, 0);
         const d = Math.hypot(out.x - px, out.y - py);
         if (d < best) { best = d; kind = "player"; id = players[i].id; }
       }
       if (pin.on) { project(v, pin.x, pin.z, 0); const d = Math.hypot(out.x - px, out.y - py); if (d < best) { best = d; kind = "pin"; id = ""; } }
-      for (const p of showPlaces.checked ? landmarks() : empty) {
+      for (const p of landmarks()) {
+        if (!showPlaces.checked && p !== bedroom) continue;
         if (!Number.isFinite(p.x) || !onLayer(p)) continue;
         project(v, p.x, p.z, 0);
         const d = Math.hypot(out.x - px, out.y - py);
         if (d < best) { best = d; kind = "poi"; id = p.name; }
       }
-      if (showPlaces.checked && mode === "floor" && current().floorName) for (const p of places) {
+      if (showPlaces.checked && viewMode() === "floor" && current().floorName) for (const p of places) {
         if (!p.marker) continue;
         project(v, p.x, p.z, 0);
         const d = Math.hypot(out.x - px, out.y - py);
         if (d < best) { best = d; kind = "poi"; id = p.name; }
       }
       project(v, at.x, at.z, 0);
-      if (Math.hypot(out.x - px, out.y - py) <= best) { kind = "self"; id = ""; centerSelf(); }
+      if (showSelf() && Math.hypot(out.x - px, out.y - py) <= best) { kind = "self"; id = ""; centerSelf(); }
       setTab(kind === "player" || kind === "self" ? "players" : "places");
       if (kind === "pin") select("pin", "", pin.x, pin.z, true);
       else if (kind) select(kind, id, 0, 0, true);
@@ -1459,14 +1514,14 @@
       bedroom = { name: "bedroom-grant", x: room.x, z: room.z, icon: "bunk", marker: true, group: "Bunk rooms",
         layer: room.basement ? "basement" : "hq", label: BL.bedroomAccess.label(room.roomKey),
         about: room.balcony ? "Upper level · Walk to the door" : "Lower level · Walk to the door" };
-      buildPlaces();
-      setLayer(bedroom.layer);
+      chooseLayer(bedroom.layer, room);
       pickPlace(bedroom);
       return true;
     };
     const closeFull = (chosen = false) => {
       if (!fullOpen) return;
-      bedroom = bedroomPoints = null;
+      bedroom = null;
+      if (preview) changePlan(null);
       fullOpen = false;
       if (full.open) full.close();
       pointers.clear(); dragging = false; pinch = 0;
@@ -1514,6 +1569,7 @@
     const titleText = () => mode === "terrain" ? map?.title || "" : level?.name || floorTitle;
     let captionTitle = null, captionZoom = -1;
     const setCaption = () => {
+      if (preview) return;
       const text = titleText(), target = radarRange();
       const metres = zoomIndex === RANGES.length - 1 && target < MAX_RANGE ? 0 : Math.round(target);
       if (text === captionTitle && metres === captionZoom) return;
@@ -1538,11 +1594,12 @@
         surveyStep(Math.min(4, deadline.timeRemaining() - 1));
       }
     };
-    const clearSurvey = () => {
+    const clearSurvey = (keepPlan = false) => {
       if (idleSurvey) window.cancelIdleCallback(idleSurvey);
       idleSurvey = 0;
       survey = surveyScene = floorPlaces = null; stack.length = 0;
-      overviewReady = planReady = planPending = false; planRows = BAKE;
+      overviewReady = planPending = false; planRows = BAKE;
+      if (!keepPlan) planReady = false;
     };
     const releaseScene = () => {
       clearSurvey();
@@ -1596,24 +1653,30 @@
           level = here;
           floorRevision = revision;
           localPlaces = here ? scene.navigationFloor(here) : null;
-          if (fullOpen) { buildPlaces(); if (tab === "places") placeCard(); }
+          if (fullOpen && !preview) { buildPlaces(); if (tab === "places") placeCard(); }
         }
-        // The floor plan is taken again once the visitor has walked or climbed far enough from where it was taken.
-        // Outdoors it is taken too, for the detail laid over the terrain.
-        const open = !!map && !under;
-        const riseLimit = open ? 8 : RESURVEY_RISE;
-        if (scene.root && (sOpen !== open || !survey && !planPending && (surveyScene !== scene || Math.hypot(at.x - sX, at.z - sZ) > RESURVEY_MOVE || Math.abs(at.y - sY) > riseLimit))) startSurvey(scene, at, open);
+        if (preview) {
+          if (preview.revision !== scene.navigationFloorRevision(preview.zone)) {
+            buildPlaces(layer); if (tab === "places") placeCard();
+          }
+          if (surveyScene !== scene) startSurvey(scene, preview, !!preview.surface, true);
+        } else {
+          // Take the plan again once the visitor has walked or climbed far enough.
+          const open = !!map && !under;
+          const riseLimit = open ? 8 : RESURVEY_RISE;
+          if (scene.root && (sOpen !== open || !survey && !planPending && (surveyScene !== scene || Math.hypot(at.x - sX, at.z - sZ) > RESURVEY_MOVE || Math.abs(at.y - sY) > riseLimit))) startSurvey(scene, at, open);
+        }
       }
-      const next = map && !under ? "terrain" : scene.root && (surveyScene === scene) ? "floor" : "";
-      if (next !== mode) { mode = next; if (fullOpen && selected.kind) select(""); }
+      const next = map && !under ? "terrain" : scene.root && surveyScene === scene ? "floor" : "";
+      if (next !== mode) { mode = next; if (fullOpen && !preview && selected.kind) select(""); }
       if (!mode || blocked && !fullOpen || !on && !fullOpen) { show(false); if (fullOpen && !mode) closeFull(); return; }
       // Boot can size the radar without visiting nodes whose world matrices have not been drawn yet.
       if (layoutOnly) { setCaption(); show(!fullOpen); return; }
       makeSheets();
       // Outdoors the detail is surveyed once the terrain picture is whole.
-      if (mode === "terrain" && painted < TERRAIN) bakeStep();
+      if (viewMode() === "terrain" && painted < TERRAIN) bakeStep();
       else {
-        if (planReady && !overviewReady && !survey && !planPending && (fullOpen || !map || RANGES[zoomIndex] > SURVEY_HALF)) startSurvey(scene, at, sOpen, true);
+        if (!preview && planReady && !overviewReady && !survey && !planPending && (fullOpen || !map || RANGES[zoomIndex] > SURVEY_HALF)) startSurvey(scene, at, sOpen, true);
         if (!fullOpen && scene.id === "poker" && level && window.requestIdleCallback && (survey || planPending)) {
           surveyStep(0.4);
           if (!idleSurvey && (survey || planPending)) idleSurvey = window.requestIdleCallback(surveyIdle);
@@ -1657,7 +1720,10 @@
     const onOut = e => { e.stopPropagation(); setZoom(zoomIndex + 1); e.currentTarget.blur(); };
     const onExpand = e => { e.stopPropagation(); e.currentTarget.blur(); openFull(); };
     const onToggle = e => { setOn(!on); e.currentTarget.blur(); };
-    const onCenter = () => { fit = false; follow = true; frange = FULL_START; };
+    const onCenter = () => {
+      if (preview) chooseLayer();
+      fit = false; follow = true; frange = FULL_START;
+    };
     const onOrient = () => setOrient(!northUp);
     const onFullIn = () => zoomAt(0.7, wide.mx, wide.my);
     const onFullOut = () => zoomAt(1 / 0.7, wide.mx, wide.my);
@@ -1692,7 +1758,8 @@
       debug: {
         get baked() { return painted / TERRAIN; }, get shown() { return shown; }, get sheets() { return !!bake; }, get full() { return fullOpen; }, get range() { return radarRange(); },
         get players() { return playerCount; }, get faces() { return faces.size; }, get selected() { return selected.kind; }, get tracked() { return tracked; },
-        get pin() { return pin.on ? { x: pin.x, z: pin.z } : null; }, get mode() { return mode; }, get under() { return under; }, get at() { return { x: at.x, y: at.y, z: at.z, top: map ? map.surfaceAt(at.x, at.z) : null }; }, get planReady() { return planReady; }, get surveying() { return !!survey || planPending; }, get tab() { return tab; }, get layer() { return layer; }, get places() { return places.length; }, setTab, place: name => { const info = placeInfo.get(name); if (info) pickPlace(info); return !!info; }, zoom: setZoom, tap: (x, y) => tapAt(x * wide.dpr, y * wide.dpr)
+        get pin() { return pin.on ? { x: pin.x, z: pin.z } : null; }, get mode() { return viewMode(); }, get under() { return under; }, get at() { return { x: at.x, y: at.y, z: at.z, top: map ? map.surfaceAt(at.x, at.z) : null }; },
+        get planReady() { return preview ? overviewReady : planReady; }, get surveying() { return !!survey || planPending; }, get tab() { return tab; }, get layer() { return layer; }, get places() { return places.length; }, setTab, place: name => { const info = placeInfo.get(name); if (info) pickPlace(info); return !!info; }, zoom: setZoom, tap: (x, y) => tapAt(x * wide.dpr, y * wide.dpr)
       },
       dispose() {
         closeFull();
