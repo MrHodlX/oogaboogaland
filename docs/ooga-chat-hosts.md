@@ -249,7 +249,9 @@ Chats list count them; `tally`) and how many listen, and which accounts are ther
 (`ids`, every one the chat's limits let in: a row whose connections are none of them the island page's own `ob_` principal, `via` "app"),
 and by name (`people`: `{ id, login, display, speaking }`, speakers first, at most `PEOPLE_MAX`, 200), so Online Oogas
 can list them (the maintainer's ask, 2026-11-25, in place of the earlier rule that no page gets a name). Ordinary reports are at least 2 s apart. A one-shot timer sends the last change in a burst.
-Explicit stream link changes join the same ordered queue immediately. Unchanged ordinary reports stay local; a report that fails goes again with the next change. As the chat ends it
+Explicit stream link changes join the same ordered queue immediately. Unchanged ordinary reports stay local.
+A failed report leaves a pending flag in storage. The next change, alarm or wake sends the current state,
+including stream choices, even if everyone is quiet. A successful reply clears the flag. As the chat ends it
 sends zeros, kept in its storage (`membersGone`) and sent again from its alarm until the room takes them. The room
 (`room-chat-members.js`) keeps each chat's title, counts, app ids and their names, the active gameplay publisher id for pose authorization and the temporary stream link choices in memory and in storage (`chatMembers`,
 so a hibernation wake keeps them; an entry stored with names by an earlier version keeps only its counts), replaces

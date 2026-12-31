@@ -20,7 +20,7 @@
 // tabs, 4400 an unreadable frame. The Room relays the same roster to the island's panel in its own shape (room-audience.js).
 
 import { multiplayerRuntime } from "./multiplayer-runtime.js";
-import { splitIsland } from "./socket-home.js";
+import { rpcValue, splitIsland } from "./socket-home.js";
 import { occupiedRooms, worldNames } from "./world-homes.js";
 import { rosterReply } from "./room-roster.js";
 import { createGameplay } from "./chat-gameplay.js";
@@ -57,6 +57,7 @@ export const CHAT_TITLE_MAX = 60;
 export const ISLAND_RETRY_MS = 30 * 1000;
 // A chat as the island's Online Oogas shows it (`reportMembers`): its title and counts, reports at least MEMBERS_GAP_MS apart.
 export const MEMBERS_GAP_MS = 2000;
+const MEMBERS_RETRY_MS = 5000;
 // A chat speaker's, host's or co-host's drop shorter than this shows nobody anything; longer, their tile shows them
 // reconnecting, in place, while their place is held (audience-model.js, quiet hold).
 export const QUIET_MS = 5 * 1000;
@@ -191,6 +192,7 @@ export class Audience extends DurableObject {
       if (chat) {
         this.chat = { ...chat, zone: restoredMode(chat.zone) };
         this.roles = createRoles({ saved: await ctx.storage.get("roles") });
+        this.members.failed = await ctx.storage.get("membersPending") === true;
         await this.throws.restore();
       }
       // Retire pre-pilot attachments on wake. Persist the retry before forgetting the original room.
@@ -259,6 +261,8 @@ export class Audience extends DurableObject {
       this.cloudsSig = (await ctx.storage.get("cloudsSig")) ?? "[]";
       this.cloudsChanged();
       this.inspect.woke(this.sockets.size);
+      // Retry from the restored sockets, moderation and camera, never a saved copy of an old roster.
+      if (this.members.failed && !this.members.busy) this.reportMembers(true);
       if (this.retiring) await this.scheduleAlarm();
     });
   }
@@ -323,7 +327,7 @@ export class Audience extends DurableObject {
     // A quiet hold a return to the stage ended goes from storage too, or a wake would bring the old row back.
     if (this.model.quietChanged()) await this.saveQuiet();
     if (this.chat) this.listed();
-    if (this.chat && (deltas.length || this.members.failed)) this.reportMembers();
+    if (this.chat && (deltas.length || this.members.failed && !this.members.busy)) this.reportMembers();
     if (!deltas.length) return deltas;
     await this.ctx.storage.put("meta", { epoch: this.model.epoch, revs: this.model.revs() });
     for (const delta of deltas) {
@@ -563,6 +567,7 @@ export class Audience extends DurableObject {
     if (this.roles) next = Math.min(next, this.roles.nextAt(), this.model.quietUntil(), this.throws.next(Date.now()));
     // Someone on the stage: look for a silent connection every SWEEP_MS (`sweepSilent`).
     if (this.chat && this.roles && !this.roles.ended && this.stageHeld()) next = Math.min(next, Date.now() + SWEEP_MS);
+    if (this.members.failed && !this.roles.ended) next = Math.min(next, Date.now() + MEMBERS_RETRY_MS);
     if (this.islandWords.size || this.members.gone || this.retiring) next = Math.min(next, Date.now() + ISLAND_RETRY_MS);
     if (next === Infinity) return;
     const current = await this.ctx.storage.getAlarm();
@@ -1178,7 +1183,7 @@ export class Audience extends DurableObject {
    * The island room hears this chat's title and counts as they change (room-chat-members.js): one report in flight, at
    * least MEMBERS_GAP_MS apart, a one-shot timer sending a burst's last change, and nothing while they are what it was
    * told. Explicit link changes queue immediately so a quick pause and resume deliver both transitions.
-   * A report that fails is sent again with the next change; the end's zeros are `sendGone`'s.
+   * The alarm or a wake retries a missed report, even in a quiet chat. The end's zeros are `sendGone`'s.
    */
   reportMembers(immediate = false) {
     const M = this.members;
@@ -1190,11 +1195,29 @@ export class Audience extends DurableObject {
     if (wait > 0) { M.timer = setTimeout(() => { M.timer = 0; this.reportMembers(); }, wait); return; }
     M.due = false;
     const report = this.summaryOf(), sig = JSON.stringify(report), id = this.chat.id;
-    if (!immediate && sig === M.sent) { M.failed = false; return; }
+    if (!immediate && !M.failed && sig === M.sent) return;
     M.at = Date.now(); M.busy = true;
-    const queued = M.queue = M.queue.then(() => this.env.ROOM.getByName("island").chatMembers(id, report.title, report.speakers, report.listeners, report.ids, report.people, ...(report.stream ? [report.publisher || null, report.stream] : report.publisher ? [report.publisher] : [])))
-      .then(() => { M.sent = sig; M.failed = false; }, () => { M.failed = true; })
-      .then(() => { if (M.queue === queued) { M.busy = false; if (M.due) this.reportMembers(); } });
+    const queued = M.queue = M.queue.then(async () => {
+      let told = false;
+      try {
+        const reply = await rpcValue(this.env.ROOM.getByName("island").chatMembers(id, report.title, report.speakers,
+          report.listeners, report.ids, report.people, ...(report.stream ? [report.publisher || null, report.stream] : report.publisher ? [report.publisher] : [])));
+        told = reply?.ok === true;
+      } catch { /* the alarm retries the latest state */ }
+      if (told) {
+        M.sent = sig;
+        if (M.failed) {
+          M.failed = false;
+          await this.ctx.storage.delete("membersPending");
+        }
+      } else if (!this.roles.ended) {
+        if (!M.failed) {
+          M.failed = true;
+          await this.ctx.storage.put("membersPending", true);
+        }
+        await this.scheduleAlarm();
+      }
+    }).then(() => { if (M.queue === queued) { M.busy = false; if (M.due) this.reportMembers(); } });
     this.background(M.queue);
   }
 
@@ -1449,7 +1472,7 @@ export class Audience extends DurableObject {
     }
     // Nothing else of an ended chat is kept: its title, host and every account id its roles named go (media cleanup's own
     // bookkeeping stays until it drains). Woken again, the object has no chat and refuses every socket as ended.
-    await this.ctx.storage.delete(["chat", "roles", "meta", "world", "watch", "sourcesSig", "cloudsSig", "copy", "looks", "quiet", "handoffs", "throwSettings", ...(this.islandWords.size ? [] : ["islandWords"])]);
+    await this.ctx.storage.delete(["chat", "roles", "meta", "world", "watch", "sourcesSig", "cloudsSig", "copy", "looks", "quiet", "handoffs", "throwSettings", "membersPending", ...(this.islandWords.size ? [] : ["islandWords"])]);
     await this.scheduleAlarm();
   }
 

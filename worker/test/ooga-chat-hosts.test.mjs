@@ -1761,7 +1761,7 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().stream.linked, true);
   assert.equal(you(app).streamKey, key);
   const linked = await connect(w, chat.id, 2), other = await connect(w, chat.id, 3);
-  let lastStream;
+  let lastStream, acceptReports = true;
   const graphs = [], unavailable = new Set();
   w.env.ROOM = { getByName: name => ({
     streamPartners: async n => {
@@ -1772,7 +1772,11 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
       if (name === "island:4") return [{ id: "gh:7" }, { id: "gh:4", quiet: null }];
       return [{ id: "gh:2", display: "Bea", quiet: null }, { id: "gh:4", display: "Dot", quiet: true }];
     },
-    chatMembers: async (...args) => { lastStream = args[7]; return { ok: true }; }, chatVoice: async () => ({ ok: true }) }) };
+    chatMembers: async (...args) => {
+      if (!acceptReports) throw Error("island away");
+      lastStream = args[7];
+      return { ok: true };
+    }, chatVoice: async () => ({ ok: true }) }) };
   const manage = (fields = {}, p = app) => ask(p, { type: "streamLinks", key, ...fields });
   assert.equal(you(other).streamKey, undefined);
   assert.equal((await manage({}, other)).error.code, "not_host");
@@ -1886,5 +1890,22 @@ test("gameplay reserves the last seat once, releases failed peers and pauses wit
   assert.equal(a.summaryOf().stream.host, "gh:2");
   assert.equal(a.summaryOf().stream.linked, true, "a successor never inherits Pause all");
   assert.deepEqual(a.summaryOf().stream.removed, ["gh:4"], "chat moderation survives a handover");
-  assert.ok((await call(successor, "stop")).ok);
+  // An idle chat can hibernate between a failed pause report and the next alarm.
+  const manageNext = on => manage({ key: a.summaryOf().stream.key, id: "all", on }, successor);
+  assert.ok((await manageNext(true)).ok);
+  await w.settle();
+  assert.equal(lastStream.linked, true);
+  acceptReports = false;
+  assert.ok((await manageNext(false)).ok);
+  await w.settle();
+  assert.equal(lastStream.linked, true, "the island missed the pause");
+  assert.equal(await a.ctx.storage.get("membersPending"), true);
+  assert.ok(a.ctx.alarm && a.ctx.alarm < now + SWEEP_MS, "retry before the normal silence check");
+  acceptReports = true;
+  const woke = new Audience(a.ctx, w.env);
+  await w.settle();
+  assert.equal(lastStream.linked, false, "wake delivers the pause without a new roster change");
+  assert.equal(lastStream.key, a.summaryOf().stream.key);
+  assert.equal(await a.ctx.storage.get("membersPending"), undefined);
+  assert.ok((await woke.gameplay.request(woke.model.conns.get(successor.connId), { action: "stop" })).ok);
 });
