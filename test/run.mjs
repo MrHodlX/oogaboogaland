@@ -52861,7 +52861,7 @@ scene("hub", { label: "sphere keypad", query: "solo=1&character=portlandhodl&vie
 } }] });
 // One of each kind: a retro screen, one with a third stat, a machine with a meter, and one played low on its floor.
 scene("hub", { label: "pet paw phone", query: "character=Bitcoin-Bill&hubcache=keep&pos=0", opts: PHONE_SIZE, steps: [petPawKept] });
-const hockeyOwnEnd = { name: "hockey own end", why: "regression: on an upright phone the hint and the Smash! button lay over the player's own goal and mallet", run: async (b) => {
+const hockeyOwnEnd = { name: "hockey own end", why: "regression: on an upright phone the hint, the smash meter and the Smash! button lay over the player's own goal and mallet", run: async (b) => {
   if (await b.evaluate("!document.querySelector('[data-intro]:not([hidden])')") === false) await b.key("Enter");
   await b.evaluate("window.__ooga.advance(3.5, 1 / 60)");
   const read = [], bad = [];
@@ -52875,17 +52875,19 @@ const hockeyOwnEnd = { name: "hockey own end", why: "regression: on an upright p
       const table = W.TABLES.reduce((a, t) => Math.abs(at(t, 0, 0)[0] - innerWidth / 2) < Math.abs(at(a, 0, 0)[0] - innerWidth / 2) ? t : a);
       const near = at(table, 0, H.w / 2), far = at(table, 0, -H.w / 2), left = at(table, -W.MALLET_X, H.w / 2), right = at(table, W.MALLET_X, H.w / 2);
       const box = (id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return e.hidden || !r.width ? null : [r.left, r.top, r.right, r.bottom].map(Math.round); };
-      return { phase: __ooga.carnival.phase, near: near[1], far: far[1], left: left[0], right: right[0], over: { act: box("carnival-act"), coach: box("carnival-coach"), menu: box("rail-menu") } };
+      // The smash meter shows only as the puck comes in.
+      const m = document.getElementById("carnival-meter"), was = m.hidden; m.hidden = false; const meter = box("carnival-meter"); m.hidden = was;
+      return { phase: __ooga.carnival.phase, near: near[1], far: far[1], left: left[0], right: right[0], over: { act: box("carnival-act"), coach: box("carnival-coach"), meter, menu: box("rail-menu") } };
     })()`);
-    read.push(`${w}x${h} table ${r.left}-${r.right} by ${r.far}-${r.near} act ${r.over.act} coach ${r.over.coach}`);
-    if (r.phase !== "play" || !r.over.act || r.near - r.far < 100) bad.push(`${w}x${h} not in play`);
+    read.push(`${w}x${h} table ${r.left}-${r.right} by ${r.far}-${r.near} act ${r.over.act} coach ${r.over.coach} meter ${r.over.meter}`);
+    if (r.phase !== "play" || !r.over.act || !r.over.meter || r.near - r.far < 100) bad.push(`${w}x${h} not in play`);
     if (r.far < 0 || r.near > h) bad.push(`${w}x${h} table off screen`);
     // The player's own third: from the goal line up past the mallet's reach on guard.
     const third = r.near - (r.near - r.far) / 3;
     for (const [n, o] of Object.entries(r.over)) if (o && o[0] < r.right && o[2] > r.left && o[1] < r.near && o[3] > third) bad.push(`${w}x${h} ${n} over the player's end`);
   }
   await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  record("hockey phone: the hint and the Smash! button keep off the player's own goal and mallet, upright and sideways", bad.length === 0, `${bad.join("; ")} | ${read.join(" | ")}`);
+  record("hockey phone: the hint, the smash meter and the Smash! button keep off the player's own goal and mallet, upright and sideways", bad.length === 0, `${bad.join("; ")} | ${read.join(" | ")}`);
 } };
 for (const kind of ["invaders", "pong", "pinball", "claw"]) scene(kind, { label: `${kind} phone`, opts: PHONE_SIZE, steps: [carnivalPhone(kind)] });
 scene("hockey", { label: "hockey phone", opts: PHONE_SIZE, steps: [hockeyOwnEnd] });
