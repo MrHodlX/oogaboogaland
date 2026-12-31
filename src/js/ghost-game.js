@@ -1104,7 +1104,7 @@
         row.name = nameOf(q.id); row.foes = q.foes; row.points = q.kills;
         if (n < 3) { const top = PODIUM_ROWS[n]; top.cave = caveOf(q.id); top.name = row.name; top.points = q.kills; }
       }
-      hud.results(`${S.kills} ghosts busted`, PODIUM_ROWS, RESULT_ROWS, n);
+      hud.results(`${S.kills} points`, PODIUM_ROWS, RESULT_ROWS, n);
     };
 
     // ---------- the hunters' lanterns ----------
