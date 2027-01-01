@@ -53384,6 +53384,26 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
   }
   record("touch release: after losing the look thumb's pointer end or the entire lift, each fresh one-finger drag turns without zoom",
     fresh.every(row => Math.abs(row.turn) > 0.05 && Math.abs(row.zoom) < 0.01), JSON.stringify(fresh));
+  // A lost button lift used to block every later drag from a button. Keep the walking thumb down across both presses.
+  const button = { x: at.act.x, y: at.act.y, id: 3 }, slide = { ...button, x: button.x - 48 }, renewed = [];
+  for (const loss of ["pointer", "all"]) {
+    await begin();
+    try {
+      await touch("touchStart", [push(), button]);
+      await touch("touchMove", [push(), slide]);
+      await drop(loss); await touch("touchEnd", [slide]); await undrop();
+      const [yaw, dist] = await camera();
+      await touch("touchStart", [push(), button]);
+      await touch("touchMove", [push(), slide]);
+      await b.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
+      const [y, d] = await camera();
+      await touch("touchEnd", [slide]);
+      const walking = await walk(), clear = await b.evaluate('!document.querySelector("#act[data-pressed], #look-mark[data-on]")');
+      renewed.push({ loss, turn: y - yaw, zoom: d - dist, walking: walking.live, clear });
+    } finally { await undrop(); await lift(); }
+  }
+  record("touch release: while still walking, a fresh drag from JUMP turns after a missed lift and lets go independently",
+    renewed.every(row => Math.abs(row.turn) > 0.05 && Math.abs(row.zoom) < 0.01 && row.walking && row.clear), JSON.stringify(renewed));
   const stopped = (w) => w.d < 0.02 && !w.live;
   record("touch release: the move stick lets go on a slide onto the toolbar and a cancel, lost capture, blur, a hidden page, pagehide, a lift whose pointer end never arrives, and, when no end of the lift arrives at all, on the next press of the stick",
     at.move.shown && at.look.shown && rows.length === 7 && rows.every(r => r.walking.d > 0.3 && r.walking.live && stopped(r.after)) && unheard.d > 0.3 && unheard.live, JSON.stringify({ rows, unheard }));

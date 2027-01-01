@@ -30,13 +30,20 @@
   // On a fresh touch, a primary finger starts a new sequence. With another thumb still down, a native pointer
   // we captured must still belong to us. Generated events have no browser capture.
   const staleTouch = (el, id, e) => e.isPrimary || id === e.pointerId || e.isTrusted && !el.hasPointerCapture(id);
+  // A touch keeps its original target as it slides. Another thumb lifting must leave a held action alone.
+  // When even touchend went missing, the next press tells us whether the old pointer still owns the button.
+  const lostButtonTouch = (button, id, e) => {
+    if (e.type === "pointerdown") return e.pointerType === "touch" && staleTouch(button, id, e);
+    for (let i = 0; i < e.touches.length; i++) if (button.contains(e.touches[i].target)) return false;
+    return true;
+  };
   // iOS Safari takes a press this near the screen's side for its own swipe back.
   const EDGE_PX = 32;
   // A looking thumb pushed on to this near the screen's side has no room left, so the view goes on turning that way, at
   // full speed `TURN_FULL` farther out.
   const TURN_PX = 44, TURN_FULL = 28;
   const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
-  const THUMB_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
+  const THUMB_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture"];
   // How long after a press's pointer lifts its own click may still arrive (a phone sends it a beat later).
   const CLICK_GRACE = 1000;
   const SHIFT_KEYS = ["ShiftLeft", "ShiftRight", "Shift"];
@@ -179,8 +186,14 @@
     const onHidden = () => {
       if (document.visibilityState === "hidden") release();
     };
+    // A corner press can miss its touch identifier if touchstart came first. A fresh primary finger anywhere
+    // (even on JUMP) starts a new sequence and cannot still be walking with the old one.
+    const onFreshTouch = (e) => {
+      if (press.view && e.pointerType === "touch" && e.isPrimary) release();
+    };
     const listen = (on) => {
       const method = on ? "addEventListener" : "removeEventListener";
+      if (soft) window[method]("pointerdown", onFreshTouch, true);
       el[method]("pointerdown", onDown);
       el[method]("pointermove", onMove);
       el[method]("pointerup", onUp);
@@ -456,15 +469,23 @@
     // Their pressed look is set here, since a touch does not reliably match `:active`. A touch's later events keep the
     // button it began on as their target; one whose end went missing (`joystick`) lets go with the page's focus.
     // A thumb that drags from one turns the view as well (`onDrag`), the button still held.
-    const drag = { id: null, x: 0, y: 0, on: false };
+    const drag = { pointerId: null, button: null, x: 0, y: 0, on: false };
     const endDrag = () => {
       if (drag.on) markLook();
-      drag.id = null;
+      if (drag.button) {
+        drag.button.removeAttribute("data-pressed");
+        if (drag.button === boost && drag.pointerId === boostPointer) onBoostUp(drag);
+      }
+      drag.pointerId = drag.button = null;
       drag.on = false;
+    };
+    const checkThumbs = (e) => {
+      if (drag.button && (e.type === "touchend" || e.type === "touchcancel") && lostButtonTouch(drag.button, drag.pointerId, e)) endDrag();
+      checkLook(e);
     };
     const pressThumb = (e) => {
       if (e.type === "pointermove") {
-        if (e.pointerId !== drag.id) return;
+        if (e.pointerType !== "touch" || e.pointerId !== drag.pointerId) return;
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (!drag.on && Math.hypot(dx, dy) <= TAP_PX) return;
         drag.on = true;
@@ -472,10 +493,14 @@
         onDrag(e, dx, dy);
         return;
       }
+      if (e.type === "pointerdown" && drag.button && lostButtonTouch(drag.button, drag.pointerId, e)) endDrag();
       const button = e.target instanceof Element && e.target.closest(".act");
       if (button) button.toggleAttribute("data-pressed", e.type === "pointerdown");
-      if (e.type !== "pointerdown") { if (e.pointerId === drag.id) endDrag(); }
-      else if (button && onDrag && drag.id === null && e.pointerType === "touch") { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; }
+      if (e.pointerType !== "touch") return;
+      if (e.type !== "pointerdown") { if (e.pointerId === drag.pointerId) endDrag(); }
+      else if (button && onDrag && !drag.button) {
+        drag.pointerId = e.pointerId; drag.button = button; drag.x = e.clientX; drag.y = e.clientY;
+      }
     };
     const releaseThumbs = () => { endDrag(); if (floating === moveStick) markLook(); for (const button of document.querySelectorAll(".act[data-pressed]")) button.removeAttribute("data-pressed"); };
     // On the view and the stick that swipe stays the thumb's. Pointer events still come, so a tap there still taps.
@@ -489,7 +514,7 @@
       const method = on ? "addEventListener" : "removeEventListener";
       for (const type of THUMB_EVENTS) window[method](type, pressThumb, true);
       for (const el of [document.getElementById("scene"), move]) if (el) el[method]("touchstart", keepEdge, { passive: false });
-      for (const type of TOUCH_EVENTS) window[method](type, checkLook, { capture: true, passive: true });
+      for (const type of TOUCH_EVENTS) window[method](type, checkThumbs, { capture: true, passive: true });
       window[method]("blur", releaseThumbs);
       window[method]("pagehide", releaseThumbs);
       document[method]("visibilitychange", releaseThumbs);
@@ -592,5 +617,5 @@
   };
   // A prompt written for the keyboard, with "Space" named as the controller's button when the pad was last used.
   const words = (text) => usingPad() && text.includes("Space") ? text.replace(/\bSpace\b/g, label("act")) : text;
-  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, markLook };
+  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, lostButtonTouch, markLook };
 })();
