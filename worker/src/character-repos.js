@@ -1192,7 +1192,7 @@ const handleRepo = async (request, env, url) => {
   const custom = room && CAST.get(castHandleOf(player.login)?.toLowerCase())?.custom_character === true;
   if (room && request.method === "GET") {
     const account = await roomAccount(env.DB, player.id, custom);
-    if (editing(env) && account.home) account.library = await ownerLayouts(env.DB, player.id, personalArt(env) && url.searchParams.get("art") === "1");
+    if (editing(env) && account.home) account.library = await ownerLayouts(env.DB, player.id, personalArt(env) && url.searchParams.get("art") === "1", env);
     return json(account);
   }
   if (!room && url.pathname !== "/api/characters/repo/sync" && url.pathname !== "/api/characters/repo/save") return json({ error: "not found" }, 404);

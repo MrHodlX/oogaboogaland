@@ -432,15 +432,19 @@
       const occupied = item => own?.group?.interiors?.occupied?.(item) ||
         item === "bed" && !!(mattress?.sleeper || upper?.sleeper);
       const write = async data => {
+        const version = data.operation === "saveVersion" || data.operation === "removeVersion";
         if (!active || !editor || user !== BL.net.state.me?.login || key !== own?.key ||
-            profile && (!profile.current() || data.operation !== "select")) throw new Error("Room unavailable");
+            profile && (!profile.current() || data.operation !== "select" && !version)) throw new Error("Room unavailable");
         if (data.item && occupied(data.item) || data.changes && Object.keys(data.changes).some(occupied))
           throw new Error("Item occupied");
-        const reply = await fetch("/api/characters/repo/room", { method: "PUT", signal: AbortSignal.timeout(10000),
-          headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+        const path = "/api/characters/repo/room";
+        const headers = { "content-type": "application/json" };
+        if (version) headers["x-obl-player"] = String(BL.net.state.me.id);
+        const reply = await fetch(version ? "/api/me/designs" : path, { method: version ? "POST" : "PUT",
+          signal: AbortSignal.timeout(10000), headers, body: JSON.stringify(version ? data.copy : data) });
         if (!reply.ok) throw new Error("Room changed");
-        const { library } = await reply.json();
-        if (!active || user !== BL.net.state.me?.login || key !== own?.key) throw new Error("Room changed");
+        const { library } = version ? await read(path + "?art=1") : await reply.json();
+        if (!active || user !== BL.net.state.me?.login || key !== own?.key || library?.room !== key) throw new Error("Room changed");
         if (profile?.current()) profile.saved(library);
         window.dispatchEvent(new Event("bedroom-update"));
         refresh();

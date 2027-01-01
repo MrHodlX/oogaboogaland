@@ -413,6 +413,43 @@ rehearse migration 0062 on staging and verify account deletion, withdrawal
 and old readers. For rollback disable the route and retain the additive tables.
 No public reader or configuration change ships with this pilot.
 
+## Saved room versions
+
+This separate pilot is off. Use disposable fixtures with the [private design
+library](#private-design-library), the [personal art pilot](personal-room-format.md)
+and `OOGA_PLUS_ROOMS=1`. Keep real accounts on the existing room rules until
+the transition is approved. No third filename or repository write is needed.
+
+1. In **My Room**, preview either linked interior and confirm **Save version**.
+   This imports the validated bytes privately. A matching file appears once.
+2. Publish a different design at the same path. Open **My Room** again to
+   compare the linked edition and the saved one, identified by its short digest.
+   Preview leaves the public room and everyone in it alone.
+3. Choose **Use layout** and confirm. The room authority rechecks the current
+   owner, door, repository, moderation decisions, versions and room allowance.
+   An eligible member or Team account can switch among three custom choices.
+   A free fixture has one. An active choice takes priority, then a saved primary.
+   Home and protected originals stay outside the allowance. An unavailable
+   membership check cannot authorize a new custom selection.
+4. A successful switch ends old seats and media and returns occupants to the
+   hall. Failed checks leave the last valid layout in place. Refresh a stale tab.
+   A private primary by itself never changes the public room.
+
+The Worker rechecks the saved bytes and the portable publication envelope,
+including the shortest entrance, the walking path, seats and the pet spot.
+Furniture placements use the destination door. Only a linked file in the
+current repository can supply an earlier edition. The active edition occupies
+that file's physical slot, keeping the latest validated file behind it for
+switching back. Later pushes update the linked choice. Removing the reference
+withdraws the artwork. Removing a private version leaves its displayed copy
+until the owner switches away. Visitors receive only the active publication
+through the existing visibility and moderation checks.
+
+Exercise both clients and a move before enabling this separately. For rollback
+switch saved editions back to Home or a linked file before disabling the pilot.
+Refresh open editors. Older clients can still read the selected artwork, but
+need the matching release to manage saved versions. Leave migration 0062 in place.
+
 ## Transition and checks
 
 Keep [Home and both room files](personal-room-format.md) and the

@@ -61,10 +61,10 @@ const roomInventory = (library, id) => {
   let copy = 0, selected = null;
   for (const [index, slot] of (library?.slots || []).entries()) {
     const original = slot.base.builtIn;
-    const source = original ? "protected" : slot.repository === "" ? "home" :
+    const source = original ? "protected" : slot.repository === "" ? "home" : slot.linked !== undefined ? "saved" :
       slot.base.interior ? "art" : slot.repository ? "preset" : "private";
     const key = source === "art" ? slot.file || ART_FILES[0] : source === "private" ? ++copy :
-      original || slot.repository;
+      source === "saved" ? slot.linked + "/" + slot.base.interior : original || slot.repository;
     const room = { id: key ? source + "/" + key : source, source, name: slot.name };
     if (slot.base.interior && !slot.art) room.unavailable = true;
     rooms.push(room);
@@ -133,7 +133,7 @@ export const creationInventory = async (env, session, cast = CAST, inputs = null
       ...companions(body, original, current?.pets && JSON.parse(current.pets), equipment.wardrobe?.pet) });
   }
   const library = editing(env) && owner.claim != null ?
-    await ownerLayouts(db, id, personalArt(env)) : null;
+    await ownerLayouts(db, id, personalArt(env), env, !!inputs) : null;
   // Studio lists the owner's wardrobe independently of whether their
   // published body can be displayed. A held model must not erase presets.
   const outfits = results.some(r => handles.has(r.subject.toLowerCase())) ? await wardrobe(owner.outfits, inputs) : [];

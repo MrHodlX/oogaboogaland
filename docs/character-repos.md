@@ -1415,7 +1415,9 @@ enabled, either or both variations can reference separate validated artwork
 files. Existing single-file designs keep working. Publish the files together
 in your own Ooga repo and select one in **My Room**. Only the active design
 appears in the room feed. Updates need no upstream pull request. Check the
-Worker supports the second file before adding it. The following rules describe the standard preset variations.
+Worker supports the second file before adding it. The disabled [saved version
+pilot](ooga-plus.md#saved-room-versions) keeps both paths and can also show an
+earlier edition of either file. The following rules describe the standard preset variations.
 
 With the editor enabled, a format 1 preset can add a `layouts` array of
 up to two named variations in the same 2 KiB file. Each entry supplies a

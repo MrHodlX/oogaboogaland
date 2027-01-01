@@ -69,7 +69,7 @@ anthropic = class { constructor() { throw new Error("Unexpected Claude call"); }
     "clientIp", "allowed", "sessionToken", "getSessionFromRequest", "getSessionForRemoval", "readBody", "retiredCharacterAsset", "serviceSession", "asPlayer", "asWatcher"]);
   Object.assign(http, socketRoutes, worldHomes);
   const app = load("character-app", {}, ["appConfigured", "appJwt", "appRead", "branchOf", "installUrl", "readFile", "repositoryToken", "writeFile"]);
-  const repos = load("character-repos", { ...revisions, ...http, ...app, excludedContributor, ...manifest, ...outfits, ...mainRoom, ...bedroomLayouts, personalArt, mediaDesk, pilot,
+  const repos = load("character-repos", { ...revisions, ...http, ...app, excludedContributor, ...manifest, ...outfits, ...mainRoom, ...bedroomLayouts, bedroomHost, personalArt, mediaDesk, pilot,
     screenHosting, screenStudy, ...joining, CAST_ROWS: cast }, ["handleCharacterRepos", "characterReposEnabled", "syncOnVisit", "dropRenamed", "dropFiles", "dropUnnamed", "publishedDigests", "forgetFiles", "invalidateFiles", "announce", "withdrawAll", "withdrawalStatements", "previewRepositoryCharacter"]);
   const auth = load("auth", { ...cookies, ...crypto, ...db, ...http, ...joining, ...repos, revokeChats, fetch: fetcher }, ["handleAuth"]);
   const moderation = load("character-moderation", { ...revisions, ...mainRoom, ...http, ...db, ...repos, ...joining, teamMember, revokeChats, CAST_ROWS: cast }, ["canBan", "handleCharacterModeration", "pruneCharacterReports"]);

@@ -1,11 +1,12 @@
 // One account's private copies. Only the Worker chooses source bytes and limits.
 // A primary is a preference. No visitor, publication or equip path reads it.
 import { allowed, fromSite, getSessionFromRequest, json, readBody } from "./http.js";
-import { randomToken, sha256Hex } from "./crypto.js";
+import { randomToken } from "./crypto.js";
+import { designConfig, readCopy } from "./ooga-design-storage.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
 import { designSources, validModel } from "./ooga-design-sources.js";
 
-const PART = 256 * 1024, MAX_BYTES = 16 * 1024 * 1024;
+const PART = 256 * 1024;
 const changed = () => json({ error: "refresh library" }, 409);
 const unavailable = () => json({ error: "unavailable" }, 503);
 const invalid = () => json({ error: "invalid choice" }, 400);
@@ -56,22 +57,6 @@ const save = async (db, args, stamp, action, item, replace, bytes) => {
   }
   const [commit] = await db.batch(batch);
   return commit.meta.changes === 1 ? json({ version, id: item.id }) : changed();
-};
-
-const readCopy = async (db, owner, item) => {
-  const { results } = await db.prepare(`SELECT part, data FROM ooga_design_parts
-    WHERE player_id = ? AND design = ? ORDER BY part`).bind(owner, item.id).all();
-  const bytes = new Uint8Array(item.bytes);
-  let offset = 0;
-  for (const [i, row] of results.entries()) {
-    const part = new Uint8Array(row.data);
-    if (i !== row.part || part.length > bytes.length - offset) return null;
-    bytes.set(part, offset);
-    offset += part.length;
-  }
-  if (offset !== bytes.length) return null;
-  const text = new TextDecoder().decode(bytes);
-  return await sha256Hex(text) === item.digest ? text : null;
 };
 
 const command = async request => {
@@ -156,10 +141,8 @@ const library = async (env, found, op, config) => {
 };
 
 export const handleDesigns = async (request, env, url) => {
-  const config = env.DESIGN_LIBRARY;
-  if (env.OOGA_PLUS_LIBRARY !== "1" || env.CHARACTER_REPOS !== "1" || !env.DB || config?.version !== 1 ||
-      !Number.isSafeInteger(config.bytes) || config.bytes < 1 || config.bytes > MAX_BYTES)
-    return json({ error: "not found" }, 404);
+  const config = designConfig(env);
+  if (!config) return json({ error: "not found" }, 404);
   if (request.method !== "GET" && request.method !== "POST")
     return json({ error: "method not allowed" }, 405, { allow: "GET, POST" });
   if (url.search || !fromSite(request, env.SITE_ORIGIN)) return json({ error: "forbidden" }, 403);

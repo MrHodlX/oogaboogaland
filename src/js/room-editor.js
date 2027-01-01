@@ -198,6 +198,9 @@
       '<button>Restore repository layout</button><button>Delete layout</button></div>' +
       '<output role="status"></output><nav><button>Cancel</button><button class="room-apply">Confirm</button></nav></section></article>';
     const [manage, close, undo, redo, reset, rename, duplicate, restore, remove, cancel, confirm] = dialog.querySelectorAll("header button, section button");
+    const version = document.createElement("button");
+    version.hidden = true;
+    dialog.querySelector("output").before(version);
     const [left, right, pan, out, percent, into, resetView] = dialog.querySelector(".room-camera").children;
     const [layouts, furniture] = dialog.querySelectorAll("select"), [snap, name] = dialog.querySelectorAll("section input");
     const slice = dialog.querySelector(".room-slice"), sliceHeight = slice.querySelector("input"), sliceValue = slice.querySelector(".room-slice-value");
@@ -491,7 +494,7 @@
       const reason = !discarding && (dirty ? problem() :
         reviewing && obstruction(id, draft, row.layout, row.placements, room.roomKey));
       items.hidden = !editing;
-      details.hidden = !managing || !!state.retained;
+      details.hidden = !managing || !!state.retained || state.slots[index].linked !== undefined;
       close.disabled = locked;
       manage.hidden = profile || !!state.retained || reviewing || !id && !builtIn(row) && active() && !action;
       heading.textContent = profile ? "Saved layouts" : managing ? "Manage layouts" : "Arrange room";
@@ -509,11 +512,15 @@
       reset.disabled = locked || discarding || !id || same(draft, initial(id));
       snap.disabled = locked || discarding;
       for (const button of [name, rename, duplicate, remove, restore]) button.disabled = busy || !!action;
-      duplicate.disabled ||= state.slots.length >= 3;
+      duplicate.disabled ||= (state.slotCount ?? state.slots.length) >= 3;
       rename.disabled ||= name.value.trim() === state.slots[index].name;
       const slot = state.slots[index], fixed = !!slot.base.builtIn;
       duplicate.hidden = fixed || !!slot.base.interior;
-      remove.hidden = active() || fixed || (state.denOwner || state.original) && slot.repository === "";
+      remove.hidden = active() || fixed || (state.denOwner || state.original || state.stored !== undefined) && slot.repository === "" ||
+        state.slots[state.active]?.linked === index;
+      version.hidden = !profile || !slot.savedId && (!slot.receipt || !slot.art);
+      version.disabled = locked || !!action;
+      version.textContent = slot.savedId ? "Remove saved version" : "Save version";
       restore.hidden = !active() || fixed || !!slot.base.interior;
       confirm.parentNode.hidden = !action && !editing && active();
       cancel.textContent = discarding ? "Keep editing" : "Cancel";
@@ -521,15 +528,17 @@
       confirm.textContent = discarding ? "Discard changes" : action || reviewing ? "Confirm" : editing ? "Save layout" : "Use layout";
       cancel.disabled = locked || !dirty && !action && active();
       const repair = profile && state.conflict?.index === index;
-      confirm.disabled = locked || (!!slot.base.interior && !slot.art && !action) || repair || !!reason || editing && !dirty || !action && !editing && active();
+      const selecting = !action && !editing && !active() || action === "select";
+      confirm.disabled = locked || selecting && (slot.locked || !!slot.base.interior && !slot.art) || repair || !!reason || editing && !dirty || !action && !editing && active();
       note.textContent = busy ? "Saving…" : discarding ? "Discard all unsaved furniture changes?" : reason || message || (repair ? "Visit your room to review this update." :
+        !action && !active() && slot.locked ? "Preview only · This layout is outside your current room allowance." :
         profile && active() ? "Active layout · Drag to look around." :
         managing && state.original && !state.slots.some(s => s.base.builtIn === state.original.kind) ? "Free a slot to add " + state.original.name + "." :
         reviewing && state.conflict.relocation ? "Position clear · Saves this layout only." :
         reviewing ? "Adjust the item to accept the update." :
         dirty ? changed.length + (changed.length === 1 ? " unsaved item" : " unsaved items") +
           (selectedTaken ? " · Selected item is occupied" : " · Private preview") :
-        selectedTaken ? "This item is occupied" : !active() ? "Preview only · Your room is unchanged." : managing ? state.slots.length + " of 3 layouts" :
+        selectedTaken ? "This item is occupied" : !active() ? "Preview only · Your room is unchanged." : managing && state.stored === undefined ? state.slots.length + " of 3 layouts" :
         builtIn(row) || row.layout.interior ? "Fixed furnishings · Drag to look around." : "Position clear");
       note.classList.toggle("blocked", !!reason || discarding || selectedTaken);
       redraw();
@@ -573,7 +582,10 @@
       // Keep a single placement compatible with pages and Workers on either
       // side of a rollout. Never split a multi-piece save into writes.
       const single = arranging && changed.length === 1;
-      const data = single ? { item: changed[0], ...changes[changed[0]] } : arranging ? { changes } :
+      const slot = state.slots[index];
+      const data = operation === "saveVersion" ? { copy: { action: "import", source: slot.receipt, version: state.stored } } :
+        operation === "removeVersion" ? { copy: { action: "delete", id: slot.savedId, version: state.stored } } :
+        single ? { item: changed[0], ...changes[changed[0]] } : arranging ? { changes } :
         operation === "resolve" ? { item: id, position: draft } : { name: name.value.trim() };
       busy = true; refresh();
       try {
@@ -597,7 +609,7 @@
         refresh("Layout saved");
       } else {
         if (["restore", "resolve", "select"].includes(operation)) resetHistory();
-        show(operation === "duplicate" ? state.slots.length - 1 : operation === "rename" ? index :
+        show(operation === "duplicate" ? (state.slotCount ?? state.slots.length) - 1 : operation === "rename" || operation === "saveVersion" ? index :
           operation === "resolve" ? state.conflict?.index ?? index : state.active,
           "Saved", managing && operation !== "select");
       }
@@ -616,6 +628,9 @@
     rename.onclick = () => submit("rename");
     duplicate.onclick = () => submit("duplicate");
     remove.onclick = () => ask("delete", "Delete " + state.slots[index].name + "?");
+    version.onclick = () => state.slots[index].savedId ?
+      ask("removeVersion", "Remove this private version? The displayed room stays as it is.") :
+      ask("saveVersion", "Keep a private version to use after this file changes?");
     restore.onclick = () => {
       const slot = state.slots[index];
       row = { owner, laptop, layout: slot.repository ? slot.pending?.base || slot.base : state.source, placements: {}, builtIn: state.builtIn };
@@ -859,7 +874,8 @@
       // held art even from a closed slot while preserving an unsaved edit.
       for (const slot of state.slots) if (slot.base.interior)
         slot.art = next.slots.find(s => s.base.interior === slot.base.interior)?.art;
-      if (state.version === next.version && !!row.art === !!state.slots[index].art) return;
+      if (state.version === next.version && !!row.art === !!state.slots[index].art &&
+          !state.slots.some((slot, i) => slot.locked !== next.slots[i]?.locked)) return;
       const revoked = row.art && !state.slots[index].art;
       if (!revoked && (action || changed.length || managing ||
           items.contains(document.activeElement))) return;

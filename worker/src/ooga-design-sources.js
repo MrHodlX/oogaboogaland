@@ -4,6 +4,7 @@ import { creationInventory } from "./ooga-plus-inventory.js";
 import { revisionOf } from "./appearance-revisions.js";
 import { parseDesigns } from "./bedroom-layouts.js";
 import { sha256Hex } from "./crypto.js";
+import { sourceKey } from "./ooga-design-storage.js";
 import { checkCharacter } from "./character-repos.js";
 import { openJoining } from "./open-joining.js";
 import "../../src/js/room-data.js";
@@ -28,7 +29,7 @@ export const designSources = async (env, found) => {
   if (!repository) return { sources, repository };
   const add = async (kind, source, name, text, revision = null, digest = null) => {
     digest ||= await sha256Hex(text);
-    const key = await sha256Hex(JSON.stringify([repository, kind, source, name, digest, revision]));
+    const key = await sourceKey(repository, kind, source, name, digest, revision);
     sources.push({ key, kind, source, name, text, revision, digest });
   };
   for (const body of inventory.bodies) {
