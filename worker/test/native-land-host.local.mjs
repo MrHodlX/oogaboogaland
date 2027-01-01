@@ -2,7 +2,7 @@
 // which the dependency-free CI lane omits. Only this loopback Core invents players.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,10 +12,11 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { digest } from "../../scripts/land-package.mjs";
 import { prepare } from "../../scripts/native-land-host.mjs";
-import { planDesk } from "../../scripts/native-land-plan.mjs";
+import { pageVersion, planDesk } from "../../scripts/native-land-plan.mjs";
 import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { lands } from "../src/native/gateway.js";
+import { gamePageMatches } from "../src/native/page.js";
 import { message, roundTrip } from "./native-land-compatibility.mjs";
 import { moveSaves } from "./native-land-transfer.mjs";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
@@ -196,6 +197,49 @@ function checkClient(game, peer) {
   assert.deepEqual(desk.status(), first);
 }
 
+// The operator, the frozen directory and the browser bridge must agree.
+// Even a valid binding for the other land cannot fill a missing setting.
+function checkSettings(tmp, { land, old, plans }, peer) {
+  const path = join(old.directory, "core.json"), bytes = readFileSync(path);
+  const { key, name } = lands[land], page = key + "_PAGE";
+  const args = ["scripts/native-land-plan.mjs", "settings", land, tmp, old.id];
+  const settings = JSON.parse(execFileSync(process.execPath, args, { cwd: root }));
+  assert.deepEqual(settings, JSON.parse(bytes));
+  assert.deepEqual(plans.pair(old.id).settings, settings);
+  const { binding, pin } = settings;
+  assert.equal(binding.name, key + "_GAMES");
+  assert.equal(binding.script_name, json(join(old.directory, "wrangler.json")).name);
+  const accepts = (pins, id) => gamePageMatches(pins, name,
+    new URL("https://example.test/game?gameVersion=" + pageVersion(land, id)));
+  assert.ok(accepts(pin, old.id));
+  const other = peer.plans.settings(peer.old.id);
+  const template = { binding, pin: { [key + "_RELEASE"]: old.release } };
+  const encode = value => JSON.stringify(value, null, 2) + "\n";
+  for (const changed of [template, { binding: other.binding, pin }, { binding, pin: { [page]: pin[page] } },
+    { binding, pin: { ...pin, [page]: other.pin[lands[peer.land].key + "_PAGE"] } }]) {
+    writeFileSync(path, encode(changed));
+    assert.throws(() => plans.settings(old.id), /Changed Worker plan/);
+    assert.throws(() => plans.pair(old.id), /Changed Worker plan/);
+  }
+  writeFileSync(path, bytes);
+
+  // A retained v2 plan contains only the Worker binding. Its derived label
+  // belongs to the old receipt, even though the game bytes are identical.
+  const receipt = encode({ ...json(join(old.directory, "receipt.json")), api: 2 });
+  const id = digest(receipt), dir = join(tmp, land + "-plan-" + id);
+  cpSync(old.directory, dir, { recursive: true });
+  writeFileSync(join(dir, "receipt.json"), receipt);
+  writeFileSync(join(dir, "core.json"), encode(template));
+  const legacy = plans.settings(id);
+  assert.ok(accepts(legacy.pin, id));
+  assert.equal(accepts(legacy.pin, old.id), false);
+  assert.deepEqual(plans.pair(id).settings, legacy);
+  assert.deepEqual(json(join(dir, "core.json")), template);
+  writeFileSync(path, encode(legacy));
+  assert.throws(() => plans.verify(old.id), /Changed Worker plan/);
+  writeFileSync(path, bytes);
+}
+
 function rollback(tmp, game, current) {
   const { land, desk, plans, first, old } = game;
   assert.throws(() => plans.rollback(old.id, first.revision), /matching rollback/);
@@ -228,7 +272,11 @@ test("contract: independent game admissions, emergency stops, retained releases 
   assert.throws(() => prepare("dsb", join(tmp, "incompatible"), 2, tmp), /changed native gateway/);
   const core = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const selections = Object.keys(lands).map(land => selection(tmp, land, core));
-  for (const game of selections) checkClient(game, selections.find(other => other !== game));
+  for (const game of selections) {
+    const peer = selections.find(other => other !== game);
+    checkClient(game, peer);
+    checkSettings(tmp, game, peer);
+  }
   const initial = selections.map(({ plans, old }) => plans.verify(old.id));
   let lab = await start(tmp, initial);
   try {
@@ -271,6 +319,7 @@ test("contract: independent game admissions, emergency stops, retained releases 
     const selected = desk.select(staged.id);
     assert.throws(() => plans.verify(old.id), /Stale release/);
     assert.throws(() => plans.browser(old.id), /Stale release/);
+    assert.throws(() => plans.settings(old.id), /Stale release/);
     assert.throws(() => plans.prepare(peer.old.source, core), /Stale release/);
     const update = plans.prepare(selected.active, core, 3);
     assert.notEqual(update.release, old.release);

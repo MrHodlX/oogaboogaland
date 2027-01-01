@@ -14,12 +14,19 @@ import { lands } from "../worker/src/native/gateway.js";
 import { previewResponse } from "./preview-response.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+// Use the Worker site's normal asset split for the surrounding OBL page.
+// Each selected scene still brings the media embedded in its reviewed plan.
+export function buildPreviewSite(site) {
+  execFileSync(process.execPath, ["scripts/site.mjs", site, "--audio-assets", "--image-assets",
+    "--worker-page", "--page-assets", "--headers", "worker/_headers"], { cwd: root });
+}
+
 const groups = { valhodl: "keep-scene", dsb: "dsb" };
 const types = new Map(Object.entries({
   ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon",
   ".webp": "image/webp", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".bin": "application/octet-stream",
-  ".pack": "application/octet-stream", ".webm": "video/webm", ".mp4": "video/mp4",
+  ".pack": "application/octet-stream", ".webm": "video/webm", ".mp4": "video/mp4", ".aac": "audio/aac",
   ".vtt": "text/vtt", ".txt": "text/plain; charset=utf-8"
 }));
 
@@ -134,7 +141,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let preview;
   try {
     const site = join(tmp, "site");
-    execFileSync(process.execPath, ["scripts/site.mjs", site, "--page-assets"], { cwd: root });
+    buildPreviewSite(site);
     preview = previewSite(site, (game, plan) => planDesk(game, dir).browser(plan));
     preview.use(land, id);
     if (extra.length) preview.use(...extra);
