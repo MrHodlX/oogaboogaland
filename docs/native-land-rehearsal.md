@@ -358,15 +358,16 @@ credentials and cannot provision a live service.
 
 Use the [local preview](https://github.com/OogaBoogaX/oogaboogaland/issues/2211#issuecomment-8269105212) on a private machine.
 It runs the local site's build tools and the selected scene code runs in your browser.
-Use a clean, trusted OBL checkout at the desk's baseline and only plans reviewed for that checkout.
+Use a clean, trusted OBL checkout. Compare `git rev-parse HEAD` with the desk's baseline before
+starting. The reviewed commit for an owner update may be a child of that baseline.
 Use a fresh, disposable browser profile, stay signed out and keep the port private.
 
 ```sh
 node scripts/native-land-preview.mjs "$desk" valhodl "$valhodl_plan_id" dsb "$dsb_plan_id"
 ```
 
-Open the printed loopback address with `/valhodl?debug=1&net=0&pos=0` or
-`/dsb?debug=1&net=0&pos=0`. You can omit either land and its ID to use the normal local
+Open the printed loopback address with `/valhodl?debug=1&net=0&nosim=1&pos=0` or
+`/dsb?debug=1&net=0&nosim=1&pos=0` to keep live feeds off. You can omit either land and its ID to use the normal local
 build for that land. The preview uses the site's usual scene loader. A selected Valhodl builds
 its terrain from the scene code, since the checkout's baked terrain could describe a different map.
 This is an offline visual check. The preview blocks external connections, starts no game Worker

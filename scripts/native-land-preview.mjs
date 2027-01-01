@@ -18,7 +18,8 @@ const types = new Map(Object.entries({
   ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon",
   ".webp": "image/webp", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".bin": "application/octet-stream",
-  ".pack": "application/octet-stream", ".webm": "video/webm", ".mp4": "video/mp4"
+  ".pack": "application/octet-stream", ".webm": "video/webm", ".mp4": "video/mp4",
+  ".vtt": "text/vtt", ".txt": "text/plain; charset=utf-8"
 }));
 
 // Pin both requests before the director runs. Use the normal loader, including its HEAD
@@ -103,7 +104,7 @@ export function previewSite(site, readClient) {
     const response = previewResponse(body, types.get(ext), req, ext === ".mp4" || ext === ".webm");
     res.writeHead(response.status, { ...response.headers, "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin",
-      "Content-Security-Policy": "connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'" });
+      "Content-Security-Policy": "connect-src 'self'; media-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'" });
     res.end(response.body);
   });
   return {

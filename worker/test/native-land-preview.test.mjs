@@ -11,6 +11,10 @@ test("contract: a local page pins browser files across independent updates and r
   t.after(() => rmSync(site, { recursive: true, force: true }));
   const main = "/js/main-0123456789abcdef.js";
   mkdirSync(join(site, "js"));
+  mkdirSync(join(site, "media"));
+  const captions = "WEBVTT\n\n00:00.000 --> 00:01.000\nStudio";
+  writeFileSync(join(site, "media/studio.vtt"), captions);
+  writeFileSync(join(site, "media/studio.txt"), "Studio · Transcript");
   for (const page of ["index", "valhodl", "dsb"])
     writeFileSync(join(site, page + ".html"), '<title>OBL</title><script src="' + main + '"></script>');
   writeFileSync(join(site, main), [
@@ -27,10 +31,11 @@ test("contract: a local page pins browser files across independent updates and r
   const origin = await preview.listen();
   t.after(() => preview.close());
   const get = (path, method) => fetch(origin + path, { method });
-  async function read(path) {
+  async function read(path, type) {
     const response = await get(path);
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get("cache-control"), "no-store");
+    if (type) assert.equal(response.headers.get("content-type"), type);
     return response.text();
   }
   async function page(route) {
@@ -42,6 +47,9 @@ test("contract: a local page pins browser files across independent updates and r
     return { path, body, keep: [scripts["keep-scene"], styles["keep-scene"]], dsb: [scripts.dsb, styles.dsb] };
   }
   const single = await page("/dsb");
+  assert.match((await get("/dsb", "HEAD")).headers.get("content-security-policy"), /frame-src 'none'/);
+  assert.equal(await read("/media/studio.vtt", "text/vtt"), captions);
+  assert.equal(await read("/media/studio.txt", "text/plain; charset=utf-8"), "Studio · Transcript");
   assert.deepEqual(single.keep, ["/js/keep-scene-a.js", "/css/keep-scene-a.css"]);
   assert.match(single.body, /keepGeometry/);
   preview.use("valhodl", a);
