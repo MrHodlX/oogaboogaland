@@ -393,7 +393,7 @@
     const sight={vx:0,vy:0,vz:0,seat:null},point={x:0,y:0,z:0};
     const draw=(ctx,project)=>{
       if(lens>0&&show&&!show.policy.lite){
-        const w=ctx.canvas.clientWidth,h=ctx.canvas.clientHeight,k=Math.min(w,h)*.11;
+        const w=ctx.canvas.parentElement.clientWidth,h=ctx.canvas.parentElement.clientHeight,k=Math.min(w,h)*.11;
         ctx.save();ctx.globalAlpha=ease(lens/.7)*.84;
         const age=(1.65-lens)/1.65;
         ctx.translate(w*(.5+lensSide*.22),h*.34+age*age*k*.72);ctx.scale(lensSide*k,k);

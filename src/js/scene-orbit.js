@@ -1731,7 +1731,7 @@
   };
   const drawBall = (ctx, s) => {
     // Between the sticks on touch (COARSE), off to the lower left of the pod otherwise.
-    const w = ctx.canvas.clientWidth, h = ctx.canvas.clientHeight, radius = 42, cx = COARSE ? w / 2 : Math.min(w / 2 - 170, 150), cy = h - (COARSE ? 200 : 110);
+    const w = ctx.canvas.parentElement.clientWidth, h = ctx.canvas.parentElement.clientHeight, radius = 42, cx = COARSE ? w / 2 : Math.min(w / 2 - 170, 150), cy = h - (COARSE ? 200 : 110);
     let fx = cam.tx - camera.position.x, fy = cam.ty - camera.position.y, fz = cam.tz - camera.position.z;
     const fl = Math.hypot(fx, fy, fz) || 1;
     fx /= fl; fy /= fl; fz /= fl;
@@ -1870,7 +1870,7 @@
     if (phase === "eva" && eva.measured) tag(ctx, project, FRAME.hx, FRAME.hy + 0.6, FRAME.hz, "#f5c542", "HATCH");
     if (phase === "orbit" || phase === "descent" || (phase === "ascent" && s.alt > 90)) {
       const m = markerAt(project, spot.x, spot.padY + 2, spot.z);
-      const w = ctx.canvas.clientWidth, h = ctx.canvas.clientHeight;
+      const w = ctx.canvas.parentElement.clientWidth, h = ctx.canvas.parentElement.clientHeight;
       if (m && m.x > 20 && m.x < w - 20 && m.y > 90 && m.y < h - 20) {
         ctx.strokeStyle = "#f5c542";
         ctx.fillStyle = "#f5c542";

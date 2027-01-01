@@ -1181,7 +1181,7 @@
       drawVeil(context) {
         if (!veil) return;
         context.save(); context.globalAlpha = veil / 0.45; context.fillStyle = "#000000";
-        context.fillRect(0, 0, context.canvas.clientWidth, context.canvas.clientHeight); context.restore();
+        context.fillRect(0, 0, context.canvas.parentElement.clientWidth, context.canvas.parentElement.clientHeight); context.restore();
       },
       suspend() { preview = false; endArrival(); if (active) travel(false); audio?.setActive(false); },
       liveGeometry(set) { for (const mesh of meshes) set.add(mesh); for (const mesh of focusMeshes) set.add(mesh); cameras.liveGeometry(set); },

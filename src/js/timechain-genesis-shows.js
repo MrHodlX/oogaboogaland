@@ -716,7 +716,7 @@
       // label's width is measured once a text).
       draw(ctx, project) {
         if (ended || power < 0.6) return;
-        const ry = group.rotation.y, c = Math.cos(ry), s = Math.sin(ry), sx = group.scale.x, sy = group.scale.y, small = ctx.canvas.clientWidth < 560 || ctx.canvas.clientHeight < 500;
+        const ry = group.rotation.y, c = Math.cos(ry), s = Math.sin(ry), sx = group.scale.x, sy = group.scale.y, small = ctx.canvas.parentElement.clientWidth < 560 || ctx.canvas.parentElement.clientHeight < 500;
         // The kit's words keep their size against the hologram's on the screen (`LABEL`), so a smaller hologram's words
         // stay as far apart as a larger one's.
         const mid = project(group.position.x, group.position.y + 2 * sy, group.position.z), mx = mid ? mid.x : 0, my = mid ? mid.y : 0, side = mid ? project(group.position.x + c * sx, group.position.y + 2 * sy, group.position.z - s * sx) : null;

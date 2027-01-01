@@ -50,11 +50,9 @@
   const overlayCtx = overlayCanvas.getContext("2d");
   // The overlay's CSS size, read on resize rather than in drawFade: a read there follows the HUD
   // writes of the scenes' overlays and forces a synchronous layout every faded frame (as in fx.js).
-  let overlayCssW = overlayCanvas.clientWidth, overlayCssH = overlayCanvas.clientHeight;
-  const overlayObserver = new ResizeObserver(() => {
-    overlayCssW = overlayCanvas.clientWidth;
-    overlayCssH = overlayCanvas.clientHeight;
-  });
+  let [overlayCssW, overlayCssH] = window.BL.fx.overlayBox(overlayCanvas);
+  window.BL.fx.fitOverlay(overlayCanvas, overlayCssW, overlayCssH);
+  const overlayObserver = new ResizeObserver(() => { [overlayCssW, overlayCssH] = window.BL.fx.overlayBox(overlayCanvas); });
   overlayObserver.observe(overlayCanvas);
   const curtain = $("curtain");
   const worldBlock = $("world-block"), worldBlockHeight = $("world-block-height");
@@ -779,7 +777,7 @@
     fade = 1 - Math.min(1, transition.t / FADE);
     if (fade === 0) settled();
   };
-  // Fills in CSS pixels (clientWidth/clientHeight, cached above), not backing-store pixels.
+  // Fills in CSS pixels (overlayBox, cached above), not backing-store pixels.
   const drawFade = () => {
     overlayCtx.globalAlpha = transition && transition.instant && (!transition.ready || transition.entering) ? 1 : fade;
     overlayCtx.fillStyle = "#000000";
