@@ -1,6 +1,6 @@
 // The hub's own pages only: scripts/distribution-terrain.mjs stages this after terrain-cache.js in one small file the
 // head loads by itself, so the saved island is being read, or the Worker building it, while the game's script downloads.
-// It keeps the director's `TERRAIN_CACHE` rule, and leaves a page asked for another scene or the 2D canvas alone.
+// It keeps the director's `TERRAIN_CACHE` and `TERRAIN_WORKER` rules, and leaves a page asked for another scene or the 2D canvas alone.
 (() => {
   "use strict";
   const BL = window.BL, params = new URLSearchParams(location.search), memory = navigator.deviceMemory;

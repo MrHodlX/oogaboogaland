@@ -1,11 +1,11 @@
-// On where `npm run site` packaged the Worker and the director's `TERRAIN_CACHE` (the hub's keep rule) allows. A boot
-// restores the island from IndexedDB. On a miss the director schedules a single fill, during a WebGL hub boot or
-// at idle for other entries. The same-origin Worker stores the snapshot in IndexedDB and posts it back only when a
-// cold WebGL hub boot is actively waiting for it (otherwise it posts only a few bytes); once boot stops waiting, any
-// held snapshot is dropped. The cache is read only at boot, bounded to two snapshots of this build, and skipped when
-// storage is missing or throws. The Worker loads this file too, for `write`. On the hub's own pages the head loads it
-// first, inside js/terrain-start-<hash>.js, whose `start` reads the cache and starts the Worker while the game's script
-// still downloads; the copy in the page's terrain-cache chunk then leaves that one standing.
+// The island saved in IndexedDB, where `npm run site` packaged the Worker, whose description names this build. Every
+// device reads it at boot and when a released hub comes back (`prepare`), and stores the island it had to build itself
+// (`save`, at idle). Where the hub is kept, a cold WebGL hub boot has the same-origin Worker build and store it instead
+// (`fill`), posted back while that boot waits; once it stops waiting, any held snapshot is dropped. Bounded to two
+// snapshots of this build, and skipped when storage is missing or throws. The Worker loads this file too, for `write`.
+// On the hub's own pages the head loads it first, inside js/terrain-start-<hash>.js, whose `start` reads the cache, and
+// starts the Worker where one may, while the game's script still downloads; the copy in the page's terrain-cache chunk
+// then leaves that one standing.
 (() => {
   "use strict";
   const BL = window.BL;

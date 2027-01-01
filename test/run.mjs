@@ -37318,10 +37318,12 @@ scene("hub", { label: "full bedrooms", query: "islandworld=0", opts: { initScrip
 // A released hub's return enters in slices (`enterSteps`), one at boot or with no slicing in one go (`enter`): the same
 // statements in the same order, so the island it builds, its targets, rock guides and outline registry must be equal.
 // The Oogas are left out: where each one stands draws on the crew's unseeded choices.
-const hubSlicedReturn = { name: "hub sliced return", why: "rule: a released hub rebuilt in slices behind the fade is the same island, with the same pick targets, rock guides and outlines, as one rebuilt at once", run: async (b) => {
+const hubSlicedReturn = { name: "hub sliced return", why: "rule: a released hub rebuilt in slices behind the fade is the same island, with the same pick targets, rock guides and outlines, as one rebuilt at once from the rock the first return saved", run: async (b) => {
+  // As the staged site describes its build: the first return builds the rock and stores it, the second restores it.
   await b.evaluate(`(() => {
+    BL.terrainWorker = { build: "a".repeat(64), url: "/js/terrain-worker-none.js" };
     const H = BL.scenes.hub, steps = H.enterSteps, enter = H.enter, serverNow = BL.net.serverNow;
-    const S = window.__sliced = { digests: [], restore: () => { H.enterSteps = steps; H.enter = enter; BL.net.serverNow = serverNow; } };
+    const S = window.__sliced = { digests: [], restore: () => { delete BL.terrainWorker; H.enterSteps = steps; H.enter = enter; BL.net.serverNow = serverNow; } };
     // Cloud positions follow the shared wall clock. Compare both builds at the
     // same instant while retaining their geometry and transforms in the digest.
     const stamp = serverNow(); BL.net.serverNow = () => stamp;
@@ -37349,13 +37351,14 @@ const hubSlicedReturn = { name: "hub sliced return", why: "rule: a released hub 
   })()`);
   try {
     await tourGo(b, "lab"); await tourGo(b, "hub");
+    for (let n = 0; n < 200 && !await b.evaluate(`BL.terrainCache.stats.stored + BL.terrainCache.stats.cacheFailures`); n++) await b.sleep(50);
     await b.evaluate(`BL.scenes.hub.enterSteps = undefined`);
     await tourGo(b, "lab"); await tourGo(b, "hub");
   } finally { await b.evaluate(`window.__sliced.restore()`); }
-  const [sliced, whole] = await b.evaluate(`window.__sliced.digests`);
+  const [sliced, whole] = await b.evaluate(`window.__sliced.digests`), saved = await b.evaluate(`({ ...BL.terrainCache.stats })`);
   const same = !!sliced && !!whole && ["nodes", "scene", "targets", "rock", "objects"].every(k => sliced[k] === whole[k]);
-  record("hub sliced return: a released hub rebuilt in slices is the same island, pick targets, rock guides and outline registry as one rebuilt at once",
-    same && sliced.slices > 10 && whole.slices === 0, JSON.stringify({ sliced, whole }));
+  record("hub sliced return: a released hub rebuilt in slices is the same island, pick targets, rock guides and outline registry as one rebuilt at once, and takes its rock back from the copy the page saved instead of building it again",
+    same && sliced.slices > 10 && whole.slices === 0 && saved.stored === 1 && saved.hits === 1 && saved.workers === 0 && saved.lastSource === "indexeddb", JSON.stringify({ sliced, whole, saved }));
 } };
 const hubEntryHold = { name: "hub entry hold", why: "regression: a released hub accepted HUD actions, canvas capture and bubbling keys before its sliced visit was ready", run: async (b) => {
   await tourGo(b, "lab");
