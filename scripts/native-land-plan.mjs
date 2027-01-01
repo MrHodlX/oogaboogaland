@@ -96,8 +96,11 @@ export function planDesk(land, directory) {
     // Give the local runtime only the bytes we just verified. Never follow
     // a path or install a binding from a retained configuration.
     if (output === "browser") return { script, style };
-    if (output === "worker") return { release: receipt.release, date: JSON.parse(worker).compatibility_date,
-      modules: { "service.js": service.toString("utf8") } };
+    if (output === "worker" || output === "pair") {
+      const build = { release: receipt.release, date: JSON.parse(worker).compatibility_date,
+        modules: { "service.js": service.toString("utf8") } };
+      return output === "pair" ? { land, id, client: { script, style }, build } : build;
+    }
     return { ...receipt, id, directory: target };
   }
 
@@ -142,6 +145,7 @@ export function planDesk(land, directory) {
     },
     verify: id => verify(id, false),
     browser: id => verify(id, false, "browser"),
+    pair: id => verify(id, false, "pair"),
     async compatibility(previous, active) {
       const revision = desk.status().revision;
       const before = verify(previous, true, "worker"), after = verify(active, false, "worker");

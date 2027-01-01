@@ -25552,10 +25552,11 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       const controls = document.querySelector(".hq-reopen"), switchRoom = card.querySelector(":scope > button");
       // Walking across the building keeps one room card and one subscription.
       const ops = [], media = BL.bedroomMedia;
-      let session, watched;
+      let session, watched, command;
       const observe = data => {
         const msg = JSON.parse(data);
-        if (msg.op === "watch") { session = msg.visit; watched = msg; }
+        command = msg;
+        if (msg.op === "watch" || msg.op === "roomWatch") { session = msg.visit; watched = msg; }
         ops.push(msg.op);
       };
       media.connect(observe);
@@ -25584,6 +25585,14 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
           } };
         await choice("Share screen").onclick();
         const shared = { key, visit: session, generation: 1, owner: true, media: { op: "tab", audio: false }, viewers: 1, listeners: 0, level: 2, projecting: true };
+        media.receive({ ...shared, at: 1, viewers: 0 });
+        rooms[1].screenShare = false;
+        rooms[1].roomScreen = true;
+        await visit(target);
+        const held = source.active && watched.key === key && ops.join() === "watch,tab";
+        rooms[1].screenShare = true;
+        delete rooms[1].roomScreen;
+        await visit(room);
         media.receive({ ...shared, at: 1 });
         media.pause();
         const sent = [];
@@ -25604,7 +25613,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         forward(frame.buffer);
         frame[1] = 2;
         forward(frame.buffer);
-        const restored = source.active && media.sharing && picks === 1 && sent.join() === "watch,tab,project,frame";
+        const restored = held && source.active && media.sharing && picks === 1 && sent.join() === "watch,tab,project,frame";
         media.pause();
         document.querySelector(".bedroom-live button").click();
         reconnect();
@@ -25665,6 +25674,70 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       await visit(room);
       media.receive({ key, visit: prior, owner: true, level: 0 });
       const isolated = switched && watched.key === key && !card.querySelector(".bedroom-project");
+      // An admitted guest needs no hosting decision, and loses both tracks
+      // on leaving. The owner's picker needs a separate, explicit gesture.
+      rooms[0].screenShare = false;
+      rooms[0].roomScreen = true;
+      rooms[1].owner = owner;
+      account = { home: dest, offers: [] };
+      await visit(room);
+      const guestWall = M.sites.get(room).group.projector;
+      const idleArt = guestWall.on && guestWall.image.visible;
+      media.receive({ key, visit: session, seq: watched.seq, owner: false, level: 2, at: 3,
+        generation: 4, media: { op: "tab", audio: false } });
+      const guestLevel = document.querySelector(".hq-room-bar #bedroom-volume");
+      guestLevel.parentNode.querySelector("button").click();
+      const admitted = idleArt && !guestWall.on && watched.op === "roomWatch" && guestLevel.value === "0" && !choice("Share screen");
+      M.step(-1, hall, room.floor);
+      const departed = guestWall.on && !guestLevel.isConnected && ops.at(-2) === "leave" && watched.key === dest && watched.op === "watch";
+      rooms[1].owner = "neighbor";
+      rooms[0].owner = owner;
+      account = { home: key, offers: [] };
+      await visit(room);
+      const reply = extra => media.receive({ key, visit: session, seq: command.seq, owner: true, level: 0, ...extra });
+      const ownerWall = M.sites.get(room).group.projector;
+      reply({});
+      if (card.hidden) controls.click();
+      const picked = document.createElement("canvas").captureStream(0);
+      let privateShare = false;
+      try {
+        let count = 0;
+        BL.screenShare = { ...capture, select: async () => {
+          if (++count === 1) throw new DOMException("Cancelled", "AbortError");
+          return picked;
+        }, create: () => ({ volume() {}, update() {}, dispose() {} }) };
+        const allowance = { low: true, ms: 120000, bytes: 3000000, resetAt: Date.now() + 60000 };
+        await choice("Share screen").onclick();
+        const asked = ownerWall.on && !count && command.op === "quote" && !choice("Turn projector on") &&
+          card.textContent.includes("Anyone admitted inside") && card.textContent.includes("open window can let anyone in");
+        reply({ error: true, reason: "expired" });
+        const expired = card.textContent.includes("offer expired") && !count;
+        await choice("Share screen").onclick();
+        reply({ error: true, reason: "deny" });
+        const denied = !choice("Choose screen") && !count;
+        await choice("Share screen").onclick();
+        reply({ allowance });
+        const quoted = card.textContent.includes("2 min and 3 MB left") && !count;
+        await choice("Choose screen").onclick();
+        const cancelled = command.op === "stop" && count === 1;
+        await choice("Share screen").onclick();
+        const seq = command.seq;
+        reply({ allowance });
+        await choice("Choose screen").onclick();
+        const confirmed = count === 2 && command.op === "tab" && command.quote === seq;
+        reply({ level: 2, generation: 5, media: { op: "tab", audio: false }, at: 4, viewers: 1, listeners: 0 });
+        const audience = document.querySelector(".bedroom-live");
+        M.step(-1, room, room.floor);
+        const active = !ownerWall.on && media.sharing && !audience.hidden && audience.textContent.includes("1 watching") &&
+          audience.querySelector("button").textContent === "Stop sharing";
+        picked.getVideoTracks()[0].onended();
+        privateShare = admitted && departed && asked && expired && denied && quoted && cancelled && confirmed && ownerWall.on &&
+          active && !picked.active && !media.sharing && command.op === "stop";
+      } finally {
+        BL.screenShare = capture;
+        for (const track of picked.getTracks()) track.stop();
+        if (!card.hidden) card.querySelector(".modal-close").click();
+      }
       media.connect(null);
       account = { home: key, offers: [] };
       rooms = [{ key, owner }];
@@ -25718,7 +25791,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       const swap = change?.action === "accept" && change.source === dest && change.room === key && change.token === "latest" &&
         canEdit && choice("Edit room")?.disabled;
       account = {}; rooms = []; await M.refresh();
-      return { roaming, basement, left, personalVolume, isolated, nearby, replacementOnly, review, cancel, move, guestBar, offer, stale, safeFocus, swap, all, mapped, single, home, movedDen, returned, persistent, free, restarted, protectedHold,
+      return { roaming, basement, left, personalVolume, isolated, privateShare, nearby, replacementOnly, review, cancel, move, guestBar, offer, stale, safeFocus, swap, all, mapped, single, home, movedDen, returned, persistent, free, restarted, protectedHold,
         restored: upper.node.visible && upper.bunk.visible && !lower.privateRoom && !!lower.standAt, defaults, reserve, above, copy, countdown, stable, reopened, cleared: !site.group.parent && !site.plate.parent &&
         M.open(room) && H.solids.props.stats.nodes === solids };
     } finally {
