@@ -88,6 +88,9 @@ the checkout. A generic Chat portrait never becomes a player task.
 When the last step clears, the card goes away. After a handoff or recheck,
 the island can confirm a visible publication and the presence of backup
 files. A held or rolled-back revision cannot trigger this confirmation.
+When a player wears a [saved Ooga](ooga-plus.md#saved-ooga-bodies), the
+repository check still uses the linked file. The live confirmation uses
+the edition other players can see.
 A reviewed offline copy is mentioned only when the account and linked
 repository IDs match OBL's approval. The current design may have changed.
 

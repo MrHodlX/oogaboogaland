@@ -11,7 +11,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { verifyFallbacks } from "../../scripts/character-fallbacks.mjs";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { runInNewContext } from "node:vm";
 import "../../src/js/contributor-identities.js";
 
@@ -1100,6 +1100,33 @@ test("contract: only the owner requesting migration hints sees the layout at the
   delete env.CHARACTER_READ_LIMITER;
   assert.equal((await read("/published")).migration, undefined);
   const [visible] = await appearances(DB, "character", me.login);
+  // The linked digest and repository still match during a Studio hold.
+  // Even rolling back to that exact file cannot confirm the selection.
+  const pilot = { OOGA_PLUS_BODIES: "1", OOGA_PLUS_LIBRARY: "1", DESIGN_LIBRARY: { version: 1, bytes: 2097152 } };
+  Object.assign(env, pilot);
+  const copy = JSON.parse(CANONICAL);
+  copy.character.look.skin = "#224466";
+  const text = JSON.stringify(copy), digest = createHash("sha256").update(text).digest("hex");
+  DB.raw.prepare(`INSERT INTO appearance_previous(kind, subject, player_id, digest, body, movements, pets, data, expires)
+    SELECT 'character', handle, player_id, digest, body, movements, pets, ?, unixepoch()+604800 FROM character_published`).run(gzipSync(CANONICAL));
+  DB.raw.prepare("INSERT INTO ooga_body_worn(player_id, handle, digest, body, data) VALUES(?,?,?,?,?)")
+    .run(me.id, me.login, digest, copy.body, gzipSync(text));
+  const [selected] = await appearances(DB, "character", me.login, env);
+  assert.equal(selected.digest, digest);
+  assert.equal((await read()).migrationProgress.live, true);
+  DB.raw.prepare("INSERT INTO appearance_quarantine VALUES (?, ?, 'character', ?, NULL, 1)").run(selected.revision, me.id, me.login);
+  assert.equal((await read("/repo")).characters[0].held, true);
+  assert.deepEqual((await read()).migrationProgress, { live: false, reviewedBackup: false });
+  DB.raw.prepare("UPDATE appearance_quarantine SET replacement = ?").run(visible.revision);
+  const restored = await read();
+  assert.equal(restored.characters[0].digest, DIGEST);
+  assert.equal(restored.characters[0].worn, digest);
+  assert.equal(restored.characters[0].held, true);
+  assert.deepEqual(restored.migrationProgress, { live: false, reviewedBackup: false });
+  DB.raw.exec("DELETE FROM ooga_body_worn");
+  assert.equal((await read()).characters[0].held, undefined);
+  assert.equal((await read()).migrationProgress.live, true);
+  delete env.OOGA_PLUS_BODIES;
   DB.raw.prepare("INSERT INTO appearance_quarantine (revision, player_id, kind, subject, created_at) VALUES (?, ?, 'character', ?, 1)")
     .run(visible.revision, me.id, me.login);
   assert.deepEqual((await read()).migrationProgress, { live: false, reviewedBackup: false });

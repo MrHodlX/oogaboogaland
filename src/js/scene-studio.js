@@ -1107,11 +1107,12 @@
           changed();
           return;
         }
-        const request = (!view.dirty || !view.repo) && (digest || prior) && digest !== (BL.characters.get(state.name)?.digest || null)
+        const decisionChanged = publication(next)?.held !== publication(view.repo)?.held;
+        const request = (!view.dirty || !view.repo) && (digest || prior) && (decisionChanged || digest !== (BL.characters.get(state.name)?.digest || null))
           && loadPublished(next, state.name, digest);
         if (view.repo && next.head === view.repo.head && next.error === view.repo.error
           && next.repositoryId === view.repo.repositoryId && digest === prior && next.bodies === view.repo.bodies
-          && publication(next)?.worn === publication(view.repo)?.worn) return;
+          && !decisionChanged && publication(next)?.worn === publication(view.repo)?.worn) return;
         // A hat preview can precede the very first repository reply. Keep
         // the preview, but never treat the old account pet as an edit.
         const first = !view.repo;

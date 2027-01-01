@@ -929,13 +929,21 @@ export const syncOnVisit = async (env, player) => {
 const status = async (env, playerId) => {
   const link = await env.DB.prepare("SELECT repo_id, repo, head, checked_at, error, outfits FROM character_repos WHERE player_id = ?").bind(playerId).first();
   const bodies = bodyPilot(env);
-  const worn = bodies ? `, studio_switched AS switched,
+  const worn = bodies ? `, studio_switched AS switched, movements,
+    (SELECT token FROM appearance_owners WHERE player_id = c.player_id) AS token,
+    EXISTS (SELECT 1 FROM appearance_quarantine q WHERE q.kind = 'character'
+      AND q.player_id = c.player_id AND q.subject = c.handle) AS restricted,
     (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn` : "";
   const { results } = await env.DB.prepare(`SELECT handle, digest, commit_sha, published_at, pets${worn}
     FROM character_published c WHERE player_id = ? ORDER BY handle`).bind(playerId).all();
+  // Invalidate an open fitting when the active decision changes. An older
+  // hold on this handle alone says nothing about the selected edition.
+  const decisions = bodies && await visibleRevisions(env.DB, results.filter(r => r.restricted)
+    .map(r => ({ ...r, kind: "character", subject: r.handle, digest: r.worn || r.digest })));
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
     ...(bodies ? { bodies: true } : null),
     characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
+      ...(decisions && decisions.some(d => d.subject === r.handle && d.revoked) ? { held: true } : null),
       ...(r.worn ? { worn: r.worn } : r.switched ? { returned: true } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
     outfits: link?.outfits && results.length ? JSON.parse(link.outfits) : null, outfitLimit: OUTFITS_MAX,
     save: { available: appConfigured(env), install: installUrl(env) } };
@@ -953,16 +961,19 @@ const presentAt = async (base, path, signal) => {
 // Only confirm the publication that is actually visible, still under
 // this owner at the checked head. A restored revision may share a digest.
 // A reviewed OBL backup says nothing about the bytes behind repo headers.
-const migrationProgress = async (db, player, handle, state) => {
+const migrationProgress = async (env, player, handle, state) => {
   const body = state.characters.find(c => c.handle.toLowerCase() === handle.toLowerCase());
   if (!body || !state.migration?.named) return null;
-  const row = await db.prepare(`SELECT 'character' AS kind, c.handle AS subject, c.digest, c.movements, c.pets, o.token
-    FROM character_published c JOIN appearance_owners o USING(player_id) JOIN character_repos r USING(player_id)
-    WHERE c.player_id = ? AND c.handle = ? AND c.digest = ? AND r.repo_id = ? AND r.head = ? AND r.error IS NULL`)
+  // Check the source against the synced head and the public appearance
+  // against moderation. A saved edition can differ from the source.
+  const row = await env.DB.prepare(`SELECT 'character' AS kind, c.handle AS subject, c.digest, c.movements, c.pets, o.token
+    FROM character_published p JOIN ${publicBodies(env)} c USING(player_id, handle)
+    JOIN appearance_owners o USING(player_id) JOIN character_repos r USING(player_id)
+    WHERE p.player_id = ? AND p.handle = ? AND p.digest = ? AND r.repo_id = ? AND r.head = ? AND r.error IS NULL`)
     .bind(player.id, body.handle, body.digest, state.repositoryId, state.head).first();
   if (!row) return null;
-  const [visible] = await visibleRevisions(db, [row]);
-  if (visible.revoked || visible.digest !== body.digest) return { live: false, reviewedBackup: false };
+  const [visible] = await visibleRevisions(env.DB, [row]);
+  if (visible.revoked || visible.digest !== row.digest) return { live: false, reviewedBackup: false };
   const pin = fallbackPins.characters[handle] || fallbackPins.archives?.[handle];
   return { live: true, reviewedBackup: pin?.ownerId === player.id && pin.repositoryId === state.repositoryId };
 };
@@ -1196,7 +1207,7 @@ const handleRepo = async (request, env, url) => {
       state.ownerId = player.id;
       state.canExport = !!cast?.migration_files;
       state.migration = await migrationStatus(env, player, found.character.handle, state);
-      if (state.canExport) state.migrationProgress = await migrationProgress(env.DB, player, found.character.handle, state);
+      if (state.canExport) state.migrationProgress = await migrationProgress(env, player, found.character.handle, state);
     }
     return json(state);
   };

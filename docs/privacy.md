@@ -53,7 +53,9 @@ a private copy leaves the public appearance and the usual seven-day
 moderation history intact. A private flag on the linked file distinguishes
 a return from a new pet upload, even after a movement or pet collection
 is withdrawn. It clears when the file, handle or owner changes or the
-publication is removed. Only the owner receives this distinction.
+publication is removed. Only the owner receives this distinction. Studio
+also receives a hold indicator for the selected edition so an open menu
+can refresh without receiving moderation history.
 No new profile or activity log is created.
 
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming
