@@ -175,9 +175,9 @@
     // preview nor a failed fitting may replace the public handle's template.
     const showBaked = (data, fit) => {
       if (BL.characterBaked.validate(data)) throw new Error("Invalid Ooga");
-      const traits = { name: data.character.handle, ...BL.characterBaked.visualLook(data) };
-      const template = BL.characterBaked.restore(data, traits);
-      const model = fit ? fit(template) : template;
+      const model = fit ? fit() : BL.characterBaked.restore(data, {
+        name: data.character.handle, ...BL.characterBaked.visualLook(data)
+      });
       if (!model) return false;
       present(model, null, false);
       shown = "";

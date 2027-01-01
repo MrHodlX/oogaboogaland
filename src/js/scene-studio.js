@@ -660,9 +660,9 @@
             observer.observe(canvas);
           }
           const data = result.model;
-          const ok = preview.showBaked(data, template => {
+          const ok = preview.showBaked(data, () => {
             const traits = BL.characterLive.fittingTraits(state.name, data, result.digest);
-            const clone = BL.models.caveman(traits, template);
+            const clone = BL.models.caveman(traits, BL.models.templateFor(traits, true));
             const look = BL.characterWardrobe.compose(clone, gear, pet);
             return BL.characterWardrobe.apply(clone, look, traits) && BL.characterEquipment.apply(clone, selection, size, true) && clone;
           });
@@ -671,7 +671,7 @@
           note.textContent = choice.active ? "Already wearing this Ooga." : "Private preview. Wearing it changes what others see.";
         } else {
           if (wearing) {
-            await BL.characterLive.want(state.name, fitted);
+            await BL.characterLive.readPublication(state.name);
             if (valid()) await readRepo();
           }
           if (!valid()) return;
@@ -1060,6 +1060,8 @@
     let listed = null, reading = false, loadingBody = false, requestId = 0, editBase = null, bodies = null;
     const publication = repo => repo?.characters?.find(c => c.handle.toLowerCase() === state.name.toLowerCase());
     const published = repo => publication(repo)?.worn || publication(repo)?.digest || null;
+    const loadPublished = (repo, handle, digest) => repo?.bodies
+      ? BL.characterLive.readPublication(handle) : BL.characterLive?.want(handle, digest);
     const installed = (shown, digest) => shown?.digest === digest && shown.baked && shown.baked === cave.traits.baked;
     shelf.hidden = true;
     pickOutfit.id = "studio-outfit";
@@ -1106,7 +1108,7 @@
           return;
         }
         const request = (!view.dirty || !view.repo) && (digest || prior) && digest !== (BL.characters.get(state.name)?.digest || null)
-          && BL.characterLive?.want(state.name, digest);
+          && loadPublished(next, state.name, digest);
         if (view.repo && next.head === view.repo.head && next.error === view.repo.error
           && next.repositoryId === view.repo.repositoryId && digest === prior && next.bodies === view.repo.bodies
           && publication(next)?.worn === publication(view.repo)?.worn) return;
@@ -1388,7 +1390,7 @@
           readRepo();
         } else if (reply.status === 409 && body.digest !== undefined) {
           view.dirty = false;
-          await BL.characterLive?.want(handle, body.digest);
+          await loadPublished(view.repo, handle, body.digest);
           readRepo();
         }
         if (!reply.ok) throw new Error(body.error || "Your look could not be saved to your repository. Try again.");
@@ -1398,7 +1400,7 @@
           // The player can keep editing during this save. That preview
           // continues from our own confirmed write, even while still dirty.
           editBase = body.saved;
-          await BL.characterLive?.want(handle, body.saved);
+          await loadPublished(body, handle, body.saved);
         }
         if (body.error) view.repoError = `Saved on GitHub. ${body.error}`;
         return true;

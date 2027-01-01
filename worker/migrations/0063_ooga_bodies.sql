@@ -1,9 +1,9 @@
 -- Only a checked, explicitly equipped model is public. Keep the repository
 -- publication intact for Studio, sync, file cleanup and switching back.
 ALTER TABLE ooga_designs ADD COLUMN label TEXT CHECK(length(label) BETWEEN 1 AND 32);
--- Only Studio writes this bit. The next real publication replaces the
--- history row with the default, even if both arrive in the same second.
-ALTER TABLE appearance_previous ADD COLUMN switched INTEGER NOT NULL DEFAULT 0 CHECK(switched IN (0,1));
+-- Remember that this exact linked file was put aside. An extras-only
+-- return can erase moderation history but cannot publish a new pet.
+ALTER TABLE character_published ADD COLUMN studio_switched INTEGER NOT NULL DEFAULT 0 CHECK(studio_switched IN (0,1));
 CREATE TABLE ooga_body_worn (
   player_id INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
   handle TEXT NOT NULL UNIQUE COLLATE NOCASE REFERENCES character_published(handle) ON DELETE CASCADE,
@@ -44,7 +44,12 @@ CREATE TRIGGER ooga_body_unlink AFTER DELETE ON character_repos BEGIN
   DELETE FROM ooga_body_worn WHERE player_id = OLD.player_id;
 END;
 CREATE TRIGGER ooga_body_equipped AFTER INSERT ON ooga_body_worn BEGIN
+  UPDATE character_published SET studio_switched = 1 WHERE handle = NEW.handle AND player_id = NEW.player_id;
   UPDATE appearance_decisions SET stamp = lower(hex(randomblob(16)));
+END;
+CREATE TRIGGER ooga_body_published AFTER UPDATE OF digest, handle, player_id ON character_published
+WHEN OLD.studio_switched = 1 AND (OLD.digest <> NEW.digest OR OLD.handle IS NOT NEW.handle OR OLD.player_id <> NEW.player_id) BEGIN
+  UPDATE character_published SET studio_switched = 0 WHERE handle = NEW.handle;
 END;
 CREATE TRIGGER ooga_body_removed AFTER DELETE ON ooga_body_worn BEGIN
   UPDATE appearance_decisions SET stamp = lower(hex(randomblob(16)));

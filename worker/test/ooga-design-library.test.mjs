@@ -340,6 +340,25 @@ test("playthrough: Studio fits privately, publishes one selected body to visitor
   assert.equal((await status()).returned, undefined);
 });
 
+test("rule: a movement change or pet book withdrawal returns the linked body without announcing a new pet", async t => {
+  const { sql, env, call, op, current, visible, request } = await studio(t);
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  const checkReturn = async () => {
+    const status = await (await request(null, owner, {}, "/api/characters/repo")).json();
+    assert.equal(status.characters[0].worn, undefined);
+    assert.equal(status.characters[0].returned, true);
+    await visible(current);
+  };
+  await call(await op());
+  sql.exec(`UPDATE character_published SET movements = '{"format":1}'`);
+  await checkReturn();
+  sql.exec(`UPDATE character_published SET movements = NULL, pets = '{"format":1,"active":"original","sizes":{"original":85}}'`);
+  await call(await op());
+  sql.exec("UPDATE character_published SET pets = NULL");
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM appearance_previous WHERE kind = 'character'").get().n, 0);
+  await checkReturn();
+});
+
 test("rule: uncached cast reads spend a request and only committed Studio switches spend a publication", async t => {
   const { sql, env, call, op, current, old, visitor, visible } = await studio(t);
   let reads = 0;

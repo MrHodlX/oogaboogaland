@@ -474,8 +474,8 @@ It creates no account, cast member, NPC, profile or progression record.
   linked file. Respect publishing pauses and daily limits at commit. All
   uncached cast lists use the existing read limiter. On reconnect, observe
   pet changes only on a new repository publication, never on a saved switch.
-  The owner's private status marks a Studio return in the existing history
-  window. A live upload of a changed pet still restores Original even on
+  The linked file remembers a Studio switch even after a change to movements
+  or withdrawal of a collection. A live upload of a changed pet still restores Original even on
   first publication. A fitting with a weapon builds its own wardrobe and
   bare head without reading or changing the installed Ooga's cached copies.
   While a publication replaces a dressed model, remove the hat using the
@@ -486,7 +486,8 @@ It creates no account, cast member, NPC, profile or progression record.
   body, movements or pet book supersedes the saved selection.
 
 The public appearance reader serves only the equipped edition or the existing
-moderation fallback. Use the same decision for an encountered handle, the
+moderation fallback. Studio must read that decision before displaying a
+private selection. Use the same decision for an encountered handle, the
 cast list, files, reports and land travel. The repository source remains
 separate. A selected bake and its predecessor must each fit the existing
 1,900,000-byte compressed snapshot budget. Keep the current publication

@@ -929,9 +929,8 @@ export const syncOnVisit = async (env, player) => {
 const status = async (env, playerId) => {
   const link = await env.DB.prepare("SELECT repo_id, repo, head, checked_at, error, outfits FROM character_repos WHERE player_id = ?").bind(playerId).first();
   const bodies = bodyPilot(env);
-  const worn = bodies ? `, (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn,
-    EXISTS(SELECT 1 FROM appearance_previous h WHERE h.kind = 'character' AND h.subject = c.handle
-      AND h.player_id = c.player_id AND h.switched = 1 AND h.expires > unixepoch()) AS switched` : "";
+  const worn = bodies ? `, studio_switched AS switched,
+    (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn` : "";
   const { results } = await env.DB.prepare(`SELECT handle, digest, commit_sha, published_at, pets${worn}
     FROM character_published c WHERE player_id = ? ORDER BY handle`).bind(playerId).all();
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,

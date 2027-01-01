@@ -1466,6 +1466,8 @@ toward your daily publication limit in both directions. You can still
 preview while publishing is paused. A new publication of your body,
 movements or pets brings the linked version back. If the outfit or original
 pet doesn't fit, change your equipment or choose another version.
+If your selected version is held for review, Studio shows the same
+approved appearance other players see. The selection may be unavailable.
 
 ## Personal wardrobe
 

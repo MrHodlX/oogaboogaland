@@ -77779,7 +77779,7 @@ const equipmentAppChecks = async () => {
       if (!W.apply(live, gear)) return false;
       const before = live.template, bare = live.bareHead();
       const traits = BL.characterLive.fittingTraits(handle, data, await BL.characterBaked.sha256(JSON.stringify(data)));
-      const clone = M.caveman(traits, BL.characterBaked.restore(data, traits));
+      const clone = M.caveman(traits, M.templateFor(traits, true));
       if (!W.apply(clone, W.compose(clone, gear), traits)) return false;
       return clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
         W.wearing(clone) === W.wearing(live) && W.apply(live, null) && W.apply(live, gear) &&
@@ -78272,8 +78272,9 @@ const equipmentAppChecks = async () => {
       const paint = () => { const bytes = atob(mesh.colors); mesh.colors = btoa(String.fromCharCode(bytes.charCodeAt(0) ^ 1) + bytes.slice(1)); };
       const digest = () => BL.characterBaked.sha256(JSON.stringify(data));
       const publish = async (room = true) => live.want(who.handle, await digest(), room);
-      let release, held;
+      let release, held, returned = false;
       window.fetch = async (u, o) => {
+        if (u === "/api/characters/repo") return Response.json({ characters: [{ handle: who.handle, digest: await digest(), returned }] });
         if (!String(u).includes("/api/characters/published/pack/")) return real(u, o);
         if (held) await held;
         return Response.json(data);
@@ -78283,6 +78284,10 @@ const equipmentAppChecks = async () => {
         data.character.display = "New name"; await publish();
         const retained = E.state.record.wardrobe?.pet?.species === "bearded-dragon";
         const chosen = E.state.record, old = chosen.wardrobe;
+        returned = true; paint(); await publish();
+        const preserved = E.state.record === chosen;
+        returned = false;
+        data.character.display = "New upload";
         paint(); await publish();
         const fresh = BL.models.caveman(BL.contributors.traitsFor(who.handle));
         E.applyLocal(fresh);
@@ -78292,11 +78297,11 @@ const equipmentAppChecks = async () => {
         paint(); const latestDigest = await digest(), pending = live.want(who.handle, latestDigest, true);
         await E.save(chosen.selection, chosen.size, { ...old, pet: { ...old.pet, size: 105 } });
         release(); await pending;
-        return { retained, original, latest: E.state.record.wardrobe?.pet?.size === 105, shown: BL.characters.get(who.handle).digest, latestDigest };
+        return { retained, preserved, original, latest: E.state.record.wardrobe?.pet?.size === 105, shown: BL.characters.get(who.handle).digest, latestDigest };
       } finally { window.fetch = real; }
     })()`);
     record("shared pets: only a live change to the published pet clears an older species, keeping clothes, hat and a later studio save",
-      publication.retained && publication.original && publication.latest && publication.shown === publication.latestDigest
+      publication.retained && publication.preserved && publication.original && publication.latest && publication.shown === publication.latestDigest
       && writes.length === prior + 3 && JSON.stringify(writes[prior].wardrobe) === JSON.stringify(look)
       && !Object.hasOwn(writes[prior], "selection") && saved.selection?.version === pinBefore.version && saved.size === sizeBefore
       && saved.wardrobe?.pet?.size === 105 && !b.logs.length, JSON.stringify({ publication, writes: writes.slice(prior), logs: b.logs }));
