@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { gameObject, lands } from "../src/native/gateway.js";
+import { gamePageMatches } from "../src/native/page.js";
 import { privateHost, privateKind } from "../src/native/host.js";
 import { forgetGameAccounts } from "../src/game-summaries.js";
 import { keep } from "../src/games/keep.js";
@@ -14,6 +15,38 @@ const request = new Request("https://example.test/game/keep/keep?private=1", { h
   "x-player-id": "19", "x-player-login": "test19", "x-player-contributor": "1", "x-game-session": "fixture",
   "x-native-release": "ignore", "x-transfer-secret": "private", cookie: "private", authorization: "private"
 } });
+
+test("rule: a stale tab cannot replace a player after a native release switch", () => {
+  const version = "b".repeat(64), updated = "c".repeat(64);
+  for (const [land, { name, key }] of Object.entries(lands)) {
+    const env = {}, entry = key + "_PAGE", worker = key + "_RELEASE";
+    const accepts = (...values) => {
+      const url = new URL("https://example.test/game?many=1");
+      for (const value of values) url.searchParams.append("gameVersion", value);
+      return gamePageMatches(env, name, url);
+    };
+    assert.ok(accepts());
+    assert.equal(accepts(version), false);
+    env[worker] = pin;
+    assert.ok(accepts());
+    env[entry] = land + ":" + pin + ":" + version;
+    assert.ok(accepts(version));
+    for (const query of [[], [""], [updated], [version, version], [updated, version]])
+      assert.equal(accepts(...query), false);
+    env[worker] = updated;
+    assert.equal(accepts(version), false);
+    env[entry] = land + ":" + updated + ":" + updated;
+    assert.equal(accepts(version), false);
+    assert.ok(accepts(updated));
+    env[entry] = "other:" + updated + ":" + updated;
+    assert.equal(accepts(updated), false);
+    env[entry] = land + ":" + updated + ":wrong";
+    assert.equal(accepts("wrong"), false);
+    delete env[worker];
+    assert.equal(accepts(updated), false);
+    assert.ok(gamePageMatches(env, "other:table:v1", new URL(request.url)));
+  }
+});
 
 test("contract: only a pinned game changes owners and only the rescue service sees the session proof", async () => {
   const original = { idFromName: name => name, get: name => name };

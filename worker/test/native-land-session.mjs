@@ -10,9 +10,9 @@ const { RescueAdmission } = await import("../src/native/core.js");
 // The local proxy accepts both loopback origins. Core must distinguish them.
 const origin = "https://localhost";
 
-export function sessionRoutes(land) {
+export function sessionRoutes(land, sockets) {
   const ids = land === "dsb" ? [73, 81, 91, 99, 100] : [73, 81, 91];
-  const { worker } = routeFixture({ cast: ids.map(id => ({ handle: "test" + id })) });
+  const { worker } = routeFixture({ sockets, cast: ids.map(id => ({ handle: "test" + id })) });
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
   const admission = new RescueAdmission({}, { DB });
   const tokens = new Map();

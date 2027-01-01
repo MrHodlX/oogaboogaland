@@ -345,6 +345,9 @@ discard the profile and remove any leftover temporary `obl-preview-` build after
 The [browser connection rehearsal](native-land-rehearsal.md#rehearse-browser-connections) uses
 disposable Chrome profiles and synthetic in-memory accounts. The local fixture holds the session
 cookies and release IDs. The browser receives the synthetic player number and game offer.
+Each preview page sends a public version label in its local game socket query. The label
+is the same for everyone on the same game plan. It contains no account or tab identifier
+and the page keeps it in memory only.
 Discard any leftover `obl-browser-` directory with its temporary plans and simulated game stores.
 The [save compatibility check](native-land-rehearsal.md#check-save-compatibility) creates synthetic
 players and game records in a separate temporary store. It removes that store on exit. Discard any

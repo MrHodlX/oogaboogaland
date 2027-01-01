@@ -24,7 +24,8 @@ test("contract: a local page pins browser files across independent updates and r
   ].join(""));
   const preview = previewSite(site, (land, id) => {
     if (id.startsWith("f")) throw Error("Rejected plan");
-    return { script: Buffer.from(land + id[0] + ".js"), style: Buffer.from(land + id[0] + ".css") };
+    const label = id.startsWith("d") ? "c" : id[0];
+    return { script: Buffer.from(land + label + ".js"), style: Buffer.from(land + label + ".css") };
   });
   const a = "a".repeat(64), b = "b".repeat(64);
   preview.use("dsb", a);
@@ -44,9 +45,12 @@ test("contract: a local page pins browser files across independent updates and r
     const body = await read(path);
     const scripts = JSON.parse(body.match(/deferredScripts=(\{[^}]+\})/)[1]);
     const styles = JSON.parse(body.match(/deferredStyles=(\{[^}]+\})/)[1]);
-    return { path, body, keep: [scripts["keep-scene"], styles["keep-scene"]], dsb: [scripts.dsb, styles.dsb] };
+    const versions = JSON.parse(body.match(/nativeGameVersions=(\{[^}]+\})/)[1]);
+    return { path, body, versions, keep: [scripts["keep-scene"], styles["keep-scene"]], dsb: [scripts.dsb, styles.dsb] };
   }
   const single = await page("/dsb");
+  assert.deepEqual(Object.keys(single.versions), ["dsb-rescue"]);
+  assert.equal(single.body.includes(a), false);
   assert.match((await get("/dsb", "HEAD")).headers.get("content-security-policy"), /frame-src 'none'/);
   assert.equal(await read("/media/studio.vtt", "text/vtt"), captions);
   assert.equal(await read("/media/studio.txt", "text/plain; charset=utf-8"), "Studio · Transcript");
@@ -74,6 +78,7 @@ test("contract: a local page pins browser files across independent updates and r
   assert.deepEqual(await page("/dsb"), both);
   preview.use("valhodl", a);
   const restored = await page("/valhodl");
+  assert.equal(restored.versions.keep, old.versions.keep);
   assert.deepEqual(restored.keep, old.keep);
   assert.deepEqual(restored.dsb, both.dsb);
   assert.equal(await read(old.path), old.body);
@@ -82,6 +87,17 @@ test("contract: a local page pins browser files across independent updates and r
   assert.equal((await get(old.path)).status, 404);
   assert.equal(await read(both.dsb[1]), "dsbb.css");
   assert.equal(await read(one.keep[0]), "valhodlb.js");
+  const before = await page("/dsb");
+  preview.use("dsb", "d".repeat(64));
+  const after = await page("/dsb");
+  assert.deepEqual(after.dsb, before.dsb);
+  assert.notEqual(after.versions["dsb-rescue"], before.versions["dsb-rescue"]);
+  assert.equal(after.versions.keep, before.versions.keep);
+  assert.equal(await read(before.path), before.body);
+  preview.use("dsb", "e".repeat(64));
+  assert.equal((await get(before.path)).status, 404);
+  assert.equal(await read(after.path), after.body);
+  assert.equal(await read(after.dsb[0]), "dsbc.js");
   assert.equal((await get("/", "POST")).status, 405);
   for (const path of ["/receipt.json", "/bundle/service.js", "/core.json", "/wrangler.json", "/api/me"])
     assert.equal((await get(path)).status, 404);

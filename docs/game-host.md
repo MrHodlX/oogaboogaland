@@ -10,6 +10,14 @@ host with one game's registry. Core keeps the existing routes and account checks
 pin sends a game to its private object, including requests to forget an account. If the selected owner
 is unavailable, never start another copy in Core. Live deployments have no such pins.
 
+In the [local browser rehearsal](native-land-rehearsal.md#rehearse-browser-connections),
+each tab keeps its own public `gameVersion` on the game socket, including retries.
+Core compares it with the selected land and Worker through `VALHODL_PAGE` or `DSB_PAGE`
+after the session and reconnect checks. An old, missing or ambiguous version gets a final
+`closed` kick before reaching the game. A marked tab also stops if Core has returned to
+unversioned hosting. Unmarked pages connect as usual when no page setting is present.
+The label grants no access and cannot choose a Worker or affect account deletion.
+
 ## Why a game is hosted
 
 The room used to elect one player's page to run the ghost hunt and relay its state to the others. That page was

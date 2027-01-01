@@ -28,6 +28,7 @@ import "../../src/js/character-baked.js";
 import "../../src/js/character-movements.js";
 import { GAME_KINDS, gameName } from "../src/games.js";
 import { gameObject } from "../src/native/gateway.js";
+import { gamePageMatches } from "../src/native/page.js";
 import * as inspectReport from "../src/inspect-report.js";
 import * as cpuModel from "../src/cpu-model.js";
 import { PAGE } from "../src/inspect-page.js";
@@ -59,7 +60,7 @@ export const TESS_FACTS = { places: ["pile", "factory", "arcade"],
 
 export const routeFixture = ({ cast = [{ handle: "ooga-dev", github_login: "ooga-dev",
   joined_at: "2026-09-01T00:00:00Z", last_commit_at: "2026-10-01T00:00:00Z" }],
-lookup = async () => null, fetcher = async () => { throw new Error("Unexpected network request"); },
+lookup = async () => null, fetcher = async () => { throw new Error("Unexpected network request"); }, sockets = {},
 anthropic = class { constructor() { throw new Error("Unexpected Claude call"); } }, facts = TESS_FACTS } = {}) => {
   const access = load("contributor-access", { CAST_ROWS: cast,
     createOwnedCharacterLookup: (rows) => createOwnedCharacterLookup(rows, lookup) }, ["contributorForEnv", "contributorDecision"]);
@@ -91,8 +92,9 @@ anthropic = class { constructor() { throw new Error("Unexpected Claude call"); }
   const travel = load("land-travel", { ...http, ...crypto, ...revisions, landPilot, visitConsent }, ["handleLandTravel", "landAppearance"]);
   const { LandSessions } = load("land-sessions", { ...travel, ...joining, ...equipmentModel, equipmentWardrobe, landPilot, visitConsent,
     WorkerEntrypoint: class { constructor(ctx, env) { this.env = env; } } }, ["LandSessions"]);
+  const { closedGame } = load("closed-game", sockets, ["closedGame"]);
   const main = load("index", {
-    ...travel, gameObject,
+    ...travel, gameObject, gamePageMatches, closedGame,
     syncChatHosts: env => syncChatHosts(env, fetcher),
     syncRevisionModerators: (env, at) => syncRevisionModerators(env, at, fetcher),
     ...http, ...db, ...auth, ...api, ...repos, ...moderation, ...equipment, ...donations, ...tess, ...highscores, ...replays, ...replayStore, ...plays, ...reports, ...reviewNotices, ...inspect, ...world, ...summaries, inspectEdge: inspectReport.inspectEdge, gameName, GAME_KINDS }, ["worker"]);
