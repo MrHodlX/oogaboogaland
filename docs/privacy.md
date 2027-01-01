@@ -56,6 +56,13 @@ is withdrawn. It clears when the file, handle or owner changes or the
 publication is removed. Only the owner receives this distinction. Studio
 also receives a hold indicator for the selected edition so an open menu
 can refresh without receiving moderation history.
+
+The [saved pet pilot](ooga-plus.md#saved-custom-pets) keeps two source
+digests with the equipped model until that row is removed. One identifies
+the body and one the original companion. The public file contains only
+the combined appearance. Names of private copies, their IDs and inactive
+alternatives stay private. Choosing Original never writes to GitHub or
+changes the account's shared pet, hiding or travel preferences.
 No new profile or activity log is created.
 
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming

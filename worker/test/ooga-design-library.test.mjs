@@ -13,6 +13,7 @@ import { commit } from "../src/bedroom-moves.js";
 import { creationInventory } from "../src/ooga-plus-inventory.js";
 import { getSessionFromRequest } from "../src/http.js";
 import { appearances } from "../src/appearance-revisions.js";
+import { landAppearance } from "../src/land-travel.js";
 import { bindTerm, recordTermEvent } from "../src/ooga-plus.js";
 import { handleApi } from "../src/api.js";
 
@@ -243,6 +244,9 @@ test("rule: a source withdrawn or transferred during a save leaves no orphan and
 
 const studio = async t => {
   const f = await fixture(t), { env, sql, call, save, request } = f;
+  const cache = globalThis.caches;
+  globalThis.caches = { default: { match: async () => null, put: async () => {}, delete: async () => true } };
+  t.after(() => { globalThis.caches = cache; });
   const model = JSON.parse(readFileSync(new URL("../../src/characters-baked/w-s-bitcoin.json", import.meta.url), "utf8"));
   model.character.handle = login;
   delete model.character.github;
@@ -281,9 +285,6 @@ const studio = async t => {
 test("playthrough: Studio fits privately, publishes one selected body to visitors and restores the source after expiry", async t => {
   const { DB, sql, env, call, copy, old, current, op, visible, visitor, request, model, publish } = await studio(t);
   const status = async () => (await (await request(null, owner, {}, "/api/characters/repo")).json()).characters[0];
-  const cache = globalThis.caches;
-  globalThis.caches = { default: { match: async () => null, put: async () => {}, delete: async () => true } };
-  t.after(() => { globalThis.caches = cache; });
   const list = await call();
   assert.equal(list.bodies.list[1].label, "Winter");
   assert.equal(list.bodies.list[1].available, false);
@@ -441,6 +442,140 @@ test("rule: stale fittings, changed ownership, damaged bytes and holds keep the 
   assert.equal(sql.prepare("SELECT count(*) AS n FROM ooga_body_worn").get().n, 0);
 });
 
+const petMesh = model => model.geometries[model.nodes[model.parts.dog].geometry];
+const petStudio = async t => {
+  const f = await studio(t), { env, model, sql, call, publish } = f;
+  const before = await call();
+  assert.equal(before.pets, undefined);
+  await call({ action: "wearPet", id: null, version: before.version, receipt: before.bodies.receipt }, 400);
+  env.OOGA_PLUS_PETS = "1";
+  const savePet = async (label, status = 200) => {
+    const { version, pets } = await call();
+    return call({ version, action: "import", source: pets.source, label }, status);
+  };
+  const recolor = async () => {
+    const mesh = petMesh(model), bytes = Buffer.from(mesh.colors, "base64");
+    bytes[0]++;
+    mesh.colors = bytes.toString("base64");
+    return publish(model);
+  };
+  const pet = await savePet("Little friend");
+  const original = petMesh(model).colors;
+  const linked = await recolor();
+  const select = async (id = pet.id, action = "wearPet") => {
+    const { version, pets } = await call();
+    return { id, action, version, receipt: pets.receipt };
+  };
+  const active = () => sql.prepare("SELECT digest, model_digest, pet_digest FROM ooga_body_worn WHERE player_id = ?").get(owner);
+  return { ...f, pet, original, linked, savePet, recolor, select, active };
+};
+
+test("playthrough: Original follows its own slot across Studio body changes, a visitor read and a return after expiry", async t => {
+  const { env, sql, model, call, visible, visitor, pet, op, old, current, linked, original, select, active } = await petStudio(t);
+  const account = JSON.stringify({ pet: { item: "custom", version: null, size: 95 } });
+  sql.prepare("INSERT INTO player_equipment(player_id,revision,updated_at,wardrobe) VALUES (?,1,1,?)").run(owner, account);
+  await call(await select(), 409);
+  await call(await op(), 409);
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  // A saved body cannot silently reintroduce its old embedded pet.
+  const first = await op();
+  const preview = await call({ ...first, action: "tryBody" });
+  assert.equal(petMesh(preview.model).colors, petMesh(model).colors);
+  await visible(linked);
+  await call(first);
+  await visible(preview.digest);
+  assert.equal(active().model_digest, old);
+  assert.equal(active().pet_digest, linked);
+  const change = await select();
+  await call(change, 409, guest);
+  await call({ ...change, reset: true }, 400);
+  await call({ ...change, id: first.id }, 409);
+  const fitted = await call({ ...change, action: "tryPet" });
+  assert.equal(petMesh(fitted.model).colors, original);
+  assert.deepEqual(fitted.model.character, preview.model.character);
+  assert.equal(fitted.model.made, undefined);
+  await visible(preview.digest);
+  await call(change);
+  await call(change, 409);
+  await visible(fitted.digest);
+  assert.equal(active().pet_digest, current);
+  const visitorModel = await (await visitor("/json/" + fitted.digest)).json();
+  assert.deepEqual(visitorModel, fitted.model);
+  assert.ok(!JSON.stringify(visitorModel).includes("Little friend"));
+  assert.equal((await visitor("/json/" + current)).status, 404);
+  assert.equal((await call()).pets.list.find(c => c.active).id, pet.id);
+  await call(await op(null));
+  assert.equal(active().model_digest, linked);
+  assert.equal(active().pet_digest, current);
+  assert.equal(sql.prepare("SELECT wardrobe FROM player_equipment WHERE player_id = ?").get(owner).wardrobe, account);
+  env.DESIGN_LIBRARY.team = async () => false;
+  await call(await select(null));
+  assert.equal(active(), undefined);
+  await visible(linked);
+  await call(await select(), 409);
+});
+
+test("rule: pets have independent limits, immutable receipts, publication pauses and a safe return from a held combination", async t => {
+  const { DB, env, sql, call, visible, op, select, active, savePet, recolor } = await petStudio(t);
+  assert.equal((await savePet("Extra", 409)).error, "limit");
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  await savePet("Second");
+  await recolor();
+  await savePet("Third");
+  const latest = await recolor();
+  assert.equal((await savePet("Fourth", 409)).error, "limit");
+  const list = await call();
+  assert.equal(list.pets.list.filter(c => c.available).length, 3);
+  const unavailable = list.pets.list.find(c => !c.available);
+  await call(await select(unavailable.id), 409);
+  const selected = list.pets.list.find(c => c.id && c.available);
+  const wear = await select(selected.id);
+  sql.exec("INSERT INTO island_pauses VALUES ('publishing',1,1)");
+  assert.equal((await call(wear, 409)).error, "paused");
+  sql.exec("DELETE FROM island_pauses");
+  await call(wear);
+  const [shown, prior] = await appearances(DB, "character", login, env);
+  assert.equal(shown.digest, active().digest);
+  sql.prepare("INSERT INTO appearance_quarantine VALUES (?, ?, 'character', ?, ?, 1)").run(shown.revision, owner, login, prior.revision);
+  await visible(latest);
+  await call(await op(), 409);
+  const menu = await call();
+  assert.ok(menu.bodies.list.find(c => c.reset)?.available);
+  assert.ok(!menu.pets.list.some(c => c.available));
+  await call({ ...await op(null), reset: true });
+  await visible(latest);
+  assert.equal(active(), undefined);
+  await call(await select(selected.id), 409);
+  sql.exec("DELETE FROM appearance_quarantine");
+  await call(await select(selected.id));
+  await call({ action: "delete", id: selected.id, version: (await call()).version });
+  await call({ ...await op(null), reset: true });
+  await visible(latest);
+  assert.equal(active(), undefined);
+});
+
+test("rule: a companion cannot borrow a body joint, and a damaged pet cannot replace a working pair", async t => {
+  const { sql, env, model, call, visible, publish, select, active, pet, savePet } = await petStudio(t);
+  env.DESIGN_LIBRARY.team = async () => true;
+  // A legacy tail reference can be a valid node in its own file but
+  // cannot be carried across to a different body's head.
+  model.nodes[model.parts.dog].tail = model.parts.head;
+  await publish(model);
+  const crossed = await savePet("Tangled");
+  delete model.nodes[model.parts.dog].tail;
+  await publish(model);
+  await call(await select());
+  const shown = active().digest;
+  await call(await select(crossed.id, "tryPet"), 409);
+  await call(await select(crossed.id), 409);
+  await visible(shown);
+  sql.prepare("UPDATE ooga_design_parts SET data = x'00' WHERE design = ?").run(pet.id);
+  await call(await select(pet.id, "tryPet"), 409);
+  await visible(shown);
+  await call(await select(null));
+  assert.equal(active(), undefined);
+});
+
 const roomsAtHome = async DB => {
   const encode = values => Buffer.from(values.buffer).toString("base64");
   const names = ["Studio", "Study"], room = "HQ-22";
@@ -460,6 +595,28 @@ const roomsAtHome = async DB => {
   await DB.batch([...publishRoom(DB, owner, 101, primary, null, "sync"), ...provision(DB, owner, 101, primary, alternatives, "sync")]);
   return { primary, alternatives, names, room };
 };
+
+test("contract: a resting pet keeps one trip while My Room changes and travel sees the same equipped appearance", async t => {
+  const { DB, sql, env, request, call, select, active, visible } = await petStudio(t);
+  const { room, alternatives } = await roomsAtHome(DB);
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  env.OOGA_PLUS_ROOMS = "1";
+  const island = { env, players: new Map(), laptop: { close() {} } };
+  env.ROOM = { getByName: () => ({ commitBedroom: (id, data) => commit(island, id, data), charactersPublished() {} }) };
+  sql.prepare("INSERT INTO player_equipment(player_id,revision,updated_at,pet_trip) VALUES (?,3,1,3)").run(owner);
+  await call(await select());
+  const digest = active().digest, path = "/api/characters/repo/room";
+  for (const index of [1, 2, 0]) {
+    const { library } = await (await request(null, owner, {}, path + "?art=1")).json();
+    const response = await request({ action: "layout", operation: "select", room, index, version: library.version }, owner, {}, path, "PUT");
+    assert.equal(response.status, 200);
+    const { rooms } = await (await request(null, guest, {}, "/api/characters/published?rooms=1&unified=1&revisions=1")).json();
+    assert.equal(rooms.find(r => r.key === room).layout.interior, alternatives[index - 1]?.base.interior);
+    assert.equal(sql.prepare("SELECT pet_trip FROM player_equipment WHERE player_id = ?").get(owner).pet_trip, 3);
+    assert.equal((await landAppearance(env, { id: owner }, login, {})).digest, digest);
+    await visible(digest);
+  }
+});
 
 test("contract: both art files are private choices, only the active room reaches old and current visitor feeds", async t => {
   const { DB, sql, call, request } = await fixture(t);

@@ -5,7 +5,7 @@ import { revisionOf } from "./appearance-revisions.js";
 import { parseDesigns } from "./bedroom-layouts.js";
 import { sha256Hex } from "./crypto.js";
 import { sourceKey } from "./ooga-design-storage.js";
-import { checkCharacter } from "./character-repos.js";
+import { validatedCharacter } from "./character-repos.js";
 import { openJoining } from "./open-joining.js";
 import "../../src/js/room-data.js";
 
@@ -14,11 +14,11 @@ import "../../src/js/room-data.js";
 export const validModel = (env, player, item, text) => {
   const account = globalThis.BL.accountIdentities.accountForId(player.id)?.handle || player.login;
   try {
-    const data = JSON.parse(text), handle = data.character.handle;
+    const handle = JSON.parse(text).character.handle;
     if (handle !== item.name && handle !== globalThis.BL.contributorIdentities.formerOf(account)) return false;
-    checkCharacter(text, handle, account, openJoining(env));
+    const data = validatedCharacter(text, handle, account, openJoining(env));
     return globalThis.BL.characterBaked.allowedRevision(data, item.digest) &&
-      (item.kind !== "pets" || Number.isInteger(data.parts.dog));
+      (item.kind !== "pets" || Number.isInteger(data.parts.dog)) && data;
   } catch { return false; }
 };
 

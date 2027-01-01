@@ -181,7 +181,7 @@ const moveToCast = async (env, player, guard, args) => {
 
 // One character's file, checked: the validator, then whose it is. Returns the parsed model or throws a refusal.
 // `open` (open joining) lets in an Ooga the cast does not have, under its owner's own login.
-const validatedCharacter = (text, handle, login, open) => {
+export const validatedCharacter = (text, handle, login, open) => {
   if (new TextEncoder().encode(text).length > baked.LIMITS.bytes) throw refusal(`${handle}: larger than ${baked.LIMITS.bytes} bytes`);
   let data;
   try { data = JSON.parse(text); } catch { throw refusal(`${handle}: not JSON`); }
@@ -941,7 +941,7 @@ const status = async (env, playerId) => {
   const decisions = bodies && await visibleRevisions(env.DB, results.filter(r => r.restricted)
     .map(r => ({ ...r, kind: "character", subject: r.handle, digest: r.worn || r.digest })));
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
-    ...(bodies ? { bodies: true } : null),
+    ...(bodies ? { bodies: true } : null), ...(bodies && env.OOGA_PLUS_PETS === "1" ? { savedPets: true } : null),
     characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
       ...(decisions && decisions.some(d => d.subject === r.handle && d.revoked) ? { held: true } : null),
       ...(r.worn ? { worn: r.worn } : r.switched ? { returned: true } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),

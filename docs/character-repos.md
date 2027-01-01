@@ -1471,6 +1471,21 @@ pet doesn't fit, change your equipment or choose another version.
 If your selected version is held for review, Studio shows the same
 approved appearance other players see. The selection may be unavailable.
 
+## Saved pets
+
+In the [disabled pet pilot](ooga-plus.md#saved-custom-pets), open **My pets**
+in Studio and choose **Save repository pet**. Give it a private name if
+you like. Once your linked Ooga has a different pet, choose a saved
+version to turn it around in a private preview. **Use as Original** changes
+the custom companion on your published Ooga. It counts as a publication.
+
+Your [pet settings](#personal-pets) still decide whether you see Original,
+a shared species or No pet. Hide pet and each saved size still work.
+Switching Oogas keeps your chosen Original. If two versions cannot fit
+together, the current pair stays in place. In **My Oogas**, choose
+**Repository · Restore Ooga and pet** when offered to return both to
+the linked version, including after deleting a private copy.
+
 ## Personal wardrobe
 
 For a standard 2 repository, add `"wardrobe": true` beside `"characters"` in

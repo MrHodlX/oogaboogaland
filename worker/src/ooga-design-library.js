@@ -38,7 +38,7 @@ const snapshot = `SELECT json_array(p.login, o.token, r.repo_id, r.head, r.sync_
 const save = async (db, args, stamp, action, item, replace, bytes, writes) => {
   const id = args[0], version = randomToken();
   const batch = [db.prepare(`INSERT INTO ooga_libraries(player_id, version)
-    SELECT ?1, ?5 WHERE (${snapshot}) = ?4 ${action === "wearBody" ? "AND " + canWear : ""}
+    SELECT ?1, ?5 WHERE (${snapshot}) = ?4 ${action === "wearBody" || action === "wearPet" ? "AND " + canWear : ""}
     ON CONFLICT(player_id) DO UPDATE SET version = excluded.version`).bind(...args, stamp, version)];
   const won = "EXISTS (SELECT 1 FROM ooga_libraries WHERE player_id = ?1 AND version = ?2)";
   const remove = action === "delete" ? item : replace;
@@ -64,16 +64,18 @@ const save = async (db, args, stamp, action, item, replace, bytes, writes) => {
   return commit.meta.changes === 1 ? json({ version, id: item.id }) : changed();
 };
 
-const command = async (request, bodies) => {
+const command = async (request, bodies, pets) => {
   const raw = await readBody(request, 1024);
   if (raw === null) return json({ error: "too large" }, 413);
   let data;
   try { data = JSON.parse(raw); } catch { return invalid(); }
   const token = value => typeof value === "string" && /^[a-zA-Z0-9_-]{43}$/.test(value);
   if (!data || data.version !== null && !token(data.version)) return invalid();
-  if (bodies && (data.action === "tryBody" || data.action === "wearBody")) {
+  if (bodies && (data.action === "tryBody" || data.action === "wearBody" ||
+      pets && (data.action === "tryPet" || data.action === "wearPet"))) {
+    const reset = pets && data.reset === true && data.id === null && (data.action === "tryBody" || data.action === "wearBody");
     if (data.id !== null && !token(data.id) || typeof data.receipt !== "string" ||
-        !/^[a-f0-9]{64}$/.test(data.receipt) || Object.keys(data).length !== 4) return invalid();
+        !/^[a-f0-9]{64}$/.test(data.receipt) || Object.keys(data).length !== (reset ? 5 : 4)) return invalid();
   } else if (data.action === "import") {
     const named = Object.hasOwn(data, "label");
     if (named && (!bodies || typeof data.label !== "string" || data.label.length > 32 ||
@@ -94,7 +96,7 @@ const library = async (env, found, op, config) => {
   if (!stamp) return json({ error: "forbidden" }, 403);
   const version = await db.prepare("SELECT version FROM ooga_libraries WHERE player_id = ?").bind(owner).first("version");
   if (op && op.version !== version) return changed();
-  const bodies = bodyPilot(env), switchBody = op?.action === "tryBody" || op?.action === "wearBody";
+  const bodies = bodyPilot(env), switchBody = op && ["tryBody", "wearBody", "tryPet", "wearPet"].includes(op.action);
   const { results: items } = await db.prepare(`SELECT id, kind, repo_id, source, name, revision, digest, bytes, chosen,
       ${bodies ? "label," : ""}
       EXISTS (SELECT 1 FROM appearance_quarantine q WHERE q.revision = c.revision) AS blocked
@@ -119,7 +121,7 @@ const library = async (env, found, op, config) => {
   if (switchBody) {
     const target = await tryBody(env, found.player, state, op);
     if (!target || await current() !== stamp) return changed();
-    if (op.action === "tryBody") return json({ model: target.data, digest: target.digest });
+    if (op.action === "tryBody" || op.action === "tryPet") return json({ model: target.data, digest: target.digest });
     const writes = await bodyWrites(state, target);
     if (!writes) return changed();
     const reply = await save(db, args, stamp, op.action, op, null, null, writes);
@@ -136,7 +138,7 @@ const library = async (env, found, op, config) => {
     (row.digest === choice.digest || model(row) && row.name === choice.name));
   if (!op) {
     if (await current() !== stamp) return changed();
-    return json({ version, ...(state ? { bodies: state.menu } : null),
+    return json({ version, ...(state ? { bodies: state.bodies.menu, pets: state.companions?.menu } : null),
       sources: sources.map(({ key, name, kind }) => ({ key, name, kind })),
       items: items.map(row => ({ id: row.id, kind: row.kind, name: row.name, bytes: row.bytes,
         primary: !!row.chosen, available: available(row), exportable: !row.blocked })) });
@@ -144,7 +146,8 @@ const library = async (env, found, op, config) => {
   const importing = op.action === "import";
   const choice = importing ? sources.find(row => row.key === op.source) : item;
   if (!choice || item && !available(item)) return changed();
-  if (op.label && (choice.kind !== "oogas" || choice.source !== "primary")) return invalid();
+  if (op.label && !(choice.kind === "oogas" && choice.source === "primary" ||
+      env.OOGA_PLUS_PETS === "1" && choice.kind === "pets" && choice.source === "primary/original")) return invalid();
   const text = importing ? choice.text : await readCopy(db, owner, item);
   if (!text) return unavailable();
   if (model(choice) && !validModel(env, found.player, choice, text)) return changed();
@@ -187,7 +190,7 @@ export const handleDesigns = async (request, env, url) => {
     if (!found) return json({ error: "unauthenticated" }, 401);
     if (request.headers.get("x-obl-player") !== String(found.player.id)) return json({ error: "account changed" }, 409);
     if (!await allowed(env.CHARACTER_READ_LIMITER, "library:" + found.player.id)) return json({ error: "rate limited" }, 429);
-    const op = request.method === "POST" ? await command(request, bodyPilot(env)) : null;
+    const op = request.method === "POST" ? await command(request, bodyPilot(env), env.OOGA_PLUS_PETS === "1") : null;
     if (op instanceof Response) return op;
     return await library(env, found, op, config);
   } catch { return unavailable(); }
