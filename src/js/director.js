@@ -1562,6 +1562,8 @@
     const schedule = () => (idle ? window.requestIdleCallback(start, { timeout: 2000 }) : window.setTimeout(start, 1000));
     schedule();
   };
+  // The outlines' walls are often built after the first picture, so they say when they wait to be saved.
+  if (TERRAIN_CACHE && BL.terrainWorker) BL.rockGuides.onBuilt = saveTerrain;
   window.requestAnimationFrame(() => window.setTimeout(() => boot().finally(() => BL.terrainCache?.discard?.()), 0));
   if (DEBUG) {
     const ooga = {
