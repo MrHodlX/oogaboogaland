@@ -69694,9 +69694,11 @@ const terrainCacheChecks = async () => {
   const boot = (records, storage = true, workerless = false) => {
     // The stand-ins and the wait below must use the same task queue.
     const later = fn => setImmediate(fn), workers = [];
-    const request = run => { const r = {}; later(() => { r.result = run(); r.onsuccess?.(); }); return r; };
+    // A transaction ends, as a browser's does, once nothing it was asked is left to answer.
+    let asked = 0;
+    const request = run => { const r = {}; asked++; later(() => { r.result = run(); r.onsuccess?.(); asked--; }); return r; };
     const indexedDB = storage ? { open: () => { const r = {}; later(() => {
-      r.result = { close() {}, transaction: () => { const t = { abort() {} }; later(() => later(() => t.oncomplete?.()));
+      r.result = { close() {}, transaction: () => { const t = { abort() {} }; const end = () => later(() => (asked ? end() : t.oncomplete?.())); later(end);
         return t.store = { get: key => { reads++; return request(() => records.get(key)); }, put: value => records.set(value.key, value), delete: key => records.delete(key),
           index: () => ({ openKeyCursor: () => request(() => null) }) }, { objectStore: () => t.store, set oncomplete(f) { t.oncomplete = f; }, set onerror(f) {}, set onabort(f) {}, abort() {} }; } };
       r.onsuccess(); }); return r; } } : undefined;
@@ -69705,17 +69707,17 @@ const terrainCacheChecks = async () => {
       this.sent = m;
       if (m.deliver) later(() => this.onmessage?.({ data: { type: "built", key: m.key, cpu: 1200, snapshot: {} } }));
       later(() => later(() => this.onmessage?.({ data: { type: "stored", key: m.key } }))); } terminate() { this.ended = true; } }
-    let cpu = 0, restored = 0, reads = 0, built = null, walls = null, tree = null;
+    let cpu = 0, restored = 0, reads = 0, built = null, walls = null, tree = null, taken = null;
     const adopted = [];
     const BL = { terrainWorker: { build, url: `/js/terrain-worker-${build.slice(0, 16)}.js` },
       buildTasks: { measure: work => { cpu += 100; return work(); }, get cpu() { return cpu; } }, models: { withScope: (scope, work) => work() },
       terrainPack: { pack: state => ({ packed: state }) },
-      terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; return "island"; }, takeUnsaved: () => { const own = built; built = null; return own; } },
+      terrain: { hasIsland: () => false, restoreIslandSnapshot: snapshot => { restored++; taken = snapshot; return "island"; }, takeUnsaved: () => { const own = built; built = null; return own; } },
       rockGuides: { takeUnsaved: () => { const own = walls; walls = null; return own; }, adopt: (island, saved) => { if (saved.bad) throw new Error("Invalid saved walls"); adopted.push([island, saved.from]); } },
       characterVisibility: { ground: { takeUnsaved: () => { const own = tree; tree = null; return own; }, adopt: (island, saved) => { adopted.push([island, saved.from]); } } } };
     const context = { window: { BL, indexedDB }, Worker: workerless ? undefined : Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
     runInNewContext(source, context);
-    return { cache: BL.terrainCache, workers, outlines: from => { walls = { from }; }, grounds: from => { tree = { from }; }, adopted, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, pack: enabled => { BL.terrainPack = enabled ? { pack: state => ({ packed: state }) } : undefined; } };
+    return { cache: BL.terrainCache, workers, outlines: from => { walls = { from }; }, grounds: from => { tree = { from }; }, adopted, restored: () => restored, taken: () => taken, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, pack: enabled => { BL.terrainPack = enabled ? { pack: state => ({ packed: state }) } : undefined; } };
   };
   const options = { seed: 1, roofHole: null }, key = `${build}:${JSON.stringify(options)}`;
   // The page's head starts the island before the game's own script arrives (terrain-start.js); boot must take that one
@@ -69781,6 +69783,19 @@ const terrainCacheChecks = async () => {
   const bare = await phone.cache.prepare(options, "hub");
   record("terrain cache: the outlines' walls and the ground's tree are stored when they are built and put on the island it restores, and a damaged record is dropped without losing the island or the other",
     wallsKept === "page" && dressed && worn === '[["island","page"],["island","tree"]]' && bare && !phoneRecords.has(wallsKey) && phoneRecords.has(key) && phone.adopted.length === 3, JSON.stringify({ wallsKept, dressed, worn, bare, keys: [...phoneRecords.keys()].length }));
+  // Storage copies what it is handed, whole, so an island goes in pieces, and its record last: a save cut short leaves nothing to read.
+  const bulkRecords = new Map(), bulk = boot(bulkRecords, true, true), big = Float64Array.from({ length: 700001 }, (_, i) => i / 3), small = Uint16Array.from([1, 2, 3]);
+  const order = [], put = bulkRecords.set.bind(bulkRecords);
+  bulkRecords.set = (name, value) => { order.push([name, value.bytes?.byteLength || 0]); return put(name, value); };
+  const shape = { heights: big, nested: [{ cells: new Uint8Array(3000000).fill(7) }, null, "text"], map: new Map([["a", small]]), small };
+  await bulk.cache.write(key, build, 900, shape);
+  const whole = await bulk.cache.prepare(options, "hub"), again = bulk.taken(), last = order.at(-1);
+  const same = isDeepStrictEqual(structuredClone(again), structuredClone(shape)), pieces = order.length - 1;
+  put(`${key}#1`, { ...bulkRecords.get(`${key}#1`), stamp: "another save" });
+  const mixed = await bulk.cache.prepare(options, "hub");
+  record("terrain cache: an island is handed to storage in pieces of two megabytes with its record last, comes back number for number, and a record whose pieces are from another save is dropped (regression: storage copied 39 MB whole as a phone opened the island)",
+    whole && same && pieces === 5 && order.slice(0, -1).every(([, bytes]) => bytes > 0 && bytes <= 2 ** 21) && last[0] === key && last[1] === 0 && mixed === false && !bulkRecords.has(key),
+    JSON.stringify({ whole, same, order: order.map(([name, bytes]) => [name.slice(key.length), bytes]), mixed }));
   const hit = boot(records), restored = await hit.cache.prepare(options, "hub");
   const none = boot(new Map(), false), unavailable = await none.cache.prepare(options, "hub");
   const result = { missed, started, sent, stored: miss.cache.stats.stored, once, restored, credit: hit.cache.stats.credit, hitWorkers: hit.workers.length,
