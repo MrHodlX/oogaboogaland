@@ -953,7 +953,7 @@
     const cacheKey = islandKey({ seed, roofHole });
     const hit = ISLANDS.get(cacheKey);
     if (hit && !snapshotOnly) { hit.scope.use(); return hit.value; }
-    const began = buildClock(slice);
+    const began = BL.terrainWorker ? buildClock(slice) : 0;
     const rand = mulberry32(seed);
     const noise = valueNoise(rand);
     const spoke = (angle, axis = angle) => {
