@@ -92,6 +92,8 @@
       if (tree && fits(tree, data)) meshes.set(geometry, { vertices: geometry.verts, indices: null, order: null, data, ...tree });
       else awaited = geometry;
     },
+    // A discarded hub may leave idle warming unfinished; do not keep its mesh alive.
+    release: geometry => { if (awaited === geometry) awaited = null; },
     takeUnsaved: () => {
       if (!unsaved?.fans) return unsaved = null;
       const { fans, shift, bounds, left, right, starts, counts } = unsaved;

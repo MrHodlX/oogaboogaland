@@ -75107,6 +75107,14 @@ const unitChecks = async () => {
       return { same: packed.length > 0 && packed.every((part, n) => same(part, plain[n])), kept: packed[1]?.faces.length, moved: packed.slice(2, 6).reduce((sum, part) => sum + part.faces.length, 0) };
     });
     {
+      // Every piece of the drawn ground carries the whole ground's points: they take its one measurement, which is theirs.
+      const { boundsOf } = BL.scene, pieces = [], walk = node => { if (node.geometry?.verts === geo.verts) pieces.push(node.geometry); node.children.forEach(walk); };
+      walk(roof.node); pieces.push(roof.baseGeometry);
+      const whole = boundsOf(geo), shared = pieces.filter(piece => boundsOf(piece) === whole).length;
+      record("speech behind rock: the pieces of the drawn ground share the whole ground's one measurement, the same numbers as measured afresh (rule: a visit measured 400,000 points again for each of a dozen pieces)",
+        pieces.length > 7 && shared === pieces.length && isDeepStrictEqual(boundsOf({ verts: geo.verts }), whole) && boundsOf({ verts: geo.verts }) !== whole, JSON.stringify({ pieces: pieces.length, shared, points: geo.verts.length / 3 }));
+    }
+    {
       // The drawn ground's tree, built by a head under the island asking what hides it, saved, and put on the same ground
       // cut again from the island another visit restores.
       const { ground, meshOf } = BL.characterVisibility, { createNode, addChild, updateWorld } = BL.scene, again = { ...island };
@@ -75135,6 +75143,13 @@ const unitChecks = async () => {
       ground.adopt(other, { ...tree, fans: new Uint32Array([...tree.fans, 1]) }); ground.of(other, third.baseGeometry);
       ground.adopt(strange, { ...tree, fans: Uint32Array.from(tree.fans).fill(0xffffffff, 0, 1) }); ground.of(strange, fourth.baseGeometry);
       const rebuilt = ask(strange, fourth.baseGeometry) && told === 2;
+      const box = () => C.pack(BL.models.box({ w: 1, h: 1, d: 1, color: "#ffffff" }), { immutable: true, renderOnly: true });
+      const leaving = box(), returning = box(), beforeRelease = told;
+      ground.takeUnsaved(); ground.of({}, leaving); ground.release(leaving); meshOf(leaving);
+      const abandoned = told === beforeRelease;
+      ground.of({}, returning); ground.release(leaving); meshOf(returning);
+      const current = told === beforeRelease + 1;
+      record("speech behind rock: releasing an unfinished hub ground cancels only its pending save (rule: retained ground across room visits)", abandoned && current, JSON.stringify({ abandoned, current }));
       ground.onBuilt = null; ground.takeUnsaved();
       for (const spare of [recutRoof, third, fourth]) spare.dispose();
       record("speech behind rock: the ground's tree a page saved is used again on its restored island, every number, and one that does not fit is refused (rule: a returning phone sorted half a million triangles again for the same tree)",
