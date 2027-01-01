@@ -5,6 +5,7 @@ import { designConfig } from "./ooga-design-storage.js";
 // Repository sync and private source validation always read the original.
 // Public readers, including moderation, must all agree on the displayed bake.
 export const bodyPilot = env => env?.OOGA_PLUS_BODIES === "1" && !!designConfig(env);
+export const outfitPilot = env => bodyPilot(env) && env.OOGA_PLUS_PETS === "1" && env.OOGA_PLUS_OUTFITS === "1";
 export const publicBodies = env => bodyPilot(env) ? "ooga_appearances" : "character_published";
 
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");

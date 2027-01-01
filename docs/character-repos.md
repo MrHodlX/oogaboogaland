@@ -1514,6 +1514,16 @@ only the wardrobe file and leaves the equipped look alone. Rename or remove
 outfits on GitHub. Remove the manifest flag to stop using the wardrobe.
 Removing a preset leaves the equipped choices intact.
 
+In the optional [saved outfit pilot](ooga-plus.md#saved-outfits), open
+**Saved designs → Outfits** to try an outfit. Pick a repository
+name and **Save private copy**. Free has one slot, Ooga+ and Team have five.
+Choose **Try outfit** and check the fit before **Save my look**. The pet
+you selected separately stays with you. **Make primary** marks your first
+choice if you return to Free. You can do this for each category here.
+**Export wardrobe** downloads all the last accepted repository presets.
+**Export saved copy** downloads the selected private design, even if it
+is inactive. Removing a private copy frees its slot and leaves GitHub alone.
+
 Use up to 12 unique names, each 1–32 characters, starting with a letter or
 number. Spaces, periods, hyphens and straight apostrophes are allowed inside.
 The file can be up to 48 KiB. Each outfit contains a name and the

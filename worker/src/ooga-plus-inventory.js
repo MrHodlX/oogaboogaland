@@ -1,7 +1,7 @@
 // Read-only transition report. The private library can collect the verified
 // sources from the same reads. No synchronization, fit repair or writes.
 import CAST from "./characters.gen.json" with { type: "json" };
-import { visibleFile, visibleRevisions } from "./appearance-revisions.js";
+import { outfitPilot, visibleFile, visibleRevisions } from "./appearance-revisions.js";
 import { editing, personalArt } from "./bedroom-features.js";
 import { ART_FILES, originalBuild, ownerLayouts } from "./bedroom-layouts.js";
 import { sha256Hex } from "./crypto.js";
@@ -78,10 +78,11 @@ const roomInventory = (library, id) => {
 
 // A saved outfit has no primary pointer. Two named copies of the same
 // validated choices are still two presets, even when both match the look.
-const wardrobe = async (text, inputs) => {
+const wardrobe = async (text, inputs, skipRetired) => {
   if (!text) return [];
   const copies = new Map(), outfits = [];
-  for (const { name, ...look } of parseOutfits('{"format":1,"outfits":' + text + '}')) {
+  const checked = parseOutfits('{"format":1,"outfits":' + text + '}', { skipRetired });
+  for (const { name, ...look } of checked) {
     const key = await sha256Hex(JSON.stringify(look)), n = (copies.get(key) || 0) + 1;
     copies.set(key, n);
     const id = "outfit/" + key + "/" + n;
@@ -136,7 +137,8 @@ export const creationInventory = async (env, session, cast = CAST, inputs = null
     await ownerLayouts(db, id, personalArt(env), env, !!inputs) : null;
   // Studio lists the owner's wardrobe independently of whether their
   // published body can be displayed. A held model must not erase presets.
-  const outfits = results.some(r => handles.has(r.subject.toLowerCase())) ? await wardrobe(owner.outfits, inputs) : [];
+  const outfits = results.some(r => handles.has(r.subject.toLowerCase()))
+    ? await wardrobe(owner.outfits, inputs, inputs && outfitPilot(env)) : [];
   const { rooms, selected, retained } = roomInventory(library, id);
   if (inputs && library && !retained && owner.claim === owner.repo_id) {
     for (const [i, slot] of library.slots.entries()) {

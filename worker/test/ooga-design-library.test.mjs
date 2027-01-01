@@ -17,6 +17,8 @@ import { appearances } from "../src/appearance-revisions.js";
 import { landAppearance } from "../src/land-travel.js";
 import { bindTerm, recordTermEvent } from "../src/ooga-plus.js";
 import { handleApi } from "../src/api.js";
+import { equipmentHats } from "../src/equipment-hats.js";
+import { parseOutfits } from "../src/repository-outfits.js";
 
 const owner = 851, guest = 852, path = "/api/me/designs", login = "testdesk";
 const fixture = async t => {
@@ -154,6 +156,69 @@ test("rule: concurrent imports share one version and both limits, including repl
   await call({ action: "export", id: next.id, version: full.version });
   await call({ action: "delete", id: next.id, version: full.version });
   assert.equal((await call()).items.length, 4);
+});
+
+test("contract: saved outfits pin equipment and the owner's revisions, retain originals and respect a change of plan", async t => {
+  const { env, sql, call, request, save } = await fixture(t);
+  const head = "a".repeat(40), item = "johnstackton21m-helmet";
+  const originals = JSON.parse(sql.prepare("SELECT outfits FROM character_repos").get().outfits);
+  originals[0].selection = { item, version: equipmentHats.current(item) };
+  const update = sql.prepare("UPDATE character_repos SET head = ?, outfits = ?");
+  update.run(head, JSON.stringify(originals.slice(0, 1)));
+  env.OOGA_PLUS_BODIES = env.OOGA_PLUS_PETS = "1";
+  assert.equal((await call()).presets, undefined);
+  env.OOGA_PLUS_OUTFITS = "1";
+  const repo = async () => (await (await request(null, owner, {}, "/api/characters/repo")).json());
+  assert.equal((await repo()).savedOutfits, true);
+  const one = await call();
+  assert.deepEqual(one.presets, { head, limit: 1 });
+  const imported = await call(save(one));
+  const tryOn = { ...imported, action: "tryOutfit", head, revision: 0 };
+  assert.deepEqual(await call(tryOn), originals[0]);
+  await call({ ...tryOn, revision: 1 }, 409);
+  await call({ ...tryOn, head: "invalid" }, 400);
+  await call({ ...tryOn, version: null }, 404, guest);
+  update.run(head, JSON.stringify(originals));
+  assert.equal((await call()).sources.length, 12);
+  await call(save(await call(), 1), 409);
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  for (let i = 1; i < 5; i++) await call(save(await call(), i));
+  await call(tryOn, 409);
+  const list = await call();
+  assert.equal(list.sources.filter(row => row.saved).length, 5);
+  assert.equal(list.items.filter(row => row.selectable).length, 5);
+  await call(save(list, 5), 409);
+  const { version } = await call({ action: "select", id: imported.id, version: list.version });
+  const current = { ...tryOn, version };
+  for (const row of list.items)
+    assert.deepEqual(await call({ ...current, id: row.id }), originals.find(o => o.name === row.name));
+  assert.deepEqual((await repo()).outfits, originals);
+  env.DESIGN_LIBRARY.team = async () => false;
+  assert.deepEqual((await call()).items.filter(row => row.selectable).map(row => row.id), [current.id]);
+  const spare = list.items.find(row => row.id !== current.id);
+  await call({ ...current, id: spare.id }, 409);
+  await call({ action: "preview", id: spare.id, version }, 409);
+  assert.equal((await call({ action: "export", id: spare.id, version })).name, spare.name);
+  env.DESIGN_LIBRARY.team = async () => null;
+  await call(current, 503);
+  assert.equal((await call()).presets.limit, 0);
+  env.DESIGN_LIBRARY.team = async () => true;
+  const next = "b".repeat(40);
+  update.run(next, JSON.stringify(originals));
+  await call(current, 409);
+  const retired = structuredClone(originals);
+  retired[0].selection.version = "0".repeat(64);
+  assert.throws(() => parseOutfits(JSON.stringify({ format: 1, outfits: retired })), /hat/);
+  update.run(next, JSON.stringify(retired));
+  const remaining = await call();
+  assert.equal(remaining.sources.length, 11);
+  assert.equal(remaining.items.filter(row => row.selectable).length, 4);
+  await call({ ...current, head: next }, 409);
+  assert.deepEqual(await call({ action: "export", id: current.id, version }), originals[0]);
+  assert.equal(sql.prepare("SELECT count(*) n FROM player_equipment").get().n, 0);
+  delete env.OOGA_PLUS_OUTFITS;
+  await call(current, 400);
+  assert.equal((await repo()).savedOutfits, undefined);
 });
 
 test("rule: two paid requests cannot spend the same byte allowance or use a stale source receipt", async t => {
