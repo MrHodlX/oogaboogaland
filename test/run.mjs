@@ -37565,6 +37565,19 @@ const hubEntryHold = { name: "hub entry hold", why: "regression: a released hub 
       && resumed.scene === "hub" && resumed.previewQuiet && resumed.live && resumed.actions === 1
       && held.padConnected && held.padReads >= 3 && held.padNeutral && resumed.padNoReplay && resumed.padQuiet, JSON.stringify({ held, pressed, resumed }));
 } };
+const hubOverlayLayer = { name: "hub overlay layer", why: "regression: Safari painted the 2 MB overlay into three page layers at the screen's sharpness, 36 MB on a phone", run: async (b) => {
+  const look = (mirror = false) => b.evaluate(`(() => { __ooga.advance(0.1, 0.05); const o = document.getElementById("overlay"), stage = o.parentElement;
+    if (${mirror}) document.body.dataset.raidMirror = "true";
+    const s = getComputedStyle(o), r = o.getBoundingClientRect(), flip = new DOMMatrix(s.transform).a < 0; delete document.body.dataset.raidMirror;
+    return { layer: Math.round(parseFloat(s.width) * devicePixelRatio), canvas: o.width, tall: Math.round(parseFloat(s.height) * devicePixelRatio), canvasTall: o.height, flip,
+      screen: stage.clientWidth * devicePixelRatio, off: Math.max(Math.abs(r.left), Math.abs(r.top), Math.abs(r.right - stage.clientWidth), Math.abs(r.bottom - stage.clientHeight)) }; })()`);
+  const turn = async (width, height) => { await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true }); await b.sleep(150); };
+  const up = await look(), mirrored = await look(true); let side;
+  try { await turn(844, 390); side = await look(); } finally { await turn(390, 844); }
+  const back = await look(), fits = (r) => r.canvas < r.screen && Math.abs(r.layer - r.canvas) <= 1 && Math.abs(r.tall - r.canvasTall) <= 1 && r.off < 0.1;
+  record("hub overlay layer: the overlay's box holds only its canvas's pixels and is drawn over the whole stage, turned, turned back and mirrored",
+    [up, mirrored, side, back].every(fits) && side.canvas > up.canvas && back.canvas === up.canvas && mirrored.flip && !up.flip, JSON.stringify({ up, mirrored, side, back }));
+} };
 const hubCoverRests = { name: "hub cover rests", why: "regression: the seven screen-sized layers that outline a hidden Ooga stayed at full size for the whole visit after one use, 9 MB on a phone and 18 MB on a wide screen", run: async (b) => {
   const r = await b.evaluate(`(() => {
     const canvas = document.createElement("canvas"), made = [], make = document.createElement;
@@ -53105,7 +53118,7 @@ const touchChest = { name: "touch chest beat", why: "regression: a driven gorill
   record("touch chest beat: driving a gorilla, the thumb button under JUMP beats its chest, and back on the Ooga it attacks again",
     out.driven && out.gorilla.shown && out.gorilla.reach && out.gorilla.clear && out.gorilla.words !== out.ooga && out.beats === 1 && out.back === out.ooga, JSON.stringify(out));
 } };
-scene("hub", { query: "pos=0&character=w-s-bitcoin&tesspopup=1", opts: PHONE_SIZE, steps: [phone("hub", { required: ["#joy-move", "#act", "#rail-menu"], sheet: true }), touchRunGorilla, touchChest, ghostResultsPhone, hubTourTouch, hubPackedScenery, { name: "hub home screen", why: "rule: an iPhone home-screen web app is named OogaBoogaLand and carries its own icon", run: async (b) => {
+scene("hub", { query: "pos=0&character=w-s-bitcoin&tesspopup=1", opts: PHONE_SIZE, steps: [phone("hub", { required: ["#joy-move", "#act", "#rail-menu"], sheet: true }), hubOverlayLayer, touchRunGorilla, touchChest, ghostResultsPhone, hubTourTouch, hubPackedScenery, { name: "hub home screen", why: "rule: an iPhone home-screen web app is named OogaBoogaLand and carries its own icon", run: async (b) => {
   const meta = await b.evaluate(`(() => {
     const title = document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content;
     const capable = document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content;
