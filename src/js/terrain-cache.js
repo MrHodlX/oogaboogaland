@@ -12,11 +12,15 @@
   "use strict";
   const BL = window.BL;
   if (BL.terrainCache) return;
+  // Storage copies a record several times over as it takes it: an island of 39 MB cost Safari 205 MB, in the second a phone
+  // opens the hub and has least to spare. So a record's lists of `LIST` bytes and more go ahead of it, end to end, in
+  // pieces of `PIECE` bytes, and the record goes last, with their places in it: until then there is nothing to read.
+  const PIECE = 2 ** 21, LIST = 512;
   const DB = "ooga-terrain-v1", STORE = "snapshots", LIMIT = 6, DB_TIMEOUT = 1500, READ_TIMEOUT = 4000, WRITE_TIMEOUT = 20000, FILL_TIMEOUT = 30000;
   // `credit` is what the director's `bootCPU` adds for a restored island: the build CPU the Worker measured when it
   // stored the snapshot, less the restore's own, so a cached boot reports the same work as a direct one.
   const stats = { attempts: 0, hits: 0, misses: 0, workers: 0, stored: 0, failures: 0, cacheFailures: 0, lastSource: "", credit: 0 };
-  let pending = null, delivered = null, waiting = false;
+  let pending = null, delivered = null, waiting = false, saving = Promise.resolve();
   let cancelDelivery = null, early = null;
   // Lets go of an island nobody is waiting for, the head start of a page that opened another scene included.
   const discard = () => {
@@ -74,19 +78,92 @@
       });
     } finally { db?.close(); }
   };
+  const LISTS = { Float64Array, Float32Array, Int32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, Uint8Array };
+  const nameOf = value => Object.prototype.toString.call(value).slice(8, -1);
+  // The value with what `swap` gives for each of its lists; whatever holds no changed list stays the same object.
+  const relist = (value, swap, done = new Map()) => {
+    if (!value || typeof value !== "object") return value;
+    if (done.has(value)) return done.get(value);
+    let made = swap(value);
+    if (made === value && (Array.isArray(value) || nameOf(value) === "Object")) for (const key of Object.keys(value)) {
+      const part = relist(value[key], swap, done);
+      if (part === value[key]) continue;
+      if (made === value) made = Array.isArray(value) ? Object.assign([], value) : { ...value };
+      made[key] = part;
+    }
+    done.set(value, made);
+    return made;
+  };
+  const cut = snapshot => {
+    const lists = [];
+    let bytes = 0;
+    const rest = relist(snapshot, value => {
+      const name = nameOf(value);
+      if (!LISTS[name] || value.byteLength < LIST) return value;
+      const place = { cutList: name, length: value.length, at: bytes };
+      lists.push({ at: bytes, list: new Uint8Array(value.buffer, value.byteOffset, value.byteLength) }); bytes += value.byteLength;
+      return place;
+    });
+    return { rest, lists, bytes };
+  };
+  // Copies between lists laid end to end and the piece that starts at `from`.
+  const overlap = (lists, from, piece, copy) => {
+    for (const { at, list } of lists) {
+      const start = Math.max(at, from), end = Math.min(at + list.length, from + piece.length);
+      if (start < end) copy(list.subarray(start - at, end - at), piece.subarray(start - from, end - from));
+    }
+  };
+  const join = rest => {
+    const lists = [];
+    const snapshot = relist(rest, value => {
+      if (!LISTS[value.cutList]) return value;
+      const list = new LISTS[value.cutList](value.length);
+      lists.push({ at: value.at, list: new Uint8Array(list.buffer) });
+      return list;
+    });
+    return { snapshot, take: (from, piece) => overlap(lists, from, piece, (list, part) => list.set(part)) };
+  };
   const read = key => storage("readonly", (store, set) => {
-    const request = store.get(key); request.onsuccess = () => set(request.result || null);
+    const request = store.get(key);
+    request.onsuccess = () => {
+      const record = request.result || null;
+      if (!record?.pieces) { set(record); return; }
+      const { snapshot, take } = join(record.snapshot);
+      const next = n => {
+        const got = store.get(`${key}#${n}`);
+        got.onsuccess = () => {
+          const piece = got.result;
+          // A piece of another save: the record is as good as damaged, and its reader drops it.
+          if (piece?.stamp !== record.stamp) { set({ key, build: record.build, cpu: 0, snapshot: null }); return; }
+          take(n * PIECE, piece.bytes);
+          if (n + 1 < record.pieces) next(n + 1); else set({ ...record, snapshot });
+        };
+      };
+      next(0);
+    };
   });
   const remove = key => storage("readwrite", store => store.delete(key)).catch(() => { stats.cacheFailures++; });
-  const write = (key, build, cpu, snapshot) => storage("readwrite", store => {
-    store.put({ key, build, cpu, used: Date.now(), snapshot });
-    let kept = 0;
+  const breath = () => new Promise(resolve => { if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 500 }); else setTimeout(resolve, 30); });
+  const write = async (key, build, cpu, snapshot) => {
+    const { rest, lists, bytes } = cut(snapshot), pieces = bytes > PIECE ? Math.ceil(bytes / PIECE) : 0, stamp = pieces ? `${Date.now()}:${Math.random()}` : "";
+    for (let n = 0; n < pieces; n++) {
+      const piece = new Uint8Array(Math.min(PIECE, bytes - n * PIECE));
+      overlap(lists, n * PIECE, piece, (list, part) => part.set(list));
+      await storage("readwrite", store => store.put({ key: `${key}#${n}`, build, stamp, used: Date.now(), bytes: piece }));
+      await breath();
+    }
+    await finish(key, build, pieces ? { key, build, cpu, used: Date.now(), snapshot: rest, pieces, stamp } : { key, build, cpu, used: Date.now(), snapshot });
+  };
+  const finish = (key, build, record) => storage("readwrite", store => {
+    store.put(record);
+    const kept = new Set();
     // An index key cursor reads no snapshot bodies while dropping old builds and excess variants.
     const request = store.index("used").openKeyCursor(null, "prev");
     request.onsuccess = () => {
       const cursor = request.result; if (!cursor) return;
-      const current = String(cursor.primaryKey);
-      if (!current.startsWith(`${build}:`) || ++kept > LIMIT) store.delete(cursor.primaryKey);
+      const current = String(cursor.primaryKey), whole = current.replace(/#\d+$/, "");
+      if (!current.startsWith(`${build}:`) || !kept.has(whole) && kept.size >= LIMIT) store.delete(cursor.primaryKey);
+      else kept.add(whole);
       cursor.continue();
     };
   });
@@ -217,14 +294,19 @@
     if (!valid(descriptor) || typeof BL.terrainPack?.pack !== "function") return null;
     options = normalize(options);
     const key = keyOf(descriptor, options), unsaved = BL.terrain.takeUnsaved(options), writes = [];
-    if (unsaved) writes.push(write(key, descriptor.build, unsaved.cpu, BL.terrainPack.pack(unsaved.state)));
+    if (unsaved) writes.push([key, unsaved.cpu, BL.terrainPack.pack(unsaved.state)]);
     for (const [name, maker] of Object.entries(BESIDE)) {
       const built = maker().takeUnsaved();
-      if (built) writes.push(write(`${key}:${name}`, descriptor.build, 1, built));
+      if (built) writes.push([`${key}:${name}`, 1, built]);
     }
     if (!writes.length) return null;
-    return Promise.all(writes)
-      .then(() => { stats.stored += writes.length; stats.lastSource = "stored"; }, error => { stats.cacheFailures++; throw error; });
+    // One at a time, and after whatever an earlier call still writes.
+    return saving = saving.catch(() => {}).then(async () => {
+      try {
+        for (const [name, cpu, snapshot] of writes) { await write(name, descriptor.build, cpu, snapshot); stats.stored++; }
+        stats.lastSource = "stored";
+      } catch (error) { stats.cacheFailures++; throw error; }
+    });
   };
   BL.terrainCache = { start, prepare, fill, save, discard, normalize, write, stats };
 })();
