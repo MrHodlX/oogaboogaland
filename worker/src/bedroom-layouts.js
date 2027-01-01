@@ -204,16 +204,16 @@ export const transitionRooms = async (env, id) => {
   if (!editing(env)) return null;
   const row = await read(env.DB, id);
   if (!row?.layout || row.library.retained || await quarantined(env.DB, row.revision)) return null;
-  const { slots, custom, version } = await roomChoices(env, row, personalArt(env), undefined, true);
+  const { slots, custom } = await roomChoices(env, row, personalArt(env), undefined, true);
   const choices = [];
   for (const index of custom) {
     const slot = slots[index];
-    const layout = JSON.stringify({ ...slot.base, room: row.room_key });
+    const layout = displayed({ slots, active: index }, row.room_key);
     const pending = slot.pending || slot.base.interior && !slot.art || conflict(slot.base, slot.placements, row.room_key) ||
       !slot.base.interior && await quarantined(env.DB, await revisionOf({ ...row, kind: "room", subject: row.room_key, layout }));
     choices.push(pending ? null : slot.name);
   }
-  return { version, choices };
+  return choices;
 };
 export const ownerLayouts = async (db, id, art = false, env, sources = false) => {
   const row = await read(db, id);

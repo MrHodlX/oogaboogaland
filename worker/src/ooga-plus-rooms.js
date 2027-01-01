@@ -104,7 +104,7 @@ export const roomChoices = async (env, row, art, selecting, report = false) => {
   }
   // A return to the underlying file is a recovery action, not another
   // slot. Read the same order for the rehearsal before allowing recovery.
-  if (report) return { slots, custom, version: state.version };
+  if (report) return { slots, custom };
   const access = createOogaPlusAccess({ version: 1, enabled: ["library.rooms"], team: env.DESIGN_LIBRARY.team });
   const decision = await access(env, owner, "library.rooms", { ownerId: owner, eligible: true });
   const limit = decision.state === "allow" ? decision.limit : 0;

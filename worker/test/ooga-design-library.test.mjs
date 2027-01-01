@@ -685,7 +685,7 @@ const roomsAtHome = async DB => {
 
 test("contract: an owner can rehearse two rooms and twelve originals before any selector pilot, retry and roll back", async t => {
   const { DB, env, sql, request, call } = await studio(t);
-  const { room, names } = await roomsAtHome(DB);
+  const { room, names, primary, alternatives } = await roomsAtHome(DB);
   delete env.OOGA_PLUS_BODIES;
   const read = async (body, status = 200, id = owner, headers = {}) => {
     const response = await request(body, id, { "x-obl-transition": "1", ...headers });
@@ -735,6 +735,11 @@ test("contract: an owner can rehearse two rooms and twelve originals before any 
   assert.deepEqual(await read(operation(now)), { reviewed: true });
   assert.deepEqual(receipt(), first);
   assert.equal((await read()).transition.reviewed, true);
+  await DB.batch(await publication(DB, owner, 101, room, primary, "sync", alternatives));
+  assert.notEqual((await ownerLayouts(DB, owner)).version, selected.version);
+  const refreshed = await read();
+  assert.equal(refreshed.transition.receipt, first.receipt);
+  assert.equal(refreshed.transition.reviewed, true);
   assert.deepEqual((await status()).outfits, original);
   assert.equal((await call()).version, version);
   const updated = [...original].reverse();
@@ -752,6 +757,52 @@ test("contract: an owner can rehearse two rooms and twelve originals before any 
   await read(operation(now), 400);
   await deletePlayer(DB, owner);
   assert.equal(receipt(), undefined);
+});
+
+test("regression: a held furnished room is excluded from the forecast after a new publication restores Home", async t => {
+  const { env, DB, sql, request, call } = await studio(t);
+  env.OOGA_PLUS_TRANSITIONS = "report";
+  const headers = { "x-obl-transition": "1" };
+  const read = async () => {
+    const response = await request(null, owner, headers);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const room = "HQ-22";
+  const base = { format: 1, room, palette: "lagoon", furniture: "writing-desk", rug: "diamond" };
+  await DB.batch(publishRoom(DB, owner, 101, base));
+  const edit = async (action, index, fields) => editLayout(DB, owner, {
+    room, version: (await ownerLayouts(DB, owner)).version, action, index, ...fields });
+  await edit("duplicate", 0, { name: "Study" });
+  await edit("duplicate", 0, { name: "Library" });
+  await edit("select", 1);
+  const furnished = await edit("place", 1, { item: "worktop", position: { x: -2, z: 3.25, yaw: 90 } });
+  assert.ok(furnished.slots[1].placements.worktop);
+  assert.deepEqual((await read()).transition.categories.rooms.kept, ["Study"]);
+  const [current] = await appearances(DB, "room", room);
+  sql.prepare("INSERT INTO appearance_quarantine(revision,player_id,kind,subject,created_at) VALUES (?,?,'room',?,1)")
+    .run(current.revision, owner, room);
+  await DB.batch(await publication(DB, owner, 101, room, { ...base, palette: "midnight" }, "sync"));
+  assert.equal((await ownerLayouts(DB, owner)).active, 0);
+  assert.equal(await edit("select", 1), null);
+  assert.deepEqual((await read()).transition.categories.rooms.kept, ["Library"]);
+
+  // The same model bytes can be approved under a new appearance revision.
+  // Only the verified original remains downloadable while the old copy is held.
+  const menu = await read();
+  const linked = menu.sources.find(s => s.kind === "pets");
+  const copy = await call({ action: "import", version: menu.version, source: linked.key });
+  sql.prepare("INSERT INTO appearance_quarantine(revision,player_id,kind,subject,created_at) SELECT revision,player_id,'character',name,1 FROM ooga_designs WHERE id = ?").run(copy.id);
+  sql.prepare("UPDATE character_published SET pets = ?").run(JSON.stringify({ format: 1, active: "original", sizes: { original: 90 } }));
+  const updated = await read();
+  const source = updated.sources.find(s => s.kind === "pets");
+  assert.notEqual(source.key, linked.key);
+  assert.ok(source.saved && source.exportOnly);
+  assert.equal(updated.items.find(row => row.id === copy.id).exportable, false);
+  await call({ ...copy, action: "export" }, 409);
+  const response = await request({ action: "exportSource", version: copy.version, source: source.key }, owner, headers);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).character.handle, login);
 });
 
 test("playthrough: a private slot preview follows membership, lapse and renewal without rewriting a primary or publication", async t => {

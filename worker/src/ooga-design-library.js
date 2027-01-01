@@ -191,8 +191,14 @@ const library = async (env, found, op, config, report) => {
   if (!op) {
     if (await current() !== stamp) return changed();
     return json({ version, presets, transition, ...(state ? { bodies: state.bodies.menu, pets: state.companions?.menu } : null),
-      sources: sources.map(choice => ({ key: choice.key, name: choice.name, kind: choice.kind,
-        ...(presets || report ? { saved: items.some(row => matches(row, choice) && row.digest === choice.digest) } : null) })),
+      sources: sources.map(choice => {
+        // An old moderation decision can hold a private copy even after
+        // a move or republish makes its linked original independently valid.
+        const copy = (presets || report) && items.find(row => matches(row, choice) && row.digest === choice.digest);
+        return { key: choice.key, name: choice.name, kind: choice.kind,
+          ...(presets || report ? { saved: !!copy } : null),
+          ...(report && copy?.blocked ? { exportOnly: true } : null) };
+      }),
       items: items.map(row => ({ id: row.id, kind: row.kind, name: row.name, bytes: row.bytes,
         ...(presets || report ? { label: row.label || (row.kind === "outfits" ? row.name : row.name + " · " + row.digest.slice(0, 8)),
           selectable: presets && row.kind === "outfits" ? selectable.includes(row) : undefined } : null),

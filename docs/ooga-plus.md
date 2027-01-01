@@ -582,9 +582,13 @@ is part of this switch.
   subject to the usual moderation, fit and publication checks.
 * On POST use the library version and `acknowledge` with the displayed
   `transition.receipt`. A stale report needs a refresh. Retry the same
-  receipt if the response was lost. The [one private record](privacy.md)
+  receipt if the response was lost. Republishing identical room choices
+  keeps the acknowledgement. A layout held with its furniture in place
+  cannot displace an eligible room in the preview. The [one private record](privacy.md)
   is independent of the library version. `exportSource` takes a current
-  source key in `source`. It returns validated JSON. Use `export` for an
+  source key in `source`. It returns validated JSON. A current original
+  can remain available for export when a matching historical copy is
+  held. The hold still applies to that private copy. Use `export` for an
   unblocked private version, including after lapse. Eligible stored choices
   return automatically on renewal without changing the active selection.
   A null report calls for a retry. An outage never starts a retention clock.

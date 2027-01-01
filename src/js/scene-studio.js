@@ -634,7 +634,7 @@
           "Remove a saved copy to free a slot." : "Save a repository outfit to try it.") :
         saved ? "Choose a saved copy to make it primary." : "No saved copies yet.";
       primary.hidden = !pilot || !choice?.id || choice.primary || !choice.available;
-      save.hidden = !pilot || !choice?.key;
+      save.hidden = !pilot || !choice?.key || !!choice.exportOnly;
       wear.hidden = !pilot || !choice?.selectable;
       remove.hidden = !pilot || !choice?.id;
       download.hidden = !choice?.exportable;
@@ -650,7 +650,7 @@
     };
     const show = id => {
       const matches = row => row.kind === kind.value;
-      choices = menu.items.filter(matches).concat(menu.sources.filter(row => matches(row) && !row.saved));
+      choices = menu.items.filter(matches).concat(menu.sources.filter(row => matches(row) && (!row.saved || row.exportOnly)));
       pick.replaceChildren();
       for (const choice of choices) {
         const option = element("option", null, choice.key ? "Repository · " + choice.name : choice.label +

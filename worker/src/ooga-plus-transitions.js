@@ -37,18 +37,19 @@ export const transitionReport = async (env, owner, version, catalog, state, copi
   const order = {
     oogas: models("oogas", state?.bodies, limits.oogas, sources, copies),
     pets: models("pets", state?.companions, limits.pets, sources, copies),
-    rooms: rooms?.choices || [],
+    rooms: rooms || [],
     outfits: names
   };
   const categories = {};
   for (const [kind, rows] of Object.entries(order)) {
     const limit = limits[kind];
-    categories[kind] = { limit, total: rows.length, kept: rows.slice(0, limit).filter(Boolean) };
+    const eligible = kind === "rooms" ? rows.filter(Boolean) : rows;
+    categories[kind] = { limit, total: rows.length, kept: eligible.slice(0, limit).filter(Boolean) };
   }
   // Exclude checks, sessions and sync generations. Refreshing an unchanged
   // repository or signing in again must not repeat the same notice.
   const receipt = await sha256Hex(JSON.stringify([1, owner, repository, version, categories,
-    sources.map(row => row.key), rooms?.version, state?.row?.worn]));
+    sources.map(row => row.key), rooms, state?.row?.worn]));
   const last = await env.DB.prepare("SELECT receipt, expanded FROM ooga_transition WHERE player_id = ?").bind(owner).first();
   const expanded = limits.outfits > 1;
   return { receipt, categories, expanded, reviewed: last?.receipt === receipt,
