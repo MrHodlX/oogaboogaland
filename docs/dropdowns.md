@@ -63,6 +63,7 @@ snapshot of the bundled choices on 2026-12-31. The linked catalogues supply addi
   A character without a file appears first with “(no file)”.
 - **My outfits** offers Try an outfit… followed by the owner's repository outfit names, or No outfits yet.
 - **My Oogas** in the disabled Studio pilot lists the repository body and saved versions with private names, current selection and availability.
+  If the worn copy was removed, the menu starts at **Choose an Ooga…** so the owner can select even a single remaining version.
 
 <details>
 <summary>Show another Ooga — bundled names</summary>

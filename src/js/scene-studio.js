@@ -686,6 +686,10 @@
             option.selected = item.active;
             pick.append(option);
           }
+          // A deleted private copy can still be worn. Keep Repository
+          // selectable even when it is the only remaining choice.
+          if (menu && !menu.list.some(item => item.active))
+            pick.append(Object.assign(element("option", null, "Choose an Ooga…"), { disabled: true, selected: true }));
           name.value = "";
           stage.hidden = true;
           fitted = null;

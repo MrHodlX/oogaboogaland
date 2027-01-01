@@ -77423,7 +77423,7 @@ const equipmentAppChecks = async () => {
   let heldArchive = null, archiveGate = null, releaseArchive = null;
   let guest = false, revoked = false, publishedBody = null, bodyGate = null, releaseBody;
   const repoWrites = [];
-  let personal = null;
+  let personal = null, wornBody = null;
   const account = { id: 71, login: "equipment-preview", display: "Equipment preview" }, at = Math.floor(Date.now() / 1000) - 3600;
   const answer = () => {
     const latest = saved.selection?.item === item.id ? current : fixtureCurrent.get(saved.selection?.item);
@@ -77438,6 +77438,19 @@ const equipmentAppChecks = async () => {
       if (revoked) await bodyGate;
       return json(200, personal);
     }
+    if (personal?.bodies && path === "/api/me/designs") {
+      if (req.method === "GET") return json(200, { version: "fixture", bodies: { receipt: "linked", revision: saved.revision,
+        list: [{ id: null, label: "Linked", available: true, active: false }] } });
+      let raw = ""; for await (const chunk of req) raw += chunk;
+      const op = JSON.parse(raw);
+      if (op.action === "tryBody" && op.id === null && op.receipt === "linked")
+        return json(200, { model: publishedBody, digest: personal.characters[0].digest });
+      return json(409, {});
+    }
+    if (personal?.bodies && path === "/api/characters/published")
+      return json(200, { characters: [{ handle: account.login, digest: personal.characters[0].worn,
+        revision: "a".repeat(64), movements: null, pets: null }] });
+    if (personal?.bodies && path === "/api/characters/published/pack/" + personal.characters[0].worn) return json(200, wornBody);
     if (publishedBody && path === "/api/characters/published/pack/" + personal.characters[0].digest) {
       await bodyGate;
       return json(200, publishedBody);
@@ -77507,7 +77520,8 @@ const equipmentAppChecks = async () => {
             return Promise.reject(new TypeError('Fixture connection temporarily unavailable'));
           }
         }
-        if (url.origin === location.origin && (!url.pathname.startsWith("/api/") || url.pathname === "/api/me" || url.pathname.startsWith("/api/equipment") || url.pathname.startsWith("/api/characters/"))) return actual(input, options);
+        if (url.origin === location.origin && (!url.pathname.startsWith("/api/") || url.pathname === "/api/me" || url.pathname === "/api/me/designs" ||
+            url.pathname.startsWith("/api/equipment") || url.pathname.startsWith("/api/characters/"))) return actual(input, options);
         return Promise.resolve(Response.json({}));
       };
       window.WebSocket = class extends EventTarget {
@@ -77978,6 +77992,29 @@ const equipmentAppChecks = async () => {
             JSON.stringify({ pending, rightBody, gear: writes.at(-1), submissions: repoWrites.length }));
         }
         revoked = false;
+        // Deleting the private edition leaves a separate public copy.
+        // A select that defaults to Repository cannot fire a change for it.
+        personal.bodies = true;
+        personal.characters[0].worn = digest;
+        wornBody = custom;
+        await b.open(ownerUrl); await untilReady(b);
+        await wait(loaded, "Worn copy did not appear");
+        const picker = "document.getElementById('studio-body')";
+        await wait(picker + " && !" + picker + ".closest('details').hidden", "Missing saved Oogas");
+        await b.evaluate(picker + ".closest('details').open=true");
+        await wait(picker + ".options.length>0 && !" + picker + ".disabled", "Missing repository choice");
+        const selectable = await b.evaluate(picker + ".selectedIndex!==0");
+        await b.evaluate(picker + ".focus()");
+        const press = async (key, windowsVirtualKeyCode) => {
+          for (const type of ["keyDown", "keyUp"])
+            await b.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+        };
+        await press("ArrowUp", 38);
+        // A base-select picker focuses the option first. Confirm it.
+        if (await b.evaluate("document.activeElement.tagName==='OPTION'")) await press("Enter", 13);
+        await wait("!document.getElementById('studio-wear-body').hidden", "Repository fitting did not open");
+        record("regression: Studio can preview the only remaining repository Ooga after removing a worn copy",
+          selectable && await b.evaluate(picker + ".selectedIndex===0 && !document.getElementById('studio-wear-body').disabled"));
       } else {
         bodyGate = new Promise(done => { releaseBody = done; });
         await b.open(ownerUrl); await untilReady(b);

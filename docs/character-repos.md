@@ -1461,6 +1461,8 @@ look, choose the saved version to turn it around and check the fit. Only
 and achievements stay with you.
 
 Choose **Repository** to go back before publishing edits from Studio.
+If you delete the private copy you are wearing, your public look stays
+in place. You can still choose **Repository** and wear that version.
 Switching leaves your GitHub files and saved pet choice alone. It counts
 toward your daily publication limit in both directions. You can still
 preview while publishing is paused. A new publication of your body,
