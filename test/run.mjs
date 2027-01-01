@@ -43734,9 +43734,31 @@ const keepSpeech = { name: "keep speech", why: "regression: a chat line of two l
 } };
 const keepFigures = { name: "keep figures", why: "regression: the near levels of Gunnar, Frey and the ogre never stood in the scene to be packed, and a million faces stayed as objects for the page's life", run: async (b) => {
   const r = await b.evaluate(`(() => { const C = BL.compactGeometry; return ["keepGunnar", "keepFrey", "keepOgre"].map((who) => { let faces = 0, plain = 0, colours = 0;
-    for (const level of BL[who].mesh) for (const [name, part] of Object.entries(level())) if (name !== "cloth") for (const kind of ["plate", "soft"]) if (part[kind]) { const g = part[kind], d = C.storageOf(g); faces += g.faces.length; if (d) colours += d.colorExtras.size; else plain += g.faces.length; }
+    for (const level of BL[who].mesh) for (const [name, part] of Object.entries(level())) for (const kind of ["plate", "soft"]) if (part[kind]) { const g = part[kind], d = C.storageOf(g); faces += g.faces.length; if (d) colours += d.colorExtras.size; else plain += g.faces.length; }
     return { who, faces, plain, colours }; }); })()`);
   record("keep figures: every level of the sculpted figures is packed as it is built, its colours in whole bytes", r.every((f) => f.faces > 1e5 && !f.plain && !f.colours), JSON.stringify(r));
+  // A cloth's points move every frame and its faces never do: packed, it must send the GPU what it sent plain.
+  const moved = await b.evaluate(`(() => {
+    const C = BL.compactGeometry, S = BL.scene, R = __ooga.renderer, keep = BL.scenes.keep, P = WebGL2RenderingContext.prototype, { bufferData, bufferSubData } = P, cloths = new Set(), sent = [];
+    const sum = (d) => { let h = 2166136261; for (const v of new Uint32Array(d.buffer, d.byteOffset, d.byteLength >> 2)) h = Math.imul(h ^ v, 16777619); return h + "/" + d.byteLength; };
+    (function look(node) { if (node.geometry?.dynamic && node.geometry.vertexPigment) cloths.add(node.geometry); node.children.forEach(look); })(keep.root);
+    const plain = [...cloths].filter((g) => !C.storageOf(g)).length, [widest] = [...cloths].sort((a, b) => b.faces.length - a.faces.length);
+    P.bufferData = function (...a) { if (ArrayBuffer.isView(a[1])) sent.push(sum(a[1])); return bufferData.apply(this, a); };
+    P.bufferSubData = function (...a) { if (a[2]?.byteLength > 1e4) sent.push(sum(a[2])); return bufferSubData.apply(this, a); };
+    try {
+      return { cloths: cloths.size, plain, drawn: [BL.keepGunnar.mesh[1]().cloth.soft, widest].map((g) => {
+        const runs = [C.unpack(g), g].map((from) => {
+          const copy = { ...from, verts: Float64Array.from(g.verts), smooth: true, dynamic: true, revision: 0, settle: undefined }, own = from === g ? C.moving(copy, g) : copy, top = S.createNode({}), node = S.createNode({ geometry: own });
+          S.addChild(top, node); Object.assign(node.position, __ooga.camera.target); sent.length = 0;
+          for (let k = 0; k < 3; k++) { for (let i = 0; i < own.verts.length; i++) own.verts[i] += Math.sin(i * 0.37 + k) * 0.004; own.revision++; R.render(top, __ooga.camera, keep.renderOpts); }
+          R.releaseGeometry(own);
+          return [sent.join(" "), new Set(sent).size, own.verts !== g.verts && own.faces.length];
+        });
+        return { faces: runs[1][2], writes: runs[1][1], same: runs[0][0] === runs[1][0] };
+      }) };
+    } finally { P.bufferData = bufferData; P.bufferSubData = bufferSubData; }
+  })()`);
+  record("keep figures: moving cloth keeps its faces packed and sends the same points and normals as it moves", moved.cloths >= 10 && !moved.plain && moved.drawn.every((g) => g.same && g.writes >= 3 && g.faces > 1e3), JSON.stringify(moved));
 } };
 // Leave through Valhodl's actual exit (scene-keep.js leaveKeep) on the link check and both round trips.
 const deepLessonControls = { name: "deep lesson controls", why: "regression: releasing one swim control lost the other, the first silent caption skipped its bar, and a full Printer never reset", run: async (b) => {
