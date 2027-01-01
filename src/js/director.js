@@ -1551,8 +1551,9 @@
     saveTerrain();
   };
   // An island built on this page is stored at idle, never during a transition, for the next boot or the hub's return.
+  // True when that will happen.
   const saveTerrain = () => {
-    if (!TERRAIN_CACHE || !BL.terrainWorker) return;
+    if (!TERRAIN_CACHE || !BL.terrainWorker) return false;
     const idle = typeof window.requestIdleCallback === "function";
     const start = () => {
       if (destroyed) return;
@@ -1561,9 +1562,10 @@
     };
     const schedule = () => (idle ? window.requestIdleCallback(start, { timeout: 2000 }) : window.setTimeout(start, 1000));
     schedule();
+    return true;
   };
   // The outlines' walls are often built after the first picture, so they say when they wait to be saved.
-  if (TERRAIN_CACHE && BL.terrainWorker) BL.rockGuides.onBuilt = saveTerrain;
+  BL.rockGuides.onBuilt = saveTerrain;
   window.requestAnimationFrame(() => window.setTimeout(() => boot().finally(() => BL.terrainCache?.discard?.()), 0));
   if (DEBUG) {
     const ooga = {

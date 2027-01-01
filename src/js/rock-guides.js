@@ -812,13 +812,13 @@
           && tree.spans.every((at, n) => at <= (n % 4 < 2 ? order.length : nodes - 1));
       });
   });
-  // The build of this page that waits to be saved (terrain-cache.js), once; kept only where somebody asked to be told.
+  // The build of this page that waits to be saved (terrain-cache.js), once; kept only where `onBuilt` answers that it will be.
   let unsaved = null;
   const takeUnsaved = () => { const built = unsaved; unsaved = null; return built && pack(built); };
   const buildFor = function* (island, slice) {
     const built = yield* buildSteps(island, slice);
     BUILDS.set(island, built);
-    if (BL.rockGuides.onBuilt) { unsaved = built; BL.rockGuides.onBuilt(); }
+    if (BL.rockGuides.onBuilt?.()) unsaved = built;
     return built;
   };
   // Walls saved by an earlier page or visit, for an island just restored.
