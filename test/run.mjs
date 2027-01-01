@@ -37439,9 +37439,9 @@ const hubEntryHold = { name: "hub entry hold", why: "regression: a released hub 
         padNeutral: !(pad.lx || pad.ly || pad.rx || pad.ry || pad.held || pad.pressed || pad.released),
         inert: [...document.querySelectorAll('[data-scene="hub"], #sheet, #equipment-hud, .joysticks, #act')].every(el => el.inert) };
     })()`);
-    // The pilot has one joystick (move). Looking is a canvas drag. Count the gate, leak probe and stick tracker.
+    // Count the gate, the leak probe, the joystick's tracker and the one that minds a thumb held at the screen's side.
     held.passiveTouch = idle.length === 1 && idle[0].type === "touchstart"
-      && ["touchstart", "touchmove"].every(type => touch.filter(listener => listener !== idle[0] && listener.type === type).length === 3)
+      && ["touchstart", "touchmove"].every(type => touch.filter(listener => listener !== idle[0] && listener.type === type).length === 4)
       && touch.every(listener => listener.passive);
     await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: "w", code: "KeyW" });
     await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", text: " " });
@@ -74963,7 +74963,7 @@ const unitChecks = async () => {
   // The cue comes from the sliced build the hub's boot runs after its first paint (its walls the same sliced build a
   // released hub's return runs behind the fade), at its finest slicing, so every sight check below reads that build.
   let rockGuides, wallsBuilt = 0;
-  BL.rockGuides.onBuilt = () => { wallsBuilt++; };
+  BL.rockGuides.onBuilt = () => ++wallsBuilt;
   for (const steps = BL.rockGuides.createSteps({ island, sealed: [] }, { until: 0, budget: 0, work: 0 }); !(rockGuides = steps.next()).done;);
   rockGuides = rockGuides.value;
   BL.rockGuides.onBuilt = null;
