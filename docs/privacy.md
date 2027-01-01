@@ -316,7 +316,7 @@ The Inspector also records which signed-in player moved from which Room to which
 
 ## Feed the Oogas
 
-Check the display name before you send sats. The island and Ooga Chat can remember your name and message in this browser. The name may start as your GitHub login. You can change it and leave the message blank.
+Check the display name before you send sats. The name may start as your GitHub login. You can change it and leave the message blank. The island and Ooga Chat can remember your name and message in this browser. They can also suggest names you used for earlier paid tips on this browser.
 
 When connected to the payment service, the page sends the amount and any display name and message with the invoice request. The service receives your IP address for rate limits. If you’re signed in with GitHub, the site also passes your GitHub account ID and login when requesting an invoice. Entering `anon` changes the public name only.
 
