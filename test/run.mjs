@@ -75177,6 +75177,33 @@ const unitChecks = async () => {
       const second = ask(again, recutRoof.baseGeometry), reused = told === 1 && ground.takeUnsaved() === null;
       const fields = mesh => [mesh.bounds, mesh.left, mesh.right, mesh.starts, mesh.counts, mesh.order, mesh.indices];
       const same = isDeepStrictEqual(fields(meshOf(recutRoof.baseGeometry)), fields(meshOf(roof.baseGeometry)));
+      // The tree's size is worked out before it is filled: every node is reached from the root, every triangle stands
+      // in one leaf, and no corner lies outside a box above it.
+      const whole = (geometry) => {
+        const { vertices, indices, order, bounds, left, right, starts, counts } = meshOf(geometry), met = new Uint8Array(order.length), open = [0];
+        let nodes = 0, outside = 0;
+        while (open.length) {
+          const id = open.pop(), box = id * 6;
+          nodes++;
+          if (left[id] >= 0) {
+            for (const child of [left[id], right[id]]) {
+              for (let axis = 0; axis < 3; axis++) if (bounds[child * 6 + axis] < bounds[box + axis] || bounds[child * 6 + axis + 3] > bounds[box + axis + 3]) outside++;
+              open.push(child);
+            }
+            continue;
+          }
+          for (let k = starts[id]; k < starts[id] + counts[id]; k++) {
+            met[order[k]]++;
+            for (let corner = order[k] * 3; corner < order[k] * 3 + 3; corner++) for (let axis = 0; axis < 3; axis++) {
+              const v = vertices[indices[corner] + axis];
+              if (v < bounds[box + axis] || v > bounds[box + axis + 3]) outside++;
+            }
+          }
+        }
+        return nodes === left.length && !outside && met.every(times => times === 1);
+      };
+      const row = (count) => BL.models.merge(...Array.from({ length: count }, (_, i) => ({ verts: [i, 0, 0, i + 0.1, 1, 0, i, 1, 0.1], faces: [{ i: [0, 1, 2], color: [255, 255, 255] }], lines: [] })));
+      const filled = whole(roof.baseGeometry) && [1, 12, 13, 24, 25, 50, 51, 99, 100, 777].every(count => whole(row(count)));
       // A walk that would not end, or a list cut short, is refused; a tree of other triangles is passed over and built.
       const refused = [null, { ...tree, left: tree.left.slice(1) }, { ...tree, right: Int32Array.from(tree.right, (b, id) => id ? b : 0) }, { ...tree, counts: Uint32Array.from(tree.counts, n => n + 1) }]
         .every(record => { try { ground.adopt({ ...island }, record); return false; } catch { return true; } });
@@ -75194,7 +75221,7 @@ const unitChecks = async () => {
       ground.onBuilt = null; ground.takeUnsaved();
       for (const spare of [recutRoof, third, fourth]) spare.dispose();
       record("speech behind rock: the ground's tree a page saved is used again on its restored island, every number, and one that does not fit is refused (rule: a returning phone sorted half a million triangles again for the same tree)",
-        first && once && second && reused && same && refused && rebuilt && tree.fans.length > 400000, JSON.stringify({ first, once, second, reused, same, refused, rebuilt, told, triangles: tree.fans.length, nodes: tree.left.length,
+        first && once && second && reused && same && filled && refused && rebuilt && tree.fans.length > 400000, JSON.stringify({ first, once, second, reused, same, filled, refused, rebuilt, told, triangles: tree.fans.length, nodes: tree.left.length,
           MB: +(Object.values(tree).reduce((sum, list) => sum + (list.byteLength || 0), 0) / 1e6).toFixed(1) }));
     }
     const recut = cuts.every(cut => cut.same) && cuts[0].moved > 1000 && cuts[1].moved > 1000 && cuts[0].moved !== cuts[1].moved && !cuts[2].moved && cuts[2].kept === most
