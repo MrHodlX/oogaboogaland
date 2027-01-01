@@ -38,12 +38,13 @@ when sharing ends.
    pick a tab, window or display. Cancelling spends nothing. The island checks
    access and capacity again, including whether you're already broadcasting.
 3. Check the audience count on the bar. Use **Turn projector on** during a share
-   to move it to the wall. Guests admitted inside can watch and hear for free.
-   An open door can admit anyone. The hall and window carry no sound. Guests can
+   to move it to the wall. Anyone admitted inside can watch and hear for free.
+   An unlocked or open door or an open window can admit anyone. The hall and window carry no sound. Guests can
    mute, adjust volume or leave without affecting anyone else.
 4. Use **Stop sharing** or the browser's stop control. Leaving your study, losing
-   admission, changing designs, sleeping or disconnecting ends the share. After
-   reconnecting, choose a source again.
+   admission, changing designs, sleeping or disconnecting ends the share.
+   Sharing also ends after a minute without delivery to a viewer. After
+   reconnecting or letting the picker expire, check your allowance and choose again.
 
 The walkthrough below describes the original pilot, including its nearby sound
 and brief network recovery.

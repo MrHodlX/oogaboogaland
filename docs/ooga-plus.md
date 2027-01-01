@@ -169,7 +169,11 @@ grant multiple desks. The existing HQ 2 switch remains independent of membership
 The [screen pilot](bedroom-laptop.md#ooga-screen-pilot) is off by default. Only
 offline fixtures supply `OOGA_PLUS_SCREEN=1` and a server-side `SCREEN_HOSTING`
 with version 1, `limits` for `screen.host` and, where applicable, an independent
-trusted `team` check. Limit slots to two and viewers to four or fewer. Bedroom
+trusted `team` check. Require metered Go Live and its voice prerequisite on the
+same database (`OOGA_PLUS_LIVE`, `OOGA_PLUS_CHAT` and both hosting senders).
+Drain earlier broadcasts before enabling the pilot. A roster-only broadcast
+holds no reservation to exclude a competing screen share.
+Limit slots to two and viewers to four or fewer. Bedroom
 access, privacy, editing and interiors must all be available. The public room
 feed identifies compatible studies equally for every tier.
 

@@ -25669,17 +25669,20 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       rooms[0].screenShare = false;
       rooms[0].roomScreen = true;
       await visit(room);
+      const guestWall = M.sites.get(room).group.projector;
+      const idleArt = guestWall.on && guestWall.image.visible;
       media.receive({ key, visit: session, seq: watched.seq, owner: false, level: 2, at: 3,
         generation: 4, media: { op: "tab", audio: false } });
       const guestLevel = document.querySelector(".hq-room-bar #bedroom-volume");
       guestLevel.parentNode.querySelector("button").click();
-      const admitted = watched.op === "roomWatch" && guestLevel.value === "0" && !choice("Share screen");
+      const admitted = idleArt && !guestWall.on && watched.op === "roomWatch" && guestLevel.value === "0" && !choice("Share screen");
       M.step(-1, hall, room.floor);
-      const departed = !guestLevel.isConnected && (ops.at(-1) === "leave" || ops.at(-2) === "leave");
+      const departed = guestWall.on && !guestLevel.isConnected && (ops.at(-1) === "leave" || ops.at(-2) === "leave");
       rooms[0].owner = owner;
       account = { home: key, offers: [] };
       await visit(room);
       const reply = extra => media.receive({ key, visit: session, seq: command.seq, owner: true, level: 0, ...extra });
+      const ownerWall = M.sites.get(room).group.projector;
       reply({});
       if (card.hidden) controls.click();
       const picked = document.createElement("canvas").captureStream(0);
@@ -25692,7 +25695,11 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         }, create: () => ({ volume() {}, update() {}, dispose() {} }) };
         const allowance = { low: true, ms: 120000, bytes: 3000000, resetAt: Date.now() + 60000 };
         await choice("Share screen").onclick();
-        const asked = !count && command.op === "quote" && !choice("Turn projector on");
+        const asked = ownerWall.on && !count && command.op === "quote" && !choice("Turn projector on") &&
+          card.textContent.includes("Anyone admitted inside") && card.textContent.includes("open window can let anyone in");
+        reply({ error: true, reason: "expired" });
+        const expired = card.textContent.includes("offer expired") && !count;
+        await choice("Share screen").onclick();
         reply({ error: true, reason: "deny" });
         const denied = !choice("Choose screen") && !count;
         await choice("Share screen").onclick();
@@ -25707,10 +25714,11 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         const confirmed = count === 2 && command.op === "tab" && command.quote === seq;
         reply({ level: 2, generation: 5, media: { op: "tab", audio: false }, at: 4, viewers: 1, listeners: 0 });
         const audience = document.querySelector(".bedroom-live");
-        const active = media.sharing && !audience.hidden && audience.textContent.includes("1 watching") &&
+        M.step(-1, room, room.floor);
+        const active = !ownerWall.on && media.sharing && !audience.hidden && audience.textContent.includes("1 watching") &&
           audience.querySelector("button").textContent === "Stop sharing";
         picked.getVideoTracks()[0].onended();
-        privateShare = admitted && departed && asked && denied && quoted && cancelled && confirmed &&
+        privateShare = admitted && departed && asked && expired && denied && quoted && cancelled && confirmed && ownerWall.on &&
           active && !picked.active && !media.sharing && command.op === "stop";
       } finally {
         BL.screenShare = capture;

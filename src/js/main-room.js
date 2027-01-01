@@ -116,7 +116,7 @@
         if (simple) {
           group.projector = BL.bedroomProjector.build(group.laptop, panel, picture, back);
           // A furnished study displays only the idle desktop, including in the editor.
-          if (!connectedDesk(row)) {
+          if (!row.screenShare && !row.laptop) {
             group.projector.on = true;
             group.projector.step();
           }
@@ -1197,12 +1197,22 @@
       // The study has an owner-only rest. A visitor using an ordinary
       // bunk should never end the owner's share.
       const asleep = laptop?.bed ? laptop.group.interiors.sleeping() : laptop?.group.interiors?.ownerResting();
-      if (laptop) BL.bedroomLaptop.fold(laptop.group.laptop, !!asleep, dt);
+      if (laptop && !laptop.roomScreen) BL.bedroomLaptop.fold(laptop.group.laptop, !!asleep, dt);
       const deskOwner = !!laptop && laptop.owner === login;
       const stop = deskOwner && (!inHQ || sleeping || asleep) || asleep && BL.bedroomInteriors.preview;
       BL.bedroomMedia.step(stop ? null : laptop, camera, p, feet, showMedia, deskOwner);
       // The previous screen still needs to retract after switching rooms.
-      for (let i = 0; i < desks.length; i++) desks[i].group.projector?.step(dt);
+      for (let i = 0; i < desks.length; i++) {
+        const desk = desks[i], group = desk.group;
+        // A share-capable study is an ordinary idle study until this
+        // particular desk has media, even if the visitor is elsewhere.
+        if (desk.roomScreen) {
+          const resting = !!group.interiors?.sleeping();
+          BL.bedroomLaptop.fold(group.laptop, resting, dt);
+          if (desk !== BL.bedroomMedia.playing) group.projector.on = !resting;
+        }
+        group.projector?.step(dt);
+      }
       for (let i = 0; i < visible.length; i++) {
         const site = visible[i];
         if (site.original) {

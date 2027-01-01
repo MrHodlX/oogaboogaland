@@ -323,6 +323,7 @@ test("contract: Room controls quote a private allowance, then meter only admitte
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
   const limits = { slots: 2, viewers: 2, ms: 90000, bytes: 50000, windowBytes: 34000 };
   const env = { DB, ENVIRONMENT: "staging", PERSONAL_BEDROOMS: "1", CHARACTER_REPOS: "1", OOGA_PLUS_SCREEN: "1",
+    OOGA_PLUS_CHAT: "1", VOICE_HOSTING: {}, OOGA_PLUS_LIVE: "1", STREAM_HOSTING: {},
     SCREEN_HOSTING: { version: 1, limits, team: async id => { checking?.(); return id === 2 && team; } } };
   const rooms = new Map(), players = new Map(), sent = [], tasks = [];
   const laptop = new BedroomLaptop({ env, players, bedrooms: { rooms }, background: task => tasks.push(task),
@@ -364,6 +365,8 @@ test("contract: Room controls quote a private allowance, then meter only admitte
   const list = async config => (await (await handleCharacterRepos(new Request(url), config, url)).json()).rooms;
   assert.deepEqual((await list(env)).filter(r => r.roomScreen).map(r => r.key).sort(), [a.key, b.key, free.key]);
   for (const config of [{ ...env, OOGA_PLUS_SCREEN: "0" }, { ...env, SCREEN_HOSTING: null },
+    { ...env, OOGA_PLUS_LIVE: "0" }, { ...env, STREAM_HOSTING: null },
+    { ...env, OOGA_PLUS_CHAT: "0" }, { ...env, VOICE_HOSTING: null },
     { ...env, SCREEN_HOSTING: { version: 1, limits: { ...limits, viewers: 5 } } }]) {
     assert.equal(laptopEnabled(config), false);
     assert.ok((await list(config)).every(r => !r.roomScreen));
@@ -384,6 +387,16 @@ test("contract: Room controls quote a private allowance, then meter only admitte
   await a.start(first);
   assert.ok(!a.current() && !usage(1), "a changed slot invalidates the picker");
   now += 1100;
+  const expired = await a.quote();
+  for (let i = 0; i < 6; i++) {
+    now += 5000;
+    await a.send(a.host, { op: "roomWatch" });
+    await b.send(b.host, { op: "roomWatch" });
+  }
+  await a.start(expired);
+  assert.equal(sent.at(-1).msg.reason, "expired");
+  assert.ok(!a.current() && !usage(1), "leaving the picker open cannot reserve a stale offer");
+  now += 1100;
   const preview = await a.quote(), stream = createHostingMeter({ version: 1, limits: { "stream.host": limits }, clock: () => now });
   const ctx = { eligible: true, capacity: true, viewers: 1 };
   const live = await stream.reserve(env, await stream.preview(env, { id: 1, action: "stream.host", session: "game" }, ctx), ctx);
@@ -400,6 +413,8 @@ test("contract: Room controls quote a private allowance, then meter only admitte
   await a.start(await a.quote());
   await b.start(await b.quote());
   assert.equal(a.current().viewers, 2);
+  const competing = await stream.preview(env, { id: 1, action: "stream.host", session: "another" }, ctx);
+  assert.notEqual((await stream.reserve(env, competing, ctx)).state, "reserved");
   assert.ok(wait.laptopWaiting && !hall.laptopLevel && !a.current().listeners);
   assert.ok(!sent.some(({ id, msg }) => id >= 10 && (msg.allowance || msg.media?.quote)));
   const frame = (magic, size) => laptop.frame(a.host, packet(a.current(), magic, size), magic);

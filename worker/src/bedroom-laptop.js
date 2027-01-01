@@ -2,7 +2,7 @@
 // delivered on the existing island socket. Never keep it in an attachment.
 import { visibleRevisions } from "./appearance-revisions.js";
 import { canHost, hq2, pilot } from "./bedroom-features.js";
-import { previewScreen, screenHosting, screenStudy, ScreenDelivery } from "./ooga-plus-screen.js";
+import { previewScreen, screenEnabled, screenHosting, screenStudy, ScreenDelivery } from "./ooga-plus-screen.js";
 import { insideBedroom } from "./main-room.js";
 import { relayScreenFrame } from "./screen-share.js";
 export { canHost, pilot };
@@ -163,7 +163,8 @@ export class BedroomLaptop {
       if (op === "tab" && !session) {
         const offer = p.screenOffer;
         p.screenOffer = null;
-        if (!offer?.ticket || offer.seq !== msg.quote || !this.valid(offer, now)) return this.refuse(p);
+        if (!offer?.ticket || offer.seq !== msg.quote || now >= offer.verifyBy) return this.refuse(p, "expired");
+        if (!this.valid(offer, now)) return this.refuse(p);
         ticket = offer.ticket;
       } else if (op !== "project" || !session?.source) return this.refuse(p);
     } else if (op === "quote" || msg.quote !== undefined || op === "youtube" && room.env.ENVIRONMENT !== "local") return;
@@ -198,7 +199,7 @@ export class BedroomLaptop {
 
   owner(p, r, now, crossing = false) {
     return !!owns(this.room, p, r, crossing) && p.watchUntil >= now &&
-      (p.roomWatch ? this.room.env.OOGA_PLUS_SCREEN === "1" && atDesk(p, r) : this.grant(this.room.env, p.id, r.key));
+      (p.roomWatch ? screenEnabled(this.room.env) && atDesk(p, r) : this.grant(this.room.env, p.id, r.key));
   }
 
   async quote(p, gate, seq, now) {

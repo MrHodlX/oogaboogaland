@@ -2,11 +2,14 @@
 // Only the server knows the limits, entitlement reader and reservation.
 import { access, editing, interiors, privacy } from "./bedroom-features.js";
 import { createHostingMeter } from "./ooga-plus-hosting.js";
+import { meteredLive } from "./ooga-plus-voice.js";
 
 const action = "screen.host";
+// A roster-only Go Live has no reservation for the shared meter to see.
+export const screenEnabled = env => env.OOGA_PLUS_SCREEN === "1" && meteredLive(env);
 export const screenHosting = env => {
   const config = env.SCREEN_HOSTING;
-  if (env.OOGA_PLUS_SCREEN !== "1" || config?.version !== 1 || !config.limits || config.limits.slots > 2 ||
+  if (!screenEnabled(env) || config?.version !== 1 || !config.limits || config.limits.slots > 2 ||
       !editing(env) || !access(env) || !privacy(env) || !interiors(env)) return null;
   try {
     const { limits, team } = config;

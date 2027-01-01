@@ -11,6 +11,7 @@ const meterFor = (action, rule) => createHostingMeter({ version: 1, limits: { [a
 const senderFor = (env, action) => action === voice ? env.VOICE_HOSTING : env.STREAM_HOSTING;
 const enabled = (env, action) => env.OOGA_PLUS_CHAT === "1" && !!env.VOICE_HOSTING &&
   (action === voice || env.OOGA_PLUS_LIVE === "1" && !!env.STREAM_HOSTING);
+export const meteredLive = env => enabled(env, video);
 const unavailable = { ok: false, code: "unavailable", retryable: true };
 const refused = (state, action) => state === "deny" ? { ok: false, code: "capability_required" }
   : state === "exhausted" ? { ok: false, code: action === video ? "stream_exhausted" : "voice_exhausted" }
@@ -40,7 +41,7 @@ export const releaseMedia = (env, budget) => meter.close(env.DB, budget).catch((
 // existing session from Audience and never reserves voice a second time.
 export const offerMedia = async (env, id, entry, existing) => {
   const live = entry.zone === "live";
-  if (live && (!enabled(env, video) || existing && existing.stopAt <= Date.now())) return unavailable;
+  if (live && (!meteredLive(env) || existing && existing.stopAt <= Date.now())) return unavailable;
   if (live && await gameplayView(env, id) !== true) return { ok: false, code: "gameplay_required" };
   const session = existing ? existing.session : crypto.randomUUID();
   const requests = [], result = { ok: true };

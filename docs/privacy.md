@@ -240,7 +240,8 @@ marks compatible rooms publicly regardless of membership. Only the signed-in
 owner sees the allowance and can confirm capture. The room keeps the short-lived
 offer in memory and uses the [hosting meter](ooga-plus.md#reserving-hosting)
 for delivery totals. Only admitted players inside receive picture or sound,
-even with an open door or window. Anyone entering an open room can join. Guests
+even with an open door or window. An unlocked or open door or an open window
+can admit anyone. Guests
 can mute or leave. Leaving as host or disconnecting stops sharing and a new
 capture needs fresh consent. No recording or audience history is kept.
 

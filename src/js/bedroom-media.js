@@ -4,6 +4,7 @@
   "use strict";
   const BL = window.BL;
   let send = null, visit = null, serial = 0;
+  const insideNotice = "Anyone admitted inside can watch and hear. An open or unlocked door or an open window can let anyone in.";
   // The laptop, wall speakers and two openings are specific to this room.
   // Resolve their fixed positions once, even when the listener is in the hall.
   const roomSound = site => {
@@ -19,7 +20,7 @@
       stereo: () => projector?.on,
       transmission: (point, ear) => site.gates ? BL.mainRoom.transmission?.(point, ear) ?? 0 : 0,
       opening: ear => site.gates.contains(ear) ? null : ear.x * s - ear.z * c >= back ? pane : door,
-      notice: site.roomScreen ? "Only guests inside this room can watch and hear." : "Audio follows open doors and windows."
+      notice: site.roomScreen ? insideNotice : "Audio follows open doors and windows."
     };
   };
   const mount = (site, showMedia) => {
@@ -184,7 +185,10 @@
       release();
       tab?.dispose(); youtube?.dispose();
       tab = youtube = media = null;
-      if (projector) projector.nativePlayer = false;
+      if (projector) {
+        projector.nativePlayer = false;
+        if (restricted) projector.on = true;
+      }
       clearPicture();
     };
     const stop = () => {
@@ -272,7 +276,7 @@
       share.className = "primary";
       share.disabled = !navigator.mediaDevices?.getDisplayMedia;
       element(controls, "small", share.disabled ? "Use a desktop browser that supports screen sharing." :
-        restricted ? "Ooga+ or Team required. Only guests inside can watch and hear. Leaving stops sharing. Hide notifications and check other apps’ audio." :
+        restricted ? "Ooga+ or Team required. " + insideNotice + " Leaving stops sharing. Hide notifications and check other apps’ audio." :
         "Sharing stays on across HQ and the basement. Anyone in your room can watch. Nearby players can hear through open doors and windows. Hide notifications and check other apps’ audio.");
       if (!restricted && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) localLinks();
       end = button(live, "Stop sharing", stop);
@@ -344,13 +348,13 @@
         release();
         note(msg.reason === "deny" ? "Sharing requires Ooga+ or Team access and an available broadcast." :
           msg.reason === "exhausted" ? "Your screen sharing limit has been reached." :
-          restricted ? "Sharing unavailable. End any other broadcast and try again." : "The room could not confirm your desk. Try again.");
+          msg.reason === "expired" ? "Your sharing offer expired. Check your allowance and choose a screen again." :
+          restricted ? "Sharing unavailable. Check your allowance and try again." : "The room could not confirm your desk. Try again.");
         render();
         return;
       }
       if (msg.waiting && !waiting) BL.hud.toast("The screen share is full. You’ll join when a spot opens.");
       waiting = !!msg.waiting;
-      if (projector) projector.on = !!msg.projecting;
       if (msg.owner !== owner) {
         owner = msg.owner;
         if (owner) ownerControls();
@@ -402,6 +406,7 @@
             "Player controls are local. Sync to room rejoins the shared timeline.");
         }
       }
+      if (projector && (!restricted || msg.media)) projector.on = !!msg.projecting;
       render();
     };
     const step = (camera, p, feet) => {
@@ -413,7 +418,7 @@
     };
     const dispose = () => {
       disposed = true;
-      if (projector) projector.on = false;
+      if (projector && !restricted) projector.on = false;
       clearInterval(refresh);
       window.removeEventListener("pagehide", leave);
       write("leave");
@@ -457,6 +462,7 @@
       if (projector) hide(projector.image);
     };
     return { site, receive, step, dispose, sharing, maskGameplay, pause, get paused() { return !!recoverUntil; },
+      get playing() { return media ? site : null; },
       recheck() { lastWatch = 0; watch(); }, packet: (data, magic) => {
       if (tab && (level === 2 || magic === 0x31414c42) && data.byteLength >= 8 &&
           new DataView(data).getUint32(4, true) === generation) tab.packet(data, magic);
@@ -479,6 +485,7 @@
     if (visit?.paused) visit.recheck();
   };
   BL.bedroomMedia = { step, leave, connect, get sharing() { return !!visit?.sharing(); },
+    get playing() { return visit?.playing; },
     maskGameplay: hide => visit?.maskGameplay(hide),
     get recovering() { return !!visit?.paused; },
     pause() { send = null; visit?.pause(); },
