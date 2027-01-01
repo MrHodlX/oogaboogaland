@@ -1451,6 +1451,26 @@ architecture builder for the saved window and lighting, cuts away the
 near partition, and shows the visible mesh and active light counts. Keep shared editing disabled
 until occupancy, relocation and access checks cover the same changes.
 
+## Saved Oogas
+
+In the [disabled Studio pilot](ooga-plus.md#saved-ooga-bodies), open **My
+Oogas** while viewing your own character. Enter an optional private name
+and choose **Save repository Ooga**. After you publish a new
+look, choose the saved version to turn it around and check the fit. Only
+**Wear this Ooga** changes what other players see. Your handle, profile
+and achievements stay with you.
+
+Choose **Repository** to go back before publishing edits from Studio.
+If you delete the private copy you are wearing, your public look stays
+in place. You can still choose **Repository** and wear that version.
+Switching leaves your GitHub files and saved pet choice alone. It counts
+toward your daily publication limit in both directions. You can still
+preview while publishing is paused. A new publication of your body,
+movements or pets brings the linked version back. If the outfit or original
+pet doesn't fit, change your equipment or choose another version.
+If your selected version is held for review, Studio shows the same
+approved appearance other players see. The selection may be unavailable.
+
 ## Personal wardrobe
 
 For a standard 2 repository, add `"wardrobe": true` beside `"characters"` in

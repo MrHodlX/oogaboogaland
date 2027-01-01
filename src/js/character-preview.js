@@ -35,10 +35,10 @@
     for (const hand of [p.fingersR, p.fingersL]) if (hand?.skins?.open) hand.geometry = hand.skins.open;
   };
 
-  const create = (canvas) => {
+  const create = (canvas, fallback = false) => {
     const { createNode, addChild, removeChild, createCamera } = BL.scene;
     const live = BL.portraitOutfit;
-    const renderer = BL.glRenderer.createRenderer(canvas, { quality: "high" });
+    const renderer = fallback ? BL.canvasRenderer.createRenderer(canvas) : BL.glRenderer.createRenderer(canvas, { quality: "high" });
     const root = createNode(), turn = createNode(), centre = createNode();
     addChild(root, turn);
     addChild(turn, centre);
@@ -171,13 +171,17 @@
       present(BL.models.caveman(BL.characters.traitsFor(handle, display || "")), outfit, again && shown.startsWith(handle + "\n"));
       shown = key;
     };
-    // Restore a private, one-off model directly. Never register it as a live
-    // Ooga, consult the public handle cache, or apply an island outfit over it.
-    const showBaked = (data) => {
+    // Studio can pass a fitting callback for a detached clone. Neither a
+    // preview nor a failed fitting may replace the public handle's template.
+    const showBaked = (data, fit) => {
       if (BL.characterBaked.validate(data)) throw new Error("Invalid Ooga");
-      const traits = { name: data.character.handle, ...BL.characterBaked.visualLook(data) };
-      present(BL.characterBaked.restore(data, traits), null, false);
+      const model = fit ? fit() : BL.characterBaked.restore(data, {
+        name: data.character.handle, ...BL.characterBaked.visualLook(data)
+      });
+      if (!model) return false;
+      present(model, null, false);
       shown = "";
+      return true;
     };
     const present = (model, outfit, keepView) => {
       if (cave) removeChild(centre, cave.root);

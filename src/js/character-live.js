@@ -81,6 +81,12 @@
     if (base?.nunchaku && data.parts.chuk !== undefined) look.nunchaku = true;
     return { ...own, ...data.character, look, handle: own.handle, github: own.github, baked: data, digest };
   };
+  // A detached fitting must use the same hooks and defaults as a live
+  // installation, without replacing the character in the registry.
+  const fittingTraits = (handle, data, digest) => {
+    const own = original.get(handle.toLowerCase()) || BL.characters.get(handle);
+    return BL.characters.traitsFor(handle, own.display, false, false, revision(own, data, digest));
+  };
   // The registry back to the page's own character, or on to a published revision of it.
   const loads = BL.characterLoads, failed = new Map(), owners = new WeakMap();
   let staging = null;
@@ -289,12 +295,8 @@
       // Studio saves and polling can show a revision without a room notice.
       if (started && requested.get(key)?.digest !== digest) ask(key);
       else bindExtras(key, next);
-      if (reset && !pets.has(next.baked)) {
-        // A room notice carries only a digest. Never erase the account fallback
-        // while the collection for a newly published body is still in flight.
-        if (requested.get(key)?.digest === digest) return followAccountPet(next, follow);
-        return follow();
-      }
+      // Neither a digest nor a missing collection proves a new pet upload.
+      if (reset && !pets.has(next.baked)) return followAccountPet(next, follow);
     };
     const saved = loads.retained(current.handle);
     if (saved && saved.digest === digest) return publish(saved);
@@ -312,10 +314,14 @@
   };
 
   const followAccountPet = async (next, follow) => {
+    const ticket = check;
     try {
       const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
       const row = status.characters.find(r => r.handle === next.handle);
-      if (row?.digest === next.digest && !row.pets && BL.net.ownCharacter() === next) return follow();
+      if (ticket !== check || row?.digest !== next.digest || row.worn || row.pets || BL.net.ownCharacter() !== next) return;
+      // Changes to movements or opting out of a pet book can also bring
+      // back the linked file. Only a new body clears its return marker.
+      if (!row.returned) return follow();
     } catch { /* Unknown authority. Keep the account choice. */ }
   };
 
@@ -362,10 +368,11 @@
   // The current request owns each handle until it settles or a later
   // lookup supersedes it. The batch itself is the identity token.
   const met = new Set(), asking = new Set(), told = new Set(), pending = new Map();
-  const flush = async () => {
-    const handles = [...asking].slice(0, ASK_MAX);
+  const flush = async (single) => {
+    const handles = single ? [single] : [...asking].slice(0, ASK_MAX);
+    if (!handles.length) return;
     for (const h of handles) { asking.delete(h); pending.set(h, handles); }
-    if (asking.size) setTimeout(flush, ASK_MS);
+    if (!single && asking.size) setTimeout(flush, ASK_MS);
     const before = handles.map(h => requested.get(h));
     try {
       const list = JSON.parse(await fetchText(`${LIST}?handles=${handles.map(encodeURIComponent).join(",")}&movements=1&revisions=1`, 256 * 1024));
@@ -389,6 +396,13 @@
     } finally {
       for (const h of handles) if (pending.get(h) === handles) pending.delete(h);
     }
+  };
+  // A Studio poll or wear receipt is private. Only the public decision
+  // can select a file, including a moderator's time-limited replacement.
+  const readPublication = async handle => {
+    const key = handle.toLowerCase();
+    await flush(key);
+    await loading.get(key);
   };
   const ask = (handle) => {
     const key = handle.toLowerCase();
@@ -500,8 +514,9 @@
       const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
       if (ticket !== check || !Array.isArray(status.characters)) return;
       const row = status.characters.find((r) => r.handle === owner.handle);
-      if (!row || row.pets || !DIGEST.test(row.digest) || !Number.isSafeInteger(row.publishedAt) || row.publishedAt <= 0) return;
-      await want(owner.handle, row.digest);
+      if (!row || row.worn || row.returned || row.pets || !DIGEST.test(row.digest) || !Number.isSafeInteger(row.publishedAt) || row.publishedAt <= 0) return;
+      if (status.bodies) await readPublication(owner.handle);
+      else await want(owner.handle, row.digest);
       const current = BL.net.ownCharacter();
       if (ticket !== check || current?.digest !== row.digest || !current.baked) return;
       // A mesh can be shared by many nodes. Hash its bytes only once, preserving the order of references.
@@ -629,5 +644,5 @@
     if (!wanted.has(key)) return read();
   };
   if (visibility) for (const c of BL.characters.all()) if (visibility.blocked(c.handle)) stock(c.handle.toLowerCase());
-  BL.characterLive = { portrait, setHidden, observedRevision, start, meet, hosted, retire, revisit, owner, failMesh, failBuild, pet: baked => pets.get(baked)?.choice, movements: baked => motions.get(baked), refresh, want, accepts, retryDeferred, outdated, sparkle, notify: (handle) => { for (const fn of listeners) fn(handle); }, forget: (cave) => { bases.delete(cave); refused.delete(cave); }, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, get started() { return started; } };
+  BL.characterLive = { portrait, setHidden, observedRevision, start, meet, hosted, retire, revisit, owner, failMesh, failBuild, fittingTraits, readPublication, pet: baked => pets.get(baked)?.choice, movements: baked => motions.get(baked), refresh, want, accepts, retryDeferred, outdated, sparkle, notify: (handle) => { for (const fn of listeners) fn(handle); }, forget: (cave) => { bases.delete(cave); refused.delete(cave); }, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, get started() { return started; } };
 })();

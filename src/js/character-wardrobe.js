@@ -117,8 +117,11 @@
   const IDENTITY = null;
   const mapping = (base, other) => {
     if (base === other) return IDENTITY;
-    const known = maps.get(other);
-    if (known && known.base === base) return known.map;
+    // Live switches can make each target the next base. A strong base
+    // reference here would keep the whole chain of earlier models alive.
+    let targets = maps.get(base);
+    const known = targets?.get(other);
+    if (known) return known;
     const map = new Map();
     const painted = base.traits.stoneIdentity && other.traits.stoneIdentity && base.parts.shinR && !other.parts.shinR;
     const walk = (a, b) => {
@@ -135,7 +138,8 @@
       return true;
     };
     if (!walk(base.root, other.root)) return undefined;
-    maps.set(other, { base, map });
+    if (!targets) maps.set(base, targets = new WeakMap());
+    targets.set(other, map);
     return map;
   };
   const at = (map, node) => map === IDENTITY ? node : map.get(node);
@@ -375,7 +379,7 @@
   };
   // Dresses the body in a saved wardrobe (null: its own look). False while a piece is not on this page yet, or when the
   // body cannot be built again the same way (a likeness made otherwise), which leaves it as it was.
-  const apply = (cave, value) => {
+  const apply = (cave, value, fitting = null) => {
     if (!cave?.template) return value === null;
     let state = worn.get(cave);
     const r = resolve(cave, value), baseKey = state ? state.baseKey : keyOfBase(cave);
@@ -387,11 +391,11 @@
     if (state.key !== r.key) {
       target = state.base;
       if (r.key !== state.baseKey) {
-        // The roster's, or the cast's where a page has no roster.
-        const fresh = (BL.contributors || BL.characters).traitsFor(cave.traits.name);
+        // Only a detached Studio fitting supplies its own fresh traits.
+        const fresh = fitting || (BL.contributors || BL.characters).traitsFor(cave.traits.name);
         // (A baked base was drawn wearing its repository's look, and is made again from the same code.)
         if (!state.base.baked && (fresh.height !== state.base.traits.height || !!fresh.slim !== !!state.base.traits.slim)) return false;
-        target = BL.models.templateFor({ ...fresh, ...(r.body || null), wardrobe: r.traits, wardrobeKey: r.key || OWN, ...(r.axe === undefined ? null : { stoneAxe: r.axe }) });
+        target = BL.models.templateFor({ ...fresh, ...(r.body || null), wardrobe: r.traits, wardrobeKey: r.key || OWN, ...(r.axe === undefined ? null : { stoneAxe: r.axe }) }, !!fitting);
       }
     }
     const template = target || cave.template, changeMask = target || state.maskKey !== r.maskKey;

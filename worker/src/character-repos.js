@@ -18,7 +18,7 @@
 // as JSON or packed under /pack/<digest>. The digest names bytes. Permission to serve them is checked on each read.
 // Live pages use ?revisions=1 to verify notices and the current decision, including an extras-only change.
 
-import { visibleFile, visibleRevisions } from "./appearance-revisions.js";
+import { bodyPilot, publicBodies, visibleFile, visibleRevisions } from "./appearance-revisions.js";
 import { MAIN_ROOM_PATH, MAIN_ROOM_BYTES, parseMainRoom, publishRoom, reserveRoom, releaseRoom, inactiveRooms, roomKeys, roomRows, roomAccount, changeRoom, refreshBedroomAccess } from "./main-room.js";
 import "../../src/js/math.js";
 import "../../src/js/room-data.js";
@@ -265,6 +265,18 @@ export const announce = async (env, changes) => {
 
 // Why an account may publish nothing now, or null. Asked only when there is something new to read.
 const today = () => Math.floor(Date.now() / 86400000), BLOCKED = "A moderator has stopped this account publishing characters";
+const allowedNow = id => `NOT EXISTS (SELECT 1 FROM character_blocks WHERE player_id = ${id})
+  AND NOT EXISTS (SELECT 1 FROM island_pauses WHERE name = 'publishing')`;
+const belowDailyLimit = `(r.publish_day <> unixepoch() / 86400 OR r.publish_count < ${PUBLISH_PER_DAY})`;
+// Check at the write, so a pause or another publication during fitting wins.
+const dailyBudget = `${belowDailyLimit} AND (r.check_day <> unixepoch() / 86400 OR r.check_count < ${CHECKS_PER_DAY})`;
+export const canWear = `${allowedNow("?1")} AND EXISTS (SELECT 1 FROM character_repos r
+  WHERE r.player_id = ?1 AND ${dailyBudget})`;
+export const wearProblem = async (env, id) => {
+  if (await paused(env, "publishing")) return "paused";
+  if (await env.DB.prepare(`SELECT 1 FROM character_repos r WHERE r.player_id = ? AND NOT (${dailyBudget})`).bind(id).first())
+    return "daily limit";
+};
 const heldBack = async (env, playerId) => {
   if (await publishingBlocked(env, playerId)) return BLOCKED;
   if (await paused(env, "publishing")) return "Publishing is paused on the island for now; your newest is read once it resumes";
@@ -385,9 +397,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
   const link = snapshot.results[0];
   const current = (id, app, token, limit = false) => `${owns(id, app)} AND EXISTS
     (SELECT 1 FROM character_repos r WHERE r.player_id = ${id} AND r.sync_id = ${token}
-      ${limit ? `AND (r.publish_day <> unixepoch() / 86400 OR r.publish_count < ${PUBLISH_PER_DAY})` : ""})`;
-  const allowedNow = id => `NOT EXISTS (SELECT 1 FROM character_blocks WHERE player_id = ${id})
-    AND NOT EXISTS (SELECT 1 FROM island_pauses WHERE name = 'publishing')`;
+      ${limit ? `AND ${belowDailyLimit}` : ""})`;
   const publish = (id, app, token) => `${current(id, app, token, true)} AND ${allowedNow(id)}`;
   let error = link.error ?? null, head = link.head ?? null, repo = link.repo ?? null, repoId = link.repo_id ?? null, verified = link.verified_at ?? 0;
   // A single-file Worker may already have cached the same rejected
@@ -918,9 +928,23 @@ export const syncOnVisit = async (env, player) => {
 
 const status = async (env, playerId) => {
   const link = await env.DB.prepare("SELECT repo_id, repo, head, checked_at, error, outfits FROM character_repos WHERE player_id = ?").bind(playerId).first();
-  const { results } = await env.DB.prepare("SELECT handle, digest, commit_sha, published_at, pets FROM character_published WHERE player_id = ? ORDER BY handle").bind(playerId).all();
+  const bodies = bodyPilot(env);
+  const worn = bodies ? `, studio_switched AS switched, movements,
+    (SELECT token FROM appearance_owners WHERE player_id = c.player_id) AS token,
+    EXISTS (SELECT 1 FROM appearance_quarantine q WHERE q.kind = 'character'
+      AND q.player_id = c.player_id AND q.subject = c.handle) AS restricted,
+    (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn` : "";
+  const { results } = await env.DB.prepare(`SELECT handle, digest, commit_sha, published_at, pets${worn}
+    FROM character_published c WHERE player_id = ? ORDER BY handle`).bind(playerId).all();
+  // Invalidate an open fitting when the active decision changes. An older
+  // hold on this handle alone says nothing about the selected edition.
+  const decisions = bodies && await visibleRevisions(env.DB, results.filter(r => r.restricted)
+    .map(r => ({ ...r, kind: "character", subject: r.handle, digest: r.worn || r.digest })));
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
-    characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at, ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
+    ...(bodies ? { bodies: true } : null),
+    characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
+      ...(decisions && decisions.some(d => d.subject === r.handle && d.revoked) ? { held: true } : null),
+      ...(r.worn ? { worn: r.worn } : r.switched ? { returned: true } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
     outfits: link?.outfits && results.length ? JSON.parse(link.outfits) : null, outfitLimit: OUTFITS_MAX,
     save: { available: appConfigured(env), install: installUrl(env) } };
 };
@@ -937,16 +961,19 @@ const presentAt = async (base, path, signal) => {
 // Only confirm the publication that is actually visible, still under
 // this owner at the checked head. A restored revision may share a digest.
 // A reviewed OBL backup says nothing about the bytes behind repo headers.
-const migrationProgress = async (db, player, handle, state) => {
+const migrationProgress = async (env, player, handle, state) => {
   const body = state.characters.find(c => c.handle.toLowerCase() === handle.toLowerCase());
   if (!body || !state.migration?.named) return null;
-  const row = await db.prepare(`SELECT 'character' AS kind, c.handle AS subject, c.digest, c.movements, c.pets, o.token
-    FROM character_published c JOIN appearance_owners o USING(player_id) JOIN character_repos r USING(player_id)
-    WHERE c.player_id = ? AND c.handle = ? AND c.digest = ? AND r.repo_id = ? AND r.head = ? AND r.error IS NULL`)
+  // Check the source against the synced head and the public appearance
+  // against moderation. A saved edition can differ from the source.
+  const row = await env.DB.prepare(`SELECT 'character' AS kind, c.handle AS subject, c.digest, c.movements, c.pets, o.token
+    FROM character_published p JOIN ${publicBodies(env)} c USING(player_id, handle)
+    JOIN appearance_owners o USING(player_id) JOIN character_repos r USING(player_id)
+    WHERE p.player_id = ? AND p.handle = ? AND p.digest = ? AND r.repo_id = ? AND r.head = ? AND r.error IS NULL`)
     .bind(player.id, body.handle, body.digest, state.repositoryId, state.head).first();
   if (!row) return null;
-  const [visible] = await visibleRevisions(db, [row]);
-  if (visible.revoked || visible.digest !== body.digest) return { live: false, reviewedBackup: false };
+  const [visible] = await visibleRevisions(env.DB, [row]);
+  if (visible.revoked || visible.digest !== row.digest) return { live: false, reviewedBackup: false };
   const pin = fallbackPins.characters[handle] || fallbackPins.archives?.[handle];
   return { live: true, reviewedBackup: pin?.ownerId === player.id && pin.repositoryId === state.repositoryId };
 };
@@ -1180,7 +1207,7 @@ const handleRepo = async (request, env, url) => {
       state.ownerId = player.id;
       state.canExport = !!cast?.migration_files;
       state.migration = await migrationStatus(env, player, found.character.handle, state);
-      if (state.canExport) state.migrationProgress = await migrationProgress(env.DB, player, found.character.handle, state);
+      if (state.canExport) state.migrationProgress = await migrationProgress(env, player, found.character.handle, state);
     }
     return json(state);
   };
@@ -1423,27 +1450,29 @@ const handlePublished = async (request, env, url, ctx, spend = () => allowed(env
     const handles = [...new Set(url.searchParams.get("handles").toLowerCase().split(","))];
     if (handles.length > ASK_MAX || !handles.every((h) => NAME.test(h))) return json({ error: "bad handles" }, 400);
     if (!(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
-    const { results } = await env.DB.prepare(`SELECT ${columns} FROM character_published WHERE handle IN (${handles.map(() => "?").join(",")})`).bind(...handles).all();
+    const { results } = await env.DB.prepare(`SELECT ${columns} FROM ${publicBodies(env)} AS character_published
+      WHERE handle IN (${handles.map(() => "?").join(",")})`).bind(...handles).all();
     return json(await listing(results), 200, { "cache-control": "no-store" });
   }
   if (url.pathname === "/api/characters/published") {
     const key = motion ? MOVEMENT_LIST : LIST_KEY;
-    if (revisions && !(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+    const uncached = revisions || bodyPilot(env);
+    if (uncached && !(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
     // Sample before assembling the list. A moderation change during the
     // read will therefore invalidate it on the next shared check.
     const stamp = revisions && await decisions();
-    const hit = !revisions && await caches.default.match(key);
+    const hit = !uncached && await caches.default.match(key);
     if (hit) return hit;
-    const { results } = await env.DB.prepare(`SELECT ${columns} FROM character_published
+    const { results } = await env.DB.prepare(`SELECT ${columns} FROM ${publicBodies(env)} AS character_published
       WHERE handle IN (SELECT value FROM json_each(?)) ORDER BY handle`).bind(JSON.stringify(CAST_ROWS.map((row) => row.handle))).all();
-    if (revisions) return json({ ...stamp, ...await listing(results) }, 200, { "cache-control": "no-store" });
+    if (uncached) return json({ ...stamp, ...await listing(results) }, 200, { "cache-control": "no-store" });
     const reply = json(await listing(results), 200, { "cache-control": `public, max-age=${LIST_S}` });
     ctx?.waitUntil(caches.default.put(key, reply.clone()).catch(() => {}));
     return reply;
   }
   if (!DIGEST.test(digest)) return json({ error: "not found" }, 404);
   if (!(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
-  const file = await visibleFile(env.DB, digest);
+  const file = await visibleFile(env.DB, digest, env);
   if (!file) return json({ error: "not found" }, 404);
   // Permission comes before conditional requests, including on edge hits.
   const etag = '"' + digest + '"';

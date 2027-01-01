@@ -30,7 +30,7 @@ const report = async (env, me, body, now) => {
   // secondary character whose name differs from the GitHub login.
   let seen = null;
   if (body.revision != null) {
-    const rows = await appearances(env.DB, kind, subject);
+    const rows = await appearances(env.DB, kind, subject, env);
     seen = rows.find(row => row.revision === body.revision);
     if (!seen) return json({ error: "That appearance changed. Check it again." }, 409);
   }
@@ -87,7 +87,7 @@ const moderateAppearance = async (env, body, now, reviewer) => {
   const kind = body.room === undefined ? "character" : "room", subject = body.room ?? body.handle;
   if (typeof subject !== "string" || !(kind === "room" ? roomKeys.includes(subject) : HANDLE.test(subject)))
     return json({ error: "which appearance?" }, 400);
-  const db = env.DB, [current, previous] = await appearances(db, kind, subject);
+  const db = env.DB, [current, previous] = await appearances(db, kind, subject, env);
   if (body.action === "inspect") {
     if (reviewer !== null && !await eligible(db).bind(reviewer).first()) return denied();
     const describe = row => row && { revision: row.revision, digest: row.digest, expires: row.expires, available: row.available };

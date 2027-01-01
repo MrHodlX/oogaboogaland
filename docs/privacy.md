@@ -44,6 +44,20 @@ primary choice and the file in private parts. An embedded pet includes the
 parent model. Only that signed-in account can read its copies. The responses
 are uncached. No visitor feed or profile includes private library metadata.
 
+In the disabled [Studio pilot](ooga-plus.md#saved-ooga-bodies), saved names
+and previews stay private. **Wear this Ooga** publishes the chosen model
+under the existing handle. D1 keeps one compressed public copy, its digest,
+body format, handle and owner until the owner reverts, a new publication
+replaces it, the link changes or the account or handle is removed. Deleting
+a private copy leaves the public appearance and the usual seven-day
+moderation history intact. A private flag on the linked file distinguishes
+a return from a new pet upload, even after a movement or pet collection
+is withdrawn. It clears when the file, handle or owner changes or the
+publication is removed. Only the owner receives this distinction. Studio
+also receives a hold indicator for the selected edition so an open menu
+can refresh without receiving moderation history.
+No new profile or activity log is created.
+
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming
 **Use layout** publishes only the chosen decor at the owner's door. Its slot
 keeps a copy of the selected art, its private reference and the latest linked

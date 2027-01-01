@@ -241,6 +241,206 @@ test("rule: a source withdrawn or transferred during a save leaves no orphan and
   assert.equal(sql.prepare("SELECT count(*) n FROM ooga_design_parts").get().n, 0);
 });
 
+const studio = async t => {
+  const f = await fixture(t), { env, sql, call, save, request } = f;
+  const model = JSON.parse(readFileSync(new URL("../../src/characters-baked/w-s-bitcoin.json", import.meta.url), "utf8"));
+  model.character.handle = login;
+  delete model.character.github;
+  delete model.character.display;
+  const publish = async data => {
+    const text = JSON.stringify(data), digest = await sha256Hex(text);
+    sql.prepare("UPDATE character_published SET digest = ?, body = ?, data = ? WHERE player_id = ?").run(digest, data.body, gzipSync(text), owner);
+    return digest;
+  };
+  const old = await publish(model);
+  const before = await call();
+  assert.equal(before.bodies, undefined);
+  const named = { ...save(before), label: "Winter" };
+  await call(named, 400);
+  env.OOGA_PLUS_BODIES = "1";
+  for (const label of ["", " ", "<img>", "ab\ncd", "x".repeat(33)]) await call({ ...named, label }, 400);
+  const copy = await call(named);
+  model.character.look.skin = "#224466";
+  const current = await publish(model);
+  const op = async (id = copy.id, action = "wearBody") => {
+    const { version, bodies } = await call();
+    return { version, action, id, receipt: bodies.receipt };
+  };
+  const feed = "/api/characters/published";
+  const visitor = async suffix => request(null, guest, {}, feed + suffix);
+  const visible = async digest => {
+    const list = await (await visitor("?handles=testdesk&revisions=1&movements=1")).json();
+    assert.equal(list.characters.length, 1);
+    assert.equal(list.characters[0].digest, digest);
+    assert.ok(!JSON.stringify(list).includes("Winter"));
+    assert.ok(!JSON.stringify(list).includes(copy.id));
+  };
+  return { ...f, copy, old, current, op, visible, model, publish, visitor };
+};
+
+test("playthrough: Studio fits privately, publishes one selected body to visitors and restores the source after expiry", async t => {
+  const { DB, sql, env, call, copy, old, current, op, visible, visitor, request, model, publish } = await studio(t);
+  const status = async () => (await (await request(null, owner, {}, "/api/characters/repo")).json()).characters[0];
+  const cache = globalThis.caches;
+  globalThis.caches = { default: { match: async () => null, put: async () => {}, delete: async () => true } };
+  t.after(() => { globalThis.caches = cache; });
+  const list = await call();
+  assert.equal(list.bodies.list[1].label, "Winter");
+  assert.equal(list.bodies.list[1].available, false);
+  await call(await op(), 409);
+  await visible(current);
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  const attempt = await op();
+  await call(attempt, 409, guest);
+  const preview = await call({ ...attempt, action: "tryBody" });
+  assert.equal(await sha256Hex(JSON.stringify(preview.model)), old);
+  assert.equal((await visitor("/json/" + old)).status, 404);
+  await visible(current);
+  await call(attempt);
+  await call(attempt, 409);
+  await visible(old);
+  assert.equal((await visitor("/json/" + current)).status, 404);
+  assert.equal(await sha256Hex(await (await visitor("/json/" + old)).text()), old);
+  assert.equal((await visitor("/pack/" + old)).status, 200);
+  // A full encounter batch must still resolve exactly one row for this
+  // handle. No library lookup per spectator and no additional identities.
+  const crowd = [login];
+  for (let i = 1; i < 40; i++) {
+    const handle = "other" + i, id = 1000 + i;
+    crowd.push(handle);
+    sql.prepare("INSERT INTO players(id,login,created_at,last_login_at) VALUES (?,?,1,1)").run(id, handle);
+    sql.prepare("INSERT INTO character_published(handle,player_id,digest,body,commit_sha,data,published_at) VALUES (?,?,?,'hero-1','head',x'',1)")
+      .run(handle, id, await sha256Hex(handle));
+  }
+  const full = await (await visitor("?handles=" + crowd.join(",") + "&revisions=1")).json();
+  assert.equal(full.characters.length, crowd.length);
+  assert.deepEqual(full.characters.filter(row => row.handle === login).map(row => row.digest), [old]);
+  const again = await call();
+  assert.equal((await status()).worn, old);
+  assert.equal(again.bodies.list.find(row => row.active).id, copy.id);
+  assert.equal(again.bodies.source, list.bodies.source);
+  assert.equal(sql.prepare("SELECT digest FROM character_published WHERE player_id = ?").get(owner).digest, current);
+  const [shown, prior] = await appearances(DB, "character", login, env);
+  assert.equal(shown.digest, old);
+  assert.equal(prior.digest, current);
+  sql.prepare("INSERT INTO appearance_quarantine VALUES (?, ?, 'character', ?, ?, 1)").run(shown.revision, owner, login, prior.revision);
+  await visible(current);
+  assert.equal((await call()).bodies.list.find(row => row.active).available, false);
+  assert.equal((await visitor("/json/" + old)).status, 404);
+  sql.exec("DELETE FROM appearance_quarantine");
+  await visible(old);
+  env.DESIGN_LIBRARY.team = async () => false;
+  await call(await op(null));
+  await visible(current);
+  assert.equal((await status()).returned, true);
+  await call(await op(), 409);
+  assert.equal((await visitor("/json/" + old)).status, 404);
+  model.character.look.skin = "#774422";
+  await publish(model);
+  assert.equal((await status()).returned, undefined);
+});
+
+test("rule: a movement change or pet book withdrawal returns the linked body without announcing a new pet", async t => {
+  const { sql, env, call, op, current, visible, request } = await studio(t);
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  const checkReturn = async () => {
+    const status = await (await request(null, owner, {}, "/api/characters/repo")).json();
+    assert.equal(status.characters[0].worn, undefined);
+    assert.equal(status.characters[0].returned, true);
+    await visible(current);
+  };
+  await call(await op());
+  sql.exec(`UPDATE character_published SET movements = '{"format":1}'`);
+  await checkReturn();
+  sql.exec(`UPDATE character_published SET movements = NULL, pets = '{"format":1,"active":"original","sizes":{"original":85}}'`);
+  await call(await op());
+  sql.exec("UPDATE character_published SET pets = NULL");
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM appearance_previous WHERE kind = 'character'").get().n, 0);
+  await checkReturn();
+});
+
+test("rule: uncached cast reads spend a request and only committed Studio switches spend a publication", async t => {
+  const { sql, env, call, op, current, old, visitor, visible } = await studio(t);
+  let reads = 0;
+  env.CHARACTER_READ_LIMITER = { limit: async () => { reads++; return { success: false }; } };
+  for (const suffix of ["", "?revisions=1", "?movements=1"]) assert.equal((await visitor(suffix)).status, 429);
+  assert.equal(reads, 3);
+  delete env.CHARACTER_READ_LIMITER;
+  env.DESIGN_LIBRARY.team = async () => true;
+  const wear = await op(), preview = { ...wear, action: "tryBody" };
+  const count = () => sql.prepare("SELECT publish_count FROM character_repos WHERE player_id = ?").get(owner).publish_count;
+  // A pause starting after the first read must win the transaction.
+  env.DESIGN_LIBRARY.team = async () => {
+    sql.exec("INSERT OR IGNORE INTO island_pauses VALUES ('publishing',1,1)");
+    return true;
+  };
+  assert.equal((await call(wear, 409)).error, "paused");
+  await call(preview);
+  assert.equal(count(), 0);
+  await visible(current);
+  env.DESIGN_LIBRARY.team = async () => true;
+  sql.exec("DELETE FROM island_pauses; UPDATE character_repos SET publish_day = unixepoch()/86400, publish_count = 19");
+  await call(preview);
+  await call(wear);
+  await call(wear, 409);
+  assert.equal(count(), 20);
+  const back = await op(null);
+  await call({ ...back, action: "tryBody" });
+  assert.equal((await call(back, 409)).error, "daily limit");
+  await visible(old);
+  assert.equal(count(), 20);
+  sql.exec("UPDATE character_repos SET publish_day = publish_day - 1");
+  await call(back);
+  assert.equal(count(), 1);
+  await visible(current);
+});
+
+test("rule: stale fittings, changed ownership, damaged bytes and holds keep the last valid Ooga", async t => {
+  const { sql, env, call, op, old, current, visible, copy, model, publish } = await studio(t);
+  env.DESIGN_LIBRARY.team = async () => true;
+  const fitting = await op();
+  sql.prepare("INSERT INTO player_equipment(player_id, revision, updated_at, wardrobe) VALUES (?, 1, 1, ?)")
+    .run(owner, JSON.stringify({ pet: { item: "custom", version: null, size: 90 } }));
+  await call(fitting, 409);
+  const parts = sql.prepare("SELECT part, data FROM ooga_design_parts WHERE design = ? ORDER BY part").all(copy.id);
+  // Even internally consistent bytes must still pass today's model and
+  // identity checks. Neither a changed profile nor an unsafe rig can win.
+  for (const change of [data => { data.character.display = "Changed"; },
+    data => { data.nodes[0].position[0] = 200; }, data => { delete data.parts.dog; }]) {
+    const data = structuredClone(model);
+    change(data);
+    const text = JSON.stringify(data), bytes = Buffer.from(text);
+    sql.prepare("UPDATE ooga_designs SET bytes = ?, digest = ? WHERE id = ?").run(bytes.length, await sha256Hex(text), copy.id);
+    for (const { part } of parts) sql.prepare("UPDATE ooga_design_parts SET data = ? WHERE design = ? AND part = ?")
+      .run(bytes.subarray(part * 262144, (part + 1) * 262144), copy.id, part);
+    await call(await op(), 409);
+  }
+  sql.prepare("UPDATE ooga_designs SET bytes = ?, digest = ? WHERE id = ?")
+    .run(parts.reduce((n, part) => n + part.data.length, 0), old, copy.id);
+  sql.prepare("UPDATE ooga_design_parts SET data = x'01' WHERE design = ?").run(copy.id);
+  await call(await op(), 409);
+  for (const part of parts) sql.prepare("UPDATE ooga_design_parts SET data = ? WHERE design = ? AND part = ?").run(part.data, copy.id, part.part);
+  sql.exec("INSERT INTO appearance_quarantine(revision,player_id,kind,subject,created_at) SELECT revision,player_id,'character',name,1 FROM ooga_designs");
+  await call(await op(), 409);
+  sql.exec("DELETE FROM appearance_quarantine");
+  const ready = await op();
+  env.DESIGN_LIBRARY.team = async () => { sql.exec("UPDATE player_equipment SET revision = revision + 1"); return true; };
+  await call(ready, 409);
+  await visible(current);
+  env.DESIGN_LIBRARY.team = async () => true;
+  await call(await op());
+  await visible(old);
+  model.character.look.skin = "#446688";
+  const newest = await publish(model);
+  await visible(newest);
+  assert.equal(sql.prepare("SELECT digest FROM appearance_previous WHERE kind = 'character'").get().digest, old);
+  const stale = await op();
+  sql.exec("UPDATE character_repos SET repo_id = 202");
+  await call(stale, 409);
+  await visible(newest);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM ooga_body_worn").get().n, 0);
+});
+
 const roomsAtHome = async DB => {
   const encode = values => Buffer.from(values.buffer).toString("base64");
   const names = ["Studio", "Study"], room = "HQ-22";
