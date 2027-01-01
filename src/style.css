@@ -4260,6 +4260,34 @@ body.game-mode .weapon-hud[data-skin="ghost"] { display: flex; }
   right: calc(20px + var(--safe-right));
 }
 
+/* A driven Ooga's stick (controls.js, `soft`): the ring and its knob grow about their middle while a thumb is on them. */
+body[data-thumbs] { --stick-grow: 0.35; }
+body[data-thumbs] #joy-move.live {
+  --grow: calc(var(--stick-size) * var(--stick-grow));
+  width: calc(var(--stick-size) + var(--grow));
+  height: calc(var(--stick-size) + var(--grow));
+  margin: 0 0 calc(var(--grow) / -2) calc(var(--grow) / -2);
+}
+body[data-thumbs] #joy-move span { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+body[data-thumbs] #joy-move.live span { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+
+/* Where the other thumb is turning the view. */
+.look-mark {
+  position: fixed;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.look-mark[data-on] { opacity: 1; }
+
 #joy-look,
 #joy-look span {
   border-color: rgba(111, 159, 202, 0.55);

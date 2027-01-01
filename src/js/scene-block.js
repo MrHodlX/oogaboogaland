@@ -3291,7 +3291,7 @@
     paintTeams();
     nameShowcase();
     // X is the mouse-look switch here, never a descent.
-    controls = controlsMod.create({ move: document.getElementById("joy-move"), runs: true, boost: hud.el.act, onAction: act, pressActions: true, thumbs: true, canDescend: () => false });
+    controls = controlsMod.create({ move: document.getElementById("joy-move"), runs: true, boost: hud.el.act, onAction: act, onDrag: (e, dx, dy) => input.orbitBy(e, dx, dy), pressActions: true, thumbs: true, canDescend: () => false });
     blockScene.agentControls = controls;
     Object.assign(hooks, {
       onHover: (hit, p) => {

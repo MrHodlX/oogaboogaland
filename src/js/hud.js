@@ -760,7 +760,7 @@
     setDetachedView(detachedPreset);
     // A tap on the item in hand switches weapons. Only a mouse hold can attack from here.
     // The touch attack below Jump starts immediately. One pointer owns the press through release or cancellation.
-    let weaponPointer = -1, weaponButton = null, weaponTimer = 0, attacking = false;
+    let weaponPointer = -1, weaponButton = null, weaponTouch = false, weaponTimer = 0, attacking = false;
     const startAttack = () => {
       weaponTimer = 0;
       attacking = true;
@@ -770,7 +770,7 @@
       if (!weaponButton) return;
       const button = weaponButton, pointer = weaponPointer, attack = attacking;
       window.clearTimeout(weaponTimer);
-      weaponPointer = -1; weaponButton = null; weaponTimer = 0; attacking = false;
+      weaponPointer = -1; weaponButton = null; weaponTouch = false; weaponTimer = 0; attacking = false;
       if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
       if (!actionHandler) return;
       if (attack) actionHandler(cancel ? "weapon-attack-cancel" : "weapon-attack-up");
@@ -1856,7 +1856,7 @@
       if (e.type === "pointerdown" || e.type === "pointermove" && (e.buttons & 1)) {
         if (weaponButton || button.hidden) return;
         e.preventDefault(); e.stopPropagation();
-        weaponButton = button; weaponPointer = e.pointerId;
+        weaponButton = button; weaponPointer = e.pointerId; weaponTouch = e.pointerType === "touch";
         if (e.isTrusted && !document.pointerLockElement) button.setPointerCapture(e.pointerId);
         if (button === el.attack && gorillaEntry) { if (actionHandler) actionHandler("gorilla-beat"); }
         else if (button === el.attack) startAttack();
@@ -1878,6 +1878,11 @@
       on(button, "lostpointercapture", cancelWeapon);
       on(button, "contextmenu", (e) => e.preventDefault());
     }
+    // A missed button lift must also stop firing, even when the walking thumb stays down.
+    const checkWeaponTouch = (e) => {
+      if (weaponTouch && BL.controls.lostButtonTouch(weaponButton, weaponPointer, e)) finishWeapon(true);
+    };
+    for (const type of ["pointerdown", "touchend", "touchcancel"]) on(window, type, checkWeaponTouch, { capture: true, passive: true });
     on(window, "blur", () => finishWeapon(true));
     on(document, "visibilitychange", () => { if (document.hidden) finishWeapon(true); });
     // The face opens the driven Ooga's Character Profile (profile-island.js; a gorilla's, its Ooga's), where its owner
