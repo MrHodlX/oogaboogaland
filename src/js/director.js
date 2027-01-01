@@ -38,9 +38,11 @@
   const HUB_CACHE = params.get("hubcache") || "auto";
   const MEMORY_REPORTED = Number.isFinite(DEVICE_MEMORY) && DEVICE_MEMORY > 0;
   const KEEP_HUB = HUB_CACHE === "keep" || HUB_CACHE !== "release" && (MEMORY_REPORTED ? DEVICE_MEMORY >= 8 : !COARSE);
-  // The cache follows the same rule. A Worker and the page can both hold an island during construction, and
-  // the cache is read only at boot, never for a released hub's rebuild. `?terrainworker=1` forces it, `=0` stops it.
-  const TERRAIN_CACHE = params.get("terrainworker") === "1" || params.get("terrainworker") !== "0" && KEEP_HUB;
+  // Every device reads the island a build of this version saved, at boot and when a released hub comes back, and saves
+  // the one it had to build. Only where the hub is kept does a Worker build it beside a cold boot: the Worker and the
+  // page both hold an island meanwhile. `?terrainworker=1` forces the Worker, `=0` stops both.
+  const TERRAIN_CACHE = params.get("terrainworker") !== "0";
+  const TERRAIN_WORKER = params.get("terrainworker") === "1" || TERRAIN_CACHE && KEEP_HUB;
   const mark = (name) => performance.mark(`ooga:${name}`);
   mark("boot");
   let sceneCanvas = $("scene");
@@ -678,6 +680,18 @@
     else window.BL.hud.toast("That place could not be opened · try again");
     router.abandon();
   };
+  // The saved island for a scene about to build its own, read behind the curtain; null when there is none to read. Any
+  // failure leaves the ordinary build.
+  const savedIsland = (next, signal) => {
+    const options = BL.caves.islandOptions();
+    if (!TERRAIN_CACHE || !BL.terrainWorker || next !== scenes.hub && !next.overIsland || BL.terrain.hasIsland(options)) return null;
+    return (async () => {
+      try {
+        await BL.deferred.load("terrain-cache");
+        await BL.terrainCache.prepare(options, next.id, signal);
+      } catch { /* The build that follows makes the island, or stops with the same signal. */ }
+    })();
+  };
   // Pure model construction happens before leaving the complete old visit. Only a finished cache is published;
   // no partial HUD, input, crew, or network state belongs to a scene that has not been entered.
   // Where the hub is not kept the old visit goes first (`depart`), so a build that fails has nothing to return to and
@@ -707,7 +721,8 @@
       t.failed = error; t.ready = true; t.building = false; return true;
     }
     if (next === scenes.hub && parked.size) steps = restoreHub(steps);
-    runCrossingBuild(steps, next.id, t.controller.signal, deepRebuild).then(() => next.collectsLoad && BL.buildTasks.settle()).then(() => {
+    const build = () => runCrossingBuild(steps, next.id, t.controller.signal, deepRebuild), island = savedIsland(next, t.controller.signal);
+    (island ? island.then(build) : build()).then(() => next.collectsLoad && BL.buildTasks.settle()).then(() => {
       t.ready = true;
       t.entering = t.building = false;
     }, error => {
@@ -733,6 +748,7 @@
     if (failed) cabinetView.failed();
     if (failed && active && active.stay) active.stay();
     router.settled();
+    saveTerrain();
   };
   const stepTransition = (dt) => {
     // A scene entering in slices carries the transition on when its last slice is done (`swap`'s `done`).
@@ -1369,7 +1385,7 @@
   // Run boot from a task after the first frame so the leaf curtain is on screen, not the previous page.
   let destroyed = false;
   const bootBuildController = new AbortController();
-  // On where `npm run site` packaged the terrain Worker and the device keeps the hub (`TERRAIN_CACHE`).
+  // Asked where `npm run site` packaged the terrain Worker; its description names this build.
   const terrainController = TERRAIN_CACHE ? new AbortController() : null;
   // Its chunk downloads beside the account lookup and the first frame, not after them; boot's own load below takes
   // the same request, or retries a failed one.
@@ -1390,8 +1406,8 @@
         await BL.terrainCache.prepare(terrainOptions, first.id, terrainController.signal);
         // On a cold hub visit the Worker can build the ground while this
         // thread prepares the other islands, collision trees and costumes.
-        if (first === scenes.hub && ctx.renderer.kind === "webgl2" && BL.terrainCache.stats.lastSource === "miss") {
-          terrainFill = BL.terrainCache.fill(terrainController.signal, true)?.then(() => true, () => false);
+        if (TERRAIN_WORKER && first === scenes.hub && ctx.renderer.kind === "webgl2" && BL.terrainCache.stats.lastSource === "miss") {
+          terrainFill = BL.terrainCache.fill(terrainController.signal)?.then(() => true, () => false);
         }
       } catch { /* A rejected opt-in build uses the ordinary path unless this page was destroyed. */ }
       if (destroyed) { models.release(first.id, []); return; }
@@ -1532,16 +1548,16 @@
       try { minimap.update(performance.now(), true); }
       catch (error) { reportError(error); }
     }
-    if (terrainController && window.BL.terrainCache?.stats.lastSource === "miss") fillTerrain();
+    saveTerrain();
   };
-  // After a cache miss the island was built here as usual; at idle, never during a transition, the Worker builds the
-  // snapshot and stores it for the next visit. Nothing waits on it, and nothing happens without a miss to fill.
-  const fillTerrain = () => {
+  // An island built on this page is stored at idle, never during a transition, for the next boot or the hub's return.
+  const saveTerrain = () => {
+    if (!TERRAIN_CACHE || !BL.terrainWorker) return;
     const idle = typeof window.requestIdleCallback === "function";
     const start = () => {
       if (destroyed) return;
       if (transition) { schedule(); return; }
-      window.BL.terrainCache.fill(terrainController.signal)?.catch(() => {});
+      BL.terrainCache?.save(BL.caves.islandOptions())?.catch(() => {});
     };
     const schedule = () => (idle ? window.requestIdleCallback(start, { timeout: 2000 }) : window.setTimeout(start, 1000));
     schedule();

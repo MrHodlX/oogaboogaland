@@ -458,6 +458,10 @@
     const positions = precision === 32 ? Float32Array.from(verts) : verts instanceof Float64Array ? verts : Float64Array.from(verts);
     return publish(geometry, sharedLists({ positions, offsets, indices, colors, flags, kinds, columns: fields.done(), colorExtras: extras.done(count), count, maxCorners, maxColor }));
   };
+  // A packed mesh's own lists, and a mesh made of them again (terrain-pack.js saves the island so).
+  const FIELDS = ["positions", "offsets", "indices", "colors", "flags", "kinds", "columns", "colorExtras", "count", "maxCorners", "maxColor"];
+  const fieldsOf = (geometry) => { const data = storageOf(geometry); return Object.fromEntries(FIELDS.map(key => [key, data[key]])); };
+  const restore = (geometry, fields) => publish(geometry, sharedLists(fields));
   const NEGATIVE_ZERO = Object.freeze({});
-  BL.compactGeometry = { enabled, pack, packQuads, unpack, select, createWriter, storageOf, createCursor, readFace, reader, createFields, readFields, copyFace, colorOf };
+  BL.compactGeometry = { enabled, pack, packQuads, fieldsOf, restore, unpack, select, createWriter, storageOf, createCursor, readFace, reader, createFields, readFields, copyFace, colorOf };
 })();

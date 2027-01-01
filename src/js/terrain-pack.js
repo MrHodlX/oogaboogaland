@@ -1,102 +1,21 @@
-// The island's saved form: the same snapshot with its repetitive parts (the voxel grid's runs, the mesh's vertices and
-// faces) as columns of small indices into a table of distinct values. Nothing is rounded:
-// `unpack` gives back every number bit for bit, every face key in its order, and the arrays pieces share, shared. As
-// plain objects the island took several times the room and private windows refused to store it. The Worker packs
-// (terrain-worker.js), the page unpacks as it restores (terrain-snapshot.js, whose `validate` still judges the result).
+// The island's saved form: the finished build's own lists, its mesh packed (compact-geometry.js) and its voxel grid in
+// runs, so saving and restoring copy a few hundred typed arrays and make no face an object. Nothing is rounded: every
+// number comes back bit for bit. The Worker packs (terrain-worker.js), and so does a page that built its island itself
+// (terrain-cache.js `save`); the page unpacks as it restores (terrain-snapshot.js, whose `validate` judges the record).
 (() => {
   "use strict";
   const BL = window.BL;
-  const FACE_POINTS = 72, NEGATIVE_ZERO = {};
-  const fit = (max, count) => new (max < 256 ? Uint8Array : max < 65536 ? Uint16Array : Uint32Array)(count);
-  // Distinct values in the order they come up, and which one each entry is. A Map takes -0 for 0, so -0 has its own key.
-  const column = (count, read) => {
-    const ids = new Map(), values = [], index = new Uint32Array(count);
-    let before, beforeId = -1;
-    for (let n = 0; n < count; n++) {
-      const value = read(n);
-      if (beforeId >= 0 && Object.is(value, before)) { index[n] = beforeId; continue; }
-      const key = Object.is(value, -0) ? NEGATIVE_ZERO : value;
-      let id = ids.get(key);
-      if (id === undefined) { id = values.length; ids.set(key, id); values.push(value); }
-      index[n] = id; before = value; beforeId = id;
-    }
-    const small = fit(values.length, count);
-    small.set(index);
-    return { values, index: small };
+  // Cloning a view clones the whole buffer under it, and short lists of a packed mesh may be the start of a long shared one.
+  const own = list => ArrayBuffer.isView(list) && list.byteLength < list.buffer.byteLength ? list.slice() : list;
+  const pack = ({ gridData, grid, geometry, ...rest }) => {
+    const { verts, faces, compactGeometry, ...mesh } = geometry, fields = BL.compactGeometry.fieldsOf(geometry);
+    for (const key in fields) fields[key] = own(fields[key]);
+    return { packed: 2, options: rest.options, rest, mesh, fields, grid: { length: grid.length, runs: own(grid.runs), cells: own(grid.cells) } };
   };
-  const doubles = (source) => {
-    const { values, index } = column(source.length, n => source[n]);
-    return { values: Float64Array.from(values), index };
-  };
-  const runs = (data) => {
-    const values = [], lengths = [];
-    for (let n = 0; n < data.length;) {
-      let end = n + 1;
-      while (end < data.length && data[end] === data[n]) end++;
-      values.push(data[n]); lengths.push(end - n);
-      n = end;
-    }
-    return { size: data.length, values: Uint8Array.from(values), lengths: Uint32Array.from(lengths) };
-  };
-  // Objects of a few known shapes: each one's shape, then a column for every key over the objects that have it.
-  const table = (list, skip) => {
-    const shapes = [], shapeIds = new Map(), keys = new Map(); let lists = null;
-    let last = null, lastId = 0;
-    const same = (row) => { let k = 0; for (const key in row) { if (key === skip) continue; if (last[k++] !== key) return false; } return k === last.length; };
-    const shape = column(list.length, n => {
-      const row = list[n];
-      if (last && same(row)) { for (let k = 0; k < last.length; k++) lists[k].push(row[last[k]]); return lastId; }
-      const own = Object.keys(list[n]).filter(key => key !== skip), id = own.join();
-      if (!shapeIds.has(id)) { shapeIds.set(id, shapes.length); shapes.push(own); }
-      for (const key of own) { if (!keys.has(key)) keys.set(key, []); keys.get(key).push(list[n][key]); }
-      last = own; lists = own.map(key => keys.get(key));
-      return lastId = shapeIds.get(id);
-    });
-    // `column` numbers shapes in the order they come up, as `shapes` lists them.
-    return { shapes, shape: shape.index, columns: [...keys].map(([key, values]) => [key, column(values.length, n => values[n])]) };
-  };
-  const rows = ({ shapes, shape, columns }, make) => {
-    const cursors = new Map(columns.map(([key, { values, index }]) => [key, { key, values, index, at: 0 }]));
-    const plans = shapes.map(keys => keys.map(key => cursors.get(key)));
-    const out = new Array(shape.length);
-    for (let n = 0; n < shape.length; n++) {
-      const row = make(n), plan = plans[shape[n]];
-      for (let k = 0; k < plan.length; k++) { const c = plan[k]; row[c.key] = c.values[c.index[c.at++]]; }
-      out[n] = row;
-    }
-    return out;
-  };
-  const pack = (snapshot) => {
-    const { gridData, geometry, ...rest } = snapshot, { verts, faces, ...mesh } = geometry;
-    let count = 0;
-    for (const face of faces) count += face.i.length;
-    const corners = fit(verts.length / 3, count), sizes = new Uint8Array(faces.length);
-    for (let n = 0, at = 0; n < faces.length; n++) {
-      const { i } = faces[n];
-      if (i.length > FACE_POINTS) throw new Error("Unpackable terrain face");
-      sizes[n] = i.length;
-      for (let k = 0; k < i.length; k++) corners[at++] = i[k];
-    }
-    return { packed: 1, options: rest.options, rest, mesh, grid: runs(gridData), verts: doubles(verts), corners, sizes, faces: table(faces, "i") };
-  };
-  const expand = ({ values, index }) => {
-    const out = new Float64Array(index.length);
-    for (let n = 0; n < out.length; n++) out[n] = values[index[n]];
-    return out;
-  };
-  const unpack = (saved) => {
-    const { SX, SY, SZ } = BL.terrain.SNAPSHOT, { rest, mesh, grid, corners, sizes } = saved;
-    if (grid.size !== SX * SY * SZ) throw new Error("Invalid terrain gridData");
-    const gridData = new Uint8Array(grid.size);
-    for (let n = 0, at = 0; n < grid.values.length; n++) gridData.fill(grid.values[n], at, at += grid.lengths[n]);
-    let corner = 0;
-    const faces = rows(saved.faces, n => {
-      // Exact-size lists: pushing leaves each of the island's 430,000 faces room for 17 corners.
-      const at = corner, size = sizes[n];
-      corner += size;
-      return { i: size === 4 ? [corners[at], corners[at + 1], corners[at + 2], corners[at + 3]] : Array.from(corners.subarray(at, corner)) };
-    });
-    return { ...rest, gridData, geometry: { ...mesh, verts: expand(saved.verts), faces } };
+  const unpack = ({ rest, mesh, fields, grid }) => {
+    const geometry = BL.compactGeometry.restore({ ...mesh }, fields);
+    return { ...rest, grid: BL.terrain.readGrid(grid.length, grid.runs, grid.cells),
+      geometry: BL.compactGeometry.enabled ? geometry : BL.compactGeometry.unpack(geometry) };
   };
   BL.terrainPack = { pack, unpack };
 })();

@@ -1,16 +1,16 @@
-// On where `npm run site` packaged the Worker and the director's `TERRAIN_CACHE` (the hub's keep rule) allows. A boot
-// restores the island from IndexedDB. On a miss the director schedules a single fill, during a WebGL hub boot or
-// at idle for other entries. The same-origin Worker stores the snapshot in IndexedDB and posts it back only when a
-// cold WebGL hub boot is actively waiting for it (otherwise it posts only a few bytes); once boot stops waiting, any
-// held snapshot is dropped. The cache is read only at boot, bounded to two snapshots of this build, and skipped when
-// storage is missing or throws. The Worker loads this file too, for `write`. On the hub's own pages the head loads it
-// first, inside js/terrain-start-<hash>.js, whose `start` reads the cache and starts the Worker while the game's script
-// still downloads; the copy in the page's terrain-cache chunk then leaves that one standing.
+// The island saved in IndexedDB, where `npm run site` packaged the Worker, whose description names this build. Every
+// device reads it at boot and when a released hub comes back (`prepare`), and stores the island it had to build itself
+// (`save`, at idle). Where the hub is kept, a cold WebGL hub boot has the same-origin Worker build and store it instead
+// (`fill`), posted back while that boot waits; once it stops waiting, any held snapshot is dropped. Bounded to two
+// snapshots of this build, and skipped when storage is missing or throws. The Worker loads this file too, for `write`.
+// On the hub's own pages the head loads it first, inside js/terrain-start-<hash>.js, whose `start` reads the cache, and
+// starts the Worker where one may, while the game's script still downloads; the copy in the page's terrain-cache chunk
+// then leaves that one standing.
 (() => {
   "use strict";
   const BL = window.BL;
   if (BL.terrainCache) return;
-  const DB = "ooga-terrain-v1", STORE = "snapshots", LIMIT = 2, DB_TIMEOUT = 1500, FILL_TIMEOUT = 30000;
+  const DB = "ooga-terrain-v1", STORE = "snapshots", LIMIT = 2, DB_TIMEOUT = 1500, READ_TIMEOUT = 4000, WRITE_TIMEOUT = 20000, FILL_TIMEOUT = 30000;
   // `credit` is what the director's `bootCPU` adds for a restored island: the build CPU the Worker measured when it
   // stored the snapshot, less the restore's own, so a cached boot reports the same work as a direct one.
   const stats = { attempts: 0, hits: 0, misses: 0, workers: 0, stored: 0, failures: 0, cacheFailures: 0, lastSource: "", credit: 0 };
@@ -65,7 +65,7 @@
           finished = true; clearTimeout(timer);
           if (error) reject(error); else resolve(result);
         };
-        const timer = setTimeout(() => { try { transaction.abort(); } catch {} finish(new Error("Terrain transaction timed out")); }, DB_TIMEOUT);
+        const timer = setTimeout(() => { try { transaction.abort(); } catch {} finish(new Error("Terrain transaction timed out")); }, mode === "readonly" ? READ_TIMEOUT : WRITE_TIMEOUT);
         transaction.oncomplete = () => finish(null);
         transaction.onerror = transaction.onabort = () => finish(new Error("Terrain transaction unavailable"));
         try { action(store, value => { result = value; }); } catch (error) { try { transaction.abort(); } catch {} finish(error); }
@@ -126,18 +126,19 @@
     if (signal?.aborted) onAbort();
     else { try { worker.postMessage({ key, build: descriptor.build, options, deliver: !!deliver }); } catch (error) { finish(error); } }
   });
-  const usable = descriptor => !!descriptor && /^[0-9a-f]{64}$/.test(descriptor.build) && typeof Worker === "function";
+  const valid = descriptor => !!descriptor && /^[0-9a-f]{64}$/.test(descriptor.build);
+  const usable = descriptor => valid(descriptor) && typeof Worker === "function";
   const keyOf = (descriptor, options) => `${descriptor.build}:${JSON.stringify(options)}`;
-  // From the page's head: reads the saved island or, on a miss, starts the Worker. `prepare` takes the read and `fill`
-  // the Worker; a boot that wants another island ends both.
-  const start = options => {
+  // From the page's head: reads the saved island or, on a miss where the device `builds` in the background, starts the
+  // Worker. `prepare` takes the read and `fill` the Worker; a boot that wants another island ends both.
+  const start = (options, builds) => {
     const descriptor = BL.terrainWorker;
-    if (early || stats.attempts || !usable(descriptor)) return;
+    if (early || stats.attempts || !valid(descriptor)) return;
     options = normalize(options);
     const key = keyOf(descriptor, options), controller = new AbortController(), entry = { key, controller, saved: null, filling: null };
     early = entry;
     entry.saved = read(key).then(saved => {
-      if (saved || controller.signal.aborted) return saved;
+      if (saved || !builds || !usable(descriptor) || controller.signal.aborted) return saved;
       waiting = true;
       entry.filling = construct(descriptor, key, options, controller.signal, true);
       // `fill` answers for a failure; until it is asked there is nobody to tell.
@@ -146,11 +147,11 @@
     });
     entry.saved.catch(() => {});
   };
-  // Boot only. True when the island is in place; a miss leaves the director a pending fill.
+  // True when the island is in place. A boot's miss leaves the director a pending fill.
   const prepare = async (options, scope, signal = null) => {
     const descriptor = BL.terrainWorker;
     stats.credit = 0; pending = null;
-    if (!usable(descriptor)) return false;
+    if (!valid(descriptor)) return false;
     stats.attempts++;
     let begun = early;
     early = null;
@@ -186,19 +187,30 @@
       stats.failures++; stats.lastSource = "fallback"; return false;
     }
   };
-  // After a boot miss, once: the Worker builds and stores the snapshot. Null when there is nothing to fill.
-  const fill = (signal = null, deliver = false) => {
-    if (!pending) return null;
+  // After a boot miss, once: the Worker builds the island the boot waits for and stores it. Null when there is nothing
+  // to fill or no Worker to do it.
+  const fill = (signal = null) => {
+    if (!pending || !usable(pending.descriptor)) return null;
     const { descriptor, key, options, begun } = pending;
-    pending = null;
-    if (deliver) waiting = true; else discard();
+    pending = null; waiting = true;
     const abort = () => begun.controller.abort(signal.reason);
     if (begun) { if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true }); }
-    return (begun?.filling || construct(descriptor, key, options, signal, waiting)).then(() => { stats.lastSource = deliver ? "built" : "stored"; }, error => {
-      if (waiting) discard();
+    return (begun?.filling || construct(descriptor, key, options, signal, true)).then(() => { stats.lastSource = "built"; }, error => {
+      discard();
       if (!signal?.aborted) stats.failures++;
       throw error;
     });
   };
-  BL.terrainCache = { start, prepare, fill, discard, normalize, write, stats };
+  // The island this page built itself, stored as the Worker would have: nobody builds it a second time for that. Null
+  // when there is none to store: it was restored, or its scene has gone.
+  const save = options => {
+    const descriptor = BL.terrainWorker;
+    if (!valid(descriptor) || typeof BL.terrainPack?.pack !== "function") return null;
+    options = normalize(options);
+    const unsaved = BL.terrain.takeUnsaved(options);
+    if (!unsaved) return null;
+    return write(keyOf(descriptor, options), descriptor.build, unsaved.cpu, BL.terrainPack.pack(unsaved.state))
+      .then(() => { stats.stored++; stats.lastSource = "stored"; }, error => { stats.cacheFailures++; throw error; });
+  };
+  BL.terrainCache = { start, prepare, fill, save, discard, normalize, write, stats };
 })();
