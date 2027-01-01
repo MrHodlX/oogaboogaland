@@ -557,6 +557,52 @@ still accepts twelve names. No legacy writes or syncs are gated here.
   Export the last accepted wardrobe or an unblocked private copy. Disabling
   the pilot restores the previous picker without removing private copies.
 
+## Design slot preview
+
+Disabled by default. The rehearsal uses `OOGA_PLUS_TRANSITIONS=report`
+and the [private library](#private-design-library). It works with the
+selection pilots off. The only new write is an optional acknowledgement.
+No enforcement date, deletion job, automatic publication or billing action
+is part of this switch.
+
+* Studio follows `transitionReport` on the owner's repository response.
+  The panel requests `/api/me/designs` with `x-obl-transition: 1` alongside
+  the usual signed-in owner checks. An older page omits the header. A page
+  with an older Worker keeps the existing picker. In either case the
+  original wardrobe and room formats still work.
+* A GET is an idempotent dry run. It projects the latest accepted state
+  after repository pushes, sync, Studio saves, direct requests, imports
+  and selections. Repository file counts never grant extra slots. Existing
+  limits on import and selection are checked separately at the action.
+  Keep the eligible active version first, including a worn Original.
+  My Room uses its own order before the linked-file recovery exception.
+  Home and protected originals stay outside the count. Named outfits use
+  the saved primary, other eligible private choices and then the remaining
+  repository names in file order. A match counts once. A slot is still
+  subject to the usual moderation, fit and publication checks.
+* On POST use the library version and `acknowledge` with the displayed
+  `transition.receipt`. A stale report needs a refresh. Retry the same
+  receipt if the response was lost. Republishing identical room choices
+  keeps the acknowledgement. While a conflicting furniture update awaits
+  repair, the preview uses the accepted layout. A held layout is unavailable.
+  Its place in My Room's order cannot unlock a later design outside the
+  allowance. The [one private record](privacy.md)
+  is independent of the library version. `exportSource` takes a current
+  source key in `source`. It returns validated JSON. A current original
+  can remain available for export when a matching historical copy is
+  held. The hold still applies to that private copy. Use `export` for an
+  unblocked private version, including after lapse. Eligible stored choices
+  return automatically on renewal without changing the active selection.
+  A null report calls for a retry. An outage never starts a retention clock.
+
+Rehearse additive migration 0065 after 0064 on separately approved staging.
+Use disposable owners with multiple choices and a second tab. Check legacy
+and matching clients, interrupted acknowledgement, renewal, account deletion
+and peak Worker and D1 costs with both art files and a full private library.
+Turn off the report flag to roll back and keep the table. A future change
+to live limits requires a separate release decision, adequate notice and
+verified exports and restoration first.
+
 ## Transition and checks
 
 Keep [Home and both room files](personal-room-format.md) and the

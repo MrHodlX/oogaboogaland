@@ -26,7 +26,7 @@ export const designSources = async (env, found) => {
   const inputs = new Map();
   const inventory = await creationInventory(env, found, undefined, inputs);
   const sources = [], repository = inventory?.repository;
-  if (!repository) return { sources, repository };
+  if (!repository) return { sources, repository, inventory };
   const add = async (kind, source, name, text, revision = null, digest = null) => {
     digest ||= await sha256Hex(text);
     const key = await sourceKey(repository, kind, source, name, digest, revision);
@@ -67,5 +67,5 @@ export const designSources = async (env, found) => {
     } catch { continue; }
     await add("rooms", choice.id, choice.name, text, revision);
   }
-  return { repository, sources };
+  return { repository, sources, inventory };
 };

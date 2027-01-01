@@ -568,8 +568,9 @@
     asked = state.name;
     return false;
   };
-  const designRequest = async (player, signal, data) => {
+  const designRequest = async (player, signal, data, report = false) => {
     const headers = { "x-obl-player": String(player), "content-type": "application/json" };
+    if (report) headers["x-obl-transition"] = "1";
     const reply = await fetch("/api/me/designs", { headers, cache: "no-store", signal,
       ...(data ? { method: "POST", body: JSON.stringify(data) } : null) });
     if (!reply.ok) throw new Error();
@@ -586,6 +587,10 @@
     const save = button("add", "Save private copy"), primary = button("primary", "Make primary");
     const wear = button("try", "Try outfit"), remove = button("remove", "Remove saved copy");
     const download = button("export", "Export saved copy"), all = button("originals", "Export wardrobe");
+    const notice = element("p", "studio-note"), review = button("review", "Mark preview read");
+    const source = button("source", "Export repository design");
+    const free = element("p", "studio-note",
+      "Free keeps one of each. Your eligible active Ooga, room and pet come first, then your primary. Choose a primary outfit to keep. Making a design primary doesn’t equip it.");
     const reload = button("refresh", "Refresh");
     kind.id = "studio-design-kind";
     kind.setAttribute("aria-label", "Design category");
@@ -594,9 +599,10 @@
     pick.id = "studio-design";
     pick.setAttribute("aria-label", "My saved designs and repository choices");
     note.setAttribute("role", "status");
-    fields.append(kind, pick, count, wear, save, primary, note, download, all, remove, reload, element("p", "studio-note",
-      "Free keeps one of each. Your eligible active Ooga, room and pet come first, then your primary. Choose a primary outfit to keep. Making a design primary doesn’t equip it."));
-    panel.append(element("summary", "link", "Saved designs"), fields);
+    notice.setAttribute("aria-live", "polite");
+    fields.append(notice, kind, pick, count, wear, save, primary, note, download, source, all, remove, reload, free, review);
+    const title = element("summary", "link", "Saved designs");
+    panel.append(title, fields);
     panel.name = "studio-saved-looks";
     shelf.before(panel);
     let menu, choices = [], account, repo, busy, pending, ticket = 0;
@@ -607,24 +613,33 @@
       busy = pending = false;
       choices = [];
       pick.replaceChildren();
-      note.textContent = count.textContent = "";
+      note.textContent = count.textContent = notice.textContent = "";
       remove.textContent = "Remove saved copy";
     };
     const controls = () => {
       const choice = choices[pick.selectedIndex], outfits = kind.value === "outfits";
       const saved = menu?.items.filter(row => row.kind === kind.value).length || 0;
-      const limit = menu?.presets.limit;
-      count.textContent = !menu ? "" : outfits ? !limit ? "Couldn’t confirm slots. Refresh to try again." :
+      const limit = menu?.presets?.limit, report = menu?.transition, category = report?.categories[kind.value];
+      const pilot = repo?.savedOutfits && menu?.presets;
+      title.textContent = repo?.savedOutfits ? "Saved designs" : "Design slot preview";
+      notice.hidden = !repo?.transitionReport;
+      free.hidden = !pilot;
+      review.hidden = !report || report.reviewed;
+      source.hidden = !repo?.transitionReport || !choice?.key;
+      count.textContent = category ? category.kept.length + " of " + category.total + " would have a slot" +
+        (category.kept.length ? " · " + category.kept.join(", ") : "") + ". " + (category.total > category.kept.length ?
+          "Extra designs stay saved. Eligible copies return automatically when your allowance increases." : "") :
+        !pilot ? "" : outfits ? !limit ? "Couldn’t confirm slots. Refresh to try again." :
         saved + " saved · " + limit + " selectable. " + (saved >= limit ?
           "Remove a saved copy to free a slot." : "Save a repository outfit to try it.") :
         saved ? "Choose a saved copy to make it primary." : "No saved copies yet.";
-      primary.hidden = !choice?.id || choice.primary || !choice.available;
-      save.hidden = !choice?.key;
-      wear.hidden = !choice?.selectable;
-      remove.hidden = !choice?.id;
+      primary.hidden = !pilot || !choice?.id || choice.primary || !choice.available;
+      save.hidden = !pilot || !choice?.key || !!choice.exportOnly;
+      wear.hidden = !pilot || !choice?.selectable;
+      remove.hidden = !pilot || !choice?.id;
       download.hidden = !choice?.exportable;
       all.hidden = !outfits || !repo?.outfits;
-      kind.disabled = pick.disabled = wear.disabled = reload.disabled =
+      kind.disabled = pick.disabled = wear.disabled = reload.disabled = source.disabled = review.disabled =
         remove.disabled = download.disabled = all.disabled = busy || locked();
       primary.disabled = kind.disabled || outfits && (!limit || saved > limit);
       save.disabled = kind.disabled || outfits && (!limit || saved >= limit);
@@ -635,7 +650,7 @@
     };
     const show = id => {
       const matches = row => row.kind === kind.value;
-      choices = menu.items.filter(matches).concat(menu.sources.filter(row => matches(row) && !row.saved));
+      choices = menu.items.filter(matches).concat(menu.sources.filter(row => matches(row) && (!row.saved || row.exportOnly)));
       pick.replaceChildren();
       for (const choice of choices) {
         const option = element("option", null, choice.key ? "Repository · " + choice.name : choice.label +
@@ -660,26 +675,35 @@
       const current = () => ticket === stamp && !signal.aborted && wardrobe === view && owns() &&
         player === BL.net.state.me?.id && repo === view.repo && panel.open;
       const trying = action === "tryOutfit";
-      const op = action && { action, version: menu.version, ...(action === "import" ? { source: choice.key } : { id: choice.id }),
+      const op = action && { action, version: menu.version, ...(action === "acknowledge" ? { receipt: menu.transition.receipt } :
+        action === "import" || action === "exportSource" ? { source: choice.key } : { id: choice.id }),
         ...(trying ? { head: menu.presets.head, revision: BL.equipment.state.record.revision } : null) };
       busy = true;
       remove.textContent = "Remove saved copy";
       note.textContent = "Checking saved designs…";
       controls();
       try {
-        const result = await designRequest(player, signal, op);
+        const result = await designRequest(player, signal, op, repo.transitionReport);
         if (!current()) return;
         if (trying) {
           if (locked() || op.head !== repo.head || op.revision !== BL.equipment.state.record.revision) throw new Error();
           note.textContent = previewOutfit(result, { player, op });
-        } else if (action === "export") {
+        } else if (action === "export" || action === "exportSource") {
           exportFile(result, "design.json");
-          note.textContent = "Exported a private copy.";
+          note.textContent = "Design downloaded.";
         } else {
-          const list = action ? await designRequest(player, signal) : result;
+          const list = action ? await designRequest(player, signal, null, repo.transitionReport) : result;
           if (!current()) return;
-          if (!list.presets) throw new Error();
+          if (!list.presets && !Object.hasOwn(list, "transition")) throw new Error();
           menu = list;
+          const report = list.transition;
+          if (repo.transitionReport) {
+            const caps = report?.categories;
+            notice.textContent = !report ? "Slot preview unavailable. Refresh to check again. You can still export designs." :
+              "Preview only. No change is scheduled. " + (report.restored ? "More slots are available. " : "") +
+              "Slots for your account · Oogas " + caps.oogas.limit + ", rooms " + caps.rooms.limit + ", pets " + caps.pets.limit +
+              ", outfits " + caps.outfits.limit + ". Your files stay yours." + (report.reviewed ? " Marked as read." : "");
+          }
           show(action && result.id);
           note.textContent = action === "select" ? "Primary saved." : action === "import" ? "Private copy saved." :
             action === "delete" ? "Private copy removed." : "";
@@ -694,7 +718,8 @@
     const choose = () => { remove.textContent = "Remove saved copy"; note.textContent = ""; controls(); };
     kind.addEventListener("change", () => { if (menu) show(); choose(); }, { signal });
     pick.addEventListener("change", choose, { signal });
-    for (const [control, action] of [[save, "import"], [primary, "select"], [wear, "tryOutfit"], [download, "export"], [reload, null]])
+    for (const [control, action] of [[save, "import"], [primary, "select"], [wear, "tryOutfit"], [download, "export"],
+      [source, "exportSource"], [review, "acknowledge"], [reload, null]])
       control.addEventListener("click", () => { if (!control.hidden && !control.disabled) run(action); }, { signal });
     all.addEventListener("click", () => {
       if (!all.hidden && !all.disabled && account === BL.net.state.me?.id && owns())
@@ -1296,6 +1321,7 @@
         if (view.repo && next.head === view.repo.head && next.error === view.repo.error
           && next.repositoryId === view.repo.repositoryId && digest === prior && next.bodies === view.repo.bodies
           && next.savedPets === view.repo.savedPets && next.savedOutfits === view.repo.savedOutfits
+          && next.transitionReport === view.repo.transitionReport
           && !decisionChanged && publication(next)?.worn === publication(view.repo)?.worn) return;
         // A hat preview can precede the very first repository reply. Keep
         // the preview, but never treat the old account pet as an edit.
@@ -1411,7 +1437,7 @@
       if (wardrobe !== view) return;
       const own = owns(), s = equipment.state;
       showOutfits();
-      if (own && view.repo?.savedOutfits && s.supported) {
+      if (own && (view.repo?.savedOutfits || view.repo?.transitionReport) && s.supported) {
         designs ||= designShelf({ element, shelf, view, signal, owns, previewOutfit });
         designs.refresh();
       } else if (designs) {

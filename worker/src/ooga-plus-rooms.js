@@ -28,7 +28,7 @@ const held = (db, key) => db.prepare("SELECT 1 FROM appearance_quarantine WHERE 
 
 // Check a saved primary even for a descriptor or another selection so an
 // unusable copy cannot displace a linked file. Never send art on a list read.
-export const roomChoices = async (env, row, art, selecting) => {
+export const roomChoices = async (env, row, art, selecting, report = false) => {
   const db = env.DB, owner = row.player_id, library = row.library;
   const receipt = await db.prepare(version).bind(owner).first();
   const { results } = await db.prepare(`SELECT id, source, digest, name, bytes, revision, chosen
@@ -95,9 +95,6 @@ export const roomChoices = async (env, row, art, selecting) => {
       slots.push(copy);
     }
   }
-  const access = createOogaPlusAccess({ version: 1, enabled: ["library.rooms"], team: env.DESIGN_LIBRARY.team });
-  const decision = await access(env, owner, "library.rooms", { ownerId: owner, eligible: true });
-  const limit = decision.state === "allow" ? decision.limit : 0;
   // Preserve the active choice and primary first. Fill remaining places
   // with linked files before extra versions of the same file.
   custom.push(...saved);
@@ -105,6 +102,12 @@ export const roomChoices = async (env, row, art, selecting) => {
     const place = custom.indexOf(preferred);
     if (place > 0) custom.unshift(...custom.splice(place, 1));
   }
+  // A return to the underlying file is a recovery action, not another
+  // slot. Read the same order for the rehearsal before allowing recovery.
+  if (report) return { slots, custom };
+  const access = createOogaPlusAccess({ version: 1, enabled: ["library.rooms"], team: env.DESIGN_LIBRARY.team });
+  const decision = await access(env, owner, "library.rooms", { ownerId: owner, eligible: true });
+  const limit = decision.state === "allow" ? decision.limit : 0;
   for (const index of custom.slice(limit)) slots[index].locked = true;
   // A room created without Home must still have a way out after coverage
   // lapses. Revert only the edition already occupying this physical slot.

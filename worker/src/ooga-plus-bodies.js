@@ -38,11 +38,11 @@ const slot = async (env, owner, catalog, items, row, source, active, receipt, eq
   const order = new Set([active, source.digest]);
   for (const [i, choice] of choices.entries()) if (choice.chosen && list[i].available) order.add(choice.digest);
   for (const [i, choice] of choices.entries()) if (list[i].available) order.add(choice.digest);
-  const allowed = [...order].slice(0, limit);
+  const ranked = [...order], allowed = ranked.slice(0, limit);
   for (const [i, choice] of choices.entries())
     if (!limit || i && !allowed.includes(choice.digest)) list[i].available = false;
   const menu = { receipt, source: same ? null : source.key, revision: equipment.revision, list };
-  return { choices, menu, allowed: limit > 0 };
+  return { choices, menu, allowed: limit > 0, order: ranked, limit };
 };
 
 export const bodyChoices = async (env, player, catalog, items) => {

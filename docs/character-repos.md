@@ -1525,6 +1525,13 @@ choice if you return to Free. You can do this for each category here.
 is inactive. In any category, **Remove saved copy** frees the slot and
 clears that copy's primary choice. GitHub and the current look stay as they are.
 
+In the separate [preview of future limits](ooga-plus.md#design-slot-preview),
+open **Design slot preview** in Studio, or **Saved designs** if you already
+have that panel. Choose a category to see which designs would have a slot.
+**Export repository design** downloads the validated version of a linked
+original as JSON. **Mark preview read** records that you saw the preview.
+It leaves all your choices and repository files alone.
+
 Use up to 12 unique names, each 1–32 characters, starting with a letter or
 number. Spaces, periods, hyphens and straight apostrophes are allowed inside.
 The file can be up to 48 KiB. Each outfit contains a name and the

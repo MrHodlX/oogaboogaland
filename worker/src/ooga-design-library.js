@@ -3,9 +3,10 @@
 import { allowed, fromSite, getSessionFromRequest, json, readBody } from "./http.js";
 import { randomToken } from "./crypto.js";
 import { designConfig, readCopy } from "./ooga-design-storage.js";
+import { acknowledgeTransition, transitionReport } from "./ooga-plus-transitions.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
 import { designSources, validModel } from "./ooga-design-sources.js";
-import { bodyPilot, outfitPilot } from "./appearance-revisions.js";
+import { bodyPilot, outfitPilot, transitionPilot } from "./appearance-revisions.js";
 import { announce, canWear, wearProblem } from "./character-repos.js";
 import { bodyChoices, bodyWrites, tryBody } from "./ooga-plus-bodies.js";
 
@@ -64,7 +65,7 @@ const save = async (db, args, stamp, action, item, replace, bytes, writes) => {
   return commit.meta.changes === 1 ? json({ version, id: item.id }) : changed();
 };
 
-const command = async (request, bodies, pets, outfits) => {
+const command = async (request, bodies, pets, outfits, report) => {
   const raw = await readBody(request, 1024);
   if (raw === null) return json({ error: "too large" }, 413);
   let data;
@@ -79,6 +80,9 @@ const command = async (request, bodies, pets, outfits) => {
   } else if (outfits && data.action === "tryOutfit") {
     if (!token(data.id) || typeof data.head !== "string" || !/^[a-f0-9]{40}$/.test(data.head) ||
         !Number.isSafeInteger(data.revision) || data.revision < 0 || Object.keys(data).length !== 5) return invalid();
+  } else if (report && (data.action === "acknowledge" || data.action === "exportSource")) {
+    const key = data.action === "acknowledge" ? data.receipt : data.source;
+    if (typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key) || Object.keys(data).length !== 3) return invalid();
   } else if (data.action === "import") {
     const named = Object.hasOwn(data, "label");
     if (named && (!bodies || typeof data.label !== "string" || data.label.length > 32 ||
@@ -91,7 +95,10 @@ const command = async (request, bodies, pets, outfits) => {
   return data;
 };
 
-const library = async (env, found, op, config) => {
+const download = text => new Response(text, { headers: { "content-disposition": 'attachment; filename="design.json"',
+  "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+
+const library = async (env, found, op, config, report) => {
   const db = env.DB, owner = found.player.id;
   const args = [owner, found.player.login, found.session.token_hash];
   const current = () => db.prepare(snapshot).bind(...args).first("stamp");
@@ -101,11 +108,12 @@ const library = async (env, found, op, config) => {
   if (op && op.version !== version) return changed();
   const bodies = bodyPilot(env), switchBody = op && ["tryBody", "wearBody", "tryPet", "wearPet"].includes(op.action);
   const { results: items } = await db.prepare(`SELECT id, kind, repo_id, source, name, revision, digest, bytes, chosen,
-      ${bodies ? "label," : ""}
+      ${bodies || report ? "label," : ""}
       EXISTS (SELECT 1 FROM appearance_quarantine q WHERE q.revision = c.revision) AS blocked
     FROM ooga_designs c WHERE player_id = ? ORDER BY kind, id`).bind(owner).all();
   const item = op && items.find(row => row.id === op.id);
-  if (op && !switchBody && op.action !== "import" && !item) return json({ error: "not found" }, 404);
+  if (op && !switchBody && !["import", "exportSource", "acknowledge"].includes(op.action) && !item)
+    return json({ error: "not found" }, 404);
   if (op?.action === "delete") return save(db, args, stamp, op.action, item);
 
   // A withdrawn source cannot be previewed or selected. The original
@@ -115,12 +123,12 @@ const library = async (env, found, op, config) => {
     const text = await readCopy(db, owner, item);
     if (!text) return unavailable();
     if (await current() !== stamp) return changed();
-    return new Response(text, { headers: { "content-disposition": 'attachment; filename="design.json"',
-      "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return download(text);
   }
   const catalog = await designSources(env, found);
   const { sources, repository } = catalog;
-  const state = bodies && (!op || switchBody) && await bodyChoices(env, found.player, catalog, items);
+  const acknowledge = op?.action === "acknowledge";
+  const state = bodies && (!op || switchBody || acknowledge) && await bodyChoices(env, found.player, catalog, items);
   if (switchBody) {
     const target = await tryBody(env, found.player, state, op);
     if (!target || await current() !== stamp) return changed();
@@ -140,6 +148,28 @@ const library = async (env, found, op, config) => {
   const model = row => row.kind === "oogas" || row.kind === "pets";
   const available = row => !row.blocked && sources.some(choice => matches(row, choice) &&
     (row.digest === choice.digest || model(row) && row.name === choice.name));
+  if (op?.action === "exportSource") {
+    const choice = sources.find(row => row.key === op.source);
+    if (!choice || model(choice) && !validModel(env, found.player, choice, choice.text) || await current() !== stamp)
+      return changed();
+    return download(choice.text);
+  }
+  const copies = items.filter(available);
+  const choices = copies.filter(row => row.kind === "outfits");
+  const first = choices.findIndex(row => row.chosen);
+  if (first > 0) choices.unshift(...choices.splice(first, 1));
+  let transition;
+  if (report && (!op || acknowledge)) {
+    // An incomplete rehearsal cannot turn a member into a free player,
+    // start retention or interrupt existing export and selection routes.
+    try { transition = await transitionReport(env, owner, version, catalog, state, copies, choices); }
+    catch { transition = null; }
+    if (acknowledge) {
+      if (!transition) return unavailable();
+      if (op.receipt !== transition.receipt || await current() !== stamp) return changed();
+      return await acknowledgeTransition(db, snapshot, args, stamp, transition) ? json({ reviewed: true }) : changed();
+    }
+  }
   // Only verified named copies are presets. An equipped look doesn't
   // identify a preset, since different names can have identical gear.
   let presets, selectable;
@@ -153,20 +183,26 @@ const library = async (env, found, op, config) => {
     const access = createOogaPlusAccess({ version: 1, enabled: [action], team: config.team });
     const decision = await access(env, owner, action, { ownerId: owner, eligible: true });
     const limit = decision.state === "allow" ? decision.limit : 0;
-    const choices = items.filter(row => row.kind === "outfits" && available(row));
-    selectable = limit === 1 ? [choices.find(row => row.chosen) || choices[0]] : choices.slice(0, limit);
+    if (transition && limit !== transition.categories.outfits.limit) transition = null;
+    selectable = choices.slice(0, limit);
     if (op && !selectable.includes(item)) return !limit ? unavailable() : changed();
     presets = { head, limit };
   }
   if (!op) {
     if (await current() !== stamp) return changed();
-    return json({ version, presets, ...(state ? { bodies: state.bodies.menu, pets: state.companions?.menu } : null),
-      sources: sources.map(choice => ({ key: choice.key, name: choice.name, kind: choice.kind,
-        ...(presets ? { saved: items.some(row => matches(row, choice) && row.digest === choice.digest) } : null) })),
+    return json({ version, presets, transition, ...(state ? { bodies: state.bodies.menu, pets: state.companions?.menu } : null),
+      sources: sources.map(choice => {
+        // An old moderation decision can hold a private copy even after
+        // a move or republish makes its linked original independently valid.
+        const copy = (presets || report) && items.find(row => matches(row, choice) && row.digest === choice.digest);
+        return { key: choice.key, name: choice.name, kind: choice.kind,
+          ...(presets || report ? { saved: !!copy } : null),
+          ...(report && copy?.blocked ? { exportOnly: true } : null) };
+      }),
       items: items.map(row => ({ id: row.id, kind: row.kind, name: row.name, bytes: row.bytes,
-        ...(presets ? { label: row.label || (row.kind === "outfits" ? row.name : row.name + " · " + row.digest.slice(0, 8)),
-          selectable: row.kind === "outfits" ? selectable.includes(row) : undefined } : null),
-        primary: !!row.chosen, available: available(row), exportable: !row.blocked })) });
+        ...(presets || report ? { label: row.label || (row.kind === "outfits" ? row.name : row.name + " · " + row.digest.slice(0, 8)),
+          selectable: presets && row.kind === "outfits" ? selectable.includes(row) : undefined } : null),
+        primary: !!row.chosen, available: copies.includes(row), exportable: !row.blocked })) });
   }
   const importing = op.action === "import";
   const choice = importing ? sources.find(row => row.key === op.source) : item;
@@ -215,8 +251,9 @@ export const handleDesigns = async (request, env, url) => {
     if (!found) return json({ error: "unauthenticated" }, 401);
     if (request.headers.get("x-obl-player") !== String(found.player.id)) return json({ error: "account changed" }, 409);
     if (!await allowed(env.CHARACTER_READ_LIMITER, "library:" + found.player.id)) return json({ error: "rate limited" }, 429);
-    const op = request.method === "POST" ? await command(request, bodyPilot(env), env.OOGA_PLUS_PETS === "1", outfitPilot(env)) : null;
+    const report = transitionPilot(env) && request.headers.get("x-obl-transition") === "1";
+    const op = request.method === "POST" ? await command(request, bodyPilot(env), env.OOGA_PLUS_PETS === "1", outfitPilot(env), report) : null;
     if (op instanceof Response) return op;
-    return await library(env, found, op, config);
+    return await library(env, found, op, config, report);
   } catch { return unavailable(); }
 };

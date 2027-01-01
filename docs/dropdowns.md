@@ -65,6 +65,8 @@ snapshot of the bundled choices on 2026-12-31. The linked catalogues supply addi
 - **Saved designs** in the disabled [outfit pilot](ooga-plus.md#saved-outfits) replaces that picker
   with Outfits, Oogas, Rooms or Pets and a list of saved copies and remaining repository choices.
   Private names, primary status and availability appear only for the owner.
+  In the [report-only rehearsal](ooga-plus.md#design-slot-preview) the same
+  two fields appear in **Design slot preview** beside the existing picker.
 - **My Oogas** in the disabled Studio pilot lists the repository body and saved versions with private names, current selection and availability.
   If the worn copy was removed, the menu starts at **Choose an Ooga…** so the owner can select even a single remaining version.
 - **My pets** in the saved pet pilot lists private versions of Original.
@@ -150,7 +152,7 @@ The Pet list also has a hidden Custom entry for sizing.
 | --- | --- |
 | Shared profile | Links, Bitcoin tips, Sayings, Accounts & links |
 | OBL profile and notifications | Room access, Guests, Backup paths after upgrading, Missing backup paths, No clanker? Do it yourself |
-| Studio and Online Oogas | Pose, Test scene, Camera & play, Appearance, My Oogas, My pets and Saved designs (pilots), Save as a new outfit, Advanced settings |
+| Studio and Online Oogas | Pose, Test scene, Camera & play, Appearance, My Oogas, My pets, Saved designs or Design slot preview (pilots), Save as a new outfit, Advanced settings |
 | World Map, Block Frenzy and Observatory | Durable Objects, All controls, Show the math or Technical notes and sources |
 | DSB Land and Studio | World radio, Bitcoin sky & ride, Transcript and description, Personal sound and microphone setup |
 | Maxis | Choose a seat, Book a show, Simulated audience, Playlist & captions, Connection rehearsal |

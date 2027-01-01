@@ -1,7 +1,7 @@
 // Read-only transition report. The private library can collect the verified
 // sources from the same reads. No synchronization, fit repair or writes.
 import CAST from "./characters.gen.json" with { type: "json" };
-import { outfitPilot, visibleFile, visibleRevisions } from "./appearance-revisions.js";
+import { outfitPilot, transitionPilot, visibleFile, visibleRevisions } from "./appearance-revisions.js";
 import { editing, personalArt } from "./bedroom-features.js";
 import { ART_FILES, originalBuild, ownerLayouts } from "./bedroom-layouts.js";
 import { sha256Hex } from "./crypto.js";
@@ -138,7 +138,7 @@ export const creationInventory = async (env, session, cast = CAST, inputs = null
   // Studio lists the owner's wardrobe independently of whether their
   // published body can be displayed. A held model must not erase presets.
   const outfits = results.some(r => handles.has(r.subject.toLowerCase()))
-    ? await wardrobe(owner.outfits, inputs, inputs && outfitPilot(env)) : [];
+    ? await wardrobe(owner.outfits, inputs, inputs && (outfitPilot(env) || transitionPilot(env))) : [];
   const { rooms, selected, retained } = roomInventory(library, id);
   if (inputs && library && !retained && owner.claim === owner.repo_id) {
     for (const [i, slot] of library.slots.entries()) {
