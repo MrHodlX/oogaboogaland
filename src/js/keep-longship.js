@@ -597,10 +597,9 @@
     const { tint } = SIDES[side], T = TINTS[tint], key = p.cloth === undefined ? tint : side, name = `${key} ${p.flip ? 1 : 0}`;
     let by = looks.dressed.get(p.geometry); if (!by) looks.dressed.set(p.geometry, by = {});
     if (!by[name]) {
-      kept(p.geometry, 64);
       const P = p.cloth !== undefined ? clothOf(p.cloth, side) : p.paint && sheet[p.paint];
-      if (P) by[name] = { ...p.geometry, imageSurface: surfaceOf(P, p.cloth !== undefined ? SIDES[side].cloth[2] : p.back, p.flip) };
-      else if (!T) by[name] = p.geometry;
+      if (P) by[name] = { ...kept(p.geometry, 64), imageSurface: surfaceOf(P, p.cloth !== undefined ? SIDES[side].cloth[2] : p.back, p.flip) };
+      else if (!T) by[name] = kept(p.geometry, 64);
       // Fire stays fire, but in a stone dragon's throat.
       else by[name] = kept({ ...p.geometry, faces: facesOf(p.geometry).map((f) => { if (f.emissive >= 0.5 && !p.dragon) return f; const c = [...f.color]; if (p.dragon && tint === "bone" && f.emissive > 0.2 && warm(c) > 0.5) toward(c, c[0] * 0.3, c[0] * 0.86, c[0] * 0.45, 1); else T.paint(c); return { ...f, color: c.map(round) }; }) }, 64);
     }
@@ -611,7 +610,8 @@
   const listed = (looks, key, make) => { if (!looks.lists.has(key)) looks.lists.set(key, make()); return looks.lists.get(key); };
   const parts = (kind, side = "own", near = true) => { const { made, looks } = base(); return listed(looks, `${kind} ${side} ${near}`, () => made[kind][near ? "near" : "far"].map((p) => dress(looks, p, side, sheetOf(looks, SIDES[side].tint), clothOf(looks)))); };
   // All the ships the land sets out (keep-layout.js `SHIPS`), a slice at a time, or `kinds` of `sides` alone.
-  const steps = function* (slice = null, sides = ["own", "raider", "quest", "red"], kinds = Object.keys(PLANS)) { yield* base.steps(slice); for (const side of sides) for (const kind of kinds) { parts(kind, side, true); parts(kind, side, false); yield* pause(slice); } };
+  // (the tinted ones first: they are made from the Oogas' own parts, which are then packed as they are dressed)
+  const steps = function* (slice = null, sides = ["raider", "red", "quest", "own"], kinds = Object.keys(PLANS)) { yield* base.steps(slice); for (const side of sides) for (const kind of kinds) { parts(kind, side, true); parts(kind, side, false); yield* pause(slice); } };
   // Parts without pictures: each face in its picture's own colour at its middle.
   const plainly = (looks, list) => {
     // The pictures' pixels are held only while these are made.

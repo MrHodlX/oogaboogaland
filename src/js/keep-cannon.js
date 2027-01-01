@@ -230,7 +230,6 @@
     for (const M of all) for (let i = 0; i < M.verts.length; i += 3) { M.verts[i] /= K; M.verts[i + 1] /= K; M.verts[i + 2] = (M.verts[i + 2] - BACK) / K; }
     const out = finish(P, { barrel: [0, T.y, T.z], carriage: [0, 0, 0] }, { barrel: 0.12, carriage: 0.08 });
     for (const name of ["barrel", "carriage"]) for (const kind of ["plate", "soft"]) out[name][kind].paint = Uint32Array.from(P[name][kind].paint || []);
-    for (const M of [out.barrel, out.carriage]) { kept(M.plate, 64); kept(M.soft, 64); }
     return out;
   };
   const levels = [0, 1, 2].map((level) => cachedSteps(buildSteps(level))), fitted = cachedSteps(buildSteps(0, true));
@@ -245,19 +244,21 @@
     // (a painted band is iron, seen from off, and stays; what a brush laid on it glows faintly, and goes)
     if (bare) faces = faces.filter((f) => !(painted[f.i[0]] && f.emissive === 0.125));
     if (flat) faces = faces.map((f) => { const i = f.i[0] * 3; return { ...f, color: [to[i], to[i + 1], to[i + 2]] }; });
-    return kept({ ...g, vertexPigment: to, faces, foliageLods: undefined }, 64);
+    return { ...g, vertexPigment: to, faces, foliageLods: undefined };
   };
   const BLUE = (c, painted) => { if (painted) { const k = c[0] / 224; c[0] = min(255, 112 * k); c[1] = min(255, 196 * k); c[2] = min(255, 250 * k); } };
   const BLACK = (c) => { const k = 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]; c[0] = 0.5 * k; c[1] = 0.5 * k; c[2] = 0.54 * k; };
   const ranked = (M) => { for (const name of ["barrel", "carriage"]) M[0][name].forEach((g, i) => { g.foliageLods = { owner: g, medium: M[1][name][i], far: M[2][name][i] }; }); return M[0]; };
   const inPaint = (M, tint, bare, flat) => ({ barrel: M.barrel.map((g) => recolour(g, tint, bare, flat)), carriage: M.carriage.map((g) => recolour(g, tint, bare, flat)) });
+  const packAll = (m) => { for (const g of [...m.barrel, ...m.carriage]) kept(g, 64); return m; };
   const steps = cachedSteps(function* (slice = null) {
     const M = []; for (const level of levels) M.push(lists(yield* level.steps(slice)));
-    const blue = M.map((m) => inPaint(m, BLUE, false, false)); yield* pause(slice);
-    const black = [lists(yield* fitted.steps(slice)), M[1], M[2]].map((m) => inPaint(m, BLACK, true, false)); fitted.clear(); yield* pause(slice);
-    return { orange: ranked(M), blue: ranked(blue), gun: broadside(black) };
+    // The gun first, out of their plain faces; then they are packed, and the blue ones share what they hold.
+    const gun = broadside([lists(yield* fitted.steps(slice)), M[1], M[2]].map((m) => inPaint(m, BLACK, true, false))); fitted.clear(); yield* pause(slice);
+    for (const m of M) { packAll(m); yield* pause(slice); }
+    return { orange: ranked(M), blue: ranked(M.map((m) => inPaint(m, BLUE, false, false))), gun };
   });
-  const lite = cached(() => { const M = lists(levels[2]()); return { orange: M, blue: inPaint(M, BLUE, false, true), gun: broadside([inPaint(M, BLACK, true, true)]) }; });
+  const lite = cached(() => { const M = lists(levels[2]()); const blue = packAll(inPaint(M, BLUE, false, true)), gun = broadside([inPaint(M, BLACK, true, true)]); return { orange: packAll(M), blue, gun }; });
   // The whole cannon as one of a ship's guns at each level, its foot at the origin and its muzzle out to +x (port).
   const broadside = (levels) => {
     const made = levels.map((M) => {

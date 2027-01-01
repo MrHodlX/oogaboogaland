@@ -58,7 +58,7 @@
   // others are scaled from. `facesOf` gives a builder that makes another shape from one fresh faces: reading a packed
   // mesh's own `faces` leaves one object a face with it for good.
   const kept = (g, precision = 32) => BL.compactGeometry && BL.compactGeometry.enabled ? BL.compactGeometry.pack(g, { immutable: true, renderOnly: true, precision }) : g;
-  const facesOf = (g) => BL.compactGeometry && BL.compactGeometry.storageOf(g) ? BL.compactGeometry.unpack(g).faces : g.faces;
+  const facesOf = (g) => BL.compactGeometry && BL.compactGeometry.storageOf(g) ? Array.from({ length: g.faces.length }, (_, n) => BL.compactGeometry.copyFace(g, n)) : g.faces;
   const start = (root, { least = LEAST, precision = 32 } = {}) => {
     const C = BL.compactGeometry, mine = ++run;
     if (!C || !C.enabled) return;
