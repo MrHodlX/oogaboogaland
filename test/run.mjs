@@ -67737,6 +67737,36 @@ ${extract("buildRigPart", "    const LINE_CORNERS =")}
       floor.farCount === 3 && floor.indices[floor.count] === 65535 && floor.indices.at(-1) === 65537 });
   record("mesh indices: boundary faces and joined rigs retain their last corner without a primitive restart, and plainCount counts indices", rows.every(row => row.valid), JSON.stringify(rows));
 };
+// Between builds the default Ooga's sculpt is kept as numbers (ooga-rig.js). Opened afresh for every Ooga built, it
+// makes the very ones its first lists made, and nothing is sculpted again.
+const oogaSculptChecks = async () => {
+  const location = { search: "" }, context = { window: { location }, URLSearchParams, TextEncoder, location };
+  for (const name of ["math", "scene", "compact-geometry", "models", "hero-body", "lifehash", "body-frame-v2", "ooga-sculpt", "ooga-rig", ...CONTRIBUTOR_SOURCES.slice(4)]) runInNewContext(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
+  const BL = context.window.BL, sculpt = BL.oogaSculpt, Real = runInNewContext("WeakRef", context);
+  const drawn = (traits) => {
+    BL.models.setScope("sculpt-again");
+    const body = BL.models.caveman(traits), meshes = [];
+    (function visit(node) {
+      for (const geo of [node.geometry, ...Object.values(node.skins || {})]) if (geo) meshes.push([Array.from(geo.verts), Array.from(geo.faces, (face) => [face.i, face.color, face.emissive]), Array.from(geo.normals || [])]);
+      node.children.forEach(visit);
+    })(body.root);
+    BL.models.release("sculpt-again", []); BL.models.setScope(null);
+    return { jointed: BL.oogaRig.jointed(body.parts), meshes: JSON.stringify(meshes) };
+  };
+  const cast = [false, true].flatMap((slim) => ["lean", undefined, "big"].map((bodyShape) => () => ({ ...BL.contributors.traitsFor("sculpt-check"), name: `sculpt ${slim} ${bodyShape}`, slim, bodyShape, iris: "#4a2c16", stoneIdentity: "character:github:1" })));
+  let sculpted = 0, opened = 0;
+  BL.oogaSculpt = Object.assign((...args) => { sculpted++; return sculpt(...args); }, sculpt);
+  // Nothing holds an opened sculpt here, so the first Ooga of each build is made from the sculpted lists themselves and
+  // every later one from the numbers.
+  const WeakRef = class { constructor(kept) { if (kept.skinMesh || kept.grip) opened++; } deref() {} };
+  const fresh = (traits) => { const body = traits(); return drawn({ ...body, name: body.name + " again" }); };
+  context.WeakRef = WeakRef;
+  const first = [cast[0], cast[3]].map((traits) => drawn(traits())), made = sculpted, again = [cast[0], cast[3]].map(fresh), others = cast.map(fresh);
+  context.WeakRef = Real; BL.oogaSculpt = sculpt;
+  const same = first.map((body, i) => body.meshes === again[i].meshes), kinds = new Set(others.map((body) => body.meshes)).size;
+  record("characters: a default Ooga's sculpt opened again from its numbers builds the same Ooga, and is never sculpted twice (rule: a phone kept the sculpts as 160,000 small lists for the whole visit)",
+    others.every((body) => body.jointed) && kinds === cast.length && made === sculpted && opened >= 10 && same.every(Boolean), JSON.stringify({ kinds, made, sculpted, opened, same }));
+};
 const mirrorBodyChecks = async () => {
   const context = { window: {} };
   for (const name of ["math", "scene", "models", "mirror-body"]) runInNewContext(await readFile(new URL(`../src/js/${name}.js`, import.meta.url), "utf8"), context);
@@ -67744,8 +67774,16 @@ const mirrorBodyChecks = async () => {
   const add = (geometry, x, z) => { const node = BL.scene.createNode({ geometry, position: { x, y: 0, z } }); BL.scene.addChild(scene, node); return node; };
   const glass = BL.models.box({ w: 2, h: 2, d: 0.01, color: "#ffffff" }), panes = [add(glass, 0, 0), add(glass, 10, 0)];
   const body = add(BL.models.box({ w: 0.5, h: 1, d: 0.5, color: "#ffffff" }), 0, 2);
+  const { mat4 } = BL.math, make = mat4.create;
+  let tables = 0;
   const [near, far] = panes.map(node => BL.mirrorBody.create(node, new Map()));
+  mat4.create = () => { tables++; return make(); };
   near.track(body, 2); far.track(body, 2);
+  // A body that stays away from every mirror costs it no tables.
+  body.position.z = 6;
+  for (const pane of [near, far]) pane.update(1 / 30);
+  const light = tables === 0;
+  body.position.z = 2;
   const blank = near.pixels.slice(), shared = near.pixels === far.pixels, step = z => { body.position.z = z; for (const pane of [near, far]) pane.update(1 / 30); };
   for (let z = 2; z > 0; z -= .1) step(z);
   const touched = near.pixels, drawn = touched !== far.pixels && touched.some((v, i) => v !== blank[i]) && near.contacts === 1;
@@ -67753,8 +67791,16 @@ const mirrorBodyChecks = async () => {
   const kept = near.pixels === touched && near.contacts === 0, still = far.pixels.every((v, i) => v === blank[i]) && far.version === 0;
   near.pause(true); near.pause(false);
   const cleared = near.pixels.every((v, i) => v === blank[i]);
+  // One step from in front to behind, never touching: the crossing still sends its ripple.
+  step(1); step(1);
+  const calm = near.active === 0;
+  step(-.9); step(-.9);
+  const crossed = calm && near.active > 0 && near.contacts === 0 && far.active === 0, bounded = tables <= 4;
+  mat4.create = make;
   record("mirror contact: panes share one blank picture until a body touches one, whose own picture never shows on another and clears again",
     shared && drawn && kept && still && cleared, JSON.stringify({ shared, drawn, kept, still, cleared }));
+  record("mirror contact: a body keeps tables only once it comes near, and one that passes through in a single step still sends its ripple (rule: every Ooga on the island kept two sets for every mirror)",
+    light && bounded && crossed, JSON.stringify({ light, tables, calm, crossed }));
 };
 const raceRigChecks = async () => {
   const context = { window: {}, location: { search: "?debug=1&rain=0" }, URLSearchParams, crypto: webcrypto };
@@ -73721,6 +73767,7 @@ record("character visibility source bakes: ownership wrappers share exact immuta
   record("gorilla body previews: preserve exact poses and peer rejection; limbs overlap scenery and stay attached without affecting animation", emptyPeers.cases === 291 && emptyPeers.failures === 0 && emptyPeers.samples > 0 && emptyPeers.callbacks > 0 && emptyPeers.contact.length === 4 && emptyPeers.arms.length === 4 && emptyPeers.rollback.length === 6, JSON.stringify(emptyPeers));
   await raceRigChecks();
   await mirrorBodyChecks();
+  await oogaSculptChecks();
   await buildSliceChecks();
   sculptShadeCheck();
   meshIndexChecks();
