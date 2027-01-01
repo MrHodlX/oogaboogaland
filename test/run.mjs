@@ -77848,9 +77848,16 @@ const equipmentAppChecks = async () => {
         if (!detached || !await refresh(next) || BL.characterLive.outdated(clone)) return false;
         const own = clone.parts.club.geometry;
         if (!W.apply(clone, W.compose(clone, gear)) || clone.parts.club.geometry === own || clone.parts.dog !== pet) return false;
-        const hopping = structuredClone(next);
-        hopping.nodes[hopping.parts.dog].hop = !pet.hop;
-        return await refresh(hopping) && BL.characterLive.outdated(clone);
+        for (const change of [
+          (d, p) => { p.hop = !pet.hop; },
+          (d, p) => { d.nodes[p.tail].visible = false; },
+          (d, p) => { p.geometry = d.nodes[d.parts.snack].geometry; }
+        ]) {
+          const other = structuredClone(next);
+          change(other, other.nodes[other.parts.dog]);
+          if (!await refresh(other) || !BL.characterLive.outdated(clone)) return false;
+        }
+        return true;
       } finally { BL.characters.replace(initial); M.forgetBaked(handle); }
     })()`);
     record("equipment wardrobe: a saved weapon fits the candidate without replacing the installed body or bare head", fitted);
