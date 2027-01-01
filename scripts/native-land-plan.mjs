@@ -8,15 +8,34 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { check, digest } from "./land-package.mjs";
+import { pack } from "./distribution-minify.mjs";
+import { sceneBundle, scriptBlock, styleText } from "./distribution-scene.mjs";
 import { bundleWorker, prepare } from "./native-land-host.mjs";
-import { releaseDesk, snapshotWorker } from "./native-land-release.mjs";
+import { releaseDesk, snapshotScene, snapshotWorker } from "./native-land-release.mjs";
 
+const bundleLimit = 32 * 1024 * 1024;
 const modulePath = "bundle/service.js";
+const scriptPath = "client/scene.js", stylePath = "client/scene.css";
+
+// Match the site build with embedded media. Do not link to a separate
+// image or audio directory from a different build.
+function client(land, commit) {
+  const { group, files } = snapshotScene(land, commit);
+  const scripts = [], styles = [];
+  for (const [path, source] of Object.entries(files)) {
+    if (path.endsWith(".css")) styles.push(styleText(source));
+    else scripts.push(scriptBlock(path.slice(4), source.trim()));
+  }
+  const script = Buffer.from(sceneBundle(group, scripts, pack)), style = Buffer.from(pack(styles.join("\n\n"), "css"));
+  check(script.length && style.length && script.length <= bundleLimit && style.length <= bundleLimit,
+    "Invalid scene bundle size");
+  return { script, style };
+}
 
 function read(dir, path) {
   const file = join(dir, path), stat = lstatSync(file);
-  check(stat.isFile() && stat.size > 0 && stat.size <= (path === modulePath ? 32 * 1024 * 1024 : 16384),
-    "Invalid plan file");
+  const large = path === modulePath || path === scriptPath || path === stylePath;
+  check(stat.isFile() && stat.size > 0 && stat.size <= (large ? bundleLimit : 16384), "Invalid plan file");
   return readFileSync(file);
 }
 
@@ -61,12 +80,14 @@ export function planDesk(land, directory) {
   function verify(id, previous, forSimulation = false) {
     check(/^[0-9a-f]{64}$/.test(id), "Expected a plan ID");
     const target = path(id);
-    contents(target, ["bundle", "core.json", "receipt.json", "wrangler.json"]);
+    contents(target, ["bundle", "client", "core.json", "receipt.json", "wrangler.json"]);
     contents(join(target, "bundle"), ["service.js"]);
+    contents(join(target, "client"), ["scene.css", "scene.js"]);
     const bytes = read(target, "receipt.json");
     check(digest(bytes) === id, "Changed plan receipt");
     const receipt = JSON.parse(bytes), service = read(target, modulePath), worker = read(target, "wrangler.json");
-    check(receipt.api === 1 && receipt.land === land &&
+    check(receipt.api === 2 && receipt.land === land &&
+      digest(read(target, scriptPath)) === receipt.script && digest(read(target, stylePath)) === receipt.style &&
       digest(service) === receipt.release && digest(worker) === receipt.worker &&
       digest(read(target, "core.json")) === receipt.binding, "Changed Worker plan");
     const review = desk.review(receipt.source, receipt.core, previous);
@@ -88,17 +109,22 @@ export function planDesk(land, directory) {
         const service = read(build.directory, modulePath);
         const worker = read(build.directory, "wrangler.json"), binding = read(build.directory, "core.json");
         check(digest(service) === build.release, "Build changed during preparation");
-        const bytes = JSON.stringify({ api: 1, ...review, seats, release: build.release,
+        const { script, style } = client(land, core);
+        const bytes = JSON.stringify({ api: 2, ...review, seats, release: build.release,
+          script: digest(script), style: digest(style),
           worker: digest(worker), binding: digest(binding) }, null, 2) + "\n";
         const id = digest(bytes);
-        // Publish only the four final files in a single rename. An interrupted
+        // Publish the complete client and Worker in a single rename. An interrupted
         // build cannot overwrite a retained plan or change either selection.
         if (!lstatSync(path(id), { throwIfNoEntry: false })) {
           const pending = mkdtempSync(join(dir, ".pending-"));
           try {
             mkdirSync(join(pending, "bundle"));
+            mkdirSync(join(pending, "client"));
             const write = (name, data) => writeFileSync(join(pending, name), data, { flag: "wx", mode: 0o600 });
             write(modulePath, service);
+            write(scriptPath, script);
+            write(stylePath, style);
             write("wrangler.json", worker);
             write("core.json", binding);
             write("receipt.json", bytes);

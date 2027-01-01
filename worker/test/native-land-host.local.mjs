@@ -2,7 +2,7 @@
 // which the dependency-free CI lane omits. Only this loopback Core invents players.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -174,13 +174,31 @@ async function checkCompatibility(tmp, game, update, current) {
   assert.deepEqual(desk.status(), current);
 }
 
+// A complete Worker must not make a partial client, or another game's client,
+// usable. Keep the selection intact so the operator can restore the files.
+function checkClient(game, peer) {
+  const { plans, old, desk, first } = game;
+  for (const [name, hash] of [["scene.js", old.script], ["scene.css", old.style]]) {
+    const path = join(old.directory, "client", name), bytes = readFileSync(path);
+    assert.equal(digest(bytes), hash);
+    renameSync(path, path + ".partial");
+    assert.throws(() => plans.verify(old.id), /Unexpected plan contents/);
+    renameSync(path + ".partial", path);
+    writeFileSync(path, readFileSync(join(peer.old.directory, "client", name)));
+    assert.throws(() => plans.verify(old.id), /Changed Worker plan/);
+    writeFileSync(path, bytes);
+  }
+  assert.deepEqual(desk.status(), first);
+}
+
 function rollback(tmp, game, current) {
   const { land, desk, plans, first, old } = game;
   assert.throws(() => plans.rollback(old.id, first.revision), /matching rollback/);
-  for (const file of ["bundle/service.js", "wrangler.json", "core.json", "receipt.json"]) {
+  for (const file of ["client/scene.js", "client/scene.css", "bundle/service.js", "wrangler.json", "core.json", "receipt.json"]) {
     const path = join(old.directory, file), bytes = readFileSync(path);
     writeFileSync(path, Buffer.concat([bytes, Buffer.from(" ")]));
     assert.throws(() => plans.rollback(old.id, current.revision), /Changed/);
+    assert.deepEqual(desk.status(), current);
     writeFileSync(path, bytes);
   }
   const db = new DatabaseSync(join(tmp, land + ".sqlite"));
@@ -205,6 +223,7 @@ test("contract: independent game admissions, emergency stops, retained releases 
   assert.throws(() => prepare("dsb", join(tmp, "incompatible"), 2, tmp), /changed native gateway/);
   const core = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const selections = Object.keys(lands).map(land => selection(tmp, land, core));
+  for (const game of selections) checkClient(game, selections.find(other => other !== game));
   const initial = selections.map(({ plans, old }) => plans.verify(old.id));
   let lab = await start(tmp, initial);
   try {
@@ -249,6 +268,8 @@ test("contract: independent game admissions, emergency stops, retained releases 
     assert.throws(() => plans.prepare(peer.old.source, core), /Stale release/);
     const update = plans.prepare(selected.active, core, 3);
     assert.notEqual(update.release, old.release);
+    assert.equal(update.script, old.script);
+    assert.equal(update.style, old.style);
     await checkCompatibility(tmp, game, update, selected);
     await assert.rejects(plans.transfer(old.id, core), /Stale release/);
     await assert.rejects(plans.transfer(update.id, "HEAD"), /full reviewed commit/);

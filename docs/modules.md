@@ -103,8 +103,9 @@ it for the first tag. The desk can write a private patch for the latest pending 
 Manual selection checks the reviewed OBL commit and retains it for Worker plans and rollback.
 `scripts/native-land-rehearsal.mjs` moves synthetic saves between separate temporary stores.
 `scripts/native-land-host.mjs` prepares a local private game Worker from trusted OBL code.
-`scripts/native-land-plan.mjs` ties that build to a reviewed source selection and verifies the retained
-Worker and Core configuration before local reuse or rollback.
+`scripts/native-land-plan.mjs` pairs that Worker with the browser script and stylesheet from the
+same reviewed commit. It uses the site's module formatting and loading guard in
+`scripts/distribution-scene.mjs`. It verifies both bundles and the Core configuration before reuse or rollback.
 Its optional save check runs the previous and selected Workers against disposable state in
 `worker/test/native-land-compatibility.mjs`. The separate `worker/test/native-land-transfer.mjs`
 check moves synthetic saves between Core and the selected Worker using the same receipt protocol

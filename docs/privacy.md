@@ -306,7 +306,8 @@ source text that may identify contributors. Keep them private and discard them w
 directory, including any partial comparisons. Keep local review commits private and reachable
 while needed for verification or rollback. There is no player data in the requests.
 The [Worker plan](native-land-rehearsal.md#prepare-a-reviewed-worker-plan) keeps the frozen module,
-local service settings and review identifiers alongside those packages. Discard them together after
+scene script and stylesheet with embedded media, local service settings and review identifiers
+alongside those packages. Keep the bundles private with the source. Discard them together after
 review, including any incomplete builds. A temporary copy of committed OBL modules is removed on exit
 from preparation. After a forced stop, discard any leftover private `obl-plan-` directory as well.
 The [save compatibility check](native-land-rehearsal.md#check-save-compatibility) creates synthetic

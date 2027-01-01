@@ -313,23 +313,37 @@ Preparation compares the whole selected source with the approved OBL files in pa
 styles and server code. Keep the Core gateway identical to the version the template uses. The tool
 runs the approved OBL commit's character generator and bundles its committed modules in a temporary
 directory. Only use an OBL commit trusted to run locally. The archive stays inert.
-Inspect the returned source and commit IDs,
-the compiled seat limit, private service, CPU limit, frozen module and Core pin. Retain the returned
+
+The [paired plan](https://github.com/OogaBoogaX/oogaboogaland/issues/2204#issuecomment-8268464429) also
+builds `client/scene.js` and `client/scene.css` from that commit's deferred scene group. It uses the
+site's module order, loading guard and minifier with media embedded, as in a local site build with
+only `--page-assets`. The server's extra source files stay out of the browser bundle. Keep the files
+private. The plan neither serves them nor changes the page. The live site's separate media assets,
+Core dependencies and loading routes stay as they are.
+
+Inspect the returned source and commit IDs, script and style hashes, compiled seat limit,
+private service, CPU limit, frozen module and Core pin. Retain the returned
 plan `id` independently as `plan_id` with the review decision. Only trust IDs from your own reviewed run.
 
 ```sh
 node "$plan" verify "$land" "$desk" "$plan_id"
 ```
 
-Verify before using the returned directory in the local simulator. Verification requires the selected
-package, its matching OBL commit and exactly the four retained files. A changed configuration or module
-invalidates the plan. Keep the old plan ID and directory when selecting the next release. If preparation
+Verify before using the returned directory in the local simulator. The plan ID covers the browser
+files, Worker and configuration together. Verification requires the selected package, its matching
+OBL commit and the complete, unchanged file set. A missing stylesheet or a script from another
+build blocks verification and rollback even when the Worker is unchanged.
+
+Plans made before the browser files were included cannot establish that pairing. Keep those
+directories for reference and prepare a fresh plan for the active selection before updating.
+Retain its ID and directory when selecting the next release. If preparation
 stops, check `status` and repeat preparation for the selected package. Ignore incomplete `.pending-`
 directories. The tool only renames a complete plan into place. It never switches a running Worker.
 
 Before relying on a pair of plans, [check both directions](#check-save-compatibility) with synthetic saves.
 To recover, use the prior plan ID and the **current** selection revision from `status`. The plan tool
-checks the retained files against the previous package before consuming the desk's rollback slot.
+checks the previous plan, including both browser files, before consuming the desk's rollback slot.
+Use the returned directory as a unit. Never copy individual files between plans.
 
 ```sh
 node "$plan" rollback "$land" "$desk" "$previous_plan_id" "$current_revision"
