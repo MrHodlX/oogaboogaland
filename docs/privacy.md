@@ -441,7 +441,8 @@ the App and installation, the release, tag, commit and asset, and the checksums 
 Keep them only while needed for review and rollback, then remove the local records and any restored
 copy. The commands save no tokens or visitor data and send no records to the island.
 
-Only an invited account can open the [pilot](breakwater-pilot.md). The island asks before loading the land.
+The [owner visit](breakwater-pilot.md) admits only the invited account. The separately enabled
+shared release admits signed-in players with an eligible Ooga. The island asks before loading the land.
 Declining keeps the player in ₿IFRÖST. Accepting sends the sandbox a temporary ID, public handle and Ooga
 body or default, active look and equipment, companion and movement choices, held item and view settings.
 The frame sees its viewport and a one-use frame URL. It receives no island login, raw session, grant proof or
@@ -452,10 +453,18 @@ The private room receives the account ID, session hash, handle, body digest and 
 reviewed visit terms. It checks the terms and current look through an island service binding.
 The terms hash describes the offer and invitation window. It contains no player identity and stays
 out of the sandbox. A changed offer ends both solo and shared visits on recheck.
-The other participant can see a temporary room ID, handle, public appearance, movement and actions.
+Other participants in the room can see a temporary room ID, handle, public appearance, movement and actions.
 The room keeps the latest pose and look in memory while connected. Shared switches clear when the room empties.
 Logout, account removal, a ban, loss of the current appearance or closing admission ends room access on recheck.
 Returning closes the port and socket and removes the frame. The chamber rechecks access during both solo and shared visits. Losing the session or withdrawing the invitation ends access on recheck. A sustained outage also ends the visit.
+
+Only the shared release offers nearby voice. Other room participants can see who has
+joined voice. The OBL chamber starts in listening mode and asks separately to use
+the microphone. The isolated room relays short audio packets to opted-in nearby
+listeners over the existing visit socket. No audio goes to the game frame or into
+storage. Distance uses reported positions. Anyone nearby could record what they hear.
+Closing voice, disconnecting or leaving the visit ends capture. Reconnecting starts
+with voice off.
 
 The island D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
 with hashes of the session and code, the terms hash and grant type, public appearance revision and expiry. It expires after
@@ -464,7 +473,7 @@ cleanup removes expired rows daily even after the invitation is turned off.
 The isolated room briefly keeps hashed frame and scenery passes with release and expiry
 until consumed or cleared by alarm. The pilot writes no movement history, chat, voice or land save.
 
-The optional production owner visit uses the same retention rules. Its isolated host also receives an
+Both production modes use the same retention rules. The isolated host also receives an
 origin header and a second single-use pass for the scenery. Only the chamber holds this pass. No
 credentials or referrer accompany that download. The sandbox receives the asset bytes through a
 separate port before the game starts. Neither pass belongs in request logs.

@@ -90,13 +90,15 @@ test("rule: island deployments serialize equipment retention, migrations and the
     const staging = env === "staging";
     if (staging) {
       assert.match(prepare, /breakwater:[\s\S]*?type: boolean\s+default: false/);
+      assert.match(prepare, /shared_breakwater:[^\n]*\n[^\n]*\n +type: boolean\s+default: false/);
       assert.match(prepare, /native_land:[^\n]*\n[^\n]*\n +type: string\s+required: false/);
     } else {
       assert.doesNotMatch(workflow, /native_land|native-land|\.native-|NATIVE_STAGE/i);
       assert.match(prepare, /breakwater:[^\n]*\n[^\n]*\n +type: string\s+required: false\s+permissions:/);
       assert.equal(deploy.split("if: inputs.breakwater != ''").length - 1, 3);
     }
-    const pilot = (staging ? "steps.native.outputs.config || " : "") + "steps.breakwater.outputs.config || ";
+    const pilot = staging ? "steps.native.outputs.config || steps.breakwater.outputs.config || " :
+      "steps.breakwater.outputs.config || steps.retained.outputs.config || ";
     let index = -1;
     for (const step of [`equipment-retention.mjs preflight ${env} .`, "id: multiplayer",
       `if: vars.MULTIPLAYER_${env.toUpperCase()}_PROFILE != ''`, 'node scripts/multiplayer-release.mjs "$TARGET" prepare',
@@ -106,11 +108,17 @@ test("rule: island deployments serialize equipment retention, migrations and the
         "if: inputs.breakwater\n        id: breakwater", 'test "$GITHUB_REF" = refs/heads/rock',
         'test "$GITHUB_ACTOR" = w-s-bitcoin', 'test "$TRIGGER" = "$GITHUB_ACTOR"',
         'test "$BASE_CONFIG" = .multiplayer-island.json', 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
-        'node scripts/stage-breakwater.mjs', 'deploy --dry-run --config ".breakwater-$role.json"',
+        'if [[ "$SHARED" == true ]]', 'node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" --staging-shared',
+        'node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz"', 'deploy --dry-run --config ".breakwater-$role.json"',
         "config=.breakwater-island.json"] : ["if: inputs.breakwater != ''", "node scripts/breakwater-production.mjs invite",
         "if: inputs.breakwater != ''\n        id: breakwater",
-        'node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" --production-invite',
-        'deploy --dry-run --config ".breakwater-$role.json"', "config=.breakwater-island.json"]),
+        'MODE: ${{ steps.audience.outputs.mode }}',
+        'test "$MODE" = --production-invite || test "$MODE" = --production-shared',
+        'node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" "$MODE"',
+        'deploy --dry-run --config ".breakwater-$role.json"', "config=.breakwater-island.json",
+        "if: inputs.breakwater == '' && vars.BREAKWATER_PUBLIC_RELEASE != '' && inputs.profile_digest != ''",
+        "node scripts/stage-breakwater.mjs - --retain-shared",
+        "deploy --dry-run --config .breakwater-island.json", "config=.breakwater-island.json"]),
       `d1 migrations apply DB --remote ${config}`,
       "if: steps.equipment.outputs.enabled == 'true'", `d1 execute DB --remote ${config}`, "SELECT DISTINCT item, version FROM player_equipment",
       `equipment-retention.mjs saved ${env} .`, "EQUIPMENT_RETENTION_RESULT: ${{ steps.equipment_versions.outputs.command-output }}",
@@ -140,7 +148,12 @@ test("rule: Breakwater can stop alone and only a matching closed installation ca
   const current = { id: 56, created_at: "2026-12-30T13:05:00Z" };
   const evidence = () => ({ run, current, previous: { created_at: "2026-12-30T12:00:00Z" } });
   checkDispatch(close, head);
-  checkDispatch(visit, head, evidence);
+  assert.equal(checkDispatch(visit, head, evidence), "--production-invite");
+  const shared = { ...visit, BREAKWATER: "shared@" + visit.BREAKWATER };
+  assert.equal(checkDispatch(shared, head, evidence), "--production-shared");
+  assert.throws(() => checkDispatch({ ...shared, BREAKWATER: "shared@" + head + "@35" }, head, evidence));
+  assert.throws(() => checkDispatch({ ...shared, BREAKWATER: "share@" + visit.BREAKWATER }, head, evidence));
+  assert.throws(() => checkDispatch({ ...shared, PROFILE_DIGEST: "routine" }, head, evidence));
   assert.throws(() => checkDispatch(visit, head, () => ({ run, current, previous: current })));
   assert.throws(() => checkDispatch(visit, head, () => ({ run, current: { ...current, created_at: run.created_at } })));
   for (const key of Object.keys(close)) assert.throws(() => checkDispatch({ ...close, [key]: "other" }, head));

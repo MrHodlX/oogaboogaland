@@ -1,4 +1,4 @@
-// Only the invited route includes this parser-blocking script, before the
+// Only the reviewed route includes this parser-blocking script, before the
 // ordinary page boots. Let the route, assets and renderer start in ₿IFRÖST.
 (() => {
   "use strict";
@@ -11,7 +11,8 @@
     return;
   }
   const info = JSON.parse(decodeURIComponent(release.visit));
-  const until = Number(release.until) * 1000;
+  const persistent = info.voice === true && release.until === "0";
+  const until = persistent ? Number.MAX_SAFE_INTEGER : Number(release.until) * 1000;
   const path = "/x/" + info.id, origin = release.origin;
   const sceneryBytes = Number(release.scenery);
   if (!origin || location.pathname !== path || !/^[a-f0-9]{64}$/.test(release.release) || !Number.isSafeInteger(until)) return;
@@ -80,7 +81,7 @@
     const loading = element(dialog, "p", "land-loading", "Crossing to " + info.name + "…");
     loading.setAttribute("role", "status");
     const back = element(dialog, "button", "land-back", "← ₿IFRÖST", "menu-button");
-    let frame, port, stopRoom, unmute, timer, closing, sequence = 0, current, applied = false;
+    let frame, port, stopRoom, unmute, timer, closing, resumeVoice, sequence = 0, current, applied = false;
     const active = () => !signal.aborted && BL.net.state.me?.id === account &&
       BL.net.ownCharacter()?.handle === handle && Date.now() < until;
     function close(state, message) {
@@ -98,6 +99,7 @@
       BL.landHost = null;
       unmute?.();
       if (frame) BL.net.setZone(zone);
+      if (resumeVoice && BL.net.state.me?.id === account && !BL.chatCall?.room) BL.voice.restart(true);
       if (location.pathname === path) history.replaceState(history.state, "", "/bifrost");
       pilot.setActive(true);
       if (!adoptOogaView(pilot, state)) adoptOogaView(pilot, view);
@@ -105,7 +107,7 @@
       if (message) BL.hud.toast(message);
     }
     const failed = () => close(null, info.name + " is unavailable. You’re back in ₿IFRÖST.");
-    const deadline = setTimeout(failed, Math.min(until - Date.now(), 2147483647));
+    const deadline = persistent ? null : setTimeout(failed, Math.min(until - Date.now(), 2147483647));
     const leave = () => {
       if (!applied || closing) return close();
       closing = true;
@@ -155,6 +157,11 @@
         timer = setTimeout(failed, 180000);
         consent.close();
         BL.landHost = { away: true };
+        if (info.voice && BL.voice) {
+          const voice = BL.voice.stats;
+          resumeVoice = voice.enabled || voice.joining || voice.returning;
+          if (resumeVoice || voice.micWanted || voice.preflight || voice.preflightPending) BL.voice.stop();
+        }
         unmute = BL.sound.holdOutput();
         BL.net.setZone("none");
         frame = document.createElement("iframe");
@@ -260,7 +267,7 @@
             loading.hidden = true;
             frame.focus();
             if (joinRoom) {
-              room = join(BL, handle, port, s => grant("room-request", body.digest, s), failed);
+              room = join(BL, handle, port, s => grant("room-request", body.digest, s), failed, dialog, frame);
               stopRoom = room.stop;
             }
           };
@@ -345,9 +352,14 @@
 
   // The frame receives only public snapshots. The chamber owns both grants,
   // the websocket and the bounded retry schedule.
-  function join(BL, handle, port, grant, failed) {
+  function join(BL, handle, port, grant, failed, dialog, frame) {
     let stopped = false, ws, controller, timer, beat, tries = 0, self, next = 0, last = 0;
-    let peer, pulse = 0;
+    let pulse = 0;
+    const peers = new Map();
+    const voice = info.voice && landVoicePanel(BL, dialog, frame, peers, data => {
+      if (!self || ws?.readyState !== WebSocket.OPEN) return;
+      if (typeof data === "string" || ws.bufferedAmount < 8192) ws.send(data);
+    });
     const send = message => {
       if (self && ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 8192) ws.send(JSON.stringify(message));
     };
@@ -359,8 +371,10 @@
         ws.onmessage = ws.onclose = null;
         ws.close();
       }
-      peer?.body?.controller.abort();
-      self = peer = ws = null;
+      for (const peer of peers.values()) peer.body?.controller.abort();
+      peers.clear();
+      self = ws = null;
+      voice?.reset();
     }
     function retry() {
       clear();
@@ -379,6 +393,7 @@
         if (signal.aborted) return;
         ws = new WebSocket("wss://" + location.host + "/api/land-travel/room/" + destination.id,
           ["obl.land.v1", "code." + code, "proof." + verifier]);
+        if (voice) ws.binaryType = "arraybuffer";
         ws.onclose = e => {
           if (signal.aborted) return;
           if (e.code >= 4001 && e.code <= 4013) failed();
@@ -388,18 +403,21 @@
           if (signal.aborted) return;
           last = Date.now();
           if (e.data === "pong") return;
+          if (voice && e.data instanceof ArrayBuffer && e.data.byteLength === landVoiceBytes) return voice.receive(e.data);
           if (typeof e.data !== "string" || e.data.length > 16384) return failed();
           let msg;
           try { msg = JSON.parse(e.data); } catch { return failed(); }
           if (msg?.type === "roster") {
-            if (!Array.isArray(msg.players) || msg.players.length > 2 ||
+            if (!Array.isArray(msg.players) || msg.players.length > (voice ? landSeats : 2) ||
                 !msg.players.some(p => p.id === msg.self && p.handle === handle)) return failed();
             const players = msg.players.filter(p => p.id === msg.self || !BL.characters.visibility?.blocked(p.handle));
-            const other = players.find(p => p.id !== msg.self);
-            if (peer?.id !== other?.id || peer?.handle !== other?.handle) {
-              peer?.body?.controller.abort();
-              peer = other && { id: other.id, handle: other.handle };
+            for (const [id, peer] of peers) {
+              if (players.some(p => p.id === id && p.handle === peer.handle && id !== msg.self)) continue;
+              peer.body?.controller.abort();
+              peers.delete(id);
             }
+            for (const { id, handle } of players)
+              if (id !== msg.self && !peers.has(id)) peers.set(id, { id, handle });
             if (!self) {
               clearTimeout(timer);
               tries = 0;
@@ -409,10 +427,17 @@
               }, 25000);
             }
             self = msg.self;
-            port.postMessage({ op: "room", status: "joined", self, players, slot: msg.slot, flags: msg.flags });
-          } else if (peer && msg?.id === peer.id) {
+            voice?.roster(players);
+            port.postMessage({ op: "room", status: "joined", self, players: players.map(({ id, handle }) => ({ id, handle })),
+              slot: msg.slot, flags: msg.flags });
+          } else if (peers.has(msg?.id)) {
+            const peer = peers.get(msg.id);
             if (msg.type === "profile") landPeerProfile(BL, port, peer, msg, "/api/characters/published/json/");
-            if (msg.type === "pose") port.postMessage({ op: "pose", id: peer.id, data: msg.data });
+            if (msg.type === "pose") {
+              peer.feet = msg.data;
+              peer.at = performance.now();
+              port.postMessage({ op: "pose", id: peer.id, data: msg.data });
+            }
             if (msg.type === "pulse") port.postMessage({ op: "pulse", id: peer.id, key: msg.key, value: msg.value });
           }
         };
@@ -425,11 +450,12 @@
     port.postMessage({ op: "room", status: "joining", players: [] });
     connect();
     return {
-      stop() { stopped = true; clear(); },
+      stop() { stopped = true; clear(); voice?.remove(); },
       pose(data) {
         const now = performance.now();
         if (now < next || !validLandPose(data)) return;
         next = now + 48;
+        voice?.pose(data, now);
         send(data);
         return true;
       },

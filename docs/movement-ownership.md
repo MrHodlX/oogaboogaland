@@ -16,13 +16,14 @@ Give each local land its own coordinator and private SQLite namespaces for `LAND
 namespace would mix worlds. The operator selects `LAND_MULTIPLAYER=elastic-v1` and a bounded
 `LAND_SEATS` limit. Only the trusted caller of `HostedRoom.join` can supply a verified visitor.
 The coordinator checks access on entry and periodically thereafter. Pending joins reserve capacity.
-Breakwater's deployed room has no path to select this profile.
+Breakwater's deployed room has no path to select this profile. Its [shared release](breakwater-pilot.md#shared-release)
+fills bounded groups in the existing room object and keeps each group's poses, actions and voice separate.
+A reconnect replaces its previous seat before the group admits a new player.
 
 Socket homes hold connections for their lifetime. Movement owners can change independently.
 Placement opens capacity as the population grows. After sustained quiet, the directory can move a
 sparse owner's writers onto another owner. Each listener can request batches with `{"poses":1}`
-when advertised in the roster. Older listeners keep receiving individual poses. The current Breakwater
-chamber accepts at most two players. Larger rooms require a client that supports a wider roster. Nearby players get
+when advertised in the roster. Older listeners keep receiving individual poses. Nearby players get
 priority, and a distant player who stops still sends a final update.
 
 Only a current writer's acknowledged pose reaches other players. A move resubmits the newest input

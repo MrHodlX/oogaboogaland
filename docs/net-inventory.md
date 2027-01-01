@@ -5,8 +5,10 @@ request after consent and opens a separate same-origin room socket only after th
 During loading and play, even solo, the host periodically posts to `/api/land-travel/check` on the
 island. The page carries the current consent version through these checks and requests for frame and
 room access. Each check finishes before the next is scheduled. A remote body missing locally can trigger
-a download from the island with a bounded number of retries. The disabled production
-candidate also downloads scenery once from the isolated host after consent. The sandbox has no network
+a download from the island with a bounded number of retries. The production visit
+downloads scenery once from the isolated host after consent. On a shared release, joining voice loads
+the island's audio worklet. Nearby participants exchange audio through the existing room socket.
+The sandbox has no network
 access. Return cancels pending requests, closes the socket and restores the island zone. The land
 receives only [the agreed data](privacy.md#breakwater-staging).
 
