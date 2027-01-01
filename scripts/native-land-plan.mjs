@@ -77,7 +77,7 @@ export function planDesk(land, directory) {
 
   // Only accept an operator-retained ID. Check the complete frozen output
   // and the selected source again, including when restoring a previous plan.
-  function verify(id, previous, forSimulation = false) {
+  function verify(id, previous, output) {
     check(/^[0-9a-f]{64}$/.test(id), "Expected a plan ID");
     const target = path(id);
     contents(target, ["bundle", "client", "core.json", "receipt.json", "wrangler.json"]);
@@ -86,15 +86,17 @@ export function planDesk(land, directory) {
     const bytes = read(target, "receipt.json");
     check(digest(bytes) === id, "Changed plan receipt");
     const receipt = JSON.parse(bytes), service = read(target, modulePath), worker = read(target, "wrangler.json");
+    const script = read(target, scriptPath), style = read(target, stylePath);
     check(receipt.api === 2 && receipt.land === land &&
-      digest(read(target, scriptPath)) === receipt.script && digest(read(target, stylePath)) === receipt.style &&
+      digest(script) === receipt.script && digest(style) === receipt.style &&
       digest(service) === receipt.release && digest(worker) === receipt.worker &&
       digest(read(target, "core.json")) === receipt.binding, "Changed Worker plan");
     const review = desk.review(receipt.source, receipt.core, previous);
     check(review.owner === receipt.owner, "Changed source commit");
     // Give the local runtime only the bytes we just verified. Never follow
     // a path or install a binding from a retained configuration.
-    if (forSimulation) return { release: receipt.release, date: JSON.parse(worker).compatibility_date,
+    if (output === "browser") return { script, style };
+    if (output === "worker") return { release: receipt.release, date: JSON.parse(worker).compatibility_date,
       modules: { "service.js": service.toString("utf8") } };
     return { ...receipt, id, directory: target };
   }
@@ -139,9 +141,10 @@ export function planDesk(land, directory) {
       }
     },
     verify: id => verify(id, false),
+    browser: id => verify(id, false, "browser"),
     async compatibility(previous, active) {
       const revision = desk.status().revision;
-      const before = verify(previous, true, true), after = verify(active, false, true);
+      const before = verify(previous, true, "worker"), after = verify(active, false, "worker");
       check(desk.status().revision === revision, "Changed release selection");
       const { roundTrip } = await import("../worker/test/native-land-compatibility.mjs");
       await roundTrip(land, before, after);
@@ -152,7 +155,7 @@ export function planDesk(land, directory) {
     },
     async transfer(active, core) {
       const { revision, active: source } = desk.status();
-      const build = verify(active, false, true);
+      const build = verify(active, false, "worker");
       const { moveSaves } = await import("../worker/test/native-land-transfer.mjs");
       const tmp = mkdtempSync(join(realpathSync(tmpdir()), "obl-transfer-"));
       try {
