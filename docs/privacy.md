@@ -460,7 +460,8 @@ Returning closes the port and socket and removes the frame. The chamber rechecks
 The island D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
 with hashes of the session and code, the terms hash and grant type, public appearance revision and expiry. It expires after
 30 seconds. Exchange consumes it, replacement supersedes it, deleting the session cascades and scheduled
-cleanup removes expired rows. The isolated room briefly keeps hashed frame and scenery passes with release and expiry
+cleanup removes expired rows daily even after the invitation is turned off.
+The isolated room briefly keeps hashed frame and scenery passes with release and expiry
 until consumed or cleared by alarm. The pilot writes no movement history, chat, voice or land save.
 
 The optional production owner visit uses the same retention rules. Its isolated host also receives an
