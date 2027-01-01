@@ -226,7 +226,7 @@
       forward[0] = (t.x - p.x) / length; forward[1] = (t.y - p.y) / length; forward[2] = (t.z - p.z) / length;
       // The renderer already measured this viewport during resize. A second
       // layout read here would flush pending HUD edits on every Hub frame.
-      const width = renderer?.size?.width ?? overlay.clientWidth, height = renderer?.size?.height ?? overlay.clientHeight;
+      const width = renderer?.size?.width ?? overlay.parentElement.clientWidth, height = renderer?.size?.height ?? overlay.parentElement.clientHeight;
       const tangent = Math.tan(camera.fov / 2), aspect = width / Math.max(1, height);
       const reach = camera.near * Math.sqrt(1 + tangent * tangent * (1 + aspect * aspect));
       state.touchesPile = core.visible && Math.hypot(p.x - core.position.x, p.z - core.position.z) <= core.scale.x + reach

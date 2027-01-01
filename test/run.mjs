@@ -73616,6 +73616,12 @@ const sourceChecks = async () => {
     }
     record("stylesheets: no rule makes Safari match the whole page each time something is shown or hidden", tried === 4 && spared === 4 && !found.length, JSON.stringify({ tried, spared, found }));
   }
+  {
+    const small = /\b(?:ctx|context|overlay\w*)(?:\.canvas)?\.(?:client|offset)(?:Width|Height)\b/, dir = new URL("../src/js/", import.meta.url);
+    const found = readdirSync(dir).filter((name) => name.endsWith(".js")).flatMap((name) => readFileSync(new URL(name, dir), "utf8").split("\n").flatMap((line, i) => small.test(line) ? [`${name}:${i + 1}`] : []));
+    record("overlay: nothing drawn on it measures the screen by its own box, which is smaller than the stage (fx.fitOverlay)",
+      small.test("ctx.canvas.clientWidth") && small.test("overlayCanvas.clientHeight") && !small.test("ctx.canvas.parentElement.clientWidth") && !found.length, JSON.stringify(found));
+  }
   touchWordChecks();
   emberDenStyles();
   const keepLevels = await keepProgressProof();
