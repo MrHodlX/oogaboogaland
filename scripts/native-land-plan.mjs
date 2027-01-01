@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 import { check, digest } from "./land-package.mjs";
 import { pack } from "./distribution-minify.mjs";
 import { sceneBundle, scriptBlock, styleText } from "./distribution-scene.mjs";
-import { bundleWorker, prepare } from "./native-land-host.mjs";
+import { bundleWorker, coreFile, prepare } from "./native-land-host.mjs";
 import { releaseDesk, snapshotScene, snapshotWorker } from "./native-land-release.mjs";
 
 const bundleLimit = 32 * 1024 * 1024;
@@ -91,21 +91,27 @@ export function planDesk(land, directory) {
     check(digest(bytes) === id, "Changed plan receipt");
     const receipt = JSON.parse(bytes), service = read(target, modulePath), worker = read(target, "wrangler.json");
     const script = read(target, scriptPath), style = read(target, stylePath);
-    check(receipt.api === 2 && receipt.land === land &&
+    // The page label needs the receipt ID. Hash the Worker-only template
+    // in the receipt, then check the complete derived file byte for byte.
+    // Older paired plans stored the template alone. Never rewrite them.
+    const template = coreFile(land, receipt.release);
+    const settings = coreFile(land, receipt.release, pageVersion(land, id));
+    check((receipt.api === 2 || receipt.api === 3) && receipt.land === land &&
       digest(script) === receipt.script && digest(style) === receipt.style &&
       digest(service) === receipt.release && digest(worker) === receipt.worker &&
-      digest(read(target, "core.json")) === receipt.binding, "Changed Worker plan");
+      digest(template) === receipt.binding &&
+      read(target, "core.json").equals(Buffer.from(receipt.api === 2 ? template : settings)), "Changed Worker plan");
     const review = desk.review(receipt.source, receipt.core, previous);
     check(review.owner === receipt.owner, "Changed source commit");
-    // Give the local runtime only the bytes we just verified. Never follow
-    // a path or install a binding from a retained configuration.
+    // Give the local runtime only verified bytes and the expected settings.
+    // Never follow a path from a retained configuration.
     if (output === "browser") return { script, style };
+    if (output === "settings") return JSON.parse(settings);
     if (output === "worker" || output === "pair") {
       const build = { release: receipt.release, date: JSON.parse(worker).compatibility_date,
         modules: { "service.js": service.toString("utf8") } };
       if (output === "worker") return build;
-      const page = land + ":" + build.release + ":" + pageVersion(land, id);
-      return { land, id, client: { script, style }, build, page };
+      return { land, id, client: { script, style }, build, settings: JSON.parse(settings) };
     }
     return { ...receipt, id, directory: target };
   }
@@ -121,7 +127,7 @@ export function planDesk(land, directory) {
         const worker = read(build.directory, "wrangler.json"), binding = read(build.directory, "core.json");
         check(digest(service) === build.release, "Build changed during preparation");
         const { script, style } = client(land, core);
-        const bytes = JSON.stringify({ api: 2, ...review, seats, release: build.release,
+        const bytes = JSON.stringify({ api: 3, ...review, seats, release: build.release,
           script: digest(script), style: digest(style),
           worker: digest(worker), binding: digest(binding) }, null, 2) + "\n";
         const id = digest(bytes);
@@ -137,7 +143,7 @@ export function planDesk(land, directory) {
             write(scriptPath, script);
             write(stylePath, style);
             write("wrangler.json", worker);
-            write("core.json", binding);
+            write("core.json", coreFile(land, build.release, pageVersion(land, id)));
             write("receipt.json", bytes);
             renameSync(pending, path(id));
           } finally {
@@ -150,6 +156,7 @@ export function planDesk(land, directory) {
       }
     },
     verify: id => verify(id, false),
+    settings: id => verify(id, false, "settings"),
     browser: id => verify(id, false, "browser"),
     pair: id => verify(id, false, "pair"),
     async compatibility(previous, active) {
@@ -194,8 +201,8 @@ export function planDesk(land, directory) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, land, dir, ...args] = process.argv.slice(2);
-  const counts = { prepare: 2, verify: 1, compatibility: 2, transfer: 2, rollback: 2 };
+  const counts = { prepare: 2, verify: 1, settings: 1, compatibility: 2, transfer: 2, rollback: 2 };
   check(dir && Object.hasOwn(counts, action) && args.length === counts[action],
-    "Use <prepare|verify|compatibility|transfer|rollback> <valhodl|dsb> <private directory> [arguments]");
+    "Use <prepare|verify|settings|compatibility|transfer|rollback> <valhodl|dsb> <private directory> [arguments]");
   console.log(JSON.stringify(await planDesk(land, dir)[action](...args), null, 2));
 }

@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { digest } from "../../scripts/land-package.mjs";
 import { pageVersion, planDesk } from "../../scripts/native-land-plan.mjs";
-import { previewSite } from "../../scripts/native-land-preview.mjs";
+import { buildPreviewSite, previewSite } from "../../scripts/native-land-preview.mjs";
 import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { launch } from "../../test/browser.mjs";
 import { KEEP_MUSIC_FILE } from "../src/lecture-audio.js";
@@ -163,6 +163,8 @@ async function visitor(id, mobile, site, room) {
         await page.open(origin + path);
         await until("Missing offline gateway", () => page.evaluate(
           'window.__ooga?.scene === "bifrost" && !__ooga.transitioning').catch(() => false));
+        assert.equal(await page.evaluate("document.documentElement.dataset.workerPage"), "1");
+        assert.equal(await page.evaluate("BL.dsbAudioData.external"), true);
         // Offer only this game. The scene itself must open and maintain its socket.
         const scene = room.land === "dsb" ? "dsb" : "keep";
         assert.equal(await page.evaluate(`(() => {
@@ -227,10 +229,11 @@ async function run(room, plan, play) {
     const core = { idFromName() { assert.fail("Unexpected fallback to Core"); } };
     let contacts = 0;
     const games = { getByName(name, options) { contacts++; return service.getByName(name, options); } };
-    const bindings = { GAMES: core, [spec.key + "_GAMES"]: games, [spec.key + "_RELEASE"]: "0".repeat(64) };
-    assert.equal((await sessions.connect(bindings, 91)).status, 503);
-    bindings[spec.key + "_RELEASE"] = pair.build.release;
-    bindings[spec.key + "_PAGE"] = pair.page;
+    const { binding, pin } = pair.settings;
+    const services = { GAMES: core, [binding.name]: games };
+    const wrong = { ...services, [spec.key + "_RELEASE"]: "0".repeat(64) };
+    assert.equal((await sessions.connect(wrong, 91)).status, 503);
+    const bindings = { ...services, ...pin };
     const join = (id, search) => sessions.connect(bindings, id, search);
     room.active = { plan, join, get contacts() { return contacts; } };
     try { await play(host); }
@@ -298,7 +301,7 @@ test("contract: two players reconnect only to the Worker paired with their local
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const core = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const site = join(tmp, "site");
-  execFileSync(process.execPath, ["scripts/site.mjs", site, "--page-assets"], { cwd: root });
+  buildPreviewSite(site);
   const rooms = {};
   for (const land of Object.keys(lands)) {
     const room = rooms[land] = prepare(tmp, land, core);

@@ -23,6 +23,8 @@ node --test worker/test/native-land-host.test.mjs worker/test/native-land-host.l
 
 Each game build needs a fresh output directory. One template runs Wrangler in dry-run mode and writes a
 local-only service configuration, a frozen module and a separate Core binding and pin in `core.json`.
+This standalone Worker has no paired page. Use the [plan settings](#prepare-a-reviewed-worker-plan)
+for browser visits.
 Keep these private. Check the module digest against the reviewed release before reuse. Service names and
 object names stay stable across builds, so changing code need not move a save. Each game has its own
 storage, CPU budget and seat ceiling within the original game's limits. Message limits stay with the game.
@@ -327,7 +329,19 @@ plan `id` independently as `plan_id` with the review decision. Only trust IDs fr
 
 ```sh
 node "$plan" verify "$land" "$desk" "$plan_id"
+node "$plan" settings "$land" "$desk" "$plan_id"
 ```
+
+The [settings command](https://github.com/OogaBoogaX/oogaboogaland/issues/2226#issuecomment-8271938130)
+verifies the selected plan and prints the private Core binding, Worker pin and page version together.
+Keep the output private. Use the whole result for that land. Repeat after an update or rollback.
+The browser receives only the public version label.
+
+New plans save this result in `core.json`. The receipt covers the Worker binding before the page
+label is added, since the label itself depends on the receipt ID. Verification reconstructs the
+complete file and checks every byte. Earlier paired plans (version 2) keep the original Worker-only
+file. The command and rehearsal derive the missing page setting from the verified plan in memory.
+Do not edit retained plans.
 
 Verify before using the returned directory in the local simulator. The plan ID covers the browser
 files, Worker and configuration together. Verification requires the selected package, its matching
@@ -348,6 +362,7 @@ Use the returned directory as a unit. Never copy individual files between plans.
 ```sh
 node "$plan" rollback "$land" "$desk" "$previous_plan_id" "$current_revision"
 node "$plan" verify "$land" "$desk" "$previous_plan_id"
+node "$plan" settings "$land" "$desk" "$previous_plan_id"
 ```
 
 Check the other land with its own plan ID. Follow the stop and restart procedure above for a running
@@ -368,8 +383,10 @@ node scripts/native-land-preview.mjs "$desk" valhodl "$valhodl_plan_id" dsb "$ds
 
 Open the printed loopback address with `/valhodl?debug=1&net=0&nosim=1&pos=0` or
 `/dsb?debug=1&net=0&nosim=1&pos=0` to keep live feeds off. You can omit either land and its ID to use the normal local
-build for that land. The preview uses the site's usual scene loader. A selected Valhodl builds
-its terrain from the scene code, since the checkout's baked terrain could describe a different map.
+build for that land. The preview builds the surrounding Worker page with the usual separate audio,
+image and page assets. The site loader uses the selected scene's reviewed bundle, including its
+embedded media. A selected Valhodl builds its terrain from the scene code, since the checkout's
+baked terrain could describe a different map.
 This is an offline visual check. The preview blocks external connections, starts no game Worker
 and changes no release selection.
 
@@ -405,8 +422,9 @@ and the local handler uses Core's session checks and the private game binding.
 The [version check](https://github.com/OogaBoogaX/oogaboogaland/issues/2220#issuecomment-8271007058)
 uses a public label derived from each verified plan. The preview pins that label in the
 page's main script, even when the Worker alone changes and the scene files keep their
-addresses. The local runner takes the private page setting and Worker from the same
-verification. It keeps both out of the browser. No deployed environment enables this.
+addresses. The local runner uses the same binding and pins as the settings command, verified
+alongside the Worker and the scene. It keeps the private settings out of the browser.
+The rehearsal changes no deployed configuration.
 
 For each land the rehearsal changes the seat limit and switches back on the same disposable
 store. It checks the two players' initial state and a reconnect after a dropped socket.

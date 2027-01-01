@@ -107,7 +107,8 @@ Manual selection checks the reviewed OBL commit and retains it for Worker plans 
 `scripts/native-land-plan.mjs` pairs that Worker with the browser script and stylesheet from the
 same reviewed commit. It uses the site's module formatting and loading guard in
 `scripts/distribution-scene.mjs`. It verifies both bundles and the Core configuration before reuse or rollback.
-`scripts/native-land-preview.mjs` serves the local site on loopback with verified script and style
+Its `settings` command returns the same private binding, Worker pin and page setting as the browser rehearsal.
+`scripts/native-land-preview.mjs` serves the normal Worker page build on loopback with verified script and style
 paths and a public game version pinned in each page's main script. Only the terminal can switch the preview.
 `game-net.js` keeps that version across retries. Core checks it in `worker/src/native/page.js`
 before a stale page can replace the current connection.

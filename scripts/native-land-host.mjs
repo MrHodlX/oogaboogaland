@@ -9,6 +9,17 @@ import { lands } from "../worker/src/native/gateway.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const wrangler = join(root, "worker/node_modules/wrangler/bin/wrangler.js");
+const serviceName = land => "obl-local-" + land;
+
+// A standalone Worker has no page. A reviewed plan also pins the page
+// paired with this particular Worker, even on a server-only update.
+export function coreFile(land, release, version) {
+  const { key } = lands[land];
+  const binding = { name: key + "_GAMES", class_name: "NativeGame", script_name: serviceName(land) };
+  const pin = { [key + "_RELEASE"]: release };
+  if (version !== undefined) pin[key + "_PAGE"] = land + ":" + release + ":" + version;
+  return JSON.stringify({ binding, pin }, null, 2) + "\n";
+}
 
 export function bundleWorker(dir) {
   execFileSync(process.execPath, [wrangler, "deploy", "--dry-run", "--config", "build.json", "--outdir", "bundle"],
@@ -56,7 +67,7 @@ export function prepare(land, directory, seats = 2, checkout = root) {
   ].join("\n"));
 
   const config = {
-    name: "obl-local-" + land, main: path + "service.js", compatibility_date: "2026-10-02",
+    name: serviceName(land), main: path + "service.js", compatibility_date: "2026-10-02",
     workers_dev: false, preview_urls: false, limits: { cpu_ms: 50 },
     services: [{ binding: spec.binding, service: "obl-local-core", entrypoint: spec.service }],
     durable_objects: { bindings: [{ name: "GAMES", class_name: "NativeGame" }] },
@@ -70,8 +81,7 @@ export function prepare(land, directory, seats = 2, checkout = root) {
   check(readdirSync(bundle).filter(name => name.endsWith(".js")).join() === "service.js", "Expected one game module");
   const release = digest(readFileSync(join(bundle, "service.js")));
   write("wrangler.json", { ...config, main: "bundle/service.js", no_bundle: true, vars: { NATIVE_RELEASE: release } });
-  const binding = { name: spec.key + "_GAMES", class_name: "NativeGame", script_name: config.name };
-  write("core.json", { binding, pin: { [spec.key + "_RELEASE"]: release } });
+  write("core.json", coreFile(land, release));
   return { land, release, directory: dir };
 }
 
