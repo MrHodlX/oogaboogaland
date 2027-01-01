@@ -5469,7 +5469,7 @@
     stepRoof(0,0,lowerStart);
     yield* salons.high.finishArrival(slice);
     // The still furnishings packed (keep-pack.js), now that every builder has read them.
-    yield* BL.keepPack.steps(root, slice, null, { least: 100, precision: 64 });
+    yield* BL.keepPack.steps(root, slice, null, { least: 100 });
     // Cache large bounds in entry slices after applying the arrival visibility.
     if ((lowerStart || entranceView && seatTable < 0 && salon < 0) && renderer.kind === "webgl2") {
       const stack = [root];

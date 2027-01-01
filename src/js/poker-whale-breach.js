@@ -246,7 +246,7 @@
       M.face(drop,row,foam,{emissive:.8});
     }
     waterSkin(drop,droplets,[-.62,-.63,1.24,1.26]);
-    const pack=g=>{g.castShadow=false;g.fogPierce=.55;return BL.pokerMarble.staticMesh(g);};
+    const pack=g=>{g.castShadow=false;g.fogPierce=.55;return BL.pokerMarble.exactMesh(g);};
     waterSkin(crown,haze,[-1.28,-.16,2.56,.43]);
     const storm=stormGeometry(lite),bolt=boltGeometry();
     const kit={cloud:pack(storm.stone),arcs:storm.arcs.map(pack),bolt:pack(bolt.core),halo:pack(bolt.halo),ripple:pack(ripple),froth:pack(froth),fish:pack(fish),crown:pack(crown),wave:pack(wave),lip:pack(lip),pour:pack(pour),tuft:pack(tuft),drop:pack(drop)};

@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const BL=window.BL,M=BL.models,S=BL.scene,K=BL.pokerIce,{sin,cos,PI,abs}=Math;
-  const rgb=BL.math.hexToRgb,pack=BL.pokerMarble.staticMesh,tau=2*PI;
+  const rgb=BL.math.hexToRgb,pack=BL.pokerMarble.exactMesh,tau=2*PI;
   const bronze="#a56732",edge="#f0b968",iron="#293546",wood="#693f26",lamp="#ffcf78";
   const add=(root,geometry,x=0,y=0,z=0,turn=0)=>{
     const n=S.createNode({geometry,position:{x,y,z},rotation:{x:0,y:turn,z:0}});
