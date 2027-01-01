@@ -37358,14 +37358,14 @@ const hubSlicedReturn = { name: "hub sliced return", why: "rule: a released hub 
   })()`);
   try {
     await tourGo(b, "lab"); await tourGo(b, "hub");
-    for (let n = 0; n < 200 && !await b.evaluate(`BL.terrainCache.stats.stored + BL.terrainCache.stats.cacheFailures`); n++) await b.sleep(50);
+    for (let n = 0; n < 200 && !await b.evaluate(`BL.terrainCache.stats.stored > 1 || BL.terrainCache.stats.cacheFailures > 0`); n++) await b.sleep(50);
     await b.evaluate(`BL.scenes.hub.enterSteps = undefined`);
     await tourGo(b, "lab"); await tourGo(b, "hub");
   } finally { await b.evaluate(`window.__sliced.restore()`); }
   const [sliced, whole] = await b.evaluate(`window.__sliced.digests`), saved = await b.evaluate(`({ ...BL.terrainCache.stats })`);
   const same = !!sliced && !!whole && ["nodes", "scene", "targets", "rock", "objects"].every(k => sliced[k] === whole[k]);
   record("hub sliced return: a released hub rebuilt in slices is the same island, pick targets, rock guides and outline registry as one rebuilt at once, and takes its rock back from the copy the page saved instead of building it again",
-    same && sliced.slices > 10 && whole.slices === 0 && saved.stored === 1 && saved.hits === 1 && saved.workers === 0 && saved.lastSource === "indexeddb", JSON.stringify({ sliced, whole, saved }));
+    same && sliced.slices > 10 && whole.slices === 0 && saved.stored === 2 && saved.hits === 1 && saved.workers === 0 && saved.lastSource === "indexeddb", JSON.stringify({ sliced, whole, saved }));
 } };
 const hubEntryHold = { name: "hub entry hold", why: "regression: a released hub accepted HUD actions, canvas capture and bubbling keys before its sliced visit was ready", run: async (b) => {
   await tourGo(b, "lab");
@@ -69610,14 +69610,16 @@ const terrainCacheChecks = async () => {
       this.sent = m;
       if (m.deliver) later(() => this.onmessage?.({ data: { type: "built", key: m.key, cpu: 1200, snapshot: {} } }));
       later(() => later(() => this.onmessage?.({ data: { type: "stored", key: m.key } }))); } terminate() { this.ended = true; } }
-    let cpu = 0, restored = 0, reads = 0, built = null;
+    let cpu = 0, restored = 0, reads = 0, built = null, walls = null;
+    const adopted = [];
     const BL = { terrainWorker: { build, url: `/js/terrain-worker-${build.slice(0, 16)}.js` },
       buildTasks: { measure: work => { cpu += 100; return work(); }, get cpu() { return cpu; } }, models: { withScope: (scope, work) => work() },
       terrainPack: { pack: state => ({ packed: state }) },
-      terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; }, takeUnsaved: () => { const own = built; built = null; return own; } } };
+      terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; return "island"; }, takeUnsaved: () => { const own = built; built = null; return own; } },
+      rockGuides: { takeUnsaved: () => { const own = walls; walls = null; return own; }, adopt: (island, saved) => { if (saved.bad) throw new Error("Invalid saved walls"); adopted.push([island, saved.from]); } } };
     const context = { window: { BL, indexedDB }, Worker: workerless ? undefined : Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
     runInNewContext(source, context);
-    return { cache: BL.terrainCache, workers, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; } };
+    return { cache: BL.terrainCache, BL, workers, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, outlines: from => { walls = { from }; }, adopted };
   };
   const options = { seed: 1, roofHole: null }, key = `${build}:${JSON.stringify(options)}`;
   // The page's head starts the island before the game's own script arrives (terrain-start.js); boot must take that one
@@ -69645,7 +69647,7 @@ const terrainCacheChecks = async () => {
     const ended = unused.workers[0].ended === true;
     record("terrain cache: an island started from the page's head is the one boot takes, a saved one read once, a missing one from the Worker already building it, and one for another island, or that no boot took, is ended (rule: two Workers would build it twice)",
       early && missed === false && taken === true && cold.workers.length === 1 && cold.workers[0].sent.deliver === true && cold.restored() === 1 && stored
-        && warmed === true && warm.workers.length === 0 && warm.reads() === 1 && mismatch === false && dropped && ended && other.workers.length === 2 && other.workers[1].sent.key === `${build}:${JSON.stringify({ seed: 2, roofHole: null })}`,
+        && warmed === true && warm.workers.length === 0 && warm.reads() === 2 && mismatch === false && dropped && ended && other.workers.length === 2 && other.workers[1].sent.key === `${build}:${JSON.stringify({ seed: 2, roofHole: null })}`,
       JSON.stringify({ early, missed, taken, workers: cold.workers.length, stats: cold.cache.stats, warmed, reads: warm.reads(), mismatch, dropped, ended, others: other.workers.length }));
   }
   const records = new Map(), miss = boot(records);
@@ -69666,6 +69668,21 @@ const terrainCacheChecks = async () => {
   record("terrain cache: a device without the background builder stores the island it built itself, once, and restores it when the hub comes back (rule: a phone rebuilt the same island on every return)",
     !phoneMissed && phoneFill === null && early === null && phoneKept?.cpu === 900 && phoneKept.build === build && twice === null && back === true && phone.restored() === 1 && phone.workers.length === 0 && phone.cache.stats.stored === 1,
     JSON.stringify({ phoneMissed, kept: !!phoneKept, back, workers: phone.workers.length, stats: phone.cache.stats }));
+  // The head's own copy of the cache may run where the chunk that packs an island never arrived.
+  const halved = boot(new Map(), true, true), { terrainPack } = halved.BL;
+  halved.builds(); halved.BL.terrainPack = undefined;
+  const unpacked = halved.cache.save(options);
+  halved.BL.terrainPack = terrainPack;
+  await halved.cache.save(options);
+  record("terrain cache: an island waits to be saved while the chunk that packs it is missing, instead of being lost with an error", unpacked === null && halved.cache.stats.stored === 1, JSON.stringify(halved.cache.stats));
+  // The outlines' walls come later, from a build of their own; a record of them that cannot be used is dropped and the island kept.
+  phone.outlines("page");
+  await phone.cache.save(options);
+  const wallsKey = `${key}:walls`, wallsKept = phoneRecords.get(wallsKey)?.snapshot.from, dressed = await phone.cache.prepare(options, "hub"), worn = JSON.stringify(phone.adopted);
+  phoneRecords.set(wallsKey, { key: wallsKey, build, snapshot: { bad: true } });
+  const bare = await phone.cache.prepare(options, "hub");
+  record("terrain cache: the outlines' walls are stored when they are built and put on the island it restores, and a damaged record of them is dropped without losing the island",
+    wallsKept === "page" && dressed && worn === '[["island","page"]]' && bare && !phoneRecords.has(wallsKey) && phoneRecords.has(key) && phone.adopted.length === 1, JSON.stringify({ wallsKept, dressed, worn, bare, keys: [...phoneRecords.keys()].length }));
   const hit = boot(records), restored = await hit.cache.prepare(options, "hub");
   const none = boot(new Map(), false), unavailable = await none.cache.prepare(options, "hub");
   const result = { missed, started, sent, stored: miss.cache.stats.stored, once, restored, credit: hit.cache.stats.credit, hitWorkers: hit.workers.length,
@@ -74945,9 +74962,32 @@ const unitChecks = async () => {
   }
   // The cue comes from the sliced build the hub's boot runs after its first paint (its walls the same sliced build a
   // released hub's return runs behind the fade), at its finest slicing, so every sight check below reads that build.
-  let rockGuides;
+  let rockGuides, wallsBuilt = 0;
+  BL.rockGuides.onBuilt = () => { wallsBuilt++; };
   for (const steps = BL.rockGuides.createSteps({ island, sealed: [] }, { until: 0, budget: 0, work: 0 }); !(rockGuides = steps.next()).done;);
   rockGuides = rockGuides.value;
+  BL.rockGuides.onBuilt = null;
+  {
+    // The walls a page saves beside its island, put on that island as another visit restores it. Only functions differ.
+    const saved = structuredClone(BL.rockGuides.takeUnsaved()), once = BL.rockGuides.takeUnsaved() === null, again = { ...island };
+    const adopted = BL.rockGuides.adopt(again, saved) === undefined && BL.rockGuides.built(again), fresh = BL.rockGuides.create({ island, sealed: [] }), back = BL.rockGuides.create({ island: again, sealed: [] });
+    const plain = guides => guides.contexts.map(({ contains, apertures, ...context }) => context);
+    const same = isDeepStrictEqual(plain(back), plain(fresh)) && isDeepStrictEqual(back.all, fresh.all) && isDeepStrictEqual(back.stats, fresh.stats);
+    // The same places are inside each section, windows and all.
+    const inside = fresh.contexts.every((context, n) => {
+      const [ax, ay, az, bx, by, bz] = context.bounds, to = back.contexts[n];
+      return [0.1, 0.35, 0.5, 0.8].every(t => [-0.2, 0, 0.3].every(margin => {
+        const at = [ax + (bx - ax) * t, ay + (by - ay) * (1 - t), az + (bz - az) * t, margin];
+        return !context.contains || context.contains(...at) === to.contains(...at);
+      }));
+    });
+    const lists = (at, change) => ({ ...saved, contexts: saved.contexts.with(at, { ...saved.contexts[at], lists: { ...saved.contexts[at].lists, ...change(saved.contexts[at].lists) } }) });
+    const refused = [null, { ...saved, contexts: saved.contexts.slice(1) }, lists(0, l => ({ surfaceCodes: l.surfaceCodes.slice(9) })), lists(0, l => ({ surfaceGroups: Uint16Array.from(l.surfaceGroups).fill(65535, 0, 1) })),
+      lists(1, () => ({ surfaceValues: new Float32Array(0) }))].map(record => { const land = { ...island }; try { BL.rockGuides.adopt(land, record); return "taken"; } catch { return BL.rockGuides.built(land) ? "kept" : "refused"; } });
+    record("rock outlines: the walls a page saved go back on its restored island as they were built, every number, and a damaged record is refused (rule: a returning phone scanned the whole rock again for the same outlines)",
+      wallsBuilt === 1 && once && adopted && same && inside && back.contexts.length > 20 && refused.every(r => r === "refused"), JSON.stringify({ wallsBuilt, once, adopted, same, inside, contexts: back.contexts.length, refused }));
+    fresh.dispose(); back.dispose();
+  }
   globalThis.__ooga = { island, headquarters: { rockGuides } };
   {
     // The ground stood as 367,000 face objects for as long as the island did, twice over while it was built.

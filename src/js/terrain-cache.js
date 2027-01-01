@@ -1,8 +1,9 @@
 // The island saved in IndexedDB, where `npm run site` packaged the Worker, whose description names this build. Every
 // device reads it at boot and when a released hub comes back (`prepare`), and stores the island it had to build itself
-// (`save`, at idle); the walls of its outlines (rock-guides.js) are a record beside it, read and stored the same way. Where the hub is kept, a cold WebGL hub boot has the same-origin Worker build and store it instead
-// (`fill`), posted back while that boot waits; once it stops waiting, any held snapshot is dropped. Bounded to four
-// records of this build, and skipped when storage is missing or throws. The Worker loads this file too, for `write`.
+// (`save`, at idle). The walls of its outlines (rock-guides.js) are a record beside it, read and stored the same way.
+// Where the hub is kept, a cold WebGL hub boot has the same-origin Worker build and store the island instead (`fill`),
+// posted back while that boot waits; once it stops waiting, any held snapshot is dropped. Bounded to four records of this
+// build, and skipped when storage is missing or throws. The Worker loads this file too, for `write`.
 // On the hub's own pages the head loads it first, inside js/terrain-start-<hash>.js, whose `start` reads the cache, and
 // starts the Worker where one may, while the game's script still downloads; the copy in the page's terrain-cache chunk
 // then leaves that one standing.
@@ -210,14 +211,15 @@
   // outlines' walls it built. Null when there is neither to store: they were restored, or their scene has gone.
   const save = options => {
     const descriptor = BL.terrainWorker;
-    if (!valid(descriptor)) return null;
+    // This file may have come with the page's head while the chunk that packs an island did not arrive.
+    if (!valid(descriptor) || !BL.terrainPack) return null;
     options = normalize(options);
     const key = keyOf(descriptor, options), unsaved = BL.terrain.takeUnsaved(options), walls = BL.rockGuides.takeUnsaved(), writes = [];
     if (unsaved) writes.push(write(key, descriptor.build, unsaved.cpu, BL.terrainPack.pack(unsaved.state)));
     if (walls) writes.push(write(wallsOf(key), descriptor.build, 1, walls));
     if (!writes.length) return null;
     return Promise.all(writes)
-      .then(() => { stats.stored++; stats.lastSource = "stored"; }, error => { stats.cacheFailures++; throw error; });
+      .then(() => { stats.stored += writes.length; stats.lastSource = "stored"; }, error => { stats.cacheFailures++; throw error; });
   };
   BL.terrainCache = { start, prepare, fill, save, discard, normalize, write, stats };
 })();
