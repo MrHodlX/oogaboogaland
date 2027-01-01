@@ -101,6 +101,27 @@ test("contract: a private primary never equips a preset, changes the repository 
   await call({ ...selected, action: "preview" }, 404);
 });
 
+test("regression: deleting or reordering identical looks keeps a named primary available and counted once", async t => {
+  const { env, sql, call, save } = await fixture(t);
+  env.DESIGN_LIBRARY.team = async () => true;
+  const list = await call(), imported = await call(save(list, 1));
+  let selected = await call({ ...imported, action: "select" });
+  const looks = JSON.parse(sql.prepare("SELECT outfits FROM character_repos").get().outfits).slice(1);
+  const update = sql.prepare("UPDATE character_repos SET outfits = ?");
+  for (const outfits of [looks, [...looks].reverse()]) {
+    update.run(JSON.stringify(outfits));
+    const current = await call(), index = current.sources.findIndex(s => s.name === "Look 1");
+    assert.equal(current.sources[index].key, list.sources[1].key);
+    assert.deepEqual(current.items.map(i => [i.name, i.available, i.primary]), [["Look 1", true, true]]);
+    assert.deepEqual(await call({ ...selected, action: "preview" }), looks[0]);
+    await call(save(current, index), 409);
+    selected = await call({ ...selected, action: "select" });
+  }
+  update.run(JSON.stringify([{ ...looks[0], size: 105 }, ...looks.slice(1)]));
+  assert.equal((await call()).items[0].available, false);
+  await call({ ...selected, action: "select" }, 409);
+});
+
 test("rule: concurrent imports share one version and both limits, including replacements and stale deletes", async t => {
   const { env, sql, call, save, request } = await fixture(t);
   const first = await call();

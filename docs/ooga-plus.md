@@ -395,8 +395,10 @@ protected originals, private room copies and shared companions outside imports.
 The two art files use the publication validator. Presets keep the room settings
 without a permanent door. An embedded pet uses the parent bake and its moderation
 decision and counts its bytes separately. A previous bake needs the same linked
-repository, a current source for that handle and fresh validation. Room and
-outfit copies need matching sources. Removed sources cannot be selected.
+repository, a current source for that handle and fresh validation. Room copies
+need matching sources. Match an outfit by repository, unique name and validated
+look. Removing or reordering another outfit with the same look preserves the
+saved choice and its slot. Removed sources cannot be selected.
 Held revisions cannot be previewed, selected or exported.
 
 The access policy checks per-kind slots for imports and primary choices. The

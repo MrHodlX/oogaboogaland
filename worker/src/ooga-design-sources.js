@@ -39,8 +39,10 @@ export const designSources = async (env, found) => {
     // The body and pet still have independent choices and storage allowances.
     if (body.original) await add("pets", body.id + "/original", body.handle, model.text, model.revision, body.digest);
   }
+  // Inventory occurrence numbers change when identical looks move. The
+  // reader guarantees unique names and the digest covers the entire preset.
   for (const outfit of inventory.outfits)
-    await add("outfits", outfit.id, outfit.name, JSON.stringify(inputs.get(outfit.id)));
+    await add("outfits", "outfit/" + outfit.name, outfit.name, JSON.stringify(inputs.get(outfit.id)));
 
   const db = env.DB;
   let token;
