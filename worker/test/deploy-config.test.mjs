@@ -8,6 +8,7 @@ import { readJsonc } from "./cloudflare-host.mjs";
 import { takeInputs } from "../../scripts/deploy-inputs.mjs";
 import { releaseConfigs } from "../../scripts/multiplayer-release.mjs";
 import { stagingRequest } from "../../scripts/stage-native-land.mjs";
+import { checkDispatch, closedService } from "../../scripts/breakwater-production.mjs";
 import { stageHuntTrack } from "../../scripts/distribution-audio.mjs";
 
 test("staging and production move every Durable Object onto new code the moment a deploy lands", () => {
@@ -60,7 +61,7 @@ test("no job with a deploy secret or the App's key builds the site or runs tests
     }
   }
   assert.equal(builds, 4);
-  assert.equal(deploys, 4, "both Workers on staging and production");
+  assert.equal(deploys, 5, "both Workers on staging and production plus the standalone Breakwater stop");
 });
 
 test("rule: island deployments serialize equipment retention, migrations and the Worker release", () => {
@@ -90,8 +91,12 @@ test("rule: island deployments serialize equipment retention, migrations and the
     if (staging) {
       assert.match(prepare, /breakwater:[\s\S]*?type: boolean\s+default: false/);
       assert.match(prepare, /native_land:[^\n]*\n[^\n]*\n +type: string\s+required: false/);
-    } else assert.doesNotMatch(workflow, /breakwater|native_land|native-land|\.native-|NATIVE_STAGE/i);
-    const pilot = staging ? "steps.native.outputs.config || steps.breakwater.outputs.config || " : "";
+    } else {
+      assert.doesNotMatch(workflow, /native_land|native-land|\.native-|NATIVE_STAGE/i);
+      assert.match(prepare, /breakwater:[^\n]*\n[^\n]*\n +type: string\s+required: false\s+permissions:/);
+      assert.equal(deploy.split("if: inputs.breakwater != ''").length - 1, 3);
+    }
+    const pilot = (staging ? "steps.native.outputs.config || " : "") + "steps.breakwater.outputs.config || ";
     let index = -1;
     for (const step of [`equipment-retention.mjs preflight ${env} .`, "id: multiplayer",
       `if: vars.MULTIPLAYER_${env.toUpperCase()}_PROFILE != ''`, 'node scripts/multiplayer-release.mjs "$TARGET" prepare',
@@ -102,18 +107,60 @@ test("rule: island deployments serialize equipment retention, migrations and the
         'test "$GITHUB_ACTOR" = w-s-bitcoin', 'test "$TRIGGER" = "$GITHUB_ACTOR"',
         'test "$BASE_CONFIG" = .multiplayer-island.json', 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
         'node scripts/stage-breakwater.mjs', 'deploy --dry-run --config ".breakwater-$role.json"',
-        "config=.breakwater-island.json"] : []),
+        "config=.breakwater-island.json"] : ["if: inputs.breakwater != ''", "node scripts/breakwater-production.mjs invite",
+        "if: inputs.breakwater != ''\n        id: breakwater",
+        'node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" --production-invite',
+        'deploy --dry-run --config ".breakwater-$role.json"', "config=.breakwater-island.json"]),
       `d1 migrations apply DB --remote ${config}`,
       "if: steps.equipment.outputs.enabled == 'true'", `d1 execute DB --remote ${config}`, "SELECT DISTINCT item, version FROM player_equipment",
       `equipment-retention.mjs saved ${env} .`, "EQUIPMENT_RETENTION_RESULT: ${{ steps.equipment_versions.outputs.command-output }}",
       "deploy --config .multiplayer-movement.json", "deploy --config .multiplayer-motion.json",
-      ...(staging ? ["if: inputs.breakwater && steps.breakwater.outcome == 'success'", "deploy --config .breakwater-land.json"] : []),
+      (staging ? "if: inputs.breakwater" : "if: inputs.breakwater != ''") + " && steps.breakwater.outcome == 'success'",
+      "deploy --config .breakwater-land.json",
       ...(staging ? ["if: inputs.native_land != '' && steps.native.outcome == 'success'", "deploy --config .native-land.json"] : []),
       "command: deploy --config ${{ " + pilot + "steps.multiplayer.outputs.config || 'wrangler." + env + ".jsonc' }}"]) {
       index = deploy.indexOf(step, index + 1);
       assert.ok(index >= 0, `${env} missing or out of order: ${step}`);
     }
   }
+});
+
+test("rule: Breakwater can stop alone and only a matching closed installation can precede an owner visit", () => {
+  const head = "a".repeat(40);
+  const env = { GITHUB_SHA: head, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/rock",
+    GITHUB_REPOSITORY: "OogaBoogaX/oogaboogaland", GITHUB_ACTOR: "w-s-bitcoin", GITHUB_TRIGGERING_ACTOR: "w-s-bitcoin",
+    GITHUB_ACTOR_ID: "12", GITHUB_RUN_ATTEMPT: "1" };
+  const close = { ...env, CLOSE_REVISION: head };
+  const visit = { ...env, BASE_CONFIG: ".multiplayer-island.json", PROFILE_DIGEST: "", FROM_ROSTER: "false", GITHUB_RUN_ID: "56",
+    BREAKWATER: head + "@34", MULTIPLAYER_PROFILE: JSON.stringify({ sha: head, mode: "partitioned" }) };
+  const run = { id: 34, path: ".github/workflows/breakwater-close.yml", actor: { id: 12 }, triggering_actor: { id: 12 },
+    head_sha: head, head_repository: { full_name: env.GITHUB_REPOSITORY }, head_branch: "rock", run_attempt: 1,
+    event: "workflow_dispatch", status: "completed", conclusion: "success",
+    created_at: "2026-12-30T13:00:00Z", updated_at: "2026-12-30T13:02:00Z" };
+  const current = { id: 56, created_at: "2026-12-30T13:05:00Z" };
+  const evidence = () => ({ run, current, previous: { created_at: "2026-12-30T12:00:00Z" } });
+  checkDispatch(close, head);
+  checkDispatch(visit, head, evidence);
+  assert.throws(() => checkDispatch(visit, head, () => ({ run, current, previous: current })));
+  assert.throws(() => checkDispatch(visit, head, () => ({ run, current: { ...current, created_at: run.created_at } })));
+  for (const key of Object.keys(close)) assert.throws(() => checkDispatch({ ...close, [key]: "other" }, head));
+  for (const key of Object.keys(visit)) assert.throws(() => checkDispatch({ ...visit, [key]: "other" }, head, evidence));
+  for (const key of Object.keys(run))
+    assert.throws(() => checkDispatch(visit, head, () => ({ ...evidence(), run: { ...run, [key]: null } })));
+  for (const profile of [{ sha: head, mode: "drain" }, { sha: head, mode: "partitioned", drainVenues: ["hq"] },
+    { sha: "b".repeat(40), mode: "partitioned" }])
+    assert.throws(() => checkDispatch({ ...visit, MULTIPLAYER_PROFILE: JSON.stringify(profile) }, head, evidence));
+  const service = closedService(readJsonc(new URL("../../wrangler.production.jsonc", import.meta.url)));
+  assert.equal(service.name, "breakwater-production");
+  assert.equal(service.vars.OPEN, "0");
+  assert.equal(service.vars.UNTIL, "0");
+  assert.equal(service.durable_objects.code_update_strategy.mode, "immediate");
+  assert.equal(service.durable_objects.bindings[0].class_name, "BreakwaterRoom");
+  for (const key of ["assets", "services", "d1_databases"]) assert.ok(!(key in service));
+  const workflow = readFileSync(new URL("../../" + run.path, import.meta.url), "utf8");
+  assert.match(workflow, /group: cloudflare-production/);
+  assert.doesNotMatch(workflow, /d1 |multiplayer|stage-breakwater|--production-invite|curl /);
+  assert.match(workflow, /node scripts\/breakwater-production.mjs close[\s\S]+deploy --dry-run --config \.breakwater-stop.json[\s\S]+CLOUDFLARE_API_TOKEN[\s\S]+deploy --config \.breakwater-stop.json/);
 });
 
 test("rule: a closed native check requires one freshly dispatched staging revision", () => {

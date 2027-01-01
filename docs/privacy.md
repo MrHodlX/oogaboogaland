@@ -463,7 +463,7 @@ with hashes of the session and code, the terms hash and grant type, public appea
 cleanup removes expired rows. The isolated room briefly keeps hashed frame and scenery passes with release and expiry
 until consumed or cleared by alarm. The pilot writes no movement history, chat, voice or land save.
 
-The disabled production candidate uses the same retention rules. Its isolated host also receives an
+The optional production owner visit uses the same retention rules. Its isolated host also receives an
 origin header and a second single-use pass for the scenery. Only the chamber holds this pass. No
 credentials or referrer accompany that download. The sandbox receives the asset bytes through a
 separate port before the game starts. Neither pass belongs in request logs.
