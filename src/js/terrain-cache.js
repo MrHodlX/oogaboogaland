@@ -143,7 +143,7 @@
     };
   });
   const remove = key => storage("readwrite", store => store.delete(key)).catch(() => { stats.cacheFailures++; });
-  const breath = () => new Promise(resolve => { if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 500 }); else setTimeout(resolve, 30); });
+  const breath = () => new Promise(resolve => { if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 100 }); else setTimeout(resolve, 30); });
   const write = async (key, build, cpu, snapshot) => {
     const { rest, lists, bytes } = cut(snapshot), pieces = bytes > PIECE ? Math.ceil(bytes / PIECE) : 0, stamp = pieces ? `${Date.now()}:${Math.random()}` : "";
     for (let n = 0; n < pieces; n++) {
