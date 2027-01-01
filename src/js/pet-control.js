@@ -8,6 +8,8 @@
   const smooth = t => { t = clamp(t, 0, 1); return t*t*(3-2*t); };
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const DECK_SLACK = 0.6;
+  // Both flanks first, then short and longer steps along them on foot.
+  const DISMOUNT = [0, -.6, .6, -1.2, 1.2];
   let driven = null;
   const sample = visual => driven && driven.visualData === visual ? driven.pet?.drive : null;
   const available = (c, ride = false, flight = false) => c?.pet?.warm && c.pet.node.visible && !c.pet.wrapping
@@ -43,10 +45,10 @@
       const s = Math.sin(pet.heading), co = Math.cos(pet.heading);
       const gap = pet.reach + c.bodyRadius + .18, seat = pet.saddle.z * pet.node.scale.z;
       const flank = c.hop ? (pet.side < 0 ? -1 : 1) : m.side;
-      // A post and the edge of a hammock can block both flanks. On foot
-      // also try a step back, keeping the full sideways gap and path test.
-      for (let i = 0; i < (c.hop ? 2 : 4); i++) {
-        const side = i & 1 ? -flank : flank, along = i < 2 ? seat : seat - .6 * gap;
+      // A post and the edge of a hammock can block both flanks. After
+      // turning, the same opening can lie ahead of or behind the saddle.
+      for (let i = 0; i < (c.hop ? 2 : DISMOUNT.length * 2); i++) {
+        const side = i & 1 ? -flank : flank, along = seat + DISMOUNT[i >> 1] * gap;
         const x = pet.x + side * gap * co + along * s, z = pet.z - side * gap * s + along * co;
         const y = pet.ridePath(c, pet.x, pet.z, pet.feet, x, z, m.clearance + .3*c.traits.height, c.hop || null);
         if (!Number.isFinite(y) || !c.hop && Math.abs(pet.feet - y) > .45) continue;

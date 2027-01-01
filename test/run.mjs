@@ -53300,6 +53300,18 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   // The paw itself gets off too, and a small pet is driven alone.
   await wait(2); await tap("#pet-hud"); await wait(1.2); out.again = await look();
   await tap("#pet-hud"); await wait(1.2); out.pawOff = await look();
+  // The follower turned on a second mount between the hammock and its
+  // post. A step behind either flank left the rider stuck at this angle.
+  await tap("#pet-hud"); await wait(1.2);
+  out.turnedExit = await b.evaluate(`(() => {
+    const B = __ooga, p = B.studio.cave.pet;
+    if (p.mount?.t !== 1) return false;
+    p.x = p.drive[0] = 1.59; p.z = p.drive[2] = -4.62;
+    p.heading = p.drive[3] = 215 * Math.PI / 180;
+    B.advance(.1, 1 / 60);
+    document.getElementById("pet-note").click(); B.advance(1.2, 1 / 60);
+    return !p.mount && !p.drive;
+  })()`);
   // The Ooga's own small dog is driven alone, its Ooga left where it stands; with no pet there is no paw.
   await wear("original"); out.small = await look();
   await tap("#pet-hud"); await wait(0.3); out.solo = await look();
@@ -53307,7 +53319,7 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   await tap("#pet-hud"); await wait(0.3); out.home = await look();
   await wear("none"); out.none = await look();
   record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off, after which one finger still only turns the view; a small pet is driven alone, and without a pet there is no paw",
-    out.none.label === "" && out.reach.every(Boolean) && out.before.label === "Ride your pet" && out.on.mounted && out.on.note === "Dismount" && out.on.pressed === "true"
+    out.turnedExit && out.none.label === "" && out.reach.every(Boolean) && out.before.label === "Ride your pet" && out.on.mounted && out.on.note === "Dismount" && out.on.pressed === "true"
     && far(out.on, out.rode) > 0.5 && Math.hypot(out.rode.own[0] - out.on.own[0], out.rode.own[1] - out.on.own[1]) > 0.5 && Math.abs(out.turned.yaw - out.rode.yaw) > 0.1 && out.jumped.hop > 0.05
     && out.heldOn.mounted && out.heldTurn.yaw - out.heldOn.yaw > 0.05 && out.heldTurn.yaw - out.heldOn.yaw < 0.25 && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && Math.abs(out.after.yaw - out.off.yaw) > 0.1 && Math.abs(out.after.dist - out.off.dist) < 0.01 && out.after.mode === out.off.mode && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
     && out.small.label === "Drive your pet" && out.solo.solo && out.solo.note === "Return to Ooga" && far(out.solo, out.drove) > 0.5 && out.solo.own.join() === out.drove.own.join() && !out.home.solo, JSON.stringify(out));
