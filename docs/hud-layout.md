@@ -187,9 +187,12 @@ The island and Ooga Chat share dark glass, a thin border and system lettering th
 `src/native.css`. Use those tokens for new controls. The placement of Menu, the equipment row and the
 drawer lives in `src/style.css`. The panel titles and Feed the Oogas keep their carved lettering.
 
-The island, World Map and standalone Ooga Chat share the SVG dropdown triangle in `src/native.css`. It is 10px wide,
-12px from the right edge, with at least 6px clear of the label. Expandable sections point up while open.
-Single-choice dropdowns keep their native keyboard behavior and use the browser's arrow in forced colors.
+The island, World Map and standalone Ooga Chat share the SVG dropdown triangle in `src/native.css`.
+[Single-choice dropdowns](dropdowns.md) use Contributing Oogas' **Sort by** field and keyboard focus.
+Browsers that support customizable selects also share the option list, with 44px touch targets.
+Other browsers use the system picker. The triangle points up while a section is expanded or the browser reports the picker
+as `:open`. It points down again on dismissal, even if the selection stays the same. In forced
+colors mode the browser supplies the select arrow.
 
 On the mainland, the controls and controller guides, Tess's choices, map, donation and setup dialogs,
 voice picker and interaction prompts use the same glass, text and button states as the rail. Lagoon teal identifies

@@ -9,7 +9,9 @@
   // The dropdown triangle on the island, World Map and Ooga Chat. The views own images in Chat.
   // native.css uses the same SVG for the select arrow and the button mask.
   const mask = (name, svg) => window.document?.documentElement?.style?.setProperty?.(name, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
-  mask("--dropdown-caret", `<svg xmlns="${NS}" viewBox="0 0 10 5"><path fill="#f3efe4" d="M0 0h10L5 5Z"/></svg>`);
+  const caret = d => `<svg xmlns="${NS}" viewBox="0 0 10 5"><path fill="#f3efe4" d="${d}"/></svg>`;
+  mask("--dropdown-caret", caret("M0 0h10L5 5Z"));
+  mask("--dropdown-caret-up", caret("M0 5h10L5 0Z"));
   const action = (name, d) => mask(`--voice-${name}`, `<svg xmlns="${NS}" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`);
   // Sliders open the device picker. The microphone stays on actions that start or mute speech.
   const SLIDERS = "M3 5h3M10 5h11M6 5a2 2 0 1 1 4 0 2 2 0 1 1-4 0zM3 12h11M18 12h3M14 12a2 2 0 1 1 4 0 2 2 0 1 1-4 0zM3 19h3M10 19h11M6 19a2 2 0 1 1 4 0 2 2 0 1 1-4 0z";

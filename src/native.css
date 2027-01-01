@@ -137,20 +137,8 @@ button.ui-switch:focus-visible { outline: 2px solid var(--ui-highlight, var(--ac
 .microphone-dialog .voice-handoff-body { display: grid; gap: 12px; }
 .microphone-dialog label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
 .microphone-dialog [role="status"] { color: rgba(243, 239, 228, 0.78); font-size: 13px; }
-.microphone-dialog select {
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  min-height: 44px;
-  border: 1px solid var(--ui-face-edge);
-  border-radius: 6px;
-  background: var(--tablet);
-  color: var(--paper);
-  font: inherit;
-  font-size: 16px;
-}
+.microphone-dialog select { width: 100%; min-height: 44px; }
 .microphone-dialog .foot-button { min-height: 44px; padding: 0 16px; }
-.microphone-dialog select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 @media (pointer: coarse) {
   .microphone-dialog .foot-button, .microphone-picker.foot-button { min-height: 44px; }
 }
@@ -185,34 +173,67 @@ select {
   color: inherit;
 }
 
+/* Contributing Oogas' Sort by is the shared single-choice dropdown. Panels size the field.
+   Only the open picker flips the triangle, so Escape or choosing the same item resets it too. */
+select:where(:not([multiple], [size]:not([size="1"]))) {
+  min-height: 32px; min-width: 0; max-width: 100%; align-items: center; padding: 0 10px;
+  border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-in);
+  background-color: var(--ui-face); color: var(--ui-on-text); font: 13px var(--mono);
+  text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+select:not([multiple], [size]:not([size="1"])):enabled:hover { background-color: var(--ui-face-hover); }
+select:not([multiple], [size]:not([size="1"])):focus-visible { outline: 2px solid var(--ui-highlight, var(--accent)); outline-offset: 1px; }
+select:not([multiple], [size]:not([size="1"])):disabled { opacity: .55; cursor: default; }
+
 /* Safari on an iPhone zooms the page into a field smaller than 16px as it takes focus and leaves it zoomed, a game's
    controls off the screen. Every field typed or picked in is 16px on a touch screen, but the two that are larger. */
 @media (pointer: coarse) {
+  select:not([multiple], [size]:not([size="1"])) { min-height: 44px; }
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select):not(.keep-word-text, #poker:not([data-chair-view]) .poker-amount input) {
     font-size: 16px !important;
   }
 }
 
-/* Reserve the same space through the panels' later padding and background shorthands. Keep
-   system arrows on list boxes and in forced colors, where background images can disappear. */
+/* Keep the system arrow in forced colors and the platform picker without base-select. */
 @media (forced-colors: none) {
-  select:not([multiple]):is(:not([size]), [size="1"]) {
-    -webkit-appearance: none;
-    appearance: none;
-    padding-inline-end: var(--dropdown-space) !important;
-    background-image: var(--dropdown-caret) !important;
-    background-position: right var(--dropdown-inset) center !important;
-    background-size: var(--dropdown-width) var(--dropdown-height) !important;
-    background-repeat: no-repeat !important;
+  select:not([multiple], [size]:not([size="1"])) {
+    -webkit-appearance: none; appearance: none;
+    padding-inline-end: var(--dropdown-space);
+    background-image: var(--dropdown-arrow, var(--dropdown-caret));
+    background-position: right var(--dropdown-inset) center;
+    background-size: var(--dropdown-width) var(--dropdown-height);
+    background-repeat: no-repeat;
+  }
+  select:open { --dropdown-arrow: var(--dropdown-caret-up); }
+  @supports (appearance: base-select) {
+    select:not([multiple], [size]:not([size="1"])) {
+      /* The built-in label can paint across the triangle if forced onto one line. */
+      appearance: base-select; white-space: normal; overflow-wrap: anywhere;
+      -webkit-tap-highlight-color: transparent;
+      &::picker-icon { display: none; }
+      &::picker(select) {
+        appearance: base-select; max-width: calc(100vw - 16px);
+        margin-block: 4px; padding: 4px; border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-btn);
+        background: var(--wood-dk); color: var(--paper); font: inherit;
+      }
+      & option {
+        min-height: 32px; padding: 0 6px; border-radius: var(--ui-r-in);
+        white-space: normal; overflow-wrap: anywhere;
+        @media (pointer: coarse) { min-height: 44px; }
+      }
+      & option:checked { background: var(--ui-on-face); color: var(--ui-on-text); }
+      & option:enabled:hover { background: var(--ui-face-hover); }
+      & option:disabled { color: var(--ui-muted); }
+    }
   }
 }
 details:not(.chat-about) > summary { list-style: none; cursor: pointer; }
 details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
-:is(.microphone-picker, .keep-shop-fold, details:not(.chat-about) > summary) {
+:is(.microphone-picker, button[data-levels], .poker-emote-button, .hq-reopen, details:not(.chat-about) > summary) {
   position: relative;
   padding-inline-end: var(--dropdown-space) !important;
 }
-:is(.microphone-picker, .keep-shop-fold, details:not(.chat-about) > summary)::after {
+:is(.microphone-picker, button[data-levels], .poker-emote-button, .hq-reopen, details:not(.chat-about) > summary)::after {
   content: "";
   pointer-events: none;
   position: absolute;
@@ -220,8 +241,8 @@ details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
   top: 50%;
   transform: translateY(-50%);
 }
-:is(.microphone-picker, .keep-shop-fold, details:not(.chat-about) > summary)::after,
-.poker-players-head i, .poker-watch-head i {
+:is(.microphone-picker, button[data-levels], .poker-emote-button, .hq-reopen, details:not(.chat-about) > summary)::after,
+.poker-players-head i, .poker-watch-head i, .online-count:enabled::after {
   width: var(--dropdown-width);
   height: var(--dropdown-height);
   background: currentColor;
@@ -229,7 +250,8 @@ details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
   mask: var(--dropdown-caret) center / contain no-repeat;
   forced-color-adjust: none;
 }
-:is(.keep-shop-fold[aria-expanded="true"], details[open]:not(.chat-about) > summary)::after {
+:is(.microphone-picker, button[data-levels], .poker-emote-button, .hq-reopen)[aria-expanded="true"]::after,
+details[open]:not(.chat-about) > summary::after {
   transform: translateY(-50%) rotate(180deg);
 }
 
@@ -315,15 +337,7 @@ details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
   letter-spacing: 0.08em;
 }
 .online-count:enabled { cursor: pointer; }
-.online-count:enabled::after {
-  content: "";
-  width: var(--dropdown-width);
-  height: var(--dropdown-height);
-  background: currentColor;
-  -webkit-mask: var(--dropdown-caret) center / contain no-repeat;
-  mask: var(--dropdown-caret) center / contain no-repeat;
-  forced-color-adjust: none;
-}
+.online-count:enabled::after { content: ""; }
 .online-count:is([aria-expanded="true"], [data-jump="top"])::after { transform: rotate(180deg); }
 .panel-chip.online-count:enabled:is(:hover, [aria-expanded="true"]) {
   background: rgba(34, 197, 94, 0.13);
@@ -646,7 +660,7 @@ details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
 #chat-panel #pm { gap: 10px; }
 #chat-panel #pm .pm-title { font: 650 15px var(--ui-font); }
 #chat-panel #pm .pm-note { color: var(--ui-text); font: 13px/1.45 var(--ui-font); overflow-wrap: anywhere; }
-#chat-panel :is(.pm-switch-button,.pm-button,.pm-make select) {
+#chat-panel :is(.pm-switch-button,.pm-button) {
   min-width: 0; min-height: 44px; box-sizing: border-box; padding: 6px; border: 0;
   border-radius: var(--ui-r-in); background: var(--ui-face); box-shadow: none;
   color: var(--ui-text); font: 650 13px/1.25 var(--ui-font); text-shadow: none; letter-spacing: normal;
@@ -658,11 +672,11 @@ details:not(.chat-about) > summary::-webkit-details-marker { display: none; }
 #chat-panel #pm #pm-answer { grid-template-columns: repeat(3,minmax(0,1fr)); }
 #chat-panel #pm #pm-pad { grid-template-columns: minmax(0,1fr); }
 #chat-panel #pm .pm-make { display: grid; grid-template-columns: 1fr 1.6fr; }
-#chat-panel #pm .pm-make select { background: var(--wood-dk); color-scheme: dark; }
+#chat-panel #pm .pm-make select { min-height: 44px; }
 #chat-panel #pm :is(#pm-accept,#pm-fresh) { background: var(--ui-gold-bright); color: #251908; }
 #chat-panel #pm #pm-block { color: #ffb4a6; background: none; }
 #chat-panel #pm .pm-log { border: 0; box-shadow: none; background: none; }
-#chat-panel :is(.pm-switch-button,.pm-button,.pm-make select):focus-visible,
+#chat-panel :is(.pm-switch-button,.pm-button):focus-visible,
 #chat-panel .pm-file:focus-within { outline: 2px solid var(--ui-gold-bright); outline-offset: -2px; }
 #chat-panel :is(.pm-switch-button,.pm-button):not(:disabled):hover { filter: brightness(1.18); }
 

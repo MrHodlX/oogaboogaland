@@ -20,7 +20,7 @@
     if (event.repeat || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return false;
     const target = event.target;
     if (!target) return true;
-    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || "")) return false;
+    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|OPTION)$/.test(target.tagName || "")) return false;
     return !target.closest?.("[contenteditable]:not([contenteditable='false'])");
   };
   const create = ({ win = window, register = false, onChange = () => {} }) => {

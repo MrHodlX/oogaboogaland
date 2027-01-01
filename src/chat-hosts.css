@@ -189,12 +189,12 @@
 .hc-start::backdrop, .hc-preview::backdrop { background: rgba(0, 0, 0, 0.6); }
 .hc-start h2 { margin: 0 0 10px; font-size: 14px; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5)); }
 .hc-start-label { display: grid; min-width: 0; gap: 8px; color: var(--ui-muted); }
-.hc-start-title {
+input.hc-start-title {
   width: 100%; padding: 0 10px; border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-in);
   background: var(--ui-face); color: var(--ui-text); box-shadow: none;
 }
 .hc-link-choice:not([hidden]) { display: grid; gap: 6px; }
-.hc-link-choice select { min-height: 44px; font: 650 14px var(--ui-font); color: var(--ui-gold-bright); color-scheme: dark; }
+.hc-link-choice select { width: 100%; min-height: 44px; }
 /* A single linked invitation, docked clear of the equipment and menu on phones. */
 .hc-linked:not([hidden]) {
   position: fixed; z-index: 976; top: calc(12px + var(--safe-top)); left: 50%; transform: translateX(-50%);
@@ -243,7 +243,7 @@
   .hc-linked-many .hc-linked-fold { gap: 5px; }
   .hc-linked-many .hc-linked-words strong { font-size: 13px; }
 }
-.hc-start-title:focus { border-color: var(--ui-gold-bright); outline: none; }
+input.hc-start-title:focus { border-color: var(--ui-gold-bright); outline: none; }
 .hc-start-zones { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
 .hc-zone-card {
   display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 4px; min-height: 48px;
@@ -473,7 +473,7 @@ dialog .hc-start-go .foot-button:focus-visible { outline: 2px solid var(--ui-gol
   font: 700 18px/1.25 var(--ui-font); letter-spacing: normal; text-shadow: none; filter: none;
 }
 :root body :is(.hc-preview-count, .hc-start-label, .hc-start-why, .hc-zone-card) { font-size: 13px; }
-:root body .hc-start-title { font: 16px var(--ui-font); min-width: 0; min-height: 44px; box-sizing: border-box; }
+:root body input.hc-start-title { font: 16px var(--ui-font); min-width: 0; min-height: 44px; box-sizing: border-box; }
 :root body .hc-transfer { max-height: calc(100dvh - 92px - var(--safe-top) - var(--safe-bottom)); }
 .hc-transfer .voice-handoff-body { font-size: 14px; padding: 0; border: 0; background: none; box-shadow: none; }
 .hc-transfer .foot-button:not(.foot-primary) { background: var(--stone); }
@@ -911,16 +911,15 @@ dialog .hc-start-go .foot-button:focus-visible { outline: 2px solid var(--ui-gol
 }
 .bc-tools { grid-template-columns: 1.55fr 1.1fr 1fr 1fr; }
 .bc-pad { grid-template-columns: repeat(8, 1fr); touch-action: none; user-select: none; }
-.bc-editor :is(button, select) {
+.bc-editor button {
   min-height: 44px; min-width: 0; padding: 0 4px; border: 0; border-radius: var(--ui-r-in);
   background: var(--ui-face); color: var(--ui-text); box-shadow: none; text-shadow: none;
   font: 650 13px/1.2 var(--ui-font); text-transform: none; letter-spacing: normal; white-space: normal;
 }
-.bc-editor select { width: 100%; }
-.bc-editor select option { background: var(--wood-dk); }
+.bc-editor select { width: 100%; min-height: 44px; }
 .bc-editor .foot-primary { background: var(--ui-gold-bright); color: var(--ui-gold-ink); }
 .bc-editor button:not(.foot-primary):hover { background: var(--ui-face-hover); }
-.bc-editor :is(button,select):focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 1px; }
+.bc-editor button:focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 1px; }
 .bc-fit .bc-pad, .bc-editor button[hidden], .bc-picker[hidden], .bc-guide[hidden] { display: none; }
 .bc-editor .bc-pad button:active, .bc-editor button[aria-pressed=true] { color: var(--ui-on-text); background: var(--ui-on-face); }
 /* Two equal shots in setup and on air, even in the narrowest drawer. */
@@ -982,7 +981,7 @@ dialog .hc-start-go .foot-button:focus-visible { outline: 2px solid var(--ui-gol
   .bc-pad { grid-template-columns: repeat(4, 1fr); }
   .bc-tools { grid-template-columns: 1.6fr 1fr 1fr; }
   .bc-tools .foot-primary { grid-column: 1 / -1; }
-  .bc-editor :is(button, select) { font-size: 12px; }
+  .bc-editor button { font-size: 12px; }
 }
 @media (max-height: 480px) {
   .bc-editor[open] { gap: 3px; }
@@ -1009,7 +1008,7 @@ dialog .hc-start-go .foot-button:focus-visible { outline: 2px solid var(--ui-gol
 }
 .hc-lob-icon { font: 23px/1 system-ui; }
 .hc-lob-button:hover:enabled { background: #ffdc9a; }
-.hc-lob-button:focus-visible, .hc-throw-count:focus-visible { outline: 2px solid var(--ui-highlight, var(--ui-gold-bright)); outline-offset: 2px; }
+.hc-lob-button:focus-visible { outline: 2px solid var(--ui-highlight, var(--ui-gold-bright)); outline-offset: 2px; }
 .hc-lob-button:disabled { background: #362e23; color: #f6d99e; cursor: default; }
 .hc-lob-bar { position: absolute; inset: auto 0 0; height: 3px; transform-origin: left; background: #efbf64; }
 .hc-lob-info, .hc-throw-help { margin: 0; font: 500 12px/1.45 var(--ui-font); color: var(--ui-muted); }
@@ -1054,11 +1053,7 @@ dialog .hc-start-go .foot-button:focus-visible { outline: 2px solid var(--ui-gol
 .hc-throw-toggle, .hc-throw-threshold { display: flex; gap: 10px; align-items: center; min-height: 44px; color: var(--paper); font: 600 14px var(--ui-font); }
 .hc-throw-toggle { cursor: pointer; }
 .hc-throw-threshold:has(:disabled) { color: var(--ui-muted); }
-.hc-throw-count {
-  margin-left: auto; min-width: 88px; height: 44px; border-radius: var(--ui-r-btn); border: 1px solid var(--ui-face-edge);
-  color: var(--ui-gold-bright); background-color: var(--ui-face); font: inherit; font-variant-numeric: tabular-nums; padding-left: 12px; color-scheme: dark;
-}
-.hc-throw-count:disabled { opacity: .5; }
+.hc-throw-count { margin-left: auto; min-width: 88px; height: 44px; }
 @media (min-width: 681px) {
   :is(.oc, [data-panel="cloud"]) .hc-pop.hc-settings { width: 344px; max-width: calc(100vw - 16px); }
 }

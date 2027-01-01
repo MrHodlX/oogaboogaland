@@ -35,7 +35,6 @@
 #hq-room-controls .bedroom-live button, .hq-room-bar:has(.bedroom-strip > :not([hidden])) .menu-button {
   border: 0; background: none; padding: 0 4px; min-height: 40px; flex: none;
 }
-.hq-room-bar .hq-reopen:has(+ .bedroom-strip > :not([hidden]))::after { content: " ▾"; color: var(--ui-gold); }
 .hq-room-bar .bedroom-live .menu-button, .hq-claim .bedroom-live .menu-button { color: #ff998e; }
 .hq-room-bar button:is(:hover, :focus-visible), .bedroom-live button:is(:hover, :focus-visible) {
   text-decoration: underline; text-underline-offset: 4px;

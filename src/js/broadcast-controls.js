@@ -78,9 +78,9 @@
         if (e.type==="keyup" || e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); return; }
       }
       if (e.type==="keyup") keys.delete(e.code);
-      if (!dialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("select") === device) return;
       if (e.key==="Escape") { if (e.type==="keydown") leave(); }
-      else if (e.key==="Tab" || e.key==="Enter" || e.target.tagName==="SELECT" && e.key.startsWith("Arrow")) return;
+      else if (e.key==="Tab" || e.key==="Enter") return;
       else if (e.type==="keydown") keys.add(e.code);
       e.stopImmediatePropagation(); e.preventDefault();
     };

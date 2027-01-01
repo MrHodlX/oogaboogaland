@@ -1308,7 +1308,7 @@
     pick.blur();
     if (!show(name)) fillPick();
   };
-  const letGo = (e) => { if (e.target !== pick && document.activeElement === pick) pick.blur(); };
+  const letGo = (e) => { if (document.activeElement === pick && !pick.contains(e.target)) pick.blur(); };
 
   // ---- the This Ooga panel ----
   // What the file of the Ooga on the pad gives it (`#studio-features`, down the right side): its look and voice, which
