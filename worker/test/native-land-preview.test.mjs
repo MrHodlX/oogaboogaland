@@ -12,6 +12,8 @@ test("contract: a local page pins browser files across independent updates and r
   const main = "/js/main-0123456789abcdef.js";
   mkdirSync(join(site, "js"));
   mkdirSync(join(site, "media"));
+  mkdirSync(join(site, "audio/program"), { recursive: true });
+  writeFileSync(join(site, "audio/program/0.aac"), "fixture");
   const captions = "WEBVTT\n\n00:00.000 --> 00:01.000\nStudio";
   writeFileSync(join(site, "media/studio.vtt"), captions);
   writeFileSync(join(site, "media/studio.txt"), "Studio · Transcript");
@@ -54,6 +56,7 @@ test("contract: a local page pins browser files across independent updates and r
   assert.match((await get("/dsb", "HEAD")).headers.get("content-security-policy"), /frame-src 'none'/);
   assert.equal(await read("/media/studio.vtt", "text/vtt"), captions);
   assert.equal(await read("/media/studio.txt", "text/plain; charset=utf-8"), "Studio · Transcript");
+  assert.equal(await read("/audio/program/0.aac", "audio/aac"), "fixture");
   assert.deepEqual(single.keep, ["/js/keep-scene-a.js", "/css/keep-scene-a.css"]);
   assert.match(single.body, /keepGeometry/);
   preview.use("valhodl", a);

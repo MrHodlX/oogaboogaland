@@ -26,7 +26,7 @@ const types = new Map(Object.entries({
   ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon",
   ".webp": "image/webp", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".bin": "application/octet-stream",
-  ".pack": "application/octet-stream", ".webm": "video/webm", ".mp4": "video/mp4",
+  ".pack": "application/octet-stream", ".webm": "video/webm", ".mp4": "video/mp4", ".aac": "audio/aac",
   ".vtt": "text/vtt", ".txt": "text/plain; charset=utf-8"
 }));
 
