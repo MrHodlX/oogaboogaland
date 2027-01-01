@@ -50,7 +50,10 @@ under the existing handle. D1 keeps one compressed public copy, its digest,
 body format, handle and owner until the owner reverts, a new publication
 replaces it, the link changes or the account or handle is removed. Deleting
 a private copy leaves the public appearance and the usual seven-day
-moderation history intact. No new profile or activity log is created.
+moderation history intact. The history row marks a Studio switch until
+the next publication or expiry so the owner's page can distinguish a
+return from a new pet upload. Only the owner receives this distinction.
+No new profile or activity log is created.
 
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming
 **Use layout** publishes only the chosen decor at the owner's door. Its slot

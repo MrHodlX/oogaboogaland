@@ -323,9 +323,9 @@
       const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
       const row = status.characters.find(r => r.handle === next.handle);
       if (ticket !== check || row?.digest !== next.digest || row.worn || row.pets || BL.net.ownCharacter() !== next) return;
-      // A return to Repository can change the mesh without publishing a
-      // newer file. Require the same evidence as a missed notice.
-      return status.bodies ? observePet(BL.equipment.state, row) : follow();
+      // Only Studio marks a return. A live publication of a new pet
+      // still takes precedence, even on the owner's very first upload.
+      if (!row.returned) return follow();
     } catch { /* Unknown authority. Keep the account choice. */ }
   };
 
@@ -496,8 +496,8 @@
   // actually saw with this exact choice. A first visit or a different save only establishes a baseline.
   const PET_KEY = "ooga-pet-publication";
   let observed, check = 0, connected = false;
-  const observePet = async ({ record, busy }, publication) => {
-    if (busy || !publication && observed === record) return;
+  const observePet = async ({ record, busy }) => {
+    if (busy || observed === record) return;
     observed = record;
     const ticket = ++check, owner = BL.net.ownCharacter();
     const follow = owner && BL.equipment.onPetPublication(owner);
@@ -507,15 +507,11 @@
       const choice = await sha256(JSON.stringify([BL.net.state.me.id, owner.handle, record.revision, record.wardrobe.pet]));
       // The public list can still be cached from before the save. Only the owner's uncached status
       // establishes order. A newer room notice or equipment change cancels this read.
-      let row = publication;
-      if (!row) {
-        const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
-        if (!Array.isArray(status.characters)) return;
-        row = status.characters.find((r) => r.handle === owner.handle);
-      }
-      if (ticket !== check || !row || row.worn || row.pets || !DIGEST.test(row.digest) ||
-          !Number.isSafeInteger(row.publishedAt) || row.publishedAt <= 0) return;
-      if (!publication) await want(owner.handle, row.digest);
+      const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
+      if (ticket !== check || !Array.isArray(status.characters)) return;
+      const row = status.characters.find((r) => r.handle === owner.handle);
+      if (!row || row.worn || row.pets || !DIGEST.test(row.digest) || !Number.isSafeInteger(row.publishedAt) || row.publishedAt <= 0) return;
+      await want(owner.handle, row.digest);
       const current = BL.net.ownCharacter();
       if (ticket !== check || current?.digest !== row.digest || !current.baked) return;
       // A mesh can be shared by many nodes. Hash its bytes only once, preserving the order of references.

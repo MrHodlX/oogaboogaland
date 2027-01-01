@@ -2415,18 +2415,18 @@
     if (Number.isInteger(gloss) && gloss > 0 && gloss <= limit) headOpen.glossFaces = headClosed.glossFaces = gloss;
     if (Number.isInteger(glass) && glass > 0 && glass <= limit) headOpen.glassFaces = headClosed.glassFaces = glass;
   };
-  const templateFor = (traits) => {
+  const templateFor = (traits, detached = false) => {
     const key = traits.name + (traits.stoneIdentity ? "\0sculpt" : "") + (traits.equipmentBare ? "\0bare-head" : "") + (traits.wardrobeKey ? "\0" + traits.wardrobeKey : "");
     // A baked character is restored, never built: its one template stands for every build of it and its bare heads come
     // with it. Only a worn wardrobe of one made from this page's own code of it (`reproducible`) is built, from that code.
     if (traits.baked && !(traits.wardrobeKey && BL.characterBaked.reproducible(traits))) {
       const name = traits.name + "\0baked";
-      let baked = cavemen.get(name);
+      let baked = !detached && cavemen.get(name);
       if (!baked) {
         try {
           baked = BL.characterBaked.restore(traits.baked, { ...traits, wardrobeKey: undefined, equipmentBare: undefined });
         } catch (error) {
-          if (!BL.characterLive?.failBuild(traits)) throw error;
+          if (detached || !BL.characterLive?.failBuild(traits)) throw error;
           return templateFor((BL.contributors || BL.characters).traitsFor(traits.name));
         }
         // Older files embed the shared prop. Refresh just the default once per template, leaving
@@ -2439,14 +2439,18 @@
         const look = traits.baked.character.look;
         headFinish(baked, look);
         if (baked.bare) headFinish(baked.bare, look);
-        cavemen.set(name, baked);
+        if (!detached) cavemen.set(name, baked);
       }
       return baked;
     }
-    let found = cavemen.get(key);
+    let found = !detached && cavemen.get(key);
     if (!found) {
       found = buildCaveman(traits);
       headFinish(found, traits);
+      if (detached) {
+        found.detached = true;
+        return found;
+      }
       cavemen.set(key, found);
     }
     if (traits.wardrobeKey) {
@@ -2510,7 +2514,7 @@
       bareHead() {
         if (this.template.baked) return this.template.bare || { headOpen: this.template.headOpen, headClosed: this.template.headClosed, portraitHead: this.template.portraitHead };
         const worn = this.template.traits, key = traits.name + (worn.stoneIdentity ? "\0sculpt" : "") + (worn.wardrobeKey ? "\0" + worn.wardrobeKey : "");
-        let bare = bareHeads.get(key);
+        let bare = !this.template.detached && bareHeads.get(key);
         if (!bare) {
           // A fresh draw of the character's own hashes: the worn template's build has already spent its `rand`. The
           // roster's, or the cast's where a page has no roster.
@@ -2521,7 +2525,7 @@
           const draw = worn.wardrobeKey || fresh.baked !== worn.baked ? worn : fresh;
           const body = buildCaveman({ ...draw, stoneIdentity: worn.stoneIdentity, rand: fresh.rand, equipmentBare: true });
           bare = { headOpen: body.headOpen, headClosed: body.headClosed, portraitHead: body.portraitHead };
-          bareHeads.set(key, bare);
+          if (!this.template.detached) bareHeads.set(key, bare);
         }
         return bare;
       } };

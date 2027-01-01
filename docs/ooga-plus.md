@@ -474,6 +474,10 @@ It creates no account, cast member, NPC, profile or progression record.
   linked file. Respect publishing pauses and daily limits at commit. All
   uncached cast lists use the existing read limiter. On reconnect, observe
   pet changes only on a new repository publication, never on a saved switch.
+  The owner's private status marks a Studio return in the existing history
+  window. A live upload of a changed pet still restores Original even on
+  first publication. A fitting with a weapon builds its own wardrobe and
+  bare head without reading or changing the installed Ooga's cached copies.
   While a publication replaces a dressed model, remove the hat using the
   head still on screen. The incoming file's hook names are data only.
 * The linked body counts once. Free has one choice and Ooga+ or Team has
@@ -488,7 +492,10 @@ separate. A selected bake and its predecessor must each fit the existing
 1,900,000-byte compressed snapshot budget. Keep the current publication
 when checking a model fails. Verify the profile, gear, companion, visitor
 refresh, reports, withdrawal and reconnect on staging before activation.
-Switch owners back to the linked version before disabling the pilot.
+Refresh older tabs before activation. Confirm all owners can return to
+their linked version before any publishing pause or rollback. Allow time
+for daily limits to reset and verify that `ooga_body_worn` is empty
+before disabling the pilot.
 Leave the additive schema and compatible publication history in place.
 
 ## Transition and checks

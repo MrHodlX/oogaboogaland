@@ -6,7 +6,7 @@ import { designConfig, readCopy } from "./ooga-design-storage.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
 import { designSources, validModel } from "./ooga-design-sources.js";
 import { bodyPilot } from "./appearance-revisions.js";
-import { announce, canWear } from "./character-repos.js";
+import { announce, canWear, wearProblem } from "./character-repos.js";
 import { bodyChoices, bodyWrites, tryBody } from "./ooga-plus-bodies.js";
 
 const PART = 256 * 1024;
@@ -123,7 +123,11 @@ const library = async (env, found, op, config) => {
     const writes = await bodyWrites(state, target);
     if (!writes) return changed();
     const reply = await save(db, args, stamp, op.action, op, null, null, writes);
-    if (reply.ok) await announce(env, [{ handle: state.row.handle, digest: target.digest }]);
+    if (!reply.ok) {
+      const error = await wearProblem(env, owner);
+      return error ? json({ error }, 409) : reply;
+    }
+    await announce(env, [{ handle: state.row.handle, digest: target.digest }]);
     return reply;
   }
   const matches = (row, choice) => row.repo_id === repository && row.source === choice.source && row.kind === choice.kind;

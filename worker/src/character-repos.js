@@ -269,8 +269,14 @@ const allowedNow = id => `NOT EXISTS (SELECT 1 FROM character_blocks WHERE playe
   AND NOT EXISTS (SELECT 1 FROM island_pauses WHERE name = 'publishing')`;
 const belowDailyLimit = `(r.publish_day <> unixepoch() / 86400 OR r.publish_count < ${PUBLISH_PER_DAY})`;
 // Check at the write, so a pause or another publication during fitting wins.
+const dailyBudget = `${belowDailyLimit} AND (r.check_day <> unixepoch() / 86400 OR r.check_count < ${CHECKS_PER_DAY})`;
 export const canWear = `${allowedNow("?1")} AND EXISTS (SELECT 1 FROM character_repos r
-  WHERE r.player_id = ?1 AND ${belowDailyLimit} AND (r.check_day <> unixepoch() / 86400 OR r.check_count < ${CHECKS_PER_DAY}))`;
+  WHERE r.player_id = ?1 AND ${dailyBudget})`;
+export const wearProblem = async (env, id) => {
+  if (await paused(env, "publishing")) return "paused";
+  if (await env.DB.prepare(`SELECT 1 FROM character_repos r WHERE r.player_id = ? AND NOT (${dailyBudget})`).bind(id).first())
+    return "daily limit";
+};
 const heldBack = async (env, playerId) => {
   if (await publishingBlocked(env, playerId)) return BLOCKED;
   if (await paused(env, "publishing")) return "Publishing is paused on the island for now; your newest is read once it resumes";
@@ -923,13 +929,15 @@ export const syncOnVisit = async (env, player) => {
 const status = async (env, playerId) => {
   const link = await env.DB.prepare("SELECT repo_id, repo, head, checked_at, error, outfits FROM character_repos WHERE player_id = ?").bind(playerId).first();
   const bodies = bodyPilot(env);
-  const worn = bodies ? ", (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn" : "";
+  const worn = bodies ? `, (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn,
+    EXISTS(SELECT 1 FROM appearance_previous h WHERE h.kind = 'character' AND h.subject = c.handle
+      AND h.player_id = c.player_id AND h.switched = 1 AND h.expires > unixepoch()) AS switched` : "";
   const { results } = await env.DB.prepare(`SELECT handle, digest, commit_sha, published_at, pets${worn}
     FROM character_published c WHERE player_id = ? ORDER BY handle`).bind(playerId).all();
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
     ...(bodies ? { bodies: true } : null),
     characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
-      ...(r.worn ? { worn: r.worn } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
+      ...(r.worn ? { worn: r.worn } : r.switched ? { returned: true } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
     outfits: link?.outfits && results.length ? JSON.parse(link.outfits) : null, outfitLimit: OUTFITS_MAX,
     save: { available: appConfigured(env), install: installUrl(env) } };
 };

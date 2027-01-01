@@ -249,7 +249,7 @@ const studio = async t => {
   delete model.character.display;
   const publish = async data => {
     const text = JSON.stringify(data), digest = await sha256Hex(text);
-    sql.prepare("UPDATE character_published SET digest = ?, body = ?, data = ?").run(digest, data.body, gzipSync(text));
+    sql.prepare("UPDATE character_published SET digest = ?, body = ?, data = ? WHERE player_id = ?").run(digest, data.body, gzipSync(text), owner);
     return digest;
   };
   const old = await publish(model);
@@ -279,7 +279,8 @@ const studio = async t => {
 };
 
 test("playthrough: Studio fits privately, publishes one selected body to visitors and restores the source after expiry", async t => {
-  const { DB, sql, env, call, copy, old, current, op, visible, visitor } = await studio(t);
+  const { DB, sql, env, call, copy, old, current, op, visible, visitor, request, model, publish } = await studio(t);
+  const status = async () => (await (await request(null, owner, {}, "/api/characters/repo")).json()).characters[0];
   const cache = globalThis.caches;
   globalThis.caches = { default: { match: async () => null, put: async () => {}, delete: async () => true } };
   t.after(() => { globalThis.caches = cache; });
@@ -315,6 +316,7 @@ test("playthrough: Studio fits privately, publishes one selected body to visitor
   assert.equal(full.characters.length, crowd.length);
   assert.deepEqual(full.characters.filter(row => row.handle === login).map(row => row.digest), [old]);
   const again = await call();
+  assert.equal((await status()).worn, old);
   assert.equal(again.bodies.list.find(row => row.active).id, copy.id);
   assert.equal(again.bodies.source, list.bodies.source);
   assert.equal(sql.prepare("SELECT digest FROM character_published WHERE player_id = ?").get(owner).digest, current);
@@ -323,14 +325,19 @@ test("playthrough: Studio fits privately, publishes one selected body to visitor
   assert.equal(prior.digest, current);
   sql.prepare("INSERT INTO appearance_quarantine VALUES (?, ?, 'character', ?, ?, 1)").run(shown.revision, owner, login, prior.revision);
   await visible(current);
+  assert.equal((await call()).bodies.list.find(row => row.active).available, false);
   assert.equal((await visitor("/json/" + old)).status, 404);
   sql.exec("DELETE FROM appearance_quarantine");
   await visible(old);
   env.DESIGN_LIBRARY.team = async () => false;
   await call(await op(null));
   await visible(current);
+  assert.equal((await status()).returned, true);
   await call(await op(), 409);
   assert.equal((await visitor("/json/" + old)).status, 404);
+  model.character.look.skin = "#774422";
+  await publish(model);
+  assert.equal((await status()).returned, undefined);
 });
 
 test("rule: uncached cast reads spend a request and only committed Studio switches spend a publication", async t => {
@@ -348,7 +355,7 @@ test("rule: uncached cast reads spend a request and only committed Studio switch
     sql.exec("INSERT OR IGNORE INTO island_pauses VALUES ('publishing',1,1)");
     return true;
   };
-  await call(wear, 409);
+  assert.equal((await call(wear, 409)).error, "paused");
   await call(preview);
   assert.equal(count(), 0);
   await visible(current);
@@ -360,7 +367,7 @@ test("rule: uncached cast reads spend a request and only committed Studio switch
   assert.equal(count(), 20);
   const back = await op(null);
   await call({ ...back, action: "tryBody" });
-  await call(back, 409);
+  assert.equal((await call(back, 409)).error, "daily limit");
   await visible(old);
   assert.equal(count(), 20);
   sql.exec("UPDATE character_repos SET publish_day = publish_day - 1");

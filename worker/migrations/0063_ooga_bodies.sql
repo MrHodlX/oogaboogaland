@@ -1,6 +1,9 @@
 -- Only a checked, explicitly equipped model is public. Keep the repository
 -- publication intact for Studio, sync, file cleanup and switching back.
 ALTER TABLE ooga_designs ADD COLUMN label TEXT CHECK(length(label) BETWEEN 1 AND 32);
+-- Only Studio writes this bit. The next real publication replaces the
+-- history row with the default, even if both arrive in the same second.
+ALTER TABLE appearance_previous ADD COLUMN switched INTEGER NOT NULL DEFAULT 0 CHECK(switched IN (0,1));
 CREATE TABLE ooga_body_worn (
   player_id INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
   handle TEXT NOT NULL UNIQUE COLLATE NOCASE REFERENCES character_published(handle) ON DELETE CASCADE,

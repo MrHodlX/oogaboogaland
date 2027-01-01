@@ -628,6 +628,7 @@
       const request = async data => {
         const reply = await fetch("/api/me/designs", { headers, cache: "no-store", signal,
           ...(data ? { method: "POST", body: JSON.stringify(data) } : null) });
+        if (wearing && data && reply.status === 409) throw new Error((await reply.json()).error);
         if (!reply.ok) throw new Error();
         return reply.json();
       };
@@ -663,7 +664,7 @@
             const traits = BL.characterLive.fittingTraits(state.name, data, result.digest);
             const clone = BL.models.caveman(traits, template);
             const look = BL.characterWardrobe.compose(clone, gear, pet);
-            return BL.characterWardrobe.apply(clone, look) && BL.characterEquipment.apply(clone, selection, size, true) && clone;
+            return BL.characterWardrobe.apply(clone, look, traits) && BL.characterEquipment.apply(clone, selection, size, true) && clone;
           });
           if (!ok) throw new Error();
           fitted = result.digest;
@@ -681,7 +682,7 @@
           pick.replaceChildren();
           for (const item of menu?.list || []) {
             const option = element("option", null, (item.id ? "" : "Repository · ") + item.label +
-              (item.active ? " · Wearing" : !item.available ? " · Unavailable" : ""));
+              (!item.available ? " · Unavailable" : item.active ? " · Wearing" : ""));
             option.selected = item.active;
             pick.append(option);
           }
@@ -692,11 +693,13 @@
             action === "import" ? "Saved to your private library." : action === "delete" ? "Private copy removed." :
             "Choose an Ooga to preview it. Your repository file stays unchanged.";
         }
-      } catch {
+      } catch (error) {
         if (valid()) {
           stage.hidden = true;
           fitted = null;
-          note.textContent = trying ? "Couldn’t fit this Ooga with your equipment and pet. Refresh or change your look." :
+          note.textContent = error.message === "paused" ? "Publishing is paused. You can still preview your Oogas." :
+            error.message === "daily limit" ? "Daily publishing limit reached. Try again after midnight UTC." :
+            trying ? "Couldn’t fit this Ooga with your equipment and pet. Refresh or change your look." :
             action === "import" ? "Check the name, available space and repository version, then refresh." :
             "Couldn’t confirm this choice. Refresh your Oogas.";
         }

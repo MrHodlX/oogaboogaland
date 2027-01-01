@@ -77773,6 +77773,19 @@ const equipmentAppChecks = async () => {
     })()`);
     record("equipment wardrobe: what a character hung on its own club stays off a borrowed weapon, outfit builds are kept to the most recent 32, and a pet keeps its size at any height and takes the Pet slot's alone",
       Object.values(borrowed).every(Boolean), JSON.stringify(borrowed));
+    const fitted = await b.evaluate(`(async () => {
+      const W = BL.characterWardrobe, M = BL.models, handle = "reardencode", gear = { weapon: ${JSON.stringify(look.weapon)} };
+      const live = M.caveman(BL.contributors.traitsFor(handle)), data = W.bake(live, {});
+      if (!W.apply(live, gear)) return false;
+      const before = live.template, bare = live.bareHead();
+      const traits = BL.characterLive.fittingTraits(handle, data, await BL.characterBaked.sha256(JSON.stringify(data)));
+      const clone = M.caveman(traits, BL.characterBaked.restore(data, traits));
+      if (!W.apply(clone, W.compose(clone, gear), traits)) return false;
+      return clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
+        W.wearing(clone) === W.wearing(live) && W.apply(live, null) && W.apply(live, gear) &&
+        live.template === before && live.bareHead() === bare;
+    })()`);
+    record("equipment wardrobe: a saved weapon fits the candidate without replacing the installed body or bare head", fitted);
     await choose("original", "shirt"); await choose("original", "weapon"); await choose("original", "shoes");
     const clearRevision = saved.revision;
     await b.evaluate("document.getElementById('studio-hat-save').click()");
@@ -78309,7 +78322,12 @@ const equipmentAppChecks = async () => {
           let notify;
           const seen = window.bodySwitch = { linked: 0, reads: 0, worn, source: row.digest };
           BL.net.subscribeCharacters = fn => { notify = fn; return () => {}; };
-          seen.back = () => { delete row.worn; notify([{ handle, digest: row.digest }]); };
+          seen.back = (upload = false) => {
+            delete row.worn;
+            if (upload) row.publishedAt++;
+            else row.returned = true;
+            notify([{ handle, digest: row.digest }]);
+          };
           window.fetch = async (u, o) => {
             if (u === "/api/characters/repo") { seen.reads++; return Response.json({ bodies: true, characters: [row] }); }
             if (u.startsWith("/api/characters/published?")) return Response.json({ characters: [{ handle, digest: row.worn || row.digest }] });
@@ -78356,6 +78374,13 @@ const equipmentAppChecks = async () => {
       priorPet.species === "bearded-dragon" && isDeepStrictEqual(remaining, look) && isDeepStrictEqual(saved, expected)
       && isDeepStrictEqual(writes.slice(beforeOffline), [{ revision: expected.revision - 1, wardrobe: remaining }])
       && !b.logs.length, JSON.stringify({ saved, expected, writes: writes.slice(beforeOffline), logs: b.logs }));
+    saved = { ...saved, revision: saved.revision + 1, wardrobe: { ...remaining, pet: priorPet } };
+    await offline(5, false, true);
+    await wait("bodySwitch.reads && BL.net.ownCharacter().digest === bodySwitch.worn", "Rejoining did not load the saved version");
+    await b.evaluate("localStorage.removeItem('ooga-pet-publication');bodySwitch.back(true)");
+    await wait("!BL.equipment.state.busy && !BL.equipment.state.record.wardrobe?.pet", "A live publication needed browser history");
+    record("shared pets: a live publication from a worn body restores Original without a browser baseline",
+      isDeepStrictEqual(saved.wardrobe, remaining) && !b.logs.length);
     await visitOwner(true);
     writeFileSync(join(shots, "acceptance.json"), JSON.stringify({ fixture: true, network, versions: [item.current, second, third], screenshots: ["studio.png", "apple-hat.png", "apple-helmet-minimum.png", "hat-variants-phone.png", "published-desktop.png", "published-phone.png"] }, null, 2) + "\n");
   } finally {
