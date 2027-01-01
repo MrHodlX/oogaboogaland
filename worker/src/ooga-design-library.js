@@ -1,0 +1,175 @@
+// One account's private copies. Only the Worker chooses source bytes and limits.
+// A primary is a preference. No visitor, publication or equip path reads it.
+import { allowed, fromSite, getSessionFromRequest, json, readBody } from "./http.js";
+import { randomToken, sha256Hex } from "./crypto.js";
+import { createOogaPlusAccess } from "./ooga-plus-access.js";
+import { designSources, validModel } from "./ooga-design-sources.js";
+
+const PART = 256 * 1024, MAX_BYTES = 16 * 1024 * 1024;
+const changed = () => json({ error: "refresh library" }, 409);
+const unavailable = () => json({ error: "unavailable" }, 503);
+const invalid = () => json({ error: "invalid choice" }, 400);
+
+// Bind source reads to the same session, manifest, room and moderation decisions
+// at commit. A relink, edit, ban or sign-out during validation loses the race.
+const snapshot = `SELECT json_array(p.login, o.token, r.repo_id, r.head, r.sync_id, r.outfits,
+    m.room_key, m.repo_id, m.layout, l.version, d.stamp, a.version,
+    EXISTS(SELECT 1 FROM main_room_holds WHERE room_key = m.room_key),
+    (SELECT json_group_array(json_array(handle, digest, movements, pets))
+      FROM character_published WHERE player_id = p.id)) AS stamp
+  FROM players p JOIN sessions s ON s.player_id = p.id
+  LEFT JOIN appearance_owners o ON o.player_id = p.id
+  LEFT JOIN character_repos r ON r.player_id = p.id
+  LEFT JOIN main_room_claims m ON m.player_id = p.id
+  LEFT JOIN bedroom_layouts l ON l.player_id = p.id
+  LEFT JOIN ooga_libraries a ON a.player_id = p.id
+  JOIN appearance_decisions d ON d.id = 1
+  WHERE p.id = ?1 AND p.login = ?2 AND p.banned_at IS NULL
+    AND s.token_hash = ?3 AND s.expires_at > unixepoch()
+    AND NOT EXISTS (SELECT 1 FROM character_blocks WHERE player_id = p.id)`;
+
+// All statements run in one D1 batch. The fresh version is also the receipt
+// for every dependent write, including each part and removal of an old copy.
+const save = async (db, args, stamp, action, item, replace, bytes) => {
+  const id = args[0], version = randomToken();
+  const batch = [db.prepare(`INSERT INTO ooga_libraries(player_id, version)
+    SELECT ?1, ?5 WHERE (${snapshot}) = ?4
+    ON CONFLICT(player_id) DO UPDATE SET version = excluded.version`).bind(...args, stamp, version)];
+  const won = "EXISTS (SELECT 1 FROM ooga_libraries WHERE player_id = ?1 AND version = ?2)";
+  const remove = action === "delete" ? item : replace;
+  if (remove) batch.push(db.prepare(`DELETE FROM ooga_designs WHERE player_id = ?1 AND id = ?3 AND ${won}`)
+    .bind(id, version, remove.id));
+  if (action === "import") {
+    batch.push(db.prepare(`INSERT INTO ooga_designs(player_id, id, kind, repo_id, source, name, revision, digest, bytes, chosen)
+      SELECT ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 WHERE ${won}`)
+      .bind(id, version, item.id, item.kind, item.repo, item.source, item.name, item.revision, item.digest,
+        bytes.length, replace?.chosen || 0));
+    for (let offset = 0; offset < bytes.length; offset += PART) {
+      batch.push(db.prepare(`INSERT INTO ooga_design_parts(player_id, design, part, data)
+        SELECT ?1, ?3, ?4, ?5 WHERE ${won}`).bind(id, version, item.id, offset / PART, bytes.slice(offset, offset + PART)));
+    }
+  } else if (action === "select") {
+    batch.push(db.prepare(`UPDATE ooga_designs SET chosen = 0 WHERE player_id = ?1 AND kind = ?3 AND chosen = 1 AND ${won}`)
+      .bind(id, version, item.kind));
+    batch.push(db.prepare(`UPDATE ooga_designs SET chosen = 1 WHERE player_id = ?1 AND id = ?3 AND ${won}`)
+      .bind(id, version, item.id));
+  }
+  const [commit] = await db.batch(batch);
+  return commit.meta.changes === 1 ? json({ version, id: item.id }) : changed();
+};
+
+const readCopy = async (db, owner, item) => {
+  const { results } = await db.prepare(`SELECT part, data FROM ooga_design_parts
+    WHERE player_id = ? AND design = ? ORDER BY part`).bind(owner, item.id).all();
+  const bytes = new Uint8Array(item.bytes);
+  let offset = 0;
+  for (const [i, row] of results.entries()) {
+    const part = new Uint8Array(row.data);
+    if (i !== row.part || part.length > bytes.length - offset) return null;
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  if (offset !== bytes.length) return null;
+  const text = new TextDecoder().decode(bytes);
+  return await sha256Hex(text) === item.digest ? text : null;
+};
+
+const command = async request => {
+  const raw = await readBody(request, 1024);
+  if (raw === null) return json({ error: "too large" }, 413);
+  let data;
+  try { data = JSON.parse(raw); } catch { return invalid(); }
+  const token = value => typeof value === "string" && /^[a-zA-Z0-9_-]{43}$/.test(value);
+  if (!data || data.version !== null && !token(data.version)) return invalid();
+  if (data.action === "import") {
+    if (typeof data.source !== "string" || !/^[a-f0-9]{64}$/.test(data.source) ||
+        (Object.hasOwn(data, "replace") && !token(data.replace)) ||
+        Object.keys(data).length !== (data.replace ? 4 : 3)) return invalid();
+  } else if (!["select", "preview", "export", "delete"].includes(data.action) ||
+      !token(data.id) || Object.keys(data).length !== 3) return invalid();
+  return data;
+};
+
+const library = async (env, found, op, config) => {
+  const db = env.DB, owner = found.player.id;
+  const args = [owner, found.player.login, found.session.token_hash];
+  const current = () => db.prepare(snapshot).bind(...args).first("stamp");
+  const stamp = await current();
+  if (!stamp) return json({ error: "forbidden" }, 403);
+  const version = await db.prepare("SELECT version FROM ooga_libraries WHERE player_id = ?").bind(owner).first("version");
+  if (op && op.version !== version) return changed();
+  const { results: items } = await db.prepare(`SELECT id, kind, repo_id, source, name, revision, digest, bytes, chosen,
+      EXISTS (SELECT 1 FROM appearance_quarantine q WHERE q.revision = c.revision) AS blocked
+    FROM ooga_designs c WHERE player_id = ? ORDER BY kind, id`).bind(owner).all();
+  const item = op && items.find(row => row.id === op.id);
+  if (op && op.action !== "import" && !item) return json({ error: "not found" }, 404);
+  if (op?.action === "delete") return save(db, args, stamp, op.action, item);
+
+  // A withdrawn source cannot be previewed or selected. The original
+  // account can still download its own unblocked copy or remove it.
+  if (op?.action === "export") {
+    if (item.blocked) return changed();
+    const text = await readCopy(db, owner, item);
+    if (!text) return unavailable();
+    if (await current() !== stamp) return changed();
+    return new Response(text, { headers: { "content-disposition": 'attachment; filename="design.json"',
+      "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  }
+  const { sources, repository } = await designSources(env, found);
+  const matches = (row, choice) => row.repo_id === repository && row.source === choice.source && row.kind === choice.kind;
+  const model = row => row.kind === "oogas" || row.kind === "pets";
+  const available = row => !row.blocked && sources.some(choice => matches(row, choice) &&
+    (row.digest === choice.digest || model(row) && row.name === choice.name));
+  if (!op) {
+    if (await current() !== stamp) return changed();
+    return json({ version, sources: sources.map(({ key, name, kind }) => ({ key, name, kind })),
+      items: items.map(row => ({ id: row.id, kind: row.kind, name: row.name, bytes: row.bytes,
+        primary: !!row.chosen, available: available(row), exportable: !row.blocked })) });
+  }
+  const importing = op.action === "import";
+  const choice = importing ? sources.find(row => row.key === op.source) : item;
+  if (!choice || item && !available(item)) return changed();
+  const text = importing ? choice.text : await readCopy(db, owner, item);
+  if (!text) return unavailable();
+  if (model(choice) && !validModel(env, found.player, choice, text)) return changed();
+  if (op.action === "preview") {
+    if (await current() !== stamp) return changed();
+    return json(JSON.parse(text));
+  }
+
+  const { kind } = choice, action = "library." + kind;
+  const access = createOogaPlusAccess({ version: 1, enabled: [action], team: config.team });
+  const decision = await access(env, owner, action, { ownerId: owner, eligible: true });
+  if (decision.state !== "allow") return decision.state === "retry" ? unavailable() : changed();
+  const replace = op.replace && items.find(row => row.id === op.replace && row.kind === kind);
+  if (op.replace && !replace) return changed();
+  const count = items.filter(row => row.kind === kind && row !== replace).length;
+  if (!importing) {
+    if (count > decision.limit && !item.chosen) return json({ error: "limit" }, 409);
+    return save(db, args, stamp, op.action, item);
+  }
+  if (items.some(row => matches(row, choice) && row.digest === choice.digest)) return changed();
+  const bytes = new TextEncoder().encode(text);
+  const total = items.reduce((sum, row) => sum + (row === replace ? 0 : row.bytes), 0);
+  if (count >= decision.limit || total + bytes.length > config.bytes) return json({ error: "limit" }, 409);
+  return save(db, args, stamp, op.action, { ...choice, id: randomToken(), repo: repository }, replace, bytes);
+};
+
+export const handleDesigns = async (request, env, url) => {
+  const config = env.DESIGN_LIBRARY;
+  if (env.OOGA_PLUS_LIBRARY !== "1" || env.CHARACTER_REPOS !== "1" || !env.DB || config?.version !== 1 ||
+      !Number.isSafeInteger(config.bytes) || config.bytes < 1 || config.bytes > MAX_BYTES)
+    return json({ error: "not found" }, 404);
+  if (request.method !== "GET" && request.method !== "POST")
+    return json({ error: "method not allowed" }, 405, { allow: "GET, POST" });
+  if (url.search || !fromSite(request, env.SITE_ORIGIN)) return json({ error: "forbidden" }, 403);
+  try {
+    const found = await getSessionFromRequest(request, env, true);
+    if (!found) return json({ error: "unauthenticated" }, 401);
+    if (request.headers.get("x-obl-player") !== String(found.player.id)) return json({ error: "account changed" }, 409);
+    if (!await allowed(env.CHARACTER_READ_LIMITER, "library:" + found.player.id)) return json({ error: "rate limited" }, 429);
+    const op = request.method === "POST" ? await command(request) : null;
+    if (op instanceof Response) return op;
+    return await library(env, found, op, config);
+  } catch { return unavailable(); }
+};

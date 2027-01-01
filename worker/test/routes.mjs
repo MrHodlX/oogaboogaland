@@ -10,7 +10,7 @@ import * as worldHomes from "../src/world-homes.js";
 import * as revisions from "../src/appearance-revisions.js";
 import { landPilot, visitConsent } from "../src/land/visits.js";
 import * as mainRoom from "../src/main-room.js";
-import { bedroomHost, access as bedroomsEnabled } from "../src/bedroom-features.js";
+import { bedroomHost, access as bedroomsEnabled, personalArt } from "../src/bedroom-features.js";
 import * as bedroomLayouts from "../src/bedroom-layouts.js";
 import { mediaDesk, pilot } from "../src/bedroom-laptop.js";
 import { screenHosting, screenStudy } from "../src/ooga-plus-screen.js";
@@ -68,14 +68,16 @@ anthropic = class { constructor() { throw new Error("Unexpected Claude call"); }
     "clientIp", "allowed", "sessionToken", "getSessionFromRequest", "getSessionForRemoval", "readBody", "retiredCharacterAsset", "serviceSession", "asPlayer", "asWatcher"]);
   Object.assign(http, socketRoutes, worldHomes);
   const app = load("character-app", {}, ["appConfigured", "appJwt", "appRead", "branchOf", "installUrl", "readFile", "repositoryToken", "writeFile"]);
-  const repos = load("character-repos", { ...revisions, ...http, ...app, excludedContributor, ...manifest, ...outfits, ...mainRoom, ...bedroomLayouts, mediaDesk, pilot,
+  const repos = load("character-repos", { ...revisions, ...http, ...app, excludedContributor, ...manifest, ...outfits, ...mainRoom, ...bedroomLayouts, personalArt, mediaDesk, pilot,
     screenHosting, screenStudy, ...joining, CAST_ROWS: cast }, ["handleCharacterRepos", "characterReposEnabled", "syncOnVisit", "dropRenamed", "dropFiles", "dropUnnamed", "publishedDigests", "forgetFiles", "invalidateFiles", "announce", "withdrawAll", "withdrawalStatements", "previewRepositoryCharacter"]);
   const auth = load("auth", { ...cookies, ...crypto, ...db, ...http, ...joining, ...repos, revokeChats, fetch: fetcher }, ["handleAuth"]);
   const moderation = load("character-moderation", { ...revisions, ...mainRoom, ...http, ...db, ...repos, ...joining, teamMember, revokeChats, CAST_ROWS: cast }, ["canBan", "handleCharacterModeration", "pruneCharacterReports"]);
   const summaries = load("game-summaries", { ...http, GAME_KINDS, gameName, floorRoom, stubOf: gameObject }, ["handleGameSummaries", "createGameSummaries", "forgetGameAccounts", "keptSeat", "SUMMARY_MAX_AGE"]);
   const reviewNotices = load("review-notices", http, ["handleGithubWebhook", "handleReviews", "createWebhookHandler", "createReviewsHandler", "pruneReviewNotices", "storeNotice", "noticeFrom", "mergedFrom", "signedBy", "RETAIN", "CAP", "MERGED_BASE", "retainNoticeStatements", "bedroomNotice", "pushNoticeToRoom"]);
   const bedrooms = load("bedroom-access", { bedroomHost, bedroomsEnabled, ...socketRoutes, ...mainRoom, ...bedroomLayouts, ...http, ...reviewNotices }, ["handleBedroom", "bedroomAccess", "bedroomOf", "knockRoom"]);
-  const api = load("api", { bedroomsEnabled, refreshBedroomAccess: mainRoom.refreshBedroomAccess, ...bedrooms, ...cookies, ...db, ...http, ...equipmentModel, ...repos, ...joining, canBan: moderation.canBan, teamMember, ...oogaPlus, announceRename, turnConfigured, GAME_KINDS, revokeChats, ...summaries }, ["handleApi"]);
+  // Only the library fixtures need the real generated cast for source checks.
+  const handleDesigns = async (...args) => (await import("../src/ooga-design-library.js")).handleDesigns(...args);
+  const api = load("api", { handleDesigns, bedroomsEnabled, refreshBedroomAccess: mainRoom.refreshBedroomAccess, ...bedrooms, ...cookies, ...db, ...http, ...equipmentModel, ...repos, ...joining, canBan: moderation.canBan, teamMember, ...oogaPlus, announceRename, turnConfigured, GAME_KINDS, revokeChats, ...summaries }, ["handleApi"]);
   const equipment = load("equipment", { ...http, ...crypto, ...equipmentModel, equipmentHatArchive, equipmentHats, equipmentWardrobe }, ["handleEquipment", "handleEquipmentCatalog", "handleEquipmentHat", "handleWardrobeCatalog", "createEquipmentHandler"]);
   const donations = load("donations", http, ["handleDonations"]);
   const tess = load("tess", { ...http, Anthropic: anthropic, FACTS: facts, RULES }, ["handleTess", "pruneTess", "ask", "RESERVE"]);
