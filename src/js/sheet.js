@@ -168,8 +168,8 @@
     // On a phone the drawer owns the selected panel. Desktop windows keep their saved positions.
     const apart = () => !phone.matches;
     const ownerOf = (name) => windows.find((w) => (w === main || apart()) && w.tab === name && (w.open || w.rect || w.kept));
-    // Compare the clipped window bodies, whose size is independent of their scrolling contents. On equal
-    // bottoms the frontmost window wins, so the controls stay reachable even in a stack of identical windows.
+    // Ooga Chat gets the footer whenever visible. Otherwise compare the people lists' clipped bottom edges,
+    // independent of their scrolling contents. The frontmost list wins a tie.
     const footer = document.getElementById("account");
     const hosts = panels.filter((p) => ["players", "roster", "cloud"].includes(p.dataset.panel));
     const placeFooter = () => {
@@ -183,6 +183,7 @@
         if (!apart()) { best = panel; break; }
         const r = w.body.getBoundingClientRect(), edge = Math.min(r.bottom, b.y + b.height);
         if (edge <= Math.max(r.top, b.y) || r.right <= b.x || r.left >= b.x + b.width || !r.width) continue;
+        if (w.tab === "cloud") { best = panel; break; }
         const z = windows.indexOf(w);
         if (edge > bottom || edge === bottom && z > layer) { best = panel; bottom = edge; layer = z; }
       }

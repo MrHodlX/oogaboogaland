@@ -206,7 +206,7 @@ li[aria-current] .poker-music-n .poker-music-eq { display: inline-flex; }
 #poker button[aria-pressed="true"] { color: var(--ui-on-text); background: var(--ui-on-face); border-color: var(--ui-on); box-shadow: var(--ui-on-ring); }
 #poker button[aria-pressed="true"] { position: relative; }
 #poker button[aria-pressed="true"]::before { content: ""; position: absolute; top: -4px; left: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--ui-on); box-shadow: 0 0 0 2px #0f1211; }
-#poker button:focus-visible, #poker input:focus-visible, #poker summary:focus-visible, #poker select:focus-visible { outline: 3px solid var(--pk-bright); outline-offset: 3px; }
+#poker button:focus-visible, #poker input:focus-visible, #poker summary:focus-visible { outline: 3px solid var(--pk-bright); outline-offset: 3px; }
 #poker button:disabled { cursor: default; opacity: 0.45; }
 /* Seated in 3D (#959, poker-seated.js): the game's HUD pinned to the screen's corners, off the board, the pot, the dealer,
    the visitor's own cards and chips and the faces round the table. Top left the table's facts, top right the view
@@ -952,8 +952,15 @@ body[data-active-scene="poker"] #held-seat { display: none; }
    no room. Its menu of ten drops from the head's tools; on a phone it is a sheet over the foot of the table view. */
 .poker-table-tools { position: relative; }
 .poker-status-strip .poker-emote-button { display: none; }
-.poker-emote-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 290px; padding: 8px; box-sizing: border-box; border: 1px solid var(--pk-line); border-radius: var(--ui-r); background: var(--pk-deepGlass); box-shadow: 0 12px 34px #0009; }
-#poker .poker-emote-menu button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 9px; font-size: 11px; text-align: left; background: var(--pk-surface); }
+.poker-emote-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 290px; padding: 4px; border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-btn); background: var(--wood-dk);
+}
+#poker .poker-emote-menu button {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px; text-align: left;
+  font: 13px var(--mono); color: var(--paper); border: 0; border-radius: var(--ui-r-in); background: none;
+}
+#poker .poker-emote-menu button:enabled:hover { background: var(--ui-face-hover); }
 .poker-emote-glyph { font-size: 20px; line-height: 1; }
 /* The status strip is one row of fixed places at a fixed height (the row never grows round its words: a connection
    line too long for its place scrolls there), so nothing coming, going or growing in it moves what is under it: the chair view's button, the connection line (which may wrap to two lines), Reconnect, the phone's Emote
@@ -1253,9 +1260,6 @@ body[data-active-scene="poker"] #held-seat { display: none; }
 @media (min-width: 721px) and (max-height: 780px) { .poker-focus { inset-block: 65px 6px; padding-top: 12px; } .poker-arena { height: 330px; } .poker-dealer { --bust: 32px; --face: 40px; } .poker-card { flex-basis: 52px; width: 52px; } .poker-pot { margin: 2px 0 0; } }
 @media (prefers-reduced-motion: reduce) { .poker-card, .poker-dealer[data-dealing] :is(.poker-dealer-face, svg), .poker-seat-emote { animation: none; } .poker-dealer[data-dealing]::after { display: none; } }
 
-/* The panel's selects. */
-#poker select { color: var(--pk-text); background: var(--pk-deep); border: 1px solid var(--pk-line); border-radius: var(--ui-r-btn); padding: 7px 9px; min-height: 44px; min-width: 0; font: inherit; }
-#poker select:focus-visible { outline: 3px solid var(--pk-accent); outline-offset: 2px; }
 @media (max-width: 720px), (pointer: coarse) and (max-width: 960px) and (max-height: 520px) {
   /* On a phone the table fills the screen and legibility wins: the backdrop stays solid, and the surfaces on it keep
      the phone's old padding and rules so the fitted layout holds. */
@@ -1285,8 +1289,9 @@ body:has(.den-portrait[open]) #stage > :not(#scene) { visibility: hidden; }
 
 body:has(.lounge-heirloom[open]) #stage > :not(#scene) { visibility: hidden; }
 .lounge-heirloom { max-height: 80vh; overflow: auto; }
-.lounge-heirloom > :is(button, select, input, label) { display: block; margin: .6em 0; }
-.lounge-heirloom :is(button, select, input) { max-width: 100%; font: inherit; }
+.lounge-heirloom > :is(button, input, label) { display: block; margin: .6em 0; }
+.lounge-heirloom :is(button, input) { max-width: 100%; font: inherit; }
+.lounge-heirloom select { min-height: 44px; width: 100%; margin: .6em 0; }
 .lounge-heirloom button { padding: .45em .8em; cursor: pointer; }
 .lounge-heirloom label input { display: block; margin-top: .4em; }
 @media (min-width: 900px) {
@@ -1309,8 +1314,9 @@ body:has(.lounge-heirloom[open]) #stage > :not(#scene) { visibility: hidden; }
 .folio-page small { font: bold 12px/1.4 monospace; letter-spacing: .05em; }
 .folio-page code { display: block; overflow-wrap: anywhere; font: 14px/1.5 monospace; }
 .folio-page p { margin: .7em 0; }
-.lounge-heirloom .folio-page :is(button,select) { background: #423045; color: #ffedc9; min-width: 0; }
-.lounge-heirloom .folio-page :is(button,select):not(:disabled):hover { background: #693c3c; }
+.lounge-heirloom .folio-page select { --ui-face: var(--ui-glass); --ui-face-hover: var(--plank); }
+.lounge-heirloom .folio-page button { background: #423045; color: #ffedc9; min-width: 0; }
+.lounge-heirloom .folio-page button:not(:disabled):hover { background: #693c3c; }
 .folio-page button:disabled { opacity: .6; }
 .lounge-landscape { display: block; width: 100%; height: auto; max-height: 58dvh; object-fit: contain; }
 
@@ -1723,23 +1729,23 @@ dialog.poker-chips > p:empty { display:none; }
 }
 
 /* Dark glass, last word: the Ember Den's buttons the earlier, more specific rules dressed in each era's own colours (the
-   table panel's betting bar, the Emote menu), and its own pop-ups outside #poker (the telescope's and the photo booth's
+   table panel's betting bar), and its own pop-ups outside #poker (the telescope's and the photo booth's
    controls, the family heirlooms), take the one look the Ember Den tab set: a quiet translucent face, a switched-on one
    ringed in green, the main action filled in the era's accent. Each era keeps its corner radius. */
-#poker :is(.poker-actions, .poker-emote-menu) button:not(.poker-primary),
+#poker .poker-actions button:not(.poker-primary),
 #poker[data-poker-era] .poker-actions button:not(.poker-primary) { color: var(--pk-text); background: color-mix(in srgb, var(--pk-text) 6%, transparent); border-color: color-mix(in srgb, var(--pk-text) 16%, transparent); }
-#poker :is(.poker-actions, .poker-emote-menu) button:not(.poker-primary):not(:disabled):hover,
+#poker .poker-actions button:not(.poker-primary):not(:disabled):hover,
 #poker[data-poker-era] .poker-actions button:not(.poker-primary):not(:disabled):hover { background: color-mix(in srgb, var(--pk-text) 11%, transparent); border-color: color-mix(in srgb, var(--pk-text) 32%, transparent); }
 #poker .poker-actions button.poker-primary, #poker[data-poker-era] .poker-actions button.poker-primary,
 #poker .poker-seated button.poker-primary { color: var(--pk-ink); background: linear-gradient(120deg, var(--pk-bright), var(--pk-accent)); border-color: var(--pk-bright); }
-:is(.den-optics, .lounge-heirloom) :is(button, select) { min-height: 40px; padding: 0 .8em; color: #e9e4d6; background: #ffffff0f; border: 1px solid #ffffff26; border-radius: 10px; font: inherit; cursor: pointer; }
-:is(.den-optics, .lounge-heirloom) :is(button, select):not(:disabled):hover { background: #ffffff1a; border-color: #ffffff4d; }
+:is(.den-optics, .lounge-heirloom) button { min-height: 40px; padding: 0 .8em; color: #e9e4d6; background: #ffffff0f; border: 1px solid #ffffff26; border-radius: 10px; font: inherit; cursor: pointer; }
+:is(.den-optics, .lounge-heirloom) button:not(:disabled):hover { background: #ffffff1a; border-color: #ffffff4d; }
 :is(.den-optics, .lounge-heirloom) button[aria-pressed="true"] { color: var(--ui-on-text); background: var(--ui-on-face); border-color: var(--ui-on); box-shadow: var(--ui-on-ring); }
-:is(.den-optics, .lounge-heirloom) :is(button, select):focus-visible { outline: 3px solid #f4dda2; outline-offset: 2px; }
+:is(.den-optics, .lounge-heirloom) button:focus-visible { outline: 3px solid #f4dda2; outline-offset: 2px; }
 .den-optics { background: #0f1211eb; border-color: #ffffff26; border-radius: 12px; }
 
-/* The Emote button is an emoji, square beside the table's other tools. */
-#poker .poker-emote-button { min-width: 44px; padding-inline: 8px; }
+/* Leave the shared dropdown triangle beside the face. */
+#poker .poker-emote-button { min-width: 44px; padding-inline-start: 10px; color: var(--ui-on-text); border-radius: var(--ui-r-in); }
 
 /* Many winners at any width: the pots stand one under another, each pot's winners in two columns, and the card keeps to
    the room under its top, scrolling past it, so the board and the bottom line stay on screen. */

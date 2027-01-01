@@ -11,7 +11,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { check, digest } from "./land-package.mjs";
 import { limit, syntax } from "./native-owner/package.mjs";
 import { ownerFiles, ownerTemplates } from "./native-land-owner.mjs";
-import { pathsFor } from "./native-land-source.mjs";
+import { pathsFor, sceneFor } from "./native-land-source.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const shared = {
@@ -96,6 +96,14 @@ function checkStarter(tree, files) {
     entries.delete(dir);
   }
   check(!entries.size, "Unexpected starter entries");
+}
+
+// Read the same committed page and blobs as the source review, in page order.
+export function snapshotScene(land, commit) {
+  const git = repository(root);
+  reviewedCommit(git, commit);
+  const { group, paths } = sceneFor(land, git(["cat-file", "blob", commit + ":src/index.html"]).toString());
+  return { group, files: sources(git, commit, paths) };
 }
 
 // Build from committed OBL modules only. The archive contributes neither

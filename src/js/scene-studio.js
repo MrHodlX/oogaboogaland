@@ -1308,7 +1308,7 @@
     pick.blur();
     if (!show(name)) fillPick();
   };
-  const letGo = (e) => { if (e.target !== pick && document.activeElement === pick) pick.blur(); };
+  const letGo = (e) => { if (document.activeElement === pick && !pick.contains(e.target)) pick.blur(); };
 
   // ---- the This Ooga panel ----
   // What the file of the Ooga on the pad gives it (`#studio-features`, down the right side): its look and voice, which
@@ -1822,6 +1822,8 @@
     if (wardrobe) { wardrobe.stop(); wardrobe.editors.replaceChildren(); wardrobe.slots.after(wardrobe.editors); wardrobe.slots.replaceChildren(); wardrobe = null; }
     window.clearInterval(watchTimer);
     watchTimer = 0;
+    // A customizable picker restores focus to the select after change. Give the next Ooga the movement keys.
+    pick.blur();
     pick.replaceChildren();
     panel.groups.replaceChildren();
     panel.parts.replaceChildren();

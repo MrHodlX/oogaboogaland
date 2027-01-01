@@ -36759,7 +36759,7 @@ const roomBanner = phone => ({ name: "room banner", why: "regression: the folded
     JSON.stringify(result));
 } });
 // Exercise the menu handoff with a local identity. Count calls at the network boundary without leaving the page.
-const sharedFooter = (phone) => ({ name: "shared footer", why: "rule: the lowest people window owns the only session controls, including after a move, tie and close", run: async b => {
+const sharedFooter = (phone) => ({ name: "shared footer", why: "rule: Ooga Chat keeps the only session controls while open, then the lowest people window takes over", run: async b => {
   const folder = join(root, "untracked", "footer");
   if (process.env.FOOTER_SCREENSHOTS) mkdirSync(folder, { recursive: true });
   const click = selector => b.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -36849,14 +36849,21 @@ const sharedFooter = (phone) => ({ name: "shared footer", why: "rule: the lowest
     const tie = await read("tie");
     await dragSheet(b, "#players-panel .panel-title", 260, 235);
     const moved = await read("moved");
+    await open("cloud");
+    await dragSheet(b, "#cloud-panel .panel-title", 1210, 120);
+    await dragSheet(b, "#players-panel .panel-title", 260, 300);
+    const priority = await read("chat-priority");
+    await click("#cloud-panel .people-close");
     await b.evaluate('document.getElementById("account-voice").focus(); window.dispatchEvent(new Event("resize"))');
     const focused = await read("focus");
     await click("#players-panel .people-close");
     const closed = await read("closed");
-    record("shared footer: tie stays with the front window, dragging switches to the lower one and closing it returns the same controls",
+    record("shared footer: Ooga Chat takes priority, then the lower list wins with ties going to the front window",
       both.owner === "roster" && both.bottom.roster > both.bottom.players && tie.bottom.players === tie.bottom.roster && tie.owner === "roster"
-      && moved.owner === "players" && moved.bottom.players > moved.bottom.roster && focused.focus === "account-voice" && closed.owner === "roster",
-      JSON.stringify({ both, tie, moved, focused, closed }));
+      && moved.owner === "players" && moved.bottom.players > moved.bottom.roster
+      && priority.unique && priority.owner === "cloud" && priority.bottom.players > priority.bottom.cloud
+      && focused.owner === "players" && focused.focus === "account-voice" && closed.owner === "roster",
+      JSON.stringify({ both, tie, moved, priority, focused, closed }));
   } else {
     // A real touch can land on the disclosure even when elementFromPoint returns the ×.
     const edge = await b.evaluate(`(() => {

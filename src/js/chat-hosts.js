@@ -1195,6 +1195,7 @@
       if (event.relatedTarget && !pop.contains(event.relatedTarget) && (menuRow || anchor?.closest(".chat-row"))) closePop(false);
     }, { signal });
     pop.addEventListener("keydown", (event) => {
+      if (event.target.matches("option, select:is(:open)")) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); return closePop(); }
       if (event.target.tagName === "SELECT" || event.target.type === "range" || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
       const all = [...pop.querySelectorAll("button:not(:disabled, [hidden] *)")], at = all.indexOf(document.activeElement);

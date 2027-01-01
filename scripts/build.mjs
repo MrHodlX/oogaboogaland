@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeCharacters } from "./characters.mjs";
+import { scriptBlock, styleText } from "./distribution-scene.mjs";
 import { pack } from "./distribution-minify.mjs";
 import { writeEquipmentHats } from "./equipment-hats.mjs";
 import { writeWardrobe } from "./equipment-wardrobe.mjs";
@@ -45,7 +46,7 @@ if (!sheetTags.length) throw new Error("index.html: stylesheet link not found");
 export const deferredStyles = new Map();
 for (const [, href, group] of sheetTags) if (group) deferredStyles.set(group, [...(deferredStyles.get(group) || []), href]);
 const styles = sheetTags.map(([, path, group]) => {
-  const text = read(path).trim().replace(/\r\n/g, "\n");
+  const text = styleText(read(path));
   return group ? `/* ---- ${path} ---- */\n${text}\n/* ---- /${path} ---- */` : text;
 }).join("\n\n");
 const css = standalone ? pack(styles, "css") : styles;
@@ -62,20 +63,13 @@ const sources = tags.map((m) => m[1]);
 export const deferred = new Map();
 for (const [, src, group] of tags) if (group) deferred.set(group, [...(deferred.get(group) || []), src]);
 if (!sources.length) throw new Error("index.html: no script tags found");
-// Escape everything above U+00FF: one such character makes V8 keep the whole inlined source as two-byte UTF-16,
-// doubling its resident size. \uXXXX means the same in strings, templates, regexes and identifiers, and it runs
-// after trim(), which strips a leading byte-order mark.
-const latin1 = (code) => code.replace(/[^\x00-\xff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
-// Escape </script inside inlined JS: a literal closing tag would end the block early. `block` is also how
-// scripts/site.mjs finds a deferred module in the page.
 // Keep the module boundaries used by the offline pack and the hosted-page checks.
 // Pack one module at a time so the tokenizer never holds the entire game in memory.
 const lengths = new Map();
 export const block = (src) => {
   const source = read(src).trim();
   lengths.set(src, source.length);
-  const text = latin1(source.replace(/\r\n/g, "\n")).replace(/<\/script/gi, "<\\/script");
-  return `// ---- ${src} ----\n${standalone ? pack(text, "js") : text}`;
+  return scriptBlock(src, source, standalone ? pack : null);
 };
 const js = sources.map(block).join("\n\n");
 // A module tagged `data-early` runs where it stands, before the page's one script arrives (the loading curtain's

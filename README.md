@@ -81,7 +81,7 @@ Drag an Oogatron window from the screen, a button or the frame. Click the screen
 
 Open **Menu** at the top right to choose a panel. On a phone the panels share one bottom drawer. Pull its top edge to resize it. On desktop, you can open several panels together. Drag a title to move a window or an edge or corner to resize it. The move and resize handles also take arrow keys (hold **Shift** for larger steps). Double-click the main title to reset its position. **×** closes one window and **Escape** closes the front one. The browser remembers your windows between visits.
 
-Click or tap the banana pile on the main island to open **Bananas**, where you can **Feed the Oogas**. Sign in or out from **Menu**. Contributing Oogas, Online Oogas and Ooga Chat share one row of reactions and voice controls. It follows the lowest visible window, with the front window winning a tie. The Commons keeps its own composer. The ghost hunt and factory kiosk temporarily hide the panels and any open Oogatron windows.
+Click or tap the banana pile on the main island to open **Bananas**, where you can **Feed the Oogas**. Sign in or out from **Menu**. Reactions and voice controls stay on **Ooga Chat** while it’s open. Otherwise they appear on whichever of Online Oogas and Contributing Oogas sits lower on screen. The front window wins a tie. The Commons keeps its own composer. The ghost hunt and factory kiosk temporarily hide the panels and any open Oogatron windows.
 
 Equipment wraps under the top row when space is short. Open **Menu** to see the place, time and block height. On phones the minimap fits between Menu and Jump. Tap it to open the full map.
 

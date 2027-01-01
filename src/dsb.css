@@ -487,7 +487,7 @@ body.dsb-menu-open :is(.bottom-hud,.top-hud,#joy-move,#joy-look,#act,.weapon-hud
 .studio-session::backdrop { background:rgba(0,0,0,.65); }
 .studio-session header,.studio-controls { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap; }
 .studio-session video { display:block; width:100%; aspect-ratio:2/1; background:#080809; }
-.studio-session button,.studio-session select { padding:.55rem .7rem; margin:.2rem; }
+.studio-session button { padding:.55rem .7rem; margin:.2rem; }
 .studio-session label { display:block; margin:.65rem 0; }
 .studio-session input[type=range] { width:100%; }
 .studio-session [data-error] { color:#ffc878; }
@@ -496,7 +496,7 @@ body.dsb-menu-open :is(.bottom-hud,.top-hud,#joy-move,#joy-look,#act,.weapon-hud
 .studio-session meter { display:block; width:100%; height:1rem; }
 .studio-session [data-audio],.studio-session [data-mic-reason],.studio-session [data-playback] { font-size:.9rem; }
 .studio-session [data-transcript] { line-height:1.5; }
-.studio-session select { max-width:100%; }
+.studio-session select { min-height: 44px; }
 /* A camera view can coexist with walking directions. Give Return its own row
    below any block caption, even when the arrival arrow folds away. */
 body.dsb-active {
@@ -667,7 +667,7 @@ dialog.wallets-menu .wallets-pick[aria-pressed=true]::after {
 }
 dialog.wallets-menu button:is(:enabled:hover,:focus-visible) { box-shadow: none; outline: 2px solid #fff1d8; outline-offset: 2px; }
 dialog.studio-session > header button[data-close] { background: none; color: #b6f1eb; }
-dialog.studio-session :is(button,select) { min-height: 44px; margin: 0; font: 600 14px var(--ui-font); }
+dialog.studio-session button { min-height: 44px; margin: 0; font: 600 14px var(--ui-font); }
 dialog.studio-session button { padding: 7px 12px; background: var(--ui-face); color: var(--ui-text); border: 0; border-radius: var(--ui-r-in); }
 dialog.studio-session button:disabled { opacity: .55; }
 dialog.studio-session button:enabled:hover { background: var(--ui-face-hover); }

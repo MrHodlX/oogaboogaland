@@ -1007,15 +1007,6 @@ body[data-landfall] #stage > :not(#scene,#island-arrival,#curtain,.vignette,.sca
 .pm-quiet { background: rgba(0, 0, 0, 0.22); color: rgba(243, 239, 228, 0.78); }
 .pm-file input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; }
 .pm-make { display: inline-flex; gap: 6px; }
-.pm-make select {
-  min-height: 30px;
-  padding: 0 6px;
-  border: 1px solid rgba(0, 0, 0, 0.5);
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.28);
-  color: var(--paper);
-  font-size: 11px;
-}
 .pm-print { flex: none; margin: 0; color: rgba(243, 239, 228, 0.72); font-size: 10px; overflow-wrap: anywhere; }
 .pm-print[hidden] { display: none; }
 .pm-print code { color: #cfe0ff; font-size: 10.5px; letter-spacing: 0.02em; white-space: nowrap; }
@@ -1275,33 +1266,11 @@ body[data-landfall] #stage > :not(#scene,#island-arrival,#curtain,.vignette,.sca
   text-transform: uppercase;
 }
 
-/* The sort row lines up with Online Oogas' Advanced settings. Keep the native picker and shared caret. */
+/* The sort row lines up with Online Oogas' Advanced settings. The picker is shared in native.css. */
 .roster-sort { flex: none; display: flex; min-height: 44px; align-items: center; gap: 12px; }
 .roster-sort-label { color: var(--paper); font-size: 15px; font-weight: 700; white-space: nowrap; }
-.roster-sort select {
-  flex: 1; align-items: center; min-width: 0; min-height: 32px; padding: 0 10px;
-  border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-in);
-  background: var(--ui-face); color: var(--ui-on-text); font: 13px var(--mono); cursor: pointer;
-}
-.roster-sort select:hover { background-color: var(--ui-face-hover); }
-.roster-sort select:focus-visible { outline: 2px solid var(--ui-highlight, var(--accent)); outline-offset: 1px; }
+.roster-sort select { flex: 1; }
 .roster-sort select[data-pointer]:focus { outline: none; }
-@media (pointer: coarse) {
-  .roster-sort select { min-height: 44px; }
-}
-@media (forced-colors: none) and (pointer: fine) {
-  @supports (appearance: base-select) {
-    .roster-sort select[data-roster], .roster-sort select::picker(select) { appearance: base-select; }
-    .roster-sort select::picker-icon { display: none; }
-    .roster-sort select::picker(select) {
-      margin-block: 4px; padding: 4px; border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-btn);
-      background: var(--wood-dk); color: var(--paper); font: inherit;
-    }
-    .roster-sort option { min-height: 32px; padding: 0 6px; border-radius: var(--ui-r-in); }
-    .roster-sort option:checked { background: var(--ui-on-face); color: var(--ui-on-text); }
-    .roster-sort option:hover { background: var(--ui-face-hover); }
-  }
-}
 
 /* One row an Ooga: presence, name, the player's marks, activity age and state, each in a column of its own
    so a long name ends in an ellipsis inside its cell and a mark or state coming and going never moves the others.
@@ -9881,7 +9850,7 @@ body[data-raid-mirror] #overlay {
 .bj-seat-row::before { content: attr(data-label); grid-column: 1 / -1; font-size: 9px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pk-muted); }
 .bj-seat-invite { grid-template-columns: 1fr; font-size: 11px; color: var(--pk-text); }
 .bj-seat-invite label { display: grid; gap: 4px; }
-.bj-seat-invite select { min-height: 36px; color: #e9e4d6; background: #ffffff0f; border: 1px solid #ffffff26; border-radius: var(--ui-r-btn); font: inherit; }
+.bj-seat-invite select { min-height: 36px; }
 .bj-seat-invite p { margin: 0; color: var(--pk-muted); }
 .bj-seat .bj-rules { font-size: 11px; line-height: 1.45; color: var(--pk-text); }
 /* Its face drawn as a line in the button's own colour, not the system's emoji. */
@@ -10077,7 +10046,7 @@ body:is([data-poker-seated="true"], [data-poker-table-view="true"], :has(#blackj
 .dsb-menu-engaged > header { position: sticky; top: 0; z-index: 2; margin: 0; padding: 14px 18px; }
 .dsb-menu-engaged header h2 { white-space: normal; overflow-wrap: anywhere; }
 .dsb-menu-engaged button { min-height: 44px; white-space: normal; }
-.dsb-menu-engaged input:not([type="range"]),.dsb-menu-engaged select { font-size: 16px; }
+.dsb-menu-engaged input:not([type="range"]) { font-size: 16px; }
 .dsb-menu-engaged :is(.rulers-browse,.ink-browse,.big-results,.dsb-tv-glass) { max-height: none; overflow: visible; }
 .dsb-menu-engaged :is(.rulers-results,.ink-results,.big-results) { min-width: 0; }
 .dsb-menu-engaged :is(nav button,.rulers-themes button,.ink-filters button) { font-size: 14px; }
@@ -10185,10 +10154,7 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
 .studio-editor .studio-note { color: rgba(243, 239, 228, 0.62); font-size: 11px; }
 .studio-editor .studio-hat-size-label { color: rgba(243, 239, 228, 0.88); font-size: 12px; letter-spacing: 0; text-transform: none; }
 .studio-editor .studio-hat-size-label output { font-family: var(--mono); font-size: 11px; color: var(--accent-text); }
-.studio-editor select { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 1px solid rgba(0, 0, 0, 0.5); border-radius: 5px;
-  background: rgba(0, 0, 0, 0.28); color: var(--paper); font: inherit; font-size: 12px; cursor: pointer; }
-.studio-editor select:disabled { opacity: 0.55; cursor: default; }
-.studio-editor select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.studio-editor select { width: 100%; min-height: 44px; }
 .studio-save-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
 .studio-save-row .studio-changes { flex: 1 0 auto; margin: 0; }
 .studio-save-row .foot-button { flex: 0 0 auto; }
@@ -10288,7 +10254,8 @@ body[data-active-scene] .topbar > .presets button { flex: 0 0 auto; }
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  scroll-padding-bottom: 100px;
+  /* Reserve space only while the wardrobe footer sticks to the scrollport. */
+  @media (min-height: 541px) { scroll-padding-bottom: 100px; }
   scrollbar-width: thin;
   scrollbar-color: var(--wood-edge) rgba(0, 0, 0, 0.25);
 }
@@ -11778,9 +11745,6 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   color: var(--ui-text); font: 400 14px/1.5 var(--ui-font);
 }
 :root body[data-active-scene="hub"] .microphone-dialog :is(label, [role="status"]) { font-size: 13px; }
-:root body[data-active-scene="hub"] .microphone-dialog select {
-  border: 1px solid var(--ui-face-edge); border-radius: var(--ui-r-in); min-height: 44px;
-}
 :root body[data-active-scene="hub"] #recipe a { color: var(--ui-on-text); }
 :root body[data-active-scene="hub"] #arrival-route p { font: 650 18px/1.3 var(--ui-font); }
 :root body[data-active-scene="hub"] :is(.equipment-update, .greeter-menu, .still-there, .duel-invite) {
@@ -12184,7 +12148,7 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
   pointer-events: auto;
 }
 :root body .rail[hidden] { display: none; }
-:root body .rail > :is(.rail-button, .notification-bell, .account-top) {
+:root body .rail > :is(:where(button).rail-button, .notification-bell, .account-top) {
   position: relative;
   inset: auto;
   display: flex;
@@ -12272,8 +12236,8 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
 :root body .rail > .chips-hud .chips-icon { width: 26px; height: 18px; }
 :root body .rail > .chips-hud .chips-tip { left: auto; right: 0; transform: none; }
 :root body .rail > * > svg { width: 22px; height: 22px; filter: none; }
-:root body .rail > :is(.rail-button, .notification-bell, .account-top):hover { background: #1a1f1d; border-color: var(--ui-highlight, #ffffff4d); }
-:root body .rail > :is(.rail-button, .notification-bell, .account-top):focus-visible { outline: 2px solid var(--ui-highlight, var(--ui-gold-bright)); outline-offset: 2px; }
+:root body .rail > :is(:where(button).rail-button, .notification-bell, .account-top):hover { background: #1a1f1d; border-color: var(--ui-highlight, #ffffff4d); }
+:root body .rail > :is(:where(button).rail-button, .notification-bell, .account-top):focus-visible { outline: 2px solid var(--ui-highlight, var(--ui-gold-bright)); outline-offset: 2px; }
 :root body .rail > :is([aria-pressed="true"], [aria-expanded="true"]) { color: var(--ui-on-text); background: var(--ui-on-solid, #13241c); border-color: var(--ui-on); box-shadow: var(--ui-on-ring), 0 6px 18px #0006; }
 :root body .rail .notification-count { top: -6px; right: -6px; }
 /* Rally, Drop and Orbit use a single list for each choice or result. */
@@ -12381,7 +12345,7 @@ body:has(.duel-stack > [data-shown="duel"]) #destination-waypoint:not(.expeditio
 :root body .rail > .account-top[data-signed="false"] { width: auto; padding: 0 14px 0 10px; gap: 6px; color: var(--ui-gold-ink); background: linear-gradient(120deg, var(--ui-gold-bright), var(--ui-gold)); border-color: var(--ui-gold-bright); }
 :root body .rail > .account-top[data-signed="false"]::after { content: "Sign in"; font: 700 13px var(--ui-font); }
 body[data-active-scene="studio"] .rail > :is(.account-top, .notification-bell, #rail-mic) { display: none; }
-:root body .rail > .studio-pick { width: min(190px, 42vw); padding-left: 10px; font: 600 14px var(--ui-font); }
+:root body .rail > .studio-pick { width: min(190px, 42vw); height: 44px; --ui-face: var(--ui-glass); --ui-face-hover: var(--plank); }
 :root body .presets.studio-side button {
   min-height: 44px; min-width: 0; padding: 0 5px; border: 0; background: none; text-align: left; white-space: normal;
 }

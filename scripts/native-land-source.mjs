@@ -17,9 +17,9 @@ const plans = {
 
 // The committed page defines scene membership and order. Shared account,
 // presence, progress storage and deployment code stay in OBL.
-export function pathsFor(land, index) {
+export function sceneFor(land, index) {
   if (!Object.hasOwn(plans, land)) throw Error("Choose valhodl or dsb");
-  const { group, scene, server } = plans[land];
+  const { group, scene } = plans[land];
   const paths = [];
   for (const [, path, id] of index.matchAll(/(?:href|src)="([^"]+)" data-defer="([^"]+)"/g)) {
     if (id !== group) continue;
@@ -28,7 +28,13 @@ export function pathsFor(land, index) {
   }
   if (!paths.includes("src/js/" + scene + ".js") || !paths.some(path => path.endsWith(".css")))
     throw Error("Missing scene or styles");
-  paths.push(...server);
+  return { group, paths };
+}
+
+export function pathsFor(land, index) {
+  const { paths } = sceneFor(land, index);
+  // Some server inputs also live in src/js. Only the scene group goes to the browser.
+  paths.push(...plans[land].server);
   if (new Set(paths).size !== paths.length) throw Error("Duplicate native source path");
   return paths;
 }
