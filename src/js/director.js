@@ -1564,8 +1564,9 @@
     schedule();
     return true;
   };
-  // The outlines' walls are often built after the first picture, so they say when they wait to be saved.
-  BL.rockGuides.onBuilt = saveTerrain;
+  // The outlines' walls are often built after the first picture, so they say when they wait to be saved; so does the
+  // tree of the ground.
+  BL.rockGuides.onBuilt = BL.characterVisibility.ground.onBuilt = saveTerrain;
   window.requestAnimationFrame(() => window.setTimeout(() => boot().finally(() => BL.terrainCache?.discard?.()), 0));
   if (DEBUG) {
     const ooga = {

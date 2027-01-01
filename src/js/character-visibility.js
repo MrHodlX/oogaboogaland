@@ -71,7 +71,54 @@
     mesh = next.value;
     builds.delete(geometry);
     if (trackSource) sourceVertices.set(geometry, new Float64Array(mesh.vertices));
-    meshes.set(geometry, mesh); return mesh;
+    return keep(geometry, mesh);
+  };
+  const keep = (geometry, mesh) => {
+    meshes.set(geometry, mesh);
+    if (geometry === awaited) { awaited = null; if (ground.onBuilt?.()) unsaved = mesh; }
+    return mesh;
+  };
+  // The ground an island draws has the one tree worth saving (terrain-cache.js): half a million triangles, the same on
+  // every visit. The hub names that mesh (`of`): it takes the tree saved with its island, or its own is kept for saving
+  // once it is built, where `onBuilt` answers that it will be.
+  const GROUNDS = new WeakMap();
+  let awaited = null, unsaved = null;
+  const ground = {
+    onBuilt: null,
+    of: (island, geometry) => {
+      const tree = GROUNDS.get(island), data = BL.compactGeometry?.storageOf(geometry);
+      GROUNDS.delete(island); awaited = null;
+      if (meshes.has(geometry) || !data || geometry.refilled) return;
+      if (tree && fits(tree, data)) meshes.set(geometry, { vertices: geometry.verts, indices: null, order: null, data, ...tree });
+      else awaited = geometry;
+    },
+    takeUnsaved: () => {
+      if (!unsaved?.fans) return unsaved = null;
+      const { fans, shift, bounds, left, right, starts, counts } = unsaved;
+      unsaved = null;
+      return { fans, shift, bounds, left, right, starts, counts };
+    },
+    adopt: (island, tree) => {
+      if (!sound(tree)) throw new Error("Invalid saved tree");
+      GROUNDS.set(island, tree);
+    }
+  };
+  // A saved tree is used only if a walk of it ends and stays inside its own lists, and every triangle it names is one of
+  // the mesh's.
+  const sound = (tree) => {
+    const size = tree?.left?.length, { fans, bounds, left, right, starts, counts } = tree || {};
+    if (!(size > 0) || ![fans, bounds, left, right, starts, counts].every(ArrayBuffer.isView) || bounds.length !== size * 6 || [right, starts, counts].some(list => list.length !== size)) return false;
+    for (let id = 0; id < size; id++) {
+      const a = left[id], b = right[id];
+      if (starts[id] + counts[id] > fans.length || (a < 0 ? a !== -1 || b !== -1 : !(a > id && b > id && a < size && b < size))) return false;
+    }
+    return true;
+  };
+  const fits = ({ fans, shift }, { offsets, indices, flags, count, maxCorners }) => {
+    if (shift !== 32 - Math.clz32(Math.max(0, maxCorners - 3))) return false;
+    let triangles = 0;
+    for (let f = 0; f < count; f++) if (!(flags[f] & 1)) triangles += Math.max(0, offsets[f + 1] - offsets[f] - 2);
+    return fans.length === triangles && fans.every(fan => { const i = fan >>> shift; return i + 1 < indices.length && i > (fan & (1 << shift) - 1); });
   };
   // The tree with its `indices` and `order` written out, as the outlines read it (object-guides.js).
   const meshOf = (geometry) => {
@@ -837,7 +884,7 @@
             work.triangles = triangles;
             work.slice.until = until;
             const next = work.steps.next();
-            if (next.done) { meshes.set(geometry, next.value); builds.delete(geometry); pending.delete(geometry); }
+            if (next.done) { keep(geometry, next.value); builds.delete(geometry); pending.delete(geometry); }
             else break;
             continue;
           }
@@ -863,5 +910,5 @@
       dispose: () => { if (warming) cancelIdleCallback(warming); warming = 0; active.length = candidates.length = candidateCount = 0; records = new WeakMap(); memo = new WeakMap(); hitEntry = null; }
     };
   };
-  BL.characterVisibility = { create, meshOf };
+  BL.characterVisibility = { create, meshOf, ground };
 })();

@@ -37380,14 +37380,14 @@ const hubSlicedReturn = { name: "hub sliced return", why: "rule: a released hub 
   })()`);
   try {
     await tourGo(b, "lab"); await tourGo(b, "hub");
-    for (let n = 0; n < 200 && !await b.evaluate(`BL.terrainCache.stats.stored > 1 || BL.terrainCache.stats.cacheFailures > 0`); n++) await b.sleep(50);
+    for (let n = 0; n < 200 && !await b.evaluate(`BL.terrainCache.stats.stored > 2 || BL.terrainCache.stats.cacheFailures > 0`); n++) await b.sleep(50);
     await b.evaluate(`BL.scenes.hub.enterSteps = undefined`);
     await tourGo(b, "lab"); await tourGo(b, "hub");
   } finally { await b.evaluate(`window.__sliced.restore()`); }
   const [sliced, whole] = await b.evaluate(`window.__sliced.digests`), saved = await b.evaluate(`({ ...BL.terrainCache.stats })`);
   const same = !!sliced && !!whole && ["nodes", "scene", "targets", "rock", "objects"].every(k => sliced[k] === whole[k]);
   record("hub sliced return: a released hub rebuilt in slices is the same island, pick targets, rock guides and outline registry as one rebuilt at once, and takes its rock back from the copy the page saved instead of building it again",
-    same && sliced.slices > 10 && whole.slices === 0 && saved.stored === 2 && saved.hits === 1 && saved.workers === 0 && saved.lastSource === "indexeddb", JSON.stringify({ sliced, whole, saved }));
+    same && sliced.slices > 10 && whole.slices === 0 && saved.stored === 3 && saved.hits === 1 && saved.workers === 0 && saved.lastSource === "indexeddb", JSON.stringify({ sliced, whole, saved }));
 } };
 const hubEntryHold = { name: "hub entry hold", why: "regression: a released hub accepted HUD actions, canvas capture and bubbling keys before its sliced visit was ready", run: async (b) => {
   await tourGo(b, "lab");
@@ -67978,7 +67978,7 @@ const visibilitySourceBakeProof = () => {
   const math = readFileSync(new URL("../src/js/math.js", import.meta.url), "utf8");
   const source = readFileSync(new URL("../src/js/character-visibility.js", import.meta.url), "utf8");
   const compact = readFileSync(new URL("../src/js/compact-geometry.js", import.meta.url), "utf8");
-  const expose = source.replace("BL.characterVisibility = { create, meshOf };", "BL.characterVisibility = { create, meshOf }; window.__meshProof={meshOf,treeOf,meshes,startMesh,builds};");
+  const expose = source.replace("BL.characterVisibility = { create, meshOf, ground };", "BL.characterVisibility = { create, meshOf, ground }; window.__meshProof={meshOf,treeOf,meshes,startMesh,builds};");
   return runInNewContext(math + "\n" + compact + "\n" + expose + `
 (() => {
     const sameTree = (a, b) => ["bounds", "left", "right", "starts", "counts", "order"].every(key =>
@@ -69632,16 +69632,17 @@ const terrainCacheChecks = async () => {
       this.sent = m;
       if (m.deliver) later(() => this.onmessage?.({ data: { type: "built", key: m.key, cpu: 1200, snapshot: {} } }));
       later(() => later(() => this.onmessage?.({ data: { type: "stored", key: m.key } }))); } terminate() { this.ended = true; } }
-    let cpu = 0, restored = 0, reads = 0, built = null, walls = null;
+    let cpu = 0, restored = 0, reads = 0, built = null, walls = null, tree = null;
     const adopted = [];
     const BL = { terrainWorker: { build, url: `/js/terrain-worker-${build.slice(0, 16)}.js` },
       buildTasks: { measure: work => { cpu += 100; return work(); }, get cpu() { return cpu; } }, models: { withScope: (scope, work) => work() },
       terrainPack: { pack: state => ({ packed: state }) },
       terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; return "island"; }, takeUnsaved: () => { const own = built; built = null; return own; } },
-      rockGuides: { takeUnsaved: () => { const own = walls; walls = null; return own; }, adopt: (island, saved) => { if (saved.bad) throw new Error("Invalid saved walls"); adopted.push([island, saved.from]); } } };
+      rockGuides: { takeUnsaved: () => { const own = walls; walls = null; return own; }, adopt: (island, saved) => { if (saved.bad) throw new Error("Invalid saved walls"); adopted.push([island, saved.from]); } },
+      characterVisibility: { ground: { takeUnsaved: () => { const own = tree; tree = null; return own; }, adopt: (island, saved) => { adopted.push([island, saved.from]); } } } };
     const context = { window: { BL, indexedDB }, Worker: workerless ? undefined : Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
     runInNewContext(source, context);
-    return { cache: BL.terrainCache, workers, outlines: from => { walls = { from }; }, adopted, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, pack: enabled => { BL.terrainPack = enabled ? { pack: state => ({ packed: state }) } : undefined; } };
+    return { cache: BL.terrainCache, workers, outlines: from => { walls = { from }; }, grounds: from => { tree = { from }; }, adopted, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, pack: enabled => { BL.terrainPack = enabled ? { pack: state => ({ packed: state }) } : undefined; } };
   };
   const options = { seed: 1, roofHole: null }, key = `${build}:${JSON.stringify(options)}`;
   // The page's head starts the island before the game's own script arrives (terrain-start.js); boot must take that one
@@ -69669,7 +69670,7 @@ const terrainCacheChecks = async () => {
     const ended = unused.workers[0].ended === true;
     record("terrain cache: an island started from the page's head is the one boot takes, a saved one read once, a missing one from the Worker already building it, and one for another island, or that no boot took, is ended (rule: two Workers would build it twice)",
       early && missed === false && taken === true && cold.workers.length === 1 && cold.workers[0].sent.deliver === true && cold.restored() === 1 && stored
-        && warmed === true && warm.workers.length === 0 && warm.reads() === 2 && mismatch === false && dropped && ended && other.workers.length === 2 && other.workers[1].sent.key === `${build}:${JSON.stringify({ seed: 2, roofHole: null })}`,
+        && warmed === true && warm.workers.length === 0 && warm.reads() === 3 && mismatch === false && dropped && ended && other.workers.length === 2 && other.workers[1].sent.key === `${build}:${JSON.stringify({ seed: 2, roofHole: null })}`,
       JSON.stringify({ early, missed, taken, workers: cold.workers.length, stats: cold.cache.stats, warmed, reads: warm.reads(), mismatch, dropped, ended, others: other.workers.length }));
   }
   const records = new Map(), miss = boot(records);
@@ -69699,14 +69700,14 @@ const terrainCacheChecks = async () => {
   await late.cache.save(options);
   record("terrain cache: a missing packer skips idle saving without consuming the built island (regression: head loaded the cache before the chunk)",
     skipped && lateRecords.get(key)?.cpu === 900 && late.cache.stats.stored === 1, JSON.stringify({ skipped, stored: late.cache.stats.stored }));
-  // The outlines' walls come later, from a build of their own; a record of them that cannot be used is dropped and the island kept.
-  phone.outlines("page");
+  // The outlines' walls and the ground's tree come later, from builds of their own; a record that cannot be used is dropped and the rest kept.
+  phone.outlines("page"); phone.grounds("tree");
   await phone.cache.save(options);
   const wallsKey = `${key}:walls`, wallsKept = phoneRecords.get(wallsKey)?.snapshot.from, dressed = await phone.cache.prepare(options, "hub"), worn = JSON.stringify(phone.adopted);
   phoneRecords.set(wallsKey, { key: wallsKey, build, snapshot: { bad: true } });
   const bare = await phone.cache.prepare(options, "hub");
-  record("terrain cache: the outlines' walls are stored when they are built and put on the island it restores, and a damaged record of them is dropped without losing the island",
-    wallsKept === "page" && dressed && worn === '[["island","page"]]' && bare && !phoneRecords.has(wallsKey) && phoneRecords.has(key) && phone.adopted.length === 1, JSON.stringify({ wallsKept, dressed, worn, bare, keys: [...phoneRecords.keys()].length }));
+  record("terrain cache: the outlines' walls and the ground's tree are stored when they are built and put on the island it restores, and a damaged record is dropped without losing the island or the other",
+    wallsKept === "page" && dressed && worn === '[["island","page"],["island","tree"]]' && bare && !phoneRecords.has(wallsKey) && phoneRecords.has(key) && phone.adopted.length === 3, JSON.stringify({ wallsKept, dressed, worn, bare, keys: [...phoneRecords.keys()].length }));
   const hit = boot(records), restored = await hit.cache.prepare(options, "hub");
   const none = boot(new Map(), false), unavailable = await none.cache.prepare(options, "hub");
   const result = { missed, started, sent, stored: miss.cache.stats.stored, once, restored, credit: hit.cache.stats.credit, hitWorkers: hit.workers.length,
@@ -75039,6 +75040,42 @@ const unitChecks = async () => {
       const whole = boundsOf(geo), shared = pieces.filter(piece => boundsOf(piece) === whole).length;
       record("speech behind rock: the pieces of the drawn ground share the whole ground's one measurement, the same numbers as measured afresh (rule: a visit measured 400,000 points again for each of a dozen pieces)",
         pieces.length > 7 && shared === pieces.length && isDeepStrictEqual(boundsOf({ verts: geo.verts }), whole) && boundsOf({ verts: geo.verts }) !== whole, JSON.stringify({ pieces: pieces.length, shared, points: geo.verts.length / 3 }));
+    }
+||||||| 0a2b56a2a
+    {
+      // The drawn ground's tree, built by a head under the island asking what hides it, saved, and put on the same ground
+      // cut again from the island another visit restores.
+      const { ground, meshOf } = BL.characterVisibility, { createNode, addChild, updateWorld } = BL.scene, again = { ...island };
+      let told = 0;
+      const ask = (land, geometry) => {
+        ground.of(land, geometry);
+        const scene = createNode({}), actor = createNode({ position: { x: 20, y: -30, z: 20 } }), head = createNode({ geometry: BL.models.box({ w: 0.4, h: 0.4, d: 0.4, color: "#ffffff" }) });
+        addChild(actor, head); addChild(scene, actor, createNode({ geometry })); updateWorld(scene);
+        const view = BL.characterVisibility.create({ root: scene, renderer: { size: { width: 800, height: 600 }, geometryReady: () => true }, camera: { position: { x: 20, y: 60, z: 21 }, target: { x: 20, y: 0, z: 20 }, up: null, fov: 0.8, near: 0.1, far: 400 } });
+        view.begin();
+        const hidden = !view.visible({ root: actor, parts: { head } });
+        view.dispose();
+        return hidden;
+      };
+      ground.onBuilt = () => ++told;
+      const first = ask(island, roof.baseGeometry), tree = structuredClone(ground.takeUnsaved()), once = ground.takeUnsaved() === null;
+      const recutRoof = roofOf(geo), third = roofOf(geo), fourth = roofOf(geo);
+      ground.adopt(again, tree);
+      const second = ask(again, recutRoof.baseGeometry), reused = told === 1 && ground.takeUnsaved() === null;
+      const fields = mesh => [mesh.bounds, mesh.left, mesh.right, mesh.starts, mesh.counts, mesh.order, mesh.indices];
+      const same = isDeepStrictEqual(fields(meshOf(recutRoof.baseGeometry)), fields(meshOf(roof.baseGeometry)));
+      // A walk that would not end, or a list cut short, is refused; a tree of other triangles is passed over and built.
+      const refused = [null, { ...tree, left: tree.left.slice(1) }, { ...tree, right: Int32Array.from(tree.right, (b, id) => id ? b : 0) }, { ...tree, counts: Uint32Array.from(tree.counts, n => n + 1) }]
+        .every(record => { try { ground.adopt({ ...island }, record); return false; } catch { return true; } });
+      const other = { ...island }, strange = { ...island };
+      ground.adopt(other, { ...tree, fans: new Uint32Array([...tree.fans, 1]) }); ground.of(other, third.baseGeometry);
+      ground.adopt(strange, { ...tree, fans: Uint32Array.from(tree.fans).fill(0xffffffff, 0, 1) }); ground.of(strange, fourth.baseGeometry);
+      const rebuilt = ask(strange, fourth.baseGeometry) && told === 2;
+      ground.onBuilt = null; ground.takeUnsaved();
+      for (const spare of [recutRoof, third, fourth]) spare.dispose();
+      record("speech behind rock: the ground's tree a page saved is used again on its restored island, every number, and one that does not fit is refused (rule: a returning phone sorted half a million triangles again for the same tree)",
+        first && once && second && reused && same && refused && rebuilt && tree.fans.length > 400000, JSON.stringify({ first, once, second, reused, same, refused, rebuilt, told, triangles: tree.fans.length, nodes: tree.left.length,
+          MB: +(Object.values(tree).reduce((sum, list) => sum + (list.byteLength || 0), 0) / 1e6).toFixed(1) }));
     }
     const recut = cuts.every(cut => cut.same) && cuts[0].moved > 1000 && cuts[1].moved > 1000 && cuts[0].moved !== cuts[1].moved && !cuts[2].moved && cuts[2].kept === most
       && C.storageOf(packed[1]) === whole && [whole.indices, whole.offsets, whole.colors, whole.flags, whole.kinds].every((array, n) => array === room[n]);

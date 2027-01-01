@@ -12996,6 +12996,7 @@
     });
     yield* pause(slice);
     terrainRampRoof = BL.terrainCutaway.createRampRoof(island.cutawaySource, island.geometry, renderer.releaseGeometry, [island.headquarters, island.headquarters.basement]);
+    BL.characterVisibility.ground.of(island, terrainRampRoof.baseGeometry);
     yield* pause(slice);
     terrainRampRoof.baseGeometry.cameraFeedLabel = "island terrain";
     debugMovementTerrain = place(terrainRampRoof.baseGeometry, 0, 0, 0, 0);
