@@ -14317,6 +14317,7 @@
     for (const entry of terrainSections) { entry.cap.dispose(); removeChild(entry.cap.node.parent, entry.cap.node); }
     for (const entry of caveSections) { entry.cap.dispose(); removeChild(entry.cap.node.parent, entry.cap.node); }
     terrainSections.length = caveSections.length = 0;
+    BL.characterVisibility.ground.release(terrainRampRoof.baseGeometry);
     terrainRampRoof.dispose();
     RENDER_OPTS.cutawayRegionCount = 0;
     RENDER_OPTS.cutawayRegions.length = 0;
