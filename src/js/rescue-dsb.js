@@ -107,7 +107,14 @@
       if(text===lastLine)return;lastLine=text;menu.setLine(text);
       interiors.rooms.get("puppy-rescue")?.setLine(!who?"SIGN IN TO ADOPT A PUPPY":mine?"YOUR DOG IS WITH YOU":"A PUPPY IS WAITING FOR YOU");
     };
+    // A touch player may have dismissed the notice before trying the desk.
+    const needsReload=()=>{
+      if(!client?.reloadMessage)return false;
+      BL.hud.offerReload(client.reloadMessage,true);
+      return true;
+    };
     const open=(route="adopt",breed=-1,stray=-1,identity=null)=>{
+      if(needsReload())return true;
       sharedSelected=identity ? {identity,breed} : null;
       if(route==="feed")return dogs.feedOwn()||true;
       const who=login(),cave=ownOoga();
@@ -117,6 +124,7 @@
       lastLine=null;line();return menu.open({breed:breed>=0?breed:D.breedFor(BL.characters.seedOf(cave.traits.name)),ooga:cave.traits.display,suggest:D.nameFor(BL.characters.seedOf(cave.traits.name)),stray});
     };
     const sharedSend=input=>{
+      if(needsReload())return false;
       if(!client||client.state!=="live"||!ready){hud.toast("Shared rescue is reconnecting.");return false;}
       if(pending){hud.toast("Waiting for the previous rescue action.");return false;}
       const {kind,...fields}=input;

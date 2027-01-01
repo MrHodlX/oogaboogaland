@@ -18,6 +18,12 @@ after the session and reconnect checks. An old, missing or ambiguous version get
 unversioned hosting. Unmarked pages connect as usual when no page setting is present.
 The label grants no access and cannot choose a Worker or affect account deletion.
 
+For a release mismatch, Core adds `reload: true` to that final kick. Older clients
+still stop on `closed`. The current client offers Reload through the existing HUD
+and waits for the player to choose it. A malformed or duplicate label, inconsistent
+private settings or a closed venue gets no reload hint. DSB rescue can show the
+offer again if the player dismissed it and then tries a shared action.
+
 ## Why a game is hosted
 
 The room used to elect one player's page to run the ghost hunt and relay its state to the others. That page was

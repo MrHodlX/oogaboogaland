@@ -431,8 +431,11 @@ store. It checks the two players' initial state and a reconnect after a dropped 
 On update and rollback it sends the game link its idle notification, keeps the old tab
 open and wakes it after a new tab for the same account has joined. The old tab's retry
 must get a final refusal without contacting the game or displacing the new tab.
-Reload to use the current version. An extra connection in the other
-game checks that it stays open. Live login, island presence, voice and enabling the settings
+The [reload check](https://github.com/OogaBoogaX/oogaboogaland/issues/2229#issuecomment-8272304255)
+uses the existing notice in the old tab to reload the active version. An ordinary
+reconnect leaves the notice hidden. On the emulated phone the test also dismisses the
+DSB notice and tries the rescue desk again. An extra connection in the other game
+checks that it stays open. Live login, island presence, voice and enabling the settings
 on a hosted site still need separate review.
 
 ## Check save compatibility

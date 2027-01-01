@@ -98,7 +98,7 @@ async function visitor(id, mobile, site, room) {
       const msg = JSON.parse(response.payloadData);
       if (msg.t === "welcome") { welcome = msg; socket = requestId; state = null; }
       if (msg.t === "state" && requestId === socket) state = msg.s;
-      if (msg.t === "kick") kick = msg.reason;
+      if (msg.t === "kick") kick = msg;
     });
     const connected = async before => {
       await until("Missing game state for player " + id, () => {
@@ -107,10 +107,26 @@ async function visitor(id, mobile, site, room) {
       });
       assert.equal(welcome.you, id);
       assert.equal(welcome.kind, room.spec.game);
+      assert.equal(await page.evaluate('document.getElementById("reload-notice").hidden'), true);
       assert.deepEqual(query.getAll("gameVersion"), [version]);
       if (room.land === "valhodl") assert.equal(query.get("many"), "1");
       if (room.land === "dsb") assert.ok(state.owner);
       else assert.ok(Array.isArray(state.ships));
+    };
+    const pressNotice = async selector => {
+      let point;
+      await until("Cannot reach " + selector, async () => {
+        point = await page.evaluate(`(() => {
+          const button = document.querySelector("#reload-notice ${selector}");
+          if (!button) return null;
+          const rect = button.getBoundingClientRect(), x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+          return document.elementFromPoint(x, y) === button ? { x, y } : null;
+        })()`);
+        return point;
+      });
+      if (!mobile) return page.click(point.x, point.y);
+      await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+      await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     };
     return {
       get socket() { return socket; },
@@ -153,9 +169,28 @@ async function visitor(id, mobile, site, room) {
         });
         assert.deepEqual(query.getAll("gameVersion"), [version]);
         if (room.land === "valhodl") assert.equal(query.get("many"), "1");
-        assert.equal(kick, "closed");
+        assert.deepEqual(kick, { t: "kick", reason: "closed", reload: true });
+        const title = room.land === "dsb" ? "DSB Land" : "Valhodl";
+        const notice = () => page.evaluate(`(() => {
+          const box = document.getElementById("reload-notice");
+          return !box.hidden && box.textContent.includes("${title} was updated") && box.querySelector(".link")?.textContent === "Reload";
+        })()`);
+        await until("Missing stale page notice", notice);
+        if (room.land === "dsb" && mobile) {
+          await pressNotice(".reload-line-close");
+          await until("Notice did not close", () => page.evaluate('document.getElementById("reload-notice").hidden'));
+          assert.equal(await page.evaluate("__ooga.dsb.rescue.open()"), true);
+          await until("Rescue did not offer a reload again", notice);
+        }
         assert.equal(await page.evaluate('window.fresh.link.state'), "live");
+        assert.equal(await page.evaluate('window.fresh.document.getElementById("reload-notice").hidden'), true);
         await page.evaluate("window.fresh.link.close(); window.fresh.close()");
+        const next = pageVersion(room.land, room.active.plan.id);
+        await pressNotice(".link");
+        await until("Reload did not pick up the active version", () => page.evaluate(`
+          performance.getEntriesByType("navigation")[0].type === "reload" &&
+          window.BL?.nativeGameVersions?.["${room.spec.game}"] === "${next}" &&
+          document.getElementById("reload-notice").hidden`).catch(() => false));
       },
       async enter() {
         const before = socket;
@@ -235,6 +270,14 @@ async function run(room, plan, play) {
     assert.equal((await sessions.connect(wrong, 91)).status, 503);
     const bindings = { ...services, ...pin };
     const join = (id, search) => sessions.connect(bindings, id, search);
+    // A malformed marker still gets the ordinary terminal refusal.
+    const before = contacts, invalid = await join(91, "?gameVersion=invalid");
+    assert.equal(invalid.status, 101);
+    const refused = message(invalid.webSocket, "kick");
+    invalid.webSocket.accept();
+    try { assert.deepEqual(await refused, { t: "kick", reason: "closed" }); }
+    finally { invalid.webSocket.close(1000, "finished"); }
+    assert.equal(contacts, before);
     room.active = { plan, join, get contacts() { return contacts; } };
     try { await play(host); }
     finally {

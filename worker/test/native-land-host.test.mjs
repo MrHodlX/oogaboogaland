@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { gameObject, lands } from "../src/native/gateway.js";
-import { gamePageMatches } from "../src/native/page.js";
+import { gamePageStatus } from "../src/native/page.js";
 import { privateHost, privateKind } from "../src/native/host.js";
 import { forgetGameAccounts } from "../src/game-summaries.js";
 import { keep } from "../src/games/keep.js";
@@ -20,31 +20,35 @@ test("rule: a stale tab cannot replace a player after a native release switch", 
   const version = "b".repeat(64), updated = "c".repeat(64);
   for (const [land, { name, key }] of Object.entries(lands)) {
     const env = {}, entry = key + "_PAGE", worker = key + "_RELEASE";
-    const accepts = (...values) => {
+    const status = (...values) => {
       const url = new URL("https://example.test/game?many=1");
       for (const value of values) url.searchParams.append("gameVersion", value);
-      return gamePageMatches(env, name, url);
+      return gamePageStatus(env, name, url);
     };
-    assert.ok(accepts());
-    assert.equal(accepts(version), false);
+    assert.equal(status(), "current");
+    assert.equal(status(version), "stale");
+    assert.equal(status(""), "invalid");
     env[worker] = pin;
-    assert.ok(accepts());
+    assert.equal(status(), "current");
     env[entry] = land + ":" + pin + ":" + version;
-    assert.ok(accepts(version));
-    for (const query of [[], [""], [updated], [version, version], [updated, version]])
-      assert.equal(accepts(...query), false);
+    assert.equal(status(version), "current");
+    assert.equal(status(), "stale");
+    assert.equal(status(updated), "stale");
+    for (const query of [[""], [version, version], [updated, version]])
+      assert.equal(status(...query), "invalid");
     env[worker] = updated;
-    assert.equal(accepts(version), false);
+    assert.equal(status(version), "invalid");
     env[entry] = land + ":" + updated + ":" + updated;
-    assert.equal(accepts(version), false);
-    assert.ok(accepts(updated));
+    assert.equal(status(version), "stale");
+    assert.equal(status(updated), "current");
     env[entry] = "other:" + updated + ":" + updated;
-    assert.equal(accepts(updated), false);
+    assert.equal(status(updated), "invalid");
     env[entry] = land + ":" + updated + ":wrong";
-    assert.equal(accepts("wrong"), false);
+    assert.equal(status("wrong"), "invalid");
+    assert.equal(status(updated), "invalid");
     delete env[worker];
-    assert.equal(accepts(updated), false);
-    assert.ok(gamePageMatches(env, "other:table:v1", new URL(request.url)));
+    assert.equal(status(updated), "invalid");
+    assert.equal(gamePageStatus(env, "other:table:v1", new URL(request.url)), "current");
   }
 });
 
