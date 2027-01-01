@@ -470,6 +470,8 @@ It creates no account, cast member, NPC, profile or progression record.
   allowed revisions, equipment, original pet, matching identity, build and
   allowance at each switch. Studio fits the actual wardrobe and hat before
   offering **Wear this Ooga**. A stale tab must refresh.
+  While a publication replaces a dressed model, remove the hat using the
+  head still on screen. The incoming file's hook names are data only.
 * The linked body counts once. Free has one choice and Ooga+ or Team has
   three, including the active body. After expiry a player can revert to
   the repository. Private extras stay stored. A newer publication of the

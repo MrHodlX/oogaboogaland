@@ -2514,7 +2514,12 @@
         if (!bare) {
           // A fresh draw of the character's own hashes: the worn template's build has already spent its `rand`. The
           // roster's, or the cast's where a page has no roster.
-          const fresh = (BL.contributors || BL.characters).traitsFor(traits.name), body = buildCaveman({ ...(worn.wardrobeKey ? worn : fresh), stoneIdentity: worn.stoneIdentity, rand: fresh.rand, equipmentBare: true });
+          const fresh = (BL.contributors || BL.characters).traitsFor(traits.name);
+          // A publication can replace the registry before the old wardrobe
+          // comes off. Its hook names describe the new bake. Only the build
+          // still on screen has the functions that drew this head.
+          const draw = worn.wardrobeKey || fresh.baked !== worn.baked ? worn : fresh;
+          const body = buildCaveman({ ...draw, stoneIdentity: worn.stoneIdentity, rand: fresh.rand, equipmentBare: true });
           bare = { headOpen: body.headOpen, headClosed: body.headClosed, portraitHead: body.portraitHead };
           bareHeads.set(key, bare);
         }

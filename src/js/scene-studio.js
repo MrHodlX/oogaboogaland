@@ -1208,7 +1208,9 @@
         const dressed = BL.characterWardrobe.apply(cave, worn);
         view.fitted = dressed && BL.characterEquipment.apply(cave, chosen, size, true);
         if (!dressed) view.status.textContent = "These pieces could not be put on this Ooga. Try again.";
-        else if (!view.fitted) view.status.textContent = "That combination does not fit. Try a different piece or a smaller hat.";
+        else if (!view.fitted) view.status.textContent = BL.characterWardrobe.supports(cave, "height")
+          ? "That combination does not fit. Try a smaller hat, lower your height under Body or choose a different piece."
+          : "That combination does not fit. Try a different piece or a smaller hat.";
         // What the editors allow follows the build now worn (a female face takes no beard).
         display();
       } catch { if (!stale()) view.status.textContent = "This look could not be loaded. Try again."; }
