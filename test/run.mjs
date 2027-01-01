@@ -69619,7 +69619,7 @@ const terrainCacheChecks = async () => {
       rockGuides: { takeUnsaved: () => { const own = walls; walls = null; return own; }, adopt: (island, saved) => { if (saved.bad) throw new Error("Invalid saved walls"); adopted.push([island, saved.from]); } } };
     const context = { window: { BL, indexedDB }, Worker: workerless ? undefined : Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
     runInNewContext(source, context);
-    return { cache: BL.terrainCache, BL, workers, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, outlines: from => { walls = { from }; }, adopted };
+    return { cache: BL.terrainCache, workers, outlines: from => { walls = { from }; }, adopted, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, pack: enabled => { BL.terrainPack = enabled ? { pack: state => ({ packed: state }) } : undefined; } };
   };
   const options = { seed: 1, roofHole: null }, key = `${build}:${JSON.stringify(options)}`;
   // The page's head starts the island before the game's own script arrives (terrain-start.js); boot must take that one
@@ -69668,13 +69668,15 @@ const terrainCacheChecks = async () => {
   record("terrain cache: a device without the background builder stores the island it built itself, once, and restores it when the hub comes back (rule: a phone rebuilt the same island on every return)",
     !phoneMissed && phoneFill === null && early === null && phoneKept?.cpu === 900 && phoneKept.build === build && twice === null && back === true && phone.restored() === 1 && phone.workers.length === 0 && phone.cache.stats.stored === 1,
     JSON.stringify({ phoneMissed, kept: !!phoneKept, back, workers: phone.workers.length, stats: phone.cache.stats }));
-  // The head's own copy of the cache may run where the chunk that packs an island never arrived.
-  const halved = boot(new Map(), true, true), { terrainPack } = halved.BL;
-  halved.builds(); halved.BL.terrainPack = undefined;
-  const unpacked = halved.cache.save(options);
-  halved.BL.terrainPack = terrainPack;
-  await halved.cache.save(options);
-  record("terrain cache: an island waits to be saved while the chunk that packs it is missing, instead of being lost with an error", unpacked === null && halved.cache.stats.stored === 1, JSON.stringify(halved.cache.stats));
+  // The early cache can survive a failed terrain-cache chunk download without its packer. Do not consume the island.
+  const lateRecords = new Map(), late = boot(lateRecords, true, true);
+  late.builds(); late.pack(false);
+  let skipped = false;
+  try { skipped = late.cache.save(options) === null; } catch {}
+  late.pack(true);
+  await late.cache.save(options);
+  record("terrain cache: a missing packer skips idle saving without consuming the built island (regression: head loaded the cache before the chunk)",
+    skipped && lateRecords.get(key)?.cpu === 900 && late.cache.stats.stored === 1, JSON.stringify({ skipped, stored: late.cache.stats.stored }));
   // The outlines' walls come later, from a build of their own; a record of them that cannot be used is dropped and the island kept.
   phone.outlines("page");
   await phone.cache.save(options);

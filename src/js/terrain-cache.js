@@ -211,8 +211,7 @@
   // outlines' walls it built. Null when there is neither to store: they were restored, or their scene has gone.
   const save = options => {
     const descriptor = BL.terrainWorker;
-    // This file may have come with the page's head while the chunk that packs an island did not arrive.
-    if (!valid(descriptor) || !BL.terrainPack) return null;
+    if (!valid(descriptor) || typeof BL.terrainPack?.pack !== "function") return null;
     options = normalize(options);
     const key = keyOf(descriptor, options), unsaved = BL.terrain.takeUnsaved(options), walls = BL.rockGuides.takeUnsaved(), writes = [];
     if (unsaved) writes.push(write(key, descriptor.build, unsaved.cpu, BL.terrainPack.pack(unsaved.state)));
