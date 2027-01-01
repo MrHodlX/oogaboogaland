@@ -10,7 +10,7 @@ import { routeFixture } from "./routes.mjs";
 import { randomToken } from "../src/crypto.js";
 import { appearances } from "../src/appearance-revisions.js";
 import { staging, production, partSize, partName } from "../src/land/release.js";
-import { Roster } from "../src/land/room.js";
+import { Roster, VisitRooms } from "../src/land/room.js";
 
 for (const target of [staging, production]) {
   test("contract: invited Breakwater " + target.environment + " binds the frame and room to its approved session and appearance",
@@ -39,13 +39,18 @@ async function visitLand(t, target) {
     }
   }) };
   const profile = { login: "ooga-dev", id: 123, type: "User" };
-  const { worker, LandSessions } = routeFixture({ fetcher: async url => {
+  const guest = { login: "coast-visitor", id: 125, type: "User" };
+  let signingIn;
+  const cast = [profile, guest].map(({ login }) => ({ handle: login, github_login: login,
+    joined_at: "2026-09-01T00:00:00Z", last_commit_at: "2026-10-01T00:00:00Z" }));
+  const { worker, LandSessions } = routeFixture({ cast, fetcher: async url => {
     if (url === "https://github.com/login/oauth/access_token") return Response.json({ access_token: "fixture" });
     assert.equal(url, "https://api.github.com/user");
-    return Response.json(profile);
+    return Response.json(signingIn);
   } });
   const request = (p, opts) => worker.fetch(new Request(origin + p, opts), env);
-  async function login() {
+  async function login(account = profile) {
+    signingIn = account;
     const start = await request("/auth/login?next=%2Fx%2Fbreakwater");
     const state = new URL(start.headers.get("location")).searchParams.get("state");
     const finish = await request("/auth/callback?code=fixture&state=" + state,
@@ -105,7 +110,29 @@ async function visitLand(t, target) {
   env.BREAKWATER_PILOT = { ...config, players: [124] };
   assert.equal((await ask()).status, 403);
   assert.equal((await request(coast.path, { headers: { cookie } })).status, 403);
+  // A missing invite never opts into the public audience. Old consent
+  // cannot be used on the shared release, even with the same game bytes.
+  const open = { access: "signed-in-voice-v1", digest: release, rooms: true, until: 0 };
+  for (const change of [{ access: undefined }, { rooms: false }, { players: [123] }, { until: config.until }]) {
+    env.BREAKWATER_PILOT = { ...open, ...change };
+    assert.equal((await request(coast.path, { headers: { cookie } })).status, 404);
+  }
+  env.BREAKWATER_PILOT = open;
+  assert.equal((await request(coast.path)).status, 302);
+  const sharedPage = await (await request(coast.path, { headers: { cookie } })).text();
+  assert.equal(terms(sharedPage).voice, true);
+  assert.match(terms(sharedPage).sharing, /voice is optional/);
+  assert.equal((await ask()).status, 403);
+  const shared = { ...coast, consent: stamp(sharedPage) };
+  assert.notEqual(shared.consent, coast.consent);
+  const publicCode = await issue(null, shared);
+  assert.equal((await visit(publicCode, cookie, shared)).status, 200);
+  const visitor = await login(guest);
+  const guestPage = await request(coast.path, { headers: { cookie: visitor } });
+  assert.equal(guestPage.status, 200);
+  assert.equal(stamp(await guestPage.text()), shared.consent);
   env.BREAKWATER_PILOT = config;
+  assert.equal((await request(coast.path, { headers: { cookie: visitor } })).status, 403);
   env.ENVIRONMENT = target === production ? "staging" : "production";
   assert.equal((await ask()).status, 404);
   env.ENVIRONMENT = environment;
@@ -188,12 +215,14 @@ async function visitLand(t, target) {
   // Stop before opening a Cloudflare socket in the Node fixture.
   const { BreakwaterRoom } = await import("../src/land/index.js");
   let resolved;
-  const room = new BreakwaterRoom({}, { ENVIRONMENT: environment, OPEN: "1", RELEASE: release,
-    UNTIL: String(config.until), LAND_SESSIONS: { async look(...args) {
+  const makeRoom = settings => new BreakwaterRoom({}, { ENVIRONMENT: environment, OPEN: "1", RELEASE: release,
+    ...settings, LAND_SESSIONS: { async look(...args) {
       resolved = await sessions.look(...args);
       return null;
     } } });
-  const refresh = async () => {
+  const privateRoom = makeRoom({ UNTIL: String(config.until) });
+  const publicRoom = makeRoom({ UNTIL: "0", ACCESS: open.access });
+  const refresh = async (room = privateRoom) => {
     resolved = undefined;
     const response = await room.fetch(new Request("https://land-room.internal/join", { headers: forwarded.headers }));
     assert.equal(response.status, 403);
@@ -203,6 +232,24 @@ async function visitLand(t, target) {
   DB.raw.prepare("INSERT INTO player_equipment(player_id, revision, size, updated_at) VALUES (?, 1, 110, unixepoch())")
     .run(profile.id);
   assert.equal((await refresh()).equipment.size, 110);
+  const first = forwarded;
+  assert.equal(await refresh(publicRoom), undefined);
+  env.BREAKWATER_PILOT = open;
+  assert.equal(await refresh(), null);
+  const sharedRoom = await post("room-request", { ...shared, challenge, revision: null });
+  assert.equal(sharedRoom.status, 200);
+  assert.equal((await connect((await sharedRoom.json()).code)).status, 200);
+  assert.equal(await refresh(), undefined);
+  assert.equal((await refresh(publicRoom)).equipment.size, 110);
+  const guestRoom = await post("room-request", { ...shared, challenge, revision: null }, visitor);
+  assert.equal(guestRoom.status, 200);
+  const guestCode = (await guestRoom.json()).code;
+  assert.equal((await connect(guestCode, visitor)).status, 200);
+  assert.equal(forwarded.headers.get("x-land-handle"), guest.login);
+  assert.equal((await refresh(publicRoom)).equipment.size, 100);
+  env.BREAKWATER_PILOT = config;
+  assert.equal(await refresh(publicRoom), null);
+  forwarded = first;
   // Same game bytes, different permissions. Reject stale pages, live
   // sockets and unspent proofs, even if the caller supplies the new stamp.
   const priorRoom = (await (await roomRequest()).json()).code;
@@ -395,6 +442,72 @@ test("contract: two invited Oogas share only public looks, motion and room switc
   assert.equal(replacement.code, 4003);
   room.leave(b);
   assert.equal(room.flags, 0);
+});
+
+test("rule: nearby audio requires two current opt-ins and fresh positions in the same public room", () => {
+  const land = new VisitRooms(null, true);
+  const socket = () => ({ heard: [], send(data) {
+    if (data instanceof ArrayBuffer) this.heard.push(new Uint8Array(data)[0]);
+  }, close(code) { this.code = code; } });
+  const sockets = [], seats = [];
+  try {
+    for (let owner = 1; owner <= 9; owner++) {
+      const ws = socket();
+      sockets.push(ws);
+      seats.push(land.select(owner).join(ws, { owner, handle: "p" + owner }, 0));
+    }
+    const [room, overflow] = land.rooms;
+    assert.equal(room.seats.size, 8);
+    assert.equal(overflow.seats.size, 1);
+    const [a, b, c] = sockets;
+    const pose = (ws, x, t) => {
+      const data = Array(31).fill(0);
+      data[0] = x;
+      room.message(ws, JSON.stringify(data), t);
+    };
+    const opt = (ws, voice, ...ids) => room.message(ws,
+      JSON.stringify({ voice, radius: 12, peers: ids.map(s => s.id) }), 100);
+    const sound = t => room.message(a, new Uint8Array(641).fill(128).buffer, t);
+    pose(a, 0, 100);
+    pose(b, 1, 100);
+    pose(c, 2, 100);
+    opt(a, "talk", seats[1], seats[2]);
+    sound(140);
+    assert.deepEqual(b.heard, []);
+    opt(b, "listen", seats[0]);
+    sound(180);
+    assert.deepEqual(b.heard, [seats[0].slot]);
+    assert.deepEqual(c.heard, []);
+    pose(b, 12, 220);
+    sound(240);
+    pose(b, 1, 300);
+    sound(3400);
+    pose(a, 0, 3500);
+    pose(b, 1, 3500);
+    opt(b, "listen");
+    sound(3550);
+    assert.equal(b.heard.length, 1);
+    room.leave(b);
+    assert.equal(land.select(9), overflow);
+    overflow.leave(sockets[8]);
+    assert.equal(land.select(10), room);
+    const returning = land.select(9);
+    assert.equal(returning, overflow);
+    const replacement = returning.join(socket(), { owner: 9, handle: "p9" }, 3590);
+    assert.notEqual(replacement.id, seats[8].id);
+    assert.equal(replacement.chat, undefined);
+    assert.equal(land.recent.has(9), false);
+    const newcomer = socket();
+    room.join(newcomer, { owner: 10, handle: "p10" }, 3600);
+    pose(newcomer, 0, 3620);
+    opt(newcomer, "listen", seats[0]);
+    sound(3660);
+    assert.deepEqual(newcomer.heard, []);
+    room.message(newcomer, new ArrayBuffer(641), 3720);
+    assert.equal(newcomer.code, 4003);
+  } finally {
+    for (const room of land.rooms) for (const ws of room.seats.keys()) room.leave(ws);
+  }
 });
 
 test("rule: a late session check cannot revoke the new visit after a reconnect", async () => {

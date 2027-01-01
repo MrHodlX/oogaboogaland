@@ -5,6 +5,8 @@ Deploy ordinary staging first to register the island service it calls. The extra
 The [owner visit](breakwater-pilot.md#one-production-visit) needs an approved manual production
 release after **Close Breakwater production** installs the separate Worker closed.
 Leave `breakwater` blank on ordinary releases. The close workflow can also stop the land alone.
+Only after a separate [shared release](breakwater-pilot.md#shared-release) can the exact
+`BREAKWATER_PUBLIC_RELEASE` digest retain a published land on routine island updates.
 
 The optional [closed native land check](native-land-rehearsal.md#check-a-closed-game-on-staging)
 adds a private staging Worker for Valhodl or DSB Land. Its connections and files stay private.

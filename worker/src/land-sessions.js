@@ -1,5 +1,5 @@
 // Private service binding on the OBL Worker. The isolated room can only
-// refresh its own invited players with a current Core session reference.
+// refresh its own admitted players with a current Core session reference.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { equipmentRecord } from "./equipment-model.js";
 import { equipmentWardrobe } from "./equipment-wardrobe.js";
@@ -11,7 +11,7 @@ export class LandSessions extends WorkerEntrypoint {
   async look(release, owner, session, handle, digest, consent) {
     // This entrypoint is bound only to Breakwater. A caller cannot name a different land.
     const pilot = landPilot(this.env, "breakwater");
-    if (!pilot?.info.sharing || pilot.digest !== release || !pilot.players.includes(owner) ||
+    if (!pilot?.info.sharing || pilot.digest !== release || !pilot.admits(owner) ||
         consent !== await visitConsent(pilot) ||
         typeof session !== "string" || !/^[a-f0-9]{64}$/.test(session)) return null;
     const row = await this.env.DB.prepare(`SELECT p.id, p.login, p.created_at, e.item, e.version, e.size,

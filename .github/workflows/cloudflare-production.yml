@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       breakwater:
-        description: Optional one-hour owner visit. After verifying closure enter the approved rock SHA@closed-run-ID. Leave blank for ordinary production.
+        description: After approved closure use SHA@closed-run-ID for one hour as owner or shared@SHA@closed-run-ID for signed-in multiplayer and proximity voice. Leave blank for ordinary production.
         type: string
         required: false
 
@@ -167,6 +167,7 @@ jobs:
           echo 'config=.multiplayer-island.json' >> "$GITHUB_OUTPUT"
       - name: Check the owner, revision and closed Breakwater installation
         if: inputs.breakwater != ''
+        id: audience
         env:
           GH_TOKEN: ${{ github.token }}
           BREAKWATER: ${{ inputs.breakwater }}
@@ -175,20 +176,34 @@ jobs:
           MULTIPLAYER_PROFILE: ${{ vars.MULTIPLAYER_PRODUCTION_PROFILE }}
           BASE_CONFIG: ${{ steps.multiplayer.outputs.config }}
         run: node scripts/breakwater-production.mjs invite
-      - name: Prepare the one-account production visit
+      - name: Prepare the approved Breakwater visit
         if: inputs.breakwater != ''
         id: breakwater
         env:
+          MODE: ${{ steps.audience.outputs.mode }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           set -euo pipefail
           curl --fail --location --proto '=https' --max-time 180 --max-filesize 77897217 \
             https://github.com/w-s-bitcoin/breakwater/releases/download/v0.2.0-pilot.1/breakwater-staging.html.gz \
             --output "$RUNNER_TEMP/breakwater.gz"
-          node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" --production-invite
+          test "$MODE" = --production-invite || test "$MODE" = --production-shared
+          node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" "$MODE"
           for role in land island; do
             worker/node_modules/.bin/wrangler deploy --dry-run --config ".breakwater-$role.json" --outdir "$RUNNER_TEMP/visit-$role"
           done
+          echo 'config=.breakwater-island.json' >> "$GITHUB_OUTPUT"
+      - name: Keep a published shared visit without deploying the land
+        if: inputs.breakwater == '' && vars.BREAKWATER_PUBLIC_RELEASE != '' && inputs.profile_digest != ''
+        id: retained
+        env:
+          BREAKWATER_PUBLIC_RELEASE: ${{ vars.BREAKWATER_PUBLIC_RELEASE }}
+          MULTIPLAYER_PROFILE: ${{ vars.MULTIPLAYER_PRODUCTION_PROFILE }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          node scripts/stage-breakwater.mjs - --retain-shared
+          worker/node_modules/.bin/wrangler deploy --dry-run --config .breakwater-island.json --outdir "$RUNNER_TEMP/retained-island"
           echo 'config=.breakwater-island.json' >> "$GITHUB_OUTPUT"
       - name: Apply D1 migrations
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -247,4 +262,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 1e5c1e8f7c343bf6cabced151b1ae2c6
           wranglerVersion: '4.153.0'
-          command: deploy --config ${{ steps.breakwater.outputs.config || steps.multiplayer.outputs.config || 'wrangler.production.jsonc' }}
+          command: deploy --config ${{ steps.breakwater.outputs.config || steps.retained.outputs.config || steps.multiplayer.outputs.config || 'wrangler.production.jsonc' }}

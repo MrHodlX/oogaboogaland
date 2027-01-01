@@ -97,7 +97,10 @@ Before normal scene construction, a signed-out visitor gets the remembered chara
 
 ## Breakwater staging
 
-The [staging pilot](breakwater-pilot.md) checks the signed-in account before showing the visit dialog.
+The [Breakwater visit](breakwater-pilot.md) checks the signed-in account before showing the visit dialog.
+The private offer checks an expiring invitation. The separately enabled shared release admits
+eligible Oogas and binds the optional voice disclosure to the terms. The private upgrade checks the
+same access window as the frame, including when both modes use the same game files.
 Each frame or room admission needs its own short-lived proof bound to the session, public body,
 reviewed terms and window. The Worker checks the consent version against the current release and
 permissions before issuing or consuming the proof. A consent version alone grants no access.
