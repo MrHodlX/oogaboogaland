@@ -176,17 +176,19 @@
   const STARTS = { streams_full: () => "All gameplay streams are busy. Voice Only is still available.", bad_title: () => "Give it a title of 1–60 characters.", zone_unavailable: () => "Open the island to start gameplay.",
     already_hosting: () => "You're hosting a chat already.", rate_limited: (s) => `You started one a moment ago. Try again in ${s || 300} s.`,
     chats_full: () => "Every chat spot is taken. Try again soon.", capability_required: () => "This GitHub account doesn’t have permission to host chats.",
+    starter_required: () => "Only the person who started this chat can add gameplay while hosting it. Voice chat is still open.",
+    stream_exhausted: () => "Your gameplay allowance has run out. Voice Only is still available.",
+    gameplay_required: () => "Wait for the game to connect before going live.",
     voice_exhausted: () => "Your Voice Only allowance has run out. You can still join other chats.",
     auth_required: () => "Sign in again to start a chat." };
 
-  const allowanceText = ({ ms, bytes, resetAt, low }) => {
+  const allowanceText = ({ ms, bytes, resetAt, low }, name) => {
     if (![ms, bytes, resetAt].every(n => Number.isSafeInteger(n) && n > 0) ||
         resetAt > 8640000000000000 || typeof low !== "boolean") return "";
     const time = ms < 60000 ? "under 1 min" : Math.floor(ms / 60000) + " min";
     const data = bytes < 1000000 ? "under 1 MB" : Math.floor(bytes / 1000000).toLocaleString() + " MB";
     const reset = new Date(resetAt).toLocaleString(undefined, { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
-    return (low ? "Running low. " : "") + "Voice Only has " + time + " and " + data + " left. Resets " + reset +
-      " UTC. Hosting stops at either limit or after about a minute without voice reaching anyone. No extra charges.";
+    return (low ? "Running low. " : "") + name + " has " + time + " and " + data + " left. Resets " + reset + " UTC. ";
   };
 
   // Open mic changes stage access. Each listener still chooses whether to speak.
@@ -240,10 +242,10 @@
         : "Resume any link while live. Pauses end with the stream.";
     };
     links.addEventListener("change", explain);
-    let zone = first, existing = null, voiceReset = 0, revision = 0;
+    let zone = first, existing = null, voiceReset = 0, streamReset = 0, revision = 0;
     const choose = (value, focus = false) => {
       revision++;
-      voiceReset = 0;
+      voiceReset = streamReset = 0;
       why.textContent = "";
       zone = value;
       linkChoice.hidden = value !== "live";
@@ -287,9 +289,14 @@
     let started = false;
     dialog.append(heading, form);
     dialog.addEventListener("close", () => { if (!dialog.open) { existing = null; revision++; } });
+    const clearOffer = () => {
+      voiceReset = streamReset = 0;
+      why.textContent = "";
+      go.textContent = zone === "live" ? "Start stream" : "Start chat";
+    };
     form.addEventListener("input", () => {
       revision++;
-      if (voiceReset) { voiceReset = 0; why.textContent = ""; go.textContent = "Start chat"; }
+      if (voiceReset || streamReset) clearOffer();
     });
     // Keep the confirmed view while Start is in flight. Escape and backdrop
     // clicks reach the dialog even when the form itself is inert.
@@ -308,23 +315,30 @@
       const sent = revision;
       const body = { title: text, zone };
       if (voiceReset) body.voiceReset = voiceReset;
+      if (streamReset) body.streamReset = streamReset;
       if (!existing) body.open = stage.input.checked;
       if (zone === "live") body.linkSpeakers = links.value === "add";
       try { words = await submit(body, existing); }
       finally { go.disabled = form.inert = false; }
       if (!dialog.open) return;
       if (words?.allowance) {
-        if (sent !== revision || zone !== "none") return;
-        const note = allowanceText(words.allowance);
-        if (!note) { why.textContent = "Couldn’t check your allowance. Try again."; return; }
-        voiceReset = words.allowance.resetAt;
-        why.textContent = note;
-        go.textContent = "Confirm start";
+        if (sent !== revision || zone !== body.zone) return;
+        clearOffer();
+        const live = zone === "live", offer = words.allowance;
+        const note = allowanceText(offer, live ? "Gameplay" : "Voice Only");
+        const voice = live && !existing && allowanceText(offer.voice || {}, "Voice");
+        if (!note || live && !existing && !voice) { why.textContent = "Couldn’t check your allowance. Try again."; return; }
+        if (live) streamReset = offer.resetAt;
+        if (!existing) voiceReset = live ? offer.voice.resetAt : offer.resetAt;
+        why.textContent = live ? note + (voice || "") +
+          "Video stops at either limit or after about a minute without viewers. Voice can continue within its limits. No extra charges."
+          : note + "Hosting stops at either limit or after about a minute without voice reaching anyone. No extra charges.";
+        go.textContent = live ? "Confirm stream" : "Confirm start";
         go.focus();
         return;
       }
       if (words) {
-        if (voiceReset) { voiceReset = 0; go.textContent = "Start chat"; }
+        if (voiceReset || streamReset) clearOffer();
         why.textContent = words;
       }
       else { started = true; dialog.close(); }
@@ -663,7 +677,11 @@
           return "";
         }
         const key = room.connection, placed = !!BL.broadcastCamera?.detached;
-        try { await chats.media(room.id).call("gameplay", { connection: key, action: "start", linkSpeakers: body.linkSpeakers }); }
+        try {
+          const answer = await chats.media(room.id).call("gameplay", { connection: key, action: "start",
+            linkSpeakers: body.linkSpeakers, streamReset: body.streamReset });
+          if (answer?.allowance) return answer;
+        }
         catch (error) {
           if (error.code === "rate_limited") return "Too many attempts. Wait a minute and try again.";
           return STARTS[error.code]?.() || "Couldn’t start the stream. Voice chat is still open.";

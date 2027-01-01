@@ -40,6 +40,35 @@ on staging. Keep the sender available while draining. Disable new admissions wit
 remain before removing the sender or reverting the Worker. The existing roster
 continues to govern ordinary hosting.
 
+### Before any Go Live pilot
+
+No deployment supplies `OOGA_PLUS_LIVE=1` or `STREAM_HOSTING`. The offline
+[Go Live tests](../worker/test/ooga-chat-hosts.test.mjs) supply both. Before a
+separately approved staging trial, verify the voice pilot above, clear older
+streams and update the island, Ooga Chat, Room, directory and Audience together.
+Older readers cannot confirm allowances. An unmetered voice room cannot upgrade
+under the pilot.
+
+Use a separate sender with the same lease contract for gameplay, including game
+sound. Bind every publish and receive session to its current lease before tracks
+can flow. A new chat shares one opaque session across both senders. Keep leases,
+recipient caps and counters separate. Never fall back to an unmetered provider on
+failure. Limit gameplay to two streams and 25 viewers per stream or less. Verify
+actual delivery stops at the byte and time boundaries, including during sleep,
+an outage, a split-island transfer and a delayed reply. Without numbered homes,
+try the casino, Aquarium and Sphere in separate Rooms. Delay the video sender
+by eight seconds with voice due one second later. Confirm that only video stops.
+Stop a watched upgrade before its first renewal and check that its delivery
+keeps muted voice active. Cross the renewal deadline
+with a hidden live drone and then enter a private room. Check the switch to My View,
+the host's cards, PIN and screen masking and removal of the last frame on real devices
+before enabling live use.
+
+Drain gameplay before voice. Keep both senders available until all reservations
+finish or reach their hard stops. Turning off the gameplay switch ends metered
+video at the next check and restores the existing roster path for new streams.
+Confirm the remaining voice chats and directory counts before removing a sender.
+
 ### Provision each environment
 
 1. Register two private GitHub Apps owned by OogaBoogaX, one for staging and one for production.

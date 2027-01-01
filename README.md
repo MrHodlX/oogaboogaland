@@ -273,7 +273,7 @@ Want to improve the shared game? Tell your assistant what you noticed while play
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for personal updates, small improvements you can send directly and changes that need a maintainer's written approval on an issue before submission to OBL, including a draft PR.
 
-Start with [AGENTS.md](AGENTS.md) for engine patterns, required checks and links to the module map and contributor guides.
+Start with [AGENTS.md](AGENTS.md) for engine patterns, required checks and links to the module map and contributor guides. The [docs front page](docs/README.md) lists every guide, grouped by who it's for.
 
 For a new project cave or independently hosted land, use the [connection contract](docs/cave-connections.md) and [submission template](docs/templates/cave-connection.md). Map in ₿IFRÖST (also at `/bifrost`) lists the other lands and the independent sites, and the island's Map links each project cave's repository. External sites open in the same tab without transferring OBL account, inventory or voice data; browser Back returns to OBL.
 
