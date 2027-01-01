@@ -468,8 +468,12 @@ It creates no account, cast member, NPC, profile or progression record.
   and `id` (null for the linked file) with `tryBody` for a detached preview
   or `wearBody` to publish. Recheck the signed-in owner, current repository,
   allowed revisions, equipment, original pet, matching identity, build and
-  allowance at each switch. Studio fits the actual wardrobe and hat before
-  offering **Wear this Ooga**. A stale tab must refresh.
+  allowance at each switch. Studio fits the candidate's own hooks, actual
+  wardrobe and hat before offering **Wear this Ooga**. A stale tab must refresh.
+  Only a successful switch spends a publication, including a return to the
+  linked file. Respect publishing pauses and daily limits at commit. All
+  uncached cast lists use the existing read limiter. On reconnect, observe
+  pet changes only on a new repository publication, never on a saved switch.
   While a publication replaces a dressed model, remove the hat using the
   head still on screen. The incoming file's hook names are data only.
 * The linked body counts once. Free has one choice and Ooga+ or Team has

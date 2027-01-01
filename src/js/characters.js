@@ -140,8 +140,8 @@
   const FURS = ["#d98a2e", "#cc7f28", "#c98936", "#e09a40", "#c27a24", "#d4913a"];
   // A character's look overrides the hashed skin, hair and fur and carries its
   // flags into the traits; its dress hooks go to models.buildCaveman.
-  const traitsFor = (name, display = "", preview = false, local = false) => {
-    const { fnv1a, mulberry32 } = BL.math, character = get(name);
+  const traitsFor = (name, display = "", preview = false, local = false, character = get(name)) => {
+    const { fnv1a, mulberry32 } = BL.math;
     // A GitHub listener can have a profile before the island meets them.
     // Give a hidden listener the same stock face without registering a body.
     const look = character?.look || (!character && visibility.hidden(name) ? { filtered: true } : {});

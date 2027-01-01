@@ -573,7 +573,7 @@
   const bodyShelf = ({ element, shelf, view, signal, owns, petBook, readRepo }) => {
     const panel = element("details", "studio-outfits"), fields = element("div", "studio-editor");
     const pick = element("select"), name = element("input"), note = element("p", "studio-note");
-    const stage = element("div", "profile-stage-wrap"), canvas = element("canvas", "profile-stage");
+    const stage = element("div", "profile-stage-wrap");
     const button = (id, text) => Object.assign(element("button", "foot-button", text), { type: "button", id });
     const save = button("studio-save-body", "Save repository Ooga"), wear = button("studio-wear-body", "Wear this Ooga");
     const remove = button("studio-remove-body", "Remove saved copy"), reload = button("studio-reload-bodies", "Refresh");
@@ -581,12 +581,8 @@
     name.setAttribute("aria-label", "Private name for this version");
     pick.id = "studio-body";
     pick.setAttribute("aria-label", "Preview one of my Oogas");
-    canvas.tabIndex = 0;
-    canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", "Private fitting. Drag or use arrow keys to turn, pinch or use + and − to zoom.");
     note.setAttribute("role", "status");
     stage.dataset.state = "ready";
-    stage.append(canvas);
     fields.append(pick, stage, note, wear, remove, name, save, reload);
     panel.append(element("summary", "link", "My Oogas"), fields);
     shelf.before(panel);
@@ -602,6 +598,7 @@
       stage.hidden = true;
       observer?.disconnect();
       preview?.dispose();
+      stage.replaceChildren();
       observer = preview = null;
       busy = false;
     };
@@ -625,7 +622,7 @@
       const valid = () => ticket === id && !signal.aborted && wardrobe === view && owns() && player === BL.net.state.me?.id;
       busy = true;
       const trying = action === "tryBody", wearing = action === "wearBody";
-      const body = !action ? null : action === "import" ? { action, version, source: menu.source, label: name.value.trim() } :
+      const body = !action ? null : action === "import" ? { action, version, source: menu.source, label: name.value.trim() || undefined } :
         { action, version, id: choice.id, ...(action === "delete" ? null : { receipt: menu.receipt }) };
       const headers = { "x-obl-player": String(player), "content-type": "application/json" };
       const request = async data => {
@@ -652,13 +649,18 @@
           if (!valid()) return;
           stage.hidden = false;
           if (!preview) {
+            const canvas = element("canvas", "profile-stage");
+            canvas.tabIndex = 0;
+            canvas.setAttribute("role", "img");
+            canvas.setAttribute("aria-label", "Private fitting. Drag or use arrow keys to turn, pinch or use + and − to zoom.");
+            stage.append(canvas);
             preview = BL.characterPreview.create(canvas, renderer.kind === "canvas2d");
             observer = new ResizeObserver(() => preview?.resize());
             observer.observe(canvas);
           }
           const data = result.model;
           const ok = preview.showBaked(data, template => {
-            const traits = { ...BL.contributors.traitsFor(state.name), ...BL.characterBaked.visualLook(data), baked: data };
+            const traits = BL.characterLive.fittingTraits(state.name, data, result.digest);
             const clone = BL.models.caveman(traits, template);
             const look = BL.characterWardrobe.compose(clone, gear, pet);
             return BL.characterWardrobe.apply(clone, look) && BL.characterEquipment.apply(clone, selection, size, true) && clone;

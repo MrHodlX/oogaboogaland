@@ -81,6 +81,12 @@
     if (base?.nunchaku && data.parts.chuk !== undefined) look.nunchaku = true;
     return { ...own, ...data.character, look, handle: own.handle, github: own.github, baked: data, digest };
   };
+  // A detached fitting must use the same hooks and defaults as a live
+  // installation, without replacing the character in the registry.
+  const fittingTraits = (handle, data, digest) => {
+    const own = original.get(handle.toLowerCase()) || BL.characters.get(handle);
+    return BL.characters.traitsFor(handle, own.display, false, false, revision(own, data, digest));
+  };
   // The registry back to the page's own character, or on to a published revision of it.
   const loads = BL.characterLoads, failed = new Map(), owners = new WeakMap();
   let staging = null;
@@ -312,10 +318,14 @@
   };
 
   const followAccountPet = async (next, follow) => {
+    const ticket = check;
     try {
       const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
       const row = status.characters.find(r => r.handle === next.handle);
-      if (row?.digest === next.digest && !row.pets && BL.net.ownCharacter() === next) return follow();
+      if (ticket !== check || row?.digest !== next.digest || row.worn || row.pets || BL.net.ownCharacter() !== next) return;
+      // A return to Repository can change the mesh without publishing a
+      // newer file. Require the same evidence as a missed notice.
+      return status.bodies ? observePet(BL.equipment.state, row) : follow();
     } catch { /* Unknown authority. Keep the account choice. */ }
   };
 
@@ -486,8 +496,8 @@
   // actually saw with this exact choice. A first visit or a different save only establishes a baseline.
   const PET_KEY = "ooga-pet-publication";
   let observed, check = 0, connected = false;
-  const observePet = async ({ record, busy }) => {
-    if (busy || observed === record) return;
+  const observePet = async ({ record, busy }, publication) => {
+    if (busy || !publication && observed === record) return;
     observed = record;
     const ticket = ++check, owner = BL.net.ownCharacter();
     const follow = owner && BL.equipment.onPetPublication(owner);
@@ -497,11 +507,15 @@
       const choice = await sha256(JSON.stringify([BL.net.state.me.id, owner.handle, record.revision, record.wardrobe.pet]));
       // The public list can still be cached from before the save. Only the owner's uncached status
       // establishes order. A newer room notice or equipment change cancels this read.
-      const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
-      if (ticket !== check || !Array.isArray(status.characters)) return;
-      const row = status.characters.find((r) => r.handle === owner.handle);
-      if (!row || row.pets || !DIGEST.test(row.digest) || !Number.isSafeInteger(row.publishedAt) || row.publishedAt <= 0) return;
-      await want(owner.handle, row.digest);
+      let row = publication;
+      if (!row) {
+        const status = JSON.parse(await fetchText("/api/characters/repo", 64 * 1024));
+        if (!Array.isArray(status.characters)) return;
+        row = status.characters.find((r) => r.handle === owner.handle);
+      }
+      if (ticket !== check || !row || row.worn || row.pets || !DIGEST.test(row.digest) ||
+          !Number.isSafeInteger(row.publishedAt) || row.publishedAt <= 0) return;
+      if (!publication) await want(owner.handle, row.digest);
       const current = BL.net.ownCharacter();
       if (ticket !== check || current?.digest !== row.digest || !current.baked) return;
       // A mesh can be shared by many nodes. Hash its bytes only once, preserving the order of references.
@@ -629,5 +643,5 @@
     if (!wanted.has(key)) return read();
   };
   if (visibility) for (const c of BL.characters.all()) if (visibility.blocked(c.handle)) stock(c.handle.toLowerCase());
-  BL.characterLive = { portrait, setHidden, observedRevision, start, meet, hosted, retire, revisit, owner, failMesh, failBuild, pet: baked => pets.get(baked)?.choice, movements: baked => motions.get(baked), refresh, want, accepts, retryDeferred, outdated, sparkle, notify: (handle) => { for (const fn of listeners) fn(handle); }, forget: (cave) => { bases.delete(cave); refused.delete(cave); }, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, get started() { return started; } };
+  BL.characterLive = { portrait, setHidden, observedRevision, start, meet, hosted, retire, revisit, owner, failMesh, failBuild, fittingTraits, pet: baked => pets.get(baked)?.choice, movements: baked => motions.get(baked), refresh, want, accepts, retryDeferred, outdated, sparkle, notify: (handle) => { for (const fn of listeners) fn(handle); }, forget: (cave) => { bases.delete(cave); refused.delete(cave); }, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, get started() { return started; } };
 })();

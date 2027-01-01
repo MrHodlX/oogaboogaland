@@ -78288,7 +78288,7 @@ const equipmentAppChecks = async () => {
       && !Object.hasOwn(writes[prior], "selection") && saved.selection?.version === pinBefore.version && saved.size === sizeBefore
       && saved.wardrobe?.pet?.size === 105 && !b.logs.length, JSON.stringify({ publication, writes: writes.slice(prior), logs: b.logs }));
     // Reload the actual hosted page with the same account and browser storage, missing the room notice.
-    const offline = async (publishedAt, recolor) => {
+    const offline = async (publishedAt, recolor, switched = false) => {
       await b.open(address); await untilReady(b,30000);
       await wait(`BL.equipment.state.record.revision===${saved.revision}`, "Offline wardrobe did not load");
       await b.evaluate(`(async () => {
@@ -78299,6 +78299,30 @@ const equipmentAppChecks = async () => {
         const mesh = data.geometries[data.nodes[data.nodes[data.parts.dog].tail].geometry];
         if (${recolor}) mesh.colors = btoa(String.fromCharCode(5, 211, 245) + atob(mesh.colors).slice(3));
         const row = { handle, digest: await BL.characterBaked.sha256(JSON.stringify(data)), publishedAt: ${publishedAt} };
+        if (${switched}) {
+          // The public list serves only the worn file on reconnect. The
+          // return notice changes the mesh without changing publishedAt.
+          const earlier = structuredClone(data);
+          earlier.geometries[earlier.nodes[earlier.nodes[earlier.parts.dog].tail].geometry].colors =
+            btoa(String.fromCharCode(4, 204, 244) + atob(mesh.colors).slice(3));
+          const worn = row.worn = await BL.characterBaked.sha256(JSON.stringify(earlier));
+          let notify;
+          const seen = window.bodySwitch = { linked: 0, reads: 0, worn, source: row.digest };
+          BL.net.subscribeCharacters = fn => { notify = fn; return () => {}; };
+          seen.back = () => { delete row.worn; notify([{ handle, digest: row.digest }]); };
+          window.fetch = async (u, o) => {
+            if (u === "/api/characters/repo") { seen.reads++; return Response.json({ bodies: true, characters: [row] }); }
+            if (u.startsWith("/api/characters/published?")) return Response.json({ characters: [{ handle, digest: row.worn || row.digest }] });
+            if (u === "/api/characters/published/pack/" + worn) return Response.json(earlier);
+            if (u === "/api/characters/published/pack/" + row.digest) {
+              if (row.worn) { seen.linked++; return new Response(null, { status: 404 }); }
+              return Response.json(data);
+            }
+            return real(u, o);
+          };
+          BL.characterLive.start();
+          return;
+        }
         window.fetch = (u, o) => {
           if (u === "/api/characters/repo") return Promise.resolve(Response.json({ characters: [row] }));
           if (u === "/api/characters/published/pack/" + row.digest) return Promise.resolve(Response.json(data));
@@ -78312,6 +78336,13 @@ const equipmentAppChecks = async () => {
     await wait("JSON.parse(localStorage.getItem('ooga-pet-publication'))?.at === 1", "First visit did not remember the published pet");
     await offline(2, false);
     await wait("JSON.parse(localStorage.getItem('ooga-pet-publication'))?.at === 2", "Unrelated revision did not preserve the pet");
+    await offline(2, false, true);
+    await wait("bodySwitch.reads && BL.net.ownCharacter().digest === bodySwitch.worn", "Rejoining did not show the worn Ooga");
+    await b.evaluate("bodySwitch.back()");
+    await wait("bodySwitch.reads > 1 && BL.net.ownCharacter().digest === bodySwitch.source && !BL.equipment.state.busy",
+      "The room notice did not bring back the repository Ooga");
+    record("shared pets: reconnecting and returning from a saved body keep the species without requesting a withdrawn file",
+      await b.evaluate("!bodySwitch.linked && BL.equipment.state.record.wardrobe.pet?.species === 'bearded-dragon'") && writes.length === beforeOffline);
     saved = { ...saved, revision: saved.revision + 1 };
     await offline(3, true);
     await wait("JSON.parse(localStorage.getItem('ooga-pet-publication'))?.at === 3", "Newer equipment did not take precedence");

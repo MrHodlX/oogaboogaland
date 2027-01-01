@@ -84,7 +84,10 @@ export const bodyWrites = async (state, target) => {
       db.prepare(`INSERT OR REPLACE INTO appearance_previous(kind, subject, player_id, digest, body, movements, pets, data, expires)
         SELECT 'character', handle, player_id, digest, body, movements, pets, COALESCE(?4,data), unixepoch() + 604800
         FROM ooga_appearances WHERE player_id = ?1 AND handle = ?3 AND ${won}`).bind(owner, version, row.handle, original),
-      db.prepare(`DELETE FROM ooga_body_worn WHERE player_id = ?1 AND ${won}`).bind(owner, version)
+      db.prepare(`DELETE FROM ooga_body_worn WHERE player_id = ?1 AND ${won}`).bind(owner, version),
+      db.prepare(`UPDATE character_repos SET publish_count = CASE WHEN publish_day = unixepoch() / 86400
+        THEN publish_count + 1 ELSE 1 END, publish_day = unixepoch() / 86400
+        WHERE player_id = ?1 AND ${won}`).bind(owner, version)
     ];
     if (packed) writes.push(db.prepare(`INSERT INTO ooga_body_worn(player_id, handle, digest, body, data)
       SELECT ?1, ?3, ?4, ?5, ?6 WHERE ${won}`).bind(owner, version, row.handle, target.digest, target.data.body, packed));

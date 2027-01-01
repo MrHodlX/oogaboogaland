@@ -6,7 +6,7 @@ import { designConfig, readCopy } from "./ooga-design-storage.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
 import { designSources, validModel } from "./ooga-design-sources.js";
 import { bodyPilot } from "./appearance-revisions.js";
-import { announce } from "./character-repos.js";
+import { announce, canWear } from "./character-repos.js";
 import { bodyChoices, bodyWrites, tryBody } from "./ooga-plus-bodies.js";
 
 const PART = 256 * 1024;
@@ -38,7 +38,7 @@ const snapshot = `SELECT json_array(p.login, o.token, r.repo_id, r.head, r.sync_
 const save = async (db, args, stamp, action, item, replace, bytes, writes) => {
   const id = args[0], version = randomToken();
   const batch = [db.prepare(`INSERT INTO ooga_libraries(player_id, version)
-    SELECT ?1, ?5 WHERE (${snapshot}) = ?4
+    SELECT ?1, ?5 WHERE (${snapshot}) = ?4 ${action === "wearBody" ? "AND " + canWear : ""}
     ON CONFLICT(player_id) DO UPDATE SET version = excluded.version`).bind(...args, stamp, version)];
   const won = "EXISTS (SELECT 1 FROM ooga_libraries WHERE player_id = ?1 AND version = ?2)";
   const remove = action === "delete" ? item : replace;

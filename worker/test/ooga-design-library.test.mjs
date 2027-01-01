@@ -333,6 +333,42 @@ test("playthrough: Studio fits privately, publishes one selected body to visitor
   assert.equal((await visitor("/json/" + old)).status, 404);
 });
 
+test("rule: uncached cast reads spend a request and only committed Studio switches spend a publication", async t => {
+  const { sql, env, call, op, current, old, visitor, visible } = await studio(t);
+  let reads = 0;
+  env.CHARACTER_READ_LIMITER = { limit: async () => { reads++; return { success: false }; } };
+  for (const suffix of ["", "?revisions=1", "?movements=1"]) assert.equal((await visitor(suffix)).status, 429);
+  assert.equal(reads, 3);
+  delete env.CHARACTER_READ_LIMITER;
+  env.DESIGN_LIBRARY.team = async () => true;
+  const wear = await op(), preview = { ...wear, action: "tryBody" };
+  const count = () => sql.prepare("SELECT publish_count FROM character_repos WHERE player_id = ?").get(owner).publish_count;
+  // A pause starting after the first read must win the transaction.
+  env.DESIGN_LIBRARY.team = async () => {
+    sql.exec("INSERT OR IGNORE INTO island_pauses VALUES ('publishing',1,1)");
+    return true;
+  };
+  await call(wear, 409);
+  await call(preview);
+  assert.equal(count(), 0);
+  await visible(current);
+  env.DESIGN_LIBRARY.team = async () => true;
+  sql.exec("DELETE FROM island_pauses; UPDATE character_repos SET publish_day = unixepoch()/86400, publish_count = 19");
+  await call(preview);
+  await call(wear);
+  await call(wear, 409);
+  assert.equal(count(), 20);
+  const back = await op(null);
+  await call({ ...back, action: "tryBody" });
+  await call(back, 409);
+  await visible(old);
+  assert.equal(count(), 20);
+  sql.exec("UPDATE character_repos SET publish_day = publish_day - 1");
+  await call(back);
+  assert.equal(count(), 1);
+  await visible(current);
+});
+
 test("rule: stale fittings, changed ownership, damaged bytes and holds keep the last valid Ooga", async t => {
   const { sql, env, call, op, old, current, visible, copy, model, publish } = await studio(t);
   env.DESIGN_LIBRARY.team = async () => true;

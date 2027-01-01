@@ -265,6 +265,12 @@ export const announce = async (env, changes) => {
 
 // Why an account may publish nothing now, or null. Asked only when there is something new to read.
 const today = () => Math.floor(Date.now() / 86400000), BLOCKED = "A moderator has stopped this account publishing characters";
+const allowedNow = id => `NOT EXISTS (SELECT 1 FROM character_blocks WHERE player_id = ${id})
+  AND NOT EXISTS (SELECT 1 FROM island_pauses WHERE name = 'publishing')`;
+const belowDailyLimit = `(r.publish_day <> unixepoch() / 86400 OR r.publish_count < ${PUBLISH_PER_DAY})`;
+// Check at the write, so a pause or another publication during fitting wins.
+export const canWear = `${allowedNow("?1")} AND EXISTS (SELECT 1 FROM character_repos r
+  WHERE r.player_id = ?1 AND ${belowDailyLimit} AND (r.check_day <> unixepoch() / 86400 OR r.check_count < ${CHECKS_PER_DAY}))`;
 const heldBack = async (env, playerId) => {
   if (await publishingBlocked(env, playerId)) return BLOCKED;
   if (await paused(env, "publishing")) return "Publishing is paused on the island for now; your newest is read once it resumes";
@@ -385,9 +391,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
   const link = snapshot.results[0];
   const current = (id, app, token, limit = false) => `${owns(id, app)} AND EXISTS
     (SELECT 1 FROM character_repos r WHERE r.player_id = ${id} AND r.sync_id = ${token}
-      ${limit ? `AND (r.publish_day <> unixepoch() / 86400 OR r.publish_count < ${PUBLISH_PER_DAY})` : ""})`;
-  const allowedNow = id => `NOT EXISTS (SELECT 1 FROM character_blocks WHERE player_id = ${id})
-    AND NOT EXISTS (SELECT 1 FROM island_pauses WHERE name = 'publishing')`;
+      ${limit ? `AND ${belowDailyLimit}` : ""})`;
   const publish = (id, app, token) => `${current(id, app, token, true)} AND ${allowedNow(id)}`;
   let error = link.error ?? null, head = link.head ?? null, repo = link.repo ?? null, repoId = link.repo_id ?? null, verified = link.verified_at ?? 0;
   // A single-file Worker may already have cached the same rejected
@@ -1434,15 +1438,16 @@ const handlePublished = async (request, env, url, ctx, spend = () => allowed(env
   }
   if (url.pathname === "/api/characters/published") {
     const key = motion ? MOVEMENT_LIST : LIST_KEY;
-    if (revisions && !(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+    const uncached = revisions || bodyPilot(env);
+    if (uncached && !(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
     // Sample before assembling the list. A moderation change during the
     // read will therefore invalidate it on the next shared check.
     const stamp = revisions && await decisions();
-    const hit = !revisions && !bodyPilot(env) && await caches.default.match(key);
+    const hit = !uncached && await caches.default.match(key);
     if (hit) return hit;
     const { results } = await env.DB.prepare(`SELECT ${columns} FROM ${publicBodies(env)} AS character_published
       WHERE handle IN (SELECT value FROM json_each(?)) ORDER BY handle`).bind(JSON.stringify(CAST_ROWS.map((row) => row.handle))).all();
-    if (revisions || bodyPilot(env)) return json({ ...stamp, ...await listing(results) }, 200, { "cache-control": "no-store" });
+    if (uncached) return json({ ...stamp, ...await listing(results) }, 200, { "cache-control": "no-store" });
     const reply = json(await listing(results), 200, { "cache-control": `public, max-age=${LIST_S}` });
     ctx?.waitUntil(caches.default.put(key, reply.clone()).catch(() => {}));
     return reply;
