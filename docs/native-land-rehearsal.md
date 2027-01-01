@@ -354,6 +354,35 @@ Check the other land with its own plan ID. Follow the stop and restart procedure
 simulation. The plan commands leave saves, routes and admission alone. They require no Cloudflare
 credentials and cannot provision a live service.
 
+## Preview the browser files
+
+Use the [local preview](https://github.com/OogaBoogaX/oogaboogaland/issues/2211#issuecomment-8269105212) on a private machine.
+It runs the local site's build tools and the selected scene code runs in your browser.
+Use a clean, trusted OBL checkout. Compare `git rev-parse HEAD` with the desk's baseline before
+starting. The reviewed commit for an owner update may be a child of that baseline.
+Use a fresh, disposable browser profile, stay signed out and keep the port private.
+
+```sh
+node scripts/native-land-preview.mjs "$desk" valhodl "$valhodl_plan_id" dsb "$dsb_plan_id"
+```
+
+Open the printed loopback address with `/valhodl?debug=1&net=0&nosim=1&pos=0` or
+`/dsb?debug=1&net=0&nosim=1&pos=0` to keep live feeds off. You can omit either land and its ID to use the normal local
+build for that land. The preview uses the site's usual scene loader. A selected Valhodl builds
+its terrain from the scene code, since the checkout's baked terrain could describe a different map.
+This is an offline visual check. The preview blocks external connections, starts no game Worker
+and changes no release selection.
+
+After selecting and preparing a new release in another terminal, type the land and its verified
+plan ID into the running preview, for example `dsb` followed by a space and the ID. Reload that
+land to see the change. For rollback, run the plan rollback above first, then enter the restored
+plan ID in the same way. A rejected plan leaves the preview unchanged.
+
+Each page keeps its original script and stylesheet paths together. The server retains the current
+and previous pair for each land so a load can finish across a switch. If an older page requests
+files that have expired, reload the page. The server never substitutes a newer file at an old
+address. Type `quit` to stop.
+
 ## Check save compatibility
 
 Use the [approved offline check](https://github.com/OogaBoogaX/oogaboogaland/issues/2164#issuecomment-8261679027)

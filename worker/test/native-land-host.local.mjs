@@ -178,6 +178,10 @@ async function checkCompatibility(tmp, game, update, current) {
 // usable. Keep the selection intact so the operator can restore the files.
 function checkClient(game, peer) {
   const { plans, old, desk, first } = game;
+  const client = plans.browser(old.id);
+  assert.deepEqual(Object.keys(client), ["script", "style"]);
+  assert.equal(digest(client.script), old.script);
+  assert.equal(digest(client.style), old.style);
   for (const [name, hash] of [["scene.js", old.script], ["scene.css", old.style]]) {
     const path = join(old.directory, "client", name), bytes = readFileSync(path);
     assert.equal(digest(bytes), hash);
@@ -186,6 +190,7 @@ function checkClient(game, peer) {
     renameSync(path + ".partial", path);
     writeFileSync(path, readFileSync(join(peer.old.directory, "client", name)));
     assert.throws(() => plans.verify(old.id), /Changed Worker plan/);
+    assert.throws(() => plans.browser(old.id), /Changed Worker plan/);
     writeFileSync(path, bytes);
   }
   assert.deepEqual(desk.status(), first);
@@ -265,6 +270,7 @@ test("contract: independent game admissions, emergency stops, retained releases 
     const peer = selections.find(item => item !== game), untouched = peer.desk.status();
     const selected = desk.select(staged.id);
     assert.throws(() => plans.verify(old.id), /Stale release/);
+    assert.throws(() => plans.browser(old.id), /Stale release/);
     assert.throws(() => plans.prepare(peer.old.source, core), /Stale release/);
     const update = plans.prepare(selected.active, core, 3);
     assert.notEqual(update.release, old.release);
