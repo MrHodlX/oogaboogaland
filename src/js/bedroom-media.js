@@ -4,6 +4,7 @@
   "use strict";
   const BL = window.BL;
   let send = null, visit = null, serial = 0;
+  const insideNotice = "Anyone admitted inside can watch and hear. An open or unlocked door or an open window can let anyone in.";
   // The laptop, wall speakers and two openings are specific to this room.
   // Resolve their fixed positions once, even when the listener is in the hall.
   const roomSound = site => {
@@ -19,16 +20,17 @@
       stereo: () => projector?.on,
       transmission: (point, ear) => site.gates ? BL.mainRoom.transmission?.(point, ear) ?? 0 : 0,
       opening: ear => site.gates.contains(ear) ? null : ear.x * s - ear.z * c >= back ? pane : door,
-      notice: "Audio follows open doors and windows."
+      notice: site.roomScreen ? insideNotice : "Audio follows open doors and windows."
     };
   };
   const mount = (site, showMedia) => {
     const stage = document.getElementById("stage"), screen = site.group.laptop;
     const roomLabel = BL.bedroomAccess.label(site.key);
     const surface = screen.geometry.imageSurface, canvas = surface.canvas, projector = site.group.projector;
-    const id = ++serial;
-    let seq = 0, stopped = 0, generation = 0;
-    const write = (op, extra) => send?.(JSON.stringify({ t: "laptop", key: site.key, visit: id, seq: ++seq, op,
+    const id = ++serial, restricted = site.roomScreen === true;
+    let seq = 0, stopped = 0, generation = 0, quote = 0, share;
+    const write = (op, extra) => send?.(JSON.stringify({ t: "laptop", key: site.key, visit: id, seq: ++seq,
+      op: restricted && op === "watch" ? "roomWatch" : op,
       revision: op === "watch" ? site.revision : undefined, ...extra }));
     const element = (parent, tag, text) => {
       const node = document.createElement(tag);
@@ -161,7 +163,15 @@
     expand.append(BL.nativeIcons.line(["M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"]));
     expand.hidden = true;
     const rejoin = button(body, "Sync to room", () => youtube?.join());
+    const clearQuote = () => {
+      quote = 0;
+      if (share && restricted) {
+        share.textContent = "Share screen";
+        share.disabled = !navigator.mediaDevices?.getDisplayMedia;
+      }
+    };
     const release = () => {
+      clearQuote();
       clearTimeout(closeTimer);
       if (stream) for (const track of stream.getTracks()) { track.onended = null; track.stop(); }
       stream = null;
@@ -175,7 +185,10 @@
       release();
       tab?.dispose(); youtube?.dispose();
       tab = youtube = media = null;
-      if (projector) projector.nativePlayer = false;
+      if (projector) {
+        projector.nativePlayer = false;
+        if (restricted) projector.on = true;
+      }
       clearPicture();
     };
     const stop = () => {
@@ -188,6 +201,17 @@
       render();
     };
     const choose = async () => {
+      if (restricted && !quote) {
+        note("Checking your sharing allowance…");
+        quote = seq + 1;
+        share.disabled = true;
+        closeTimer = setTimeout(() => { clearQuote(); note("No reply from the room. Try again."); }, 6000);
+        write("quote");
+        return;
+      }
+      clearTimeout(closeTimer);
+      const confirmed = quote;
+      if (restricted) share.disabled = true;
       const token = ++picking;
       note("Choose a tab, window or screen. Include audio if offered.");
       try {
@@ -203,12 +227,16 @@
         // All capture types use the same channel. No window titles or
         // display identifiers are sent to the room.
         const audio = stream.getAudioTracks()[0];
-        write("tab", { audio: audio?.readyState === "live" });
+        clearQuote();
+        write("tab", { audio: audio?.readyState === "live", quote: confirmed || undefined });
         closeTimer = setTimeout(() => { stop(); note("No confirmation from the room. Try again."); }, 6000);
         render();
       } catch (error) {
-        if (!disposed && owner && token === picking) note(error.name === "NotAllowedError" || error.name === "AbortError" ?
-          "Sharing cancelled or permission denied." : error.message);
+        if (!disposed && owner && token === picking) {
+          if (restricted) { clearQuote(); write("stop"); }
+          note(error.name === "NotAllowedError" || error.name === "AbortError" ?
+            "Sharing cancelled or permission denied." : error.message);
+        }
       }
     };
     const localLinks = () => {
@@ -244,12 +272,13 @@
         body.prepend(project);
       }
       controls = element(body, "section");
-      const share = button(controls, "Share screen", choose);
+      share = button(controls, "Share screen", choose);
       share.className = "primary";
       share.disabled = !navigator.mediaDevices?.getDisplayMedia;
       element(controls, "small", share.disabled ? "Use a desktop browser that supports screen sharing." :
+        restricted ? "Ooga+ or Team required. " + insideNotice + " Leaving stops sharing. Hide notifications and check other apps’ audio." :
         "Sharing stays on across HQ and the basement. Anyone in your room can watch. Nearby players can hear through open doors and windows. Hide notifications and check other apps’ audio.");
-      if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) localLinks();
+      if (!restricted && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) localLinks();
       end = button(live, "Stop sharing", stop);
       end.className = "menu-button";
     };
@@ -258,6 +287,7 @@
       const title = media ? youtube ? "YouTube" : level === 1 ? "Room audio" : "Screen share" : "Laptop & projector";
       heading.textContent = owner ? title : roomLabel + " · " + title;
       if (project) {
+        if (restricted) project.hidden = !media;
         project.textContent = projector.on ? "Turn projector off" : "Turn projector on";
         project.setAttribute("aria-pressed", String(projector.on));
       }
@@ -301,10 +331,30 @@
         note("Screen sharing resumed.");
       }
       responseAt = Date.now();
-      if (msg.error) { release(); note("The room could not confirm your desk. Try again."); render(); return; }
+      if (msg.allowance) {
+        if (!restricted || !owner || !quote || msg.seq !== quote) return;
+        const { ms, bytes, resetAt, low } = msg.allowance;
+        const time = ms < 60000 ? "<1 min" : Math.floor(ms / 60000) + " min";
+        const data = bytes < 1000000 ? "<1 MB" : Math.floor(bytes / 1000000).toLocaleString() + " MB";
+        note((low ? "Running low. " : "") + time + " and " + data + " left. Resets " + new Date(resetAt).toLocaleString() + ".");
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => { clearQuote(); note("Check your allowance again to share."); }, 25000);
+        share.disabled = false;
+        share.textContent = "Choose screen";
+        return;
+      }
+      if (msg.error) {
+        picking++;
+        release();
+        note(msg.reason === "deny" ? "Sharing requires Ooga+ or Team access and an available broadcast." :
+          msg.reason === "exhausted" ? "Your screen sharing limit has been reached." :
+          msg.reason === "expired" ? "Your sharing offer expired. Check your allowance and choose a screen again." :
+          restricted ? "Sharing unavailable. Check your allowance and try again." : "The room could not confirm your desk. Try again.");
+        render();
+        return;
+      }
       if (msg.waiting && !waiting) BL.hud.toast("The screen share is full. You’ll join when a spot opens.");
       waiting = !!msg.waiting;
-      if (projector) projector.on = !!msg.projecting;
       if (msg.owner !== owner) {
         owner = msg.owner;
         if (owner) ownerControls();
@@ -316,17 +366,19 @@
       }
       audience.video = msg.viewers > 0;
       audience.audio = audience.video || msg.listeners > 0;
-      summary.textContent = owner && msg.media ? roomLabel + " · " + msg.viewers + " watching · " + msg.listeners + " audio only" : "";
+      summary.textContent = owner && msg.media ? roomLabel + " · " + msg.viewers + " watching" +
+        (restricted ? "" : " · " + msg.listeners + " audio only") : "";
       // Crossing an open threshold changes picture access. Keep the same
       // listener and its playback permission while the audio remains live.
       if (tab && !stream && generation === msg.generation && at === msg.at && msg.media?.op === "tab" && level !== msg.level) {
         level = msg.level;
         if (level === 1) { tab.discardPicture(); clearPicture(); }
       } else if (generation !== msg.generation || at !== msg.at || level !== msg.level || !!msg.media !== !!media) {
+        const ended = restricted && owner && media && !msg.media;
         if (media) reset();
         generation = msg.generation;
         at = msg.at; level = msg.level; media = msg.media;
-        note("");
+        note(ended ? "Screen sharing ended. Check your allowance to share again." : "");
         if (media?.op === "tab") {
           clearTimeout(closeTimer);
           if (owner && !stream) { stop(); return; }
@@ -354,6 +406,7 @@
             "Player controls are local. Sync to room rejoins the shared timeline.");
         }
       }
+      if (projector && (!restricted || msg.media)) projector.on = !!msg.projecting;
       render();
     };
     const step = (camera, p, feet) => {
@@ -365,7 +418,7 @@
     };
     const dispose = () => {
       disposed = true;
-      if (projector) projector.on = false;
+      if (projector && !restricted) projector.on = false;
       clearInterval(refresh);
       window.removeEventListener("pagehide", leave);
       write("leave");
@@ -377,7 +430,7 @@
     let lastWatch = Date.now();
     const pause = () => {
       const now = Date.now();
-      if (!owner || !tab || !stream?.active || now >= responseAt + 12000) { leave(); return; }
+      if (restricted || !owner || !tab || !stream?.active || now >= responseAt + 12000) { leave(); return; }
       if (!recoverUntil) {
         recoverUntil = responseAt + 12000;
         closeTimer = setTimeout(leave, recoverUntil - now);
@@ -409,6 +462,8 @@
       if (projector) hide(projector.image);
     };
     return { site, receive, step, dispose, sharing, maskGameplay, pause, get paused() { return !!recoverUntil; },
+      get roaming() { return !restricted && owner && !!stream?.active; },
+      get playing() { return media ? site : null; },
       recheck() { lastWatch = 0; watch(); }, packet: (data, magic) => {
       if (tab && (level === 2 || magic === 0x31414c42) && data.byteLength >= 8 &&
           new DataView(data).getUint32(4, true) === generation) tab.packet(data, magic);
@@ -431,6 +486,8 @@
     if (visit?.paused) visit.recheck();
   };
   BL.bedroomMedia = { step, leave, connect, get sharing() { return !!visit?.sharing(); },
+    get roaming() { return !!visit?.roaming; },
+    get playing() { return visit?.playing; },
     maskGameplay: hide => visit?.maskGameplay(hide),
     get recovering() { return !!visit?.paused; },
     pause() { send = null; visit?.pause(); },

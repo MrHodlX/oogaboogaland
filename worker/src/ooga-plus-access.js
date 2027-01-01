@@ -3,7 +3,7 @@
 import { readCoverage } from "./ooga-plus.js";
 import { chatHostRules } from "./chat-host-roster.js";
 import { mayHost } from "./poker-hosting.js";
-import { canHost } from "./bedroom-laptop.js";
+import { canHost } from "./bedroom-features.js";
 
 const LIBRARIES = new Map([
   ["library.oogas", 3], ["library.rooms", 3], ["library.pets", 3], ["library.outfits", 5],

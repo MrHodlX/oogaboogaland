@@ -35,7 +35,7 @@
       faces: [{ i: [0, 1, 2, 3], color: [255, 255, 255], emissive: 0.36 }],
       imageSurface: { canvas, version: 1, rect: [-x, -y, w, h], background: null, tessellated: false, smooth: true } };
   };
-  const connectedDesk = row => row.screenShare || row.laptop;
+  const connectedDesk = row => row.screenShare || row.laptop || row.roomScreen;
   const dress = (room, row, pieces = null, camera, size, interiors) => {
     const interactive = interiors || row.privatePreview;
     const l = row.layout, [dark, wood, cloth, trim] = palettes[l.palette];
@@ -116,7 +116,7 @@
         if (simple) {
           group.projector = BL.bedroomProjector.build(group.laptop, panel, picture, back);
           // A furnished study displays only the idle desktop, including in the editor.
-          if (!connectedDesk(row)) {
+          if (!row.screenShare && !row.laptop) {
             group.projector.on = true;
             group.projector.step();
           }
@@ -1154,13 +1154,16 @@
       }
       if (BL.petPresence?.home) BL.petPresence.visit(root, sites.get(closest), closest && viewed(closest) && holds(closest, p.x, feet, p.z, 0));
       const inHQ = zone === "hq" || zone === "hq-basement";
-      // Keep an owner's controls across both floors. Visitors follow their
-      // room first, then the nearest desk on their floor for hallway sound.
+      // An idle HQ 2 owner can watch a study they visit. Keep a live HQ 2
+      // capture across both floors even when it has no audience.
+      const study = inside && sites.get(inside);
+      const followStudy = study?.roomScreen && study.group?.laptop && !BL.bedroomMedia.roaming;
       let nearest = Infinity;
       laptop = null;
       for (let i = 0; i < desks.length; i++) {
         const desk = desks[i], r = desk.room;
-        if (desk.owner === login) { laptop = desk; break; }
+        if (desk.roomScreen && r !== inside) continue;
+        if (followStudy ? desk === study : desk.owner === login) { laptop = desk; break; }
         if (feet < r.floor - .2 || feet > r.ceiling) continue;
         const dx = p.x - r.x, dz = p.z - r.z;
         const distance = r === inside ? -1 : dx * dx + dz * dz;
@@ -1196,12 +1199,22 @@
       // The study has an owner-only rest. A visitor using an ordinary
       // bunk should never end the owner's share.
       const asleep = laptop?.bed ? laptop.group.interiors.sleeping() : laptop?.group.interiors?.ownerResting();
-      if (laptop) BL.bedroomLaptop.fold(laptop.group.laptop, !!asleep, dt);
+      if (laptop && !laptop.roomScreen) BL.bedroomLaptop.fold(laptop.group.laptop, !!asleep, dt);
       const deskOwner = !!laptop && laptop.owner === login;
       const stop = deskOwner && (!inHQ || sleeping || asleep) || asleep && BL.bedroomInteriors.preview;
       BL.bedroomMedia.step(stop ? null : laptop, camera, p, feet, showMedia, deskOwner);
       // The previous screen still needs to retract after switching rooms.
-      for (let i = 0; i < desks.length; i++) desks[i].group.projector?.step(dt);
+      for (let i = 0; i < desks.length; i++) {
+        const desk = desks[i], group = desk.group;
+        // A share-capable study is an ordinary idle study until this
+        // particular desk has media, even if the visitor is elsewhere.
+        if (desk.roomScreen) {
+          const resting = !!group.interiors?.sleeping();
+          BL.bedroomLaptop.fold(group.laptop, resting, dt);
+          if (desk !== BL.bedroomMedia.playing) group.projector.on = !resting;
+        }
+        group.projector?.step(dt);
+      }
       for (let i = 0; i < visible.length; i++) {
         const site = visible[i];
         if (site.original) {

@@ -8,8 +8,8 @@ The relay carries up to four video viewers plus four audio-only listeners in pro
 
 ## Session boundaries
 
-Only the existing HQ 2 grant and explicit loopback preview can start a share. An Ooga+
-membership alone does not enable a desk. The relay has a small shared capacity for
+The HQ 2 grant and explicit loopback preview keep their own policies. An Ooga+
+membership alone cannot enable a desk. The relay has a small shared capacity for
 pending and active grants. A full relay refuses a new start and leaves current shares alone.
 Each share has its own projector, audience, frame limits and publication checks.
 
@@ -19,11 +19,37 @@ share. Renaming or copying Home for the first time and deleting an earlier desig
 keep the same study and share. A closed window cuts off the listeners outside it. Other admitted viewers keep
 their places. A player follows one desk at a time. The owner keeps their controls across
 both HQ floors, and visitors follow their room or the nearest desk on their floor.
+An HQ 2 owner visiting another owner's Ooga+ study follows that study until
+they leave, unless they are still capturing from HQ 2, even with no viewers.
 
 Release the Worker, page and audio worklet together. Drain sharing before a rollout
 or rollback and reload older tabs. Older controls cannot open a new share on an
 updated Worker. An updated page ignores replies without its visit number. Resume
 requires a new publication check and a fresh generation for pictures and audio.
+
+## Ooga+ screen pilot
+
+This [separate pilot](ooga-plus.md#screen-hosting) is disabled outside offline
+fixtures. Only the active study preset can use its existing laptop and projector.
+Custom art and player-built TVs cannot enable media. The idle picture returns
+when sharing ends.
+
+1. Stand inside your own study. Open **Room controls → Share screen**. The island
+   checks for Ooga+ or Team access and shows your remaining time, data and reset.
+2. Hide notifications and check other apps’ sound. Select **Choose screen** and
+   pick a tab, window or display. Cancelling spends nothing. The island checks
+   access and capacity again, including whether you're already broadcasting.
+3. Check the audience count on the bar. Use **Turn projector on** during a share
+   to move it to the wall. Anyone admitted inside can watch and hear for free.
+   An unlocked or open door or an open window can admit anyone. The hall and window carry no sound. Guests can
+   mute, adjust volume or leave without affecting anyone else.
+4. Use **Stop sharing** or the browser's stop control. Leaving your study, losing
+   admission, changing designs, sleeping or disconnecting ends the share.
+   Sharing also ends after a minute without delivery to a viewer. After
+   reconnecting or letting the picker expire, check your allowance and choose again.
+
+The walkthrough below describes the original pilot, including its nearby sound
+and brief network recovery.
 
 ## Local setup
 

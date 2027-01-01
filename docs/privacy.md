@@ -235,6 +235,16 @@ Only an explicit local preview supports a video ID and start time and loads the 
 
 During a short network interruption the page may keep the existing browser capture open locally for up to 12 seconds from the last room reply. Transmission pauses. Automatic resumption requires the same resumed player, confirmed seat if seated, fresh room ownership and a new publication grant. Stopping in the browser or on the room bar cancels recovery. No new capture starts automatically.
 
+**Optional Ooga+ screen hosting.** The [disabled study pilot](bedroom-laptop.md#ooga-screen-pilot)
+marks compatible rooms publicly regardless of membership. Only the signed-in
+owner sees the allowance and can confirm capture. The room keeps the short-lived
+offer in memory and uses the [hosting meter](ooga-plus.md#reserving-hosting)
+for delivery totals. Only admitted players inside receive picture or sound,
+even with an open door or window. An unlocked or open door or an open window
+can admit anyone. Guests
+can mute or leave. Leaving as host or disconnecting stops sharing and a new
+capture needs fresh consent. No recording or audience history is kept.
+
 **Saved bedrooms.** With the [bedroom editor](character-repos.md#bedroom-editor)
 enabled, D1 stores a private library by numeric account ID. It includes layout
 names, the repository design, furniture placements, unresolved updates, the

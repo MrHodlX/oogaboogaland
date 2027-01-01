@@ -24,6 +24,7 @@ import "../../src/js/math.js";
 import "../../src/js/room-data.js";
 import { bedroomHost, personalArt } from "./bedroom-features.js";
 import { mediaDesk, pilot } from "./bedroom-laptop.js";
+import { screenHosting, screenStudy } from "./ooga-plus-screen.js";
 import { DEN_OWNER, originalBuild, editing, ownerLayouts, publication, parseDesigns, provision, detachArt } from "./bedroom-layouts.js";
 import { equipmentWardrobe } from "./equipment-wardrobe.js";
 import { OUTFITS_PATH, OUTFITS_BYTES, OUTFITS_MAX, parseOutfits } from "./repository-outfits.js";
@@ -1279,6 +1280,7 @@ const roomList = async (env, ctx, revisions, requested, unified) => {
   const layouts = await visibleRevisions(env.DB, results.filter(row => row.login && row.layout)
     .map(row => ({ kind: "room", subject: row.room_key, token: row.token, layout: row.layout })));
   const byDoor = new Map(layouts.map(row => [row.subject, row]));
+  const screens = revisions && screenHosting(env);
   const builds = editing(env) && new Map((await env.DB.prepare("SELECT player_id, kind FROM bedroom_builds").all())
     .results.map(row => [row.player_id, row.kind]));
   const pending = new Set((await env.DB.prepare("SELECT room_key FROM bedroom_legacy").all()).results.map(row => row.room_key));
@@ -1313,6 +1315,7 @@ const roomList = async (env, ctx, revisions, requested, unified) => {
         // including while a different kind of furniture is on display.
         if (pilot(env, row.id)) entry.laptop = true;
         else if (mediaDesk(env, row.id, entry.key, entry.layout)) entry.screenShare = true;
+        else if (screens && screenStudy(entry.layout)) entry.roomScreen = true;
       }
       if (!interior && entry.layout && !entry.layout.palette && !shown.revoked && !entry.expiresAt && !entry.daysAway) {
         if (original && originalBuild(row.id)?.kind === original) entry.builtIn = original;
