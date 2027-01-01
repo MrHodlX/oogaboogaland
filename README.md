@@ -128,11 +128,17 @@ Signed in, a room is shared with everyone who picks the same number (you see and
 
 ## Feed the Oogas
 
-Donations support development across all of Team Ooga Booga’s open-source projects, including Ooga Booga Land and EntropyLab. Your sats can help cover shared costs such as hosting and AI credits. You can close the donation window and play for free.
+🍌 **Our plan for new contributions**
 
-- You can support the team through the island’s donation window, the Lightning Factory kiosk or Feed the Oogas in Ooga Chat. Tips to individual players and DSB Land radio song requests are separate.
+Community contributions help Team Ooga Booga build free and open-source software and teach others how to contribute.
+
+Donations support projects across the team, including Ooga Booga Land and EntropyLab. Contributions are held in bitcoin until needed for documented project expenses, such as hosting, infrastructure and shared development tools.
+
+Contributions are entirely voluntary. They confer no ownership, financial return or special privileges. We do not currently represent contributions as tax-deductible.
+
+- Playing is free. You can close the donation window at any time. When enabled, Feed the Oogas works on the island, at the Lightning Factory kiosk and in Ooga Chat. Tips to individual players and DSB Land radio song requests are separate.
 - A standalone copy simulates donations. A site connected to the payment service can accept real bitcoin over Lightning or on-chain. Demo and test-network payments send no real bitcoin.
-- Before paying, check who will receive the sats. If you’re unsure, please wait. Your display name, payment amount and any message can appear publicly. [Check what gets shared](docs/privacy.md#feed-the-oogas).
+- Before paying, check who will receive the sats. Your display name, payment amount and any message can appear publicly. [Check what gets shared](docs/privacy.md#feed-the-oogas).
 
 See [Banana Certified Accounting’s guide to project support](https://github.com/OogaBoogaX/bananacertifiedaccounting/blob/rock/funding/feed-the-oogas.md) for more about shared costs and reporting. The banana display alone can’t tell you what remains available to spend.
 
@@ -262,7 +268,7 @@ Sign in with GitHub to play with a default Ooga. To publish a new custom Ooga, u
 
 No analytics. The island reads public feeds from mempool.space (falling back to Esplora), Coinbase and other price sources, the Oogatron stats worker, Timechain Index and EDM Sessions’ radio stream. Your browser can remember your donation name and message. With real donations enabled, [Feed the Oogas](docs/privacy.md#feed-the-oogas) also sends details to the payment service.
 
-On the Cloudflare site, signing in with GitHub is optional. A signed-in player's GitHub id, login, avatar URL, display name and session records are kept in the site's database until they sign out, the session expires or they delete the account (`DELETE /api/me`). The GitHub token is used once and never stored. Donations can appear in the public feed even if you aren’t signed in. Tess’s pop-up is off for now. When enabled, a question Tess can’t answer locally is sent to Anthropic for Claude to answer and kept for 90 days with the answer and nothing that says who asked.
+On the Cloudflare site, signing in with GitHub is optional. When you sign in, the site stores your GitHub ID, login, avatar URL, display name and session records. Signing out or letting a session expire ends that session. [Deleting your account](docs/auth-and-presence.md#signing-out-and-leaving) (`DELETE /api/me`) is a separate step. The GitHub token is used once and never stored. Donations can appear in the public feed even if you aren’t signed in. Tess’s pop-up is off for now. When enabled, a question Tess can’t answer locally is sent to Anthropic for Claude to answer and kept for 90 days with the answer and nothing that says who asked.
 
 DSB Land additionally contacts public Bitcoin feeds and radio/media services; payment is always an explicit action in the visitor's wallet. Zuzu uses local mock replies and deterministic fallback and sends no conversations to an AI provider. Its provider-neutral backend is prepared but not deployed.
 
