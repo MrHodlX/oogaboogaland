@@ -21,6 +21,18 @@
     const dpr = overlayDpr(width, height, deviceDpr, tierDpr);
     return [Math.max(1, Math.floor(width * dpr)), Math.max(1, Math.floor(height * dpr))];
   };
+  // Safari paints a 2D canvas into a page layer as sharp as the screen and keeps three of them: 36 MB on a phone for a
+  // 2 MB canvas. So the overlay's box takes only its canvas's own pixels, and the stylesheet draws it up to the stage.
+  const fitOverlay = (overlay, width, height) => {
+    const device = window.devicePixelRatio || 1;
+    overlay.style.setProperty("--overlay-x", Math.min(1, overlay.width / (width * device)));
+    overlay.style.setProperty("--overlay-y", Math.min(1, overlay.height / (height * device)));
+  };
+  // The overlay's size as drawn, in CSS pixels: its box may be smaller (see fitOverlay).
+  const overlayBox = (overlay) => {
+    const box = overlay.getBoundingClientRect();
+    return [Math.round(box.width), Math.round(box.height)];
+  };
   // Sleep marks span 11px to 23px, so the whole font range is a fixed table instead of per-frame strings.
   const ZZZ_FONTS = [];
   for (let size = 11; size <= 23; size++) ZZZ_FONTS[size] = `${size}px ui-monospace, monospace`;
@@ -355,13 +367,10 @@
       if (tickerVisible && !tickerVisible()) { ticker = null; return; }
       ticker = { text, t: 0, dur, image: null, dpr: 0 };
     };
-    let overlayW = 0, overlayH = 0, overlayRatio = 1;
+    let overlayW = 0, overlayH = 0, overlayRatio = 1, overlayDevice = 0;
     // The overlay's CSS size, read on resize rather than every frame: a per-frame read forces layout after the HUD writes.
-    let cssW = overlay.clientWidth, cssH = overlay.clientHeight;
-    const sizeObserver = new ResizeObserver(() => {
-      cssW = overlay.clientWidth;
-      cssH = overlay.clientHeight;
-    });
+    let [cssW, cssH] = overlayBox(overlay);
+    const sizeObserver = new ResizeObserver(() => { [cssW, cssH] = overlayBox(overlay); });
     sizeObserver.observe(overlay);
     const projectRaw = (x, y, z) => renderer.project(x, y, z, SCREEN);
     const project = (x, y, z) => !overlayVisible || overlayVisible(x, y, z) ? projectRaw(x, y, z) : null;
@@ -383,16 +392,17 @@
       visibility.begin(dt);
       if (hud) hud.tooltip.beginFrame();
       const w = cssW, h = cssH;
-      const dpr = overlayDpr(w, h, window.devicePixelRatio || 1,
-        BL.glRenderer.QUALITY[renderer.quality]?.dpr || 1);
-      if (w !== overlayW || h !== overlayH || dpr !== overlayRatio) {
+      const device = window.devicePixelRatio || 1;
+      const dpr = overlayDpr(w, h, device, BL.glRenderer.QUALITY[renderer.quality]?.dpr || 1);
+      if (w !== overlayW || h !== overlayH || dpr !== overlayRatio || device !== overlayDevice) {
         overlayW = w;
         overlayH = h;
         overlayRatio = dpr;
-        const size = overlaySize(w, h, window.devicePixelRatio || 1,
-          BL.glRenderer.QUALITY[renderer.quality]?.dpr || 1);
+        overlayDevice = device;
+        const size = overlaySize(w, h, device, BL.glRenderer.QUALITY[renderer.quality]?.dpr || 1);
         overlay.width = size[0];
         overlay.height = size[1];
+        fitOverlay(overlay, w, h);
         overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
       const ctx = overlayCtx;
@@ -531,5 +541,5 @@
       }
     };
   };
-  BL.fx = { create, overlayDpr, overlaySize, CONFETTI, beatsOf };
+  BL.fx = { create, overlayDpr, overlaySize, overlayBox, fitOverlay, CONFETTI, beatsOf };
 })();

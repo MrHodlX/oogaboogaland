@@ -87,8 +87,13 @@ body {
   height: 100%;
 }
 
+/* fx.fitOverlay sets the two shares: the box takes the canvas's own pixels and is drawn up to the whole stage. */
 #overlay {
   pointer-events: none;
+  width: calc(100% * var(--overlay-x, 1));
+  height: calc(100% * var(--overlay-y, 1));
+  transform: scale(calc(1 / var(--overlay-x, 1)), calc(1 / var(--overlay-y, 1)));
+  transform-origin: 0 0;
 }
 
 .scanlines,
@@ -9645,9 +9650,12 @@ body[data-active-scene="stacker"] .joysticks {
 
 /* Mirror mode: the raid's picture flipped left to right (both canvases, so the overlay keeps to the play); the HUD is
    the DOM's and reads as ever. The scene sets the flag while a run with it plays and clears it in leave. */
-body[data-raid-mirror] #scene,
-body[data-raid-mirror] #overlay {
+body[data-raid-mirror] #scene {
   transform: scaleX(-1);
+}
+
+body[data-raid-mirror] #overlay {
+  transform: scale(calc(1 / var(--overlay-x, 1)), calc(1 / var(--overlay-y, 1))) translateX(100%) scaleX(-1);
 }
 
 /* Each star with the score it takes printed under it. */
