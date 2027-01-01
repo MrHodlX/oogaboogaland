@@ -1522,7 +1522,8 @@ you selected separately stays with you. **Make primary** marks your first
 choice if you return to Free. You can do this for each category here.
 **Export wardrobe** downloads all the last accepted repository presets.
 **Export saved copy** downloads the selected private design, even if it
-is inactive. Removing a private copy frees its slot and leaves GitHub alone.
+is inactive. In any category, **Remove saved copy** frees the slot and
+clears that copy's primary choice. GitHub and the current look stay as they are.
 
 Use up to 12 unique names, each 1–32 characters, starting with a letter or
 number. Spaces, periods, hyphens and straight apostrophes are allowed inside.

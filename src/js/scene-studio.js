@@ -621,7 +621,7 @@
       primary.hidden = !choice?.id || choice.primary || !choice.available;
       save.hidden = !choice?.key;
       wear.hidden = !choice?.selectable;
-      remove.hidden = !outfits || !choice?.id;
+      remove.hidden = !choice?.id;
       download.hidden = !choice?.exportable;
       all.hidden = !outfits || !repo?.outfits;
       kind.disabled = pick.disabled = wear.disabled = reload.disabled =
@@ -704,7 +704,7 @@
       if (remove.textContent === "Confirm removal") run("delete");
       else {
         remove.textContent = "Confirm removal";
-        note.textContent = "Remove this private copy? Your repository stays unchanged.";
+        note.textContent = "Remove this private copy and any primary choice for it? Your repository and current appearance stay unchanged.";
       }
     }, { signal });
     const refresh = () => {
@@ -1462,6 +1462,16 @@
       view.link.href = `https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev/?scene=studio&character=${encodeURIComponent(state.name)}`;
       if (!view.dirty) draw();
     };
+    // The receipt belongs to the exact preset. An edit or a successful
+    // repository write starts a new look with its own save checks.
+    const edited = () => {
+      if (view.preset) view.repoError = "";
+      view.preset = null;
+      feedback.textContent = "";
+      view.dirty = true;
+      changed();
+      draw();
+    };
     for (const row of rows) {
       row.select.addEventListener("change", () => {
         const entry = row.options[Number(row.select.value)];
@@ -1478,7 +1488,7 @@
           else delete next[row.slot.id];
           view.worn = Object.keys(next).length ? next : null;
         }
-        feedback.textContent = ""; view.dirty = true; changed(); draw();
+        edited();
       }, { signal });
       if (!row.range) continue;
       const resize = (size) => {
@@ -1491,7 +1501,7 @@
           if (size === 100) delete next.size; else next.size = size;
           view.worn = { ...view.worn, [row.slot.id]: next };
         }
-        feedback.textContent = ""; view.dirty = true; changed(); draw();
+        edited();
       };
       row.range.addEventListener("input", () => resize(Number(row.range.value)), { signal });
       row.reset.addEventListener("click", () => resize(100), { signal });
@@ -1546,6 +1556,7 @@
           feedback.textContent = body.error || "Could not save this outfit.";
           return;
         }
+        view.preset = null;
         view.repo = body;
         name.value = ""; more.open = false;
         feedback.textContent = `${outfit.name} added to ${body.repository}.`;
@@ -1596,6 +1607,7 @@
           readRepo();
         }
         if (!reply.ok) throw new Error(body.error || "Your look could not be saved to your repository. Try again.");
+        view.preset = null;
         view.repo = { ...body };
         // Shown at once rather than when the room's word comes round.
         if (body.saved && (published(body) === body.saved || petEdit && !bake && publication(body)?.digest === body.saved)) {

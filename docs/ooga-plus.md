@@ -548,7 +548,9 @@ still accepts twelve names. No legacy writes or syncs are gated here.
   limit. Items include a private label and outfits have a `selectable` flag.
   Sources mark exact saved copies. Post `tryOutfit` with the library version,
   item ID, head and account equipment revision before preview and again before
-  saving. Reject stale choices and check pinned catalog versions. The existing
+  saving an unchanged preset. Reject stale choices and check pinned catalog
+  versions. An edit or a successful repository write ends that preview's
+  revision check so the owner's next save uses the updated look. The existing
   fit and save paths still apply. Preserve the independently selected pet.
 * Incoming files still pass the whole wardrobe reader. If equipment from a
   cached set is withdrawn, omit that choice from new imports and previews.
