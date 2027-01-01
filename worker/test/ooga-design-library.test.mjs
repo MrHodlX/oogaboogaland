@@ -433,7 +433,7 @@ test("rule: a saved room rechecks fit, privacy, source and the current door with
 });
 
 test("rule: both linked files stay selectable alongside a saved primary within the three-room allowance", async t => {
-  const { DB, env, call } = await fixture(t);
+  const { DB, env, call, sql } = await fixture(t);
   const { room, primary, alternatives } = await roomsAtHome(DB);
   env.OOGA_PLUS_ROOMS = "1";
   env.DESIGN_LIBRARY.team = async () => true;
@@ -452,6 +452,64 @@ test("rule: both linked files stay selectable alongside a saved primary within t
   const index = state.slots.findIndex(s => s.savedId === first.id);
   assert.equal(await editLayout(DB, owner, { action: "select", room, index, version: state.version }, false, true, env), null);
   assert.equal((await read()).active, 0);
+  env.DESIGN_LIBRARY.team = async () => false;
+  const select = async (menu, index) => editLayout(DB, owner, { action: "select", room, index, version: menu.version }, false, true, env);
+  assert.equal(await select(await read(), 1), null);
+  sql.prepare("INSERT INTO appearance_quarantine(revision, player_id, kind, subject, created_at) SELECT revision, player_id, 'room', ?, 1 FROM ooga_designs WHERE id = ?")
+    .run(room, other.id);
+  assert.ok(!(await ownerLayouts(DB, owner, false, env)).slots[1].locked);
+  assert.equal((await select(await read(), 1)).active, 1);
+  sql.exec("DELETE FROM appearance_quarantine");
+  await select(await read(), 0);
+  sql.prepare("UPDATE ooga_design_parts SET data = x'01' WHERE design = ?").run(other.id);
+  assert.ok(!(await read()).slots[1].locked);
+  assert.equal((await select(await read(), 1)).active, 1);
+});
+
+test("rule: a repository preset primary follows its source across a private rename", async t => {
+  const { DB, env, call } = await fixture(t);
+  const room = "HQ-22";
+  const { primary, alternatives } = parseDesigns(JSON.stringify({ format: 1, room, layouts: [{ name: "First" }, { name: "Second" }] }));
+  await DB.batch([...publishRoom(DB, owner, 101, primary, null, "sync"), ...provision(DB, owner, 101, primary, alternatives, "sync")]);
+  env.OOGA_PLUS_ROOMS = "1";
+  const list = await call();
+  const copy = await call({ action: "import", version: list.version, source: list.sources.find(s => s.name === "Second").key });
+  await call({ ...copy, action: "select" });
+  const read = () => ownerLayouts(DB, owner, true, env);
+  await editLayout(DB, owner, { action: "rename", room, index: 2, name: "New", version: (await read()).version }, false, true, env);
+  const menu = await read();
+  assert.equal(menu.slots[2].name, "New");
+  assert.ok(menu.slots[1].locked);
+  assert.equal((await editLayout(DB, owner, { action: "select", room, index: 2, version: menu.version }, false, true, env)).active, 2);
+});
+
+test("regression: a legacy room without Home can revert its pinned file after expiry", async t => {
+  const { DB, env, call, sql } = await fixture(t);
+  const { room, primary, alternatives } = await roomsAtHome(DB);
+  env.OOGA_PLUS_ROOMS = "1";
+  env.DESIGN_LIBRARY.team = async () => true;
+  const read = () => ownerLayouts(DB, owner, true, env);
+  const select = async index => editLayout(DB, owner, { action: "select", room, index, version: (await read()).version }, false, true, env);
+  const initial = await read(), slot = alternatives[0];
+  const copy = await call({ action: "import", source: initial.slots[1].receipt, version: initial.stored });
+  slot.art = JSON.stringify({ ...JSON.parse(slot.art), name: "Updated" });
+  slot.base.interior = await sha256Hex(slot.art);
+  await DB.batch(await publication(DB, owner, 101, room, primary, "sync", alternatives));
+  await select(3);
+  sql.exec("UPDATE bedroom_layouts SET designs = json_set(json_remove(designs, '$.slots[0]'), '$.active', 0)");
+  // The public edition can outlast its original private ID. A new copy
+  // of the same source and digest is still a single choice.
+  sql.prepare("UPDATE bedroom_layouts SET designs = json_set(designs, '$.slots[0].pinned.id', ?)").run("a".repeat(43));
+  env.DESIGN_LIBRARY.team = async () => false;
+  const menu = await read();
+  assert.equal(menu.slots.length, 3);
+  assert.equal(menu.active, 2);
+  assert.equal(menu.slots[2].savedId, copy.id);
+  assert.equal(await select(1), null);
+  const restored = await select(0);
+  assert.equal(restored.active, 0);
+  assert.equal(restored.slots[0].art, slot.art);
+  assert.ok(restored.slots[2].locked);
 });
 
 test("rule: a failed replacement rolls back the primary and every part, damaged bytes cannot be selected", async t => {

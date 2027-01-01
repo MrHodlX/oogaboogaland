@@ -609,7 +609,11 @@
         refresh("Layout saved");
       } else {
         if (["restore", "resolve", "select"].includes(operation)) resetHistory();
-        show(operation === "duplicate" ? (state.slotCount ?? state.slots.length) - 1 : operation === "rename" || operation === "saveVersion" ? index :
+        // Import guards the private library. Another tab may have moved
+        // or removed the linked slot while the confirmation was open.
+        const linked = operation === "saveVersion" ? state.slots.findIndex(entry =>
+          entry.linked === undefined && entry.base.interior && (entry.file || "room-data.json") === (slot.file || "room-data.json")) : -1;
+        show(operation === "duplicate" ? (state.slotCount ?? state.slots.length) - 1 : operation === "rename" ? index : linked >= 0 ? linked :
           operation === "resolve" ? state.conflict?.index ?? index : state.active,
           "Saved", managing && operation !== "select");
       }

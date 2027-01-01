@@ -5,6 +5,7 @@ import { personalArt } from "./bedroom-features.js";
 import { revisionOf } from "./appearance-revisions.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
 import { designConfig, readCopy, sourceKey } from "./ooga-design-storage.js";
+import { sha256Hex } from "./crypto.js";
 import "../../src/js/math.js";
 import "../../src/js/room-data.js";
 
@@ -25,8 +26,8 @@ const revision = (row, base) => revisionOf({ kind: "room", subject: row.room_key
   layout: JSON.stringify({ ...base, room: row.room_key }) });
 const held = (db, key) => db.prepare("SELECT 1 FROM appearance_quarantine WHERE revision = ?").bind(key).first();
 
-// List descriptors on the owner's profile. Read copy parts only on preview
-// or when committing that exact selection. No private IDs enter the room feed.
+// Check a saved primary even for a descriptor or another selection so an
+// unusable copy cannot displace a linked file. Never send art on a list read.
 export const roomChoices = async (env, row, art, selecting) => {
   const db = env.DB, owner = row.player_id, library = row.library;
   const receipt = await db.prepare(version).bind(owner).first();
@@ -45,14 +46,23 @@ export const roomChoices = async (env, row, art, selecting) => {
   for (let index = 0; index < state.slotCount; index++) {
     const slot = slots[index], shown = library.slots[index];
     if (slot.repository !== "" && !slot.base.builtIn) custom.push(index);
-    if (!slot.art) continue;
+    if (!slot.art) {
+      // A preset's catalog key follows its repository name, not a private
+      // rename. The published base already has the permanent door removed.
+      if (slot.repository && !slot.pending && !library.retained) {
+        const preset = results.find(item => item.chosen && item.source === "preset/" + slot.repository);
+        if (preset && preset.digest === await sha256Hex(JSON.stringify(slot.base)) &&
+            !await held(db, preset.revision) && !await held(db, await revision(row, slot.base))) primary = index;
+      }
+      continue;
+    }
     const source = "art/" + (slot.file || "room-data.json");
     const key = await revision(row, slot.base);
     const blocked = await held(db, key);
     const copies = results.filter(item => item.source === source);
     const match = copies.find(item => item.digest === slot.base.interior);
     if (!blocked && !library.retained) {
-      if (match?.chosen) primary = index;
+      if (match?.chosen && !await held(db, match.revision)) primary = index;
       if (match) slot.savedId = match.id;
       else slot.receipt = await sourceKey(row.repo_id, "rooms", source, slot.name, slot.base.interior, key);
     }
@@ -60,24 +70,25 @@ export const roomChoices = async (env, row, art, selecting) => {
     if (library.retained) continue;
     // Removing a private copy leaves an already published edition intact.
     // It ceases to be a choice as soon as the owner switches away.
-    if (shown.pinned && !copies.some(item => item.id === shown.pinned.id))
+    if (shown.pinned && !copies.some(item => item.digest === shown.base.interior))
       copies.unshift({ ...shown.pinned, published: true, digest: shown.base.interior, name: slot.name });
     for (const item of copies) {
       if (item.digest === slot.base.interior) continue;
-      const current = shown.pinned?.id === item.id;
+      const current = shown.pinned && shown.base.interior === item.digest;
       const base = { ...slot.base, interior: item.digest };
       const copy = { name: item.name + " · " + item.digest.slice(0, 6), base, placements: {}, linked: index };
       if (!item.published) copy.savedId = item.id;
       if (current) state.active = slots.length;
-      if (item.chosen) primary = slots.length;
       saved.push(slots.length);
-      if (art && (selecting === undefined || selecting === slots.length) && !blocked &&
+      const requested = art && (selecting === undefined || selecting === slots.length);
+      if ((requested || item.chosen) && !blocked &&
           !await held(db, item.revision) && !await held(db, await revision(row, base))) {
-        const text = current ? shown.art : await readCopy(db, owner, item);
+        const text = current && item.published ? shown.art : await readCopy(db, owner, item);
         if (text && await globalThis.BL.roomData.digest(text) === item.digest) {
           try {
             globalThis.BL.roomData.publication(text);
-            copy.art = text;
+            if (item.chosen) primary = slots.length;
+            if (requested) copy.art = text;
           } catch { /* An older edition may no longer fit. */ }
         }
       }
@@ -95,6 +106,10 @@ export const roomChoices = async (env, row, art, selecting) => {
     if (place > 0) custom.unshift(...custom.splice(place, 1));
   }
   for (const index of custom.slice(limit)) slots[index].locked = true;
+  // A room created without Home must still have a way out after coverage
+  // lapses. Revert only the edition already occupying this physical slot.
+  const linked = slots[state.active]?.linked;
+  if (limit && linked !== undefined) delete slots[linked].locked;
   row.guard = [receipt.version, receipt.stamp];
   return state;
 };

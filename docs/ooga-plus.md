@@ -428,7 +428,10 @@ the transition is approved. No third filename or repository write is needed.
 3. Choose **Use layout** and confirm. The room authority rechecks the current
    owner, door, repository, moderation decisions, versions and room allowance.
    An eligible member or Team account can switch among three custom choices.
-   A free fixture has one. An active choice takes priority, then a saved primary.
+   A free fixture has one. An active choice takes priority, then an available
+   primary, including a matching repository preset. A held or damaged saved
+   edition cannot claim priority. Owners can always revert a pinned edition
+   to its own linked file after expiry, even in a room without Home.
    Home and protected originals stay outside the allowance. An unavailable
    membership check cannot authorize a new custom selection.
 4. A successful switch ends old seats and media and returns occupants to the
