@@ -107,7 +107,9 @@ Manual selection checks the reviewed OBL commit and retains it for Worker plans 
 same reviewed commit. It uses the site's module formatting and loading guard in
 `scripts/distribution-scene.mjs`. It verifies both bundles and the Core configuration before reuse or rollback.
 `scripts/native-land-preview.mjs` serves the local site on loopback with verified script and style
-paths pinned in each page's main script. Only the terminal can switch the preview.
+paths and a public game version pinned in each page's main script. Only the terminal can switch the preview.
+`game-net.js` keeps that version across retries. Core checks it in `worker/src/native/page.js`
+before a stale page can replace the current connection.
 `worker/test/native-land-browser.local.mjs` pairs those files with the Worker from the same
 verified plan and exercises the scenes' game sockets with synthetic Core sessions.
 The plan's optional save check runs the previous and selected Workers against disposable state in

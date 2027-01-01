@@ -395,18 +395,27 @@ npm run build:worker-data
 node --test worker/test/native-land-browser.local.mjs
 ```
 
-The fixture gives each browser profile one local origin and one active page. It simulates
-the account and game offer in the browser. The scene opens its usual game socket. The local
-handler uses Core's session checks and the private game binding. The page and Worker come
-from one verification of a plan. A new visit takes a fresh plan ID, even if only the
-Worker changed and the scene files have the same addresses.
+Opening a second tab can start Valhodl's music. The test supplies silent audio for the
+scene's listed tracks locally and checks decoding. It never contacts the music bucket.
+
+Each synthetic player has a loopback origin and can open multiple tabs on it. The fixture
+simulates the account and game offer in the browser. The scene opens its usual game socket
+and the local handler uses Core's session checks and the private game binding.
+
+The [version check](https://github.com/OogaBoogaX/oogaboogaland/issues/2220#issuecomment-8271007058)
+uses a public label derived from each verified plan. The preview pins that label in the
+page's main script, even when the Worker alone changes and the scene files keep their
+addresses. The local runner takes the private page setting and Worker from the same
+verification. It keeps both out of the browser. No deployed environment enables this.
 
 For each land the rehearsal changes the seat limit and switches back on the same disposable
 store. It checks the two players' initial state and a reconnect after a dropped socket.
-Before admitting a new visit it tries the previous visit's pin against the local handler.
-An extra connection in the other game checks that it stays open. This fixture covers game
-sockets only. Live login, island presence, voice and a production mechanism for distinguishing
-multiple tabs still need separate review.
+On update and rollback it sends the game link its idle notification, keeps the old tab
+open and wakes it after a new tab for the same account has joined. The old tab's retry
+must get a final refusal without contacting the game or displacing the new tab.
+Reload to use the current version. An extra connection in the other
+game checks that it stays open. Live login, island presence, voice and enabling the settings
+on a hosted site still need separate review.
 
 ## Check save compatibility
 

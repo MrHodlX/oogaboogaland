@@ -10,16 +10,36 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { digest } from "../../scripts/land-package.mjs";
-import { planDesk } from "../../scripts/native-land-plan.mjs";
+import { pageVersion, planDesk } from "../../scripts/native-land-plan.mjs";
 import { previewSite } from "../../scripts/native-land-preview.mjs";
 import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { launch } from "../../test/browser.mjs";
+import { KEEP_MUSIC_FILE } from "../src/lecture-audio.js";
 import { lands } from "../src/native/gateway.js";
 import { message, withGame } from "./native-land-compatibility.mjs";
 import { sessionRoutes } from "./native-land-session.mjs";
 
-const { Miniflare, Response: LocalResponse, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
+const { Miniflare, Response: LocalResponse, WebSocketPair, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 const root = fileURLToPath(new URL("../../", import.meta.url));
+
+// Opening the second tab activates Web Audio. The static site excludes
+// Valhodl's R2 tracks, so supply silent mono PCM for its catalogue only.
+function silentTrack() {
+  const rate = 8000, size = rate * 2 * 8, wav = Buffer.alloc(44 + size);
+  wav.write("RIFF");
+  wav.writeUInt32LE(size + 36, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(size, 40);
+  return wav;
+}
 
 async function until(why, check) {
   const limit = Date.now() + 20000;
@@ -29,23 +49,26 @@ async function until(why, check) {
   }
 }
 
-// Only this process holds the synthetic account, the full plan ID and the binding.
-// Keep a separate loopback origin per player. Each origin serves one document
-// at a time. A reconnect uses that document's pin until the next visit.
+// Each account's tabs share a loopback origin. The bridge only supplies the
+// synthetic session. The page sends its version and Core decides admission.
 async function visitor(id, mobile, site, room) {
-  let origin, address, pin;
+  let origin, address;
+  const tracks = new Set();
+  const path = "/bifrost?debug=1&net=0&nosim=1&pos=0";
   const visit = async request => {
     const url = new URL(request.url);
     if (url.host !== address || !["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 403 });
     if (request.headers.get("upgrade") === "websocket") {
       if (request.headers.get("origin") !== origin || url.pathname !== room.route) return new Response(null, { status: 403 });
-      if (!pin || pin !== room.active?.plan.id) return new Response(null, { status: 409 });
+      if (!room.active) return new Response(null, { status: 503 });
       const response = await room.active.join(id, url.search);
       // The inner connection has already negotiated compression. Let the
       // browser negotiate its own upgrade without inheriting those headers.
       return response.status === 101
         ? new LocalResponse(null, { status: 101, webSocket: response.webSocket }) : response;
     }
+    if (tracks.has(url.pathname)) return new Response(request.method === "HEAD" ? null : silentTrack(),
+      { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
     return fetch(site + url.pathname + url.search, { method: request.method, redirect: "error" });
   };
   const front = new Miniflare(convertV4MiniflareOptions({
@@ -65,12 +88,17 @@ async function visitor(id, mobile, site, room) {
     page = await launch(mobile ? { w: 390, h: 844, mobile: true } : { w: 1280, h: 800 });
     await page.send("Network.enable");
     await page.send("Network.setBlockedURLs", { urls: ["https://*", "wss://*"] });
-    let welcome, state, socket;
+    let welcome, state, socket, kick, query, version;
+    page.on("Network.webSocketCreated", ({ url }) => {
+      const target = new URL(url);
+      if (target.pathname === room.route) query = target.searchParams;
+    });
     page.on("Network.webSocketFrameReceived", ({ requestId, response }) => {
       if (response.opcode !== 1 || !response.payloadData.startsWith("{")) return;
       const msg = JSON.parse(response.payloadData);
       if (msg.t === "welcome") { welcome = msg; socket = requestId; state = null; }
       if (msg.t === "state" && requestId === socket) state = msg.s;
+      if (msg.t === "kick") kick = msg.reason;
     });
     const connected = async before => {
       await until("Missing game state for player " + id, () => {
@@ -79,26 +107,68 @@ async function visitor(id, mobile, site, room) {
       });
       assert.equal(welcome.you, id);
       assert.equal(welcome.kind, room.spec.game);
+      assert.deepEqual(query.getAll("gameVersion"), [version]);
+      if (room.land === "valhodl") assert.equal(query.get("many"), "1");
       if (room.land === "dsb") assert.ok(state.owner);
       else assert.ok(Array.isArray(state.ships));
     };
     return {
       get socket() { return socket; },
       connected,
+      async pause() {
+        // A sleeping tab has no socket but still owns its original game link.
+        kick = null;
+        query = null;
+        await page.evaluate("window.gameIdle(true)");
+      },
+      async openTab() {
+        if (room.land === "valhodl") {
+          tracks.clear();
+          for (const file of await page.evaluate("Object.values(BL.keepMusicData)")) {
+            assert.match(file, KEEP_MUSIC_FILE);
+            tracks.add("/media/keep/" + file);
+          }
+        }
+        const result = await page.send("Runtime.evaluate", { userGesture: true,
+          expression: `!!(window.fresh = window.open("${path}"))` });
+        assert.equal(result.result.result.value, true);
+        await until("New tab did not load", () => page.evaluate('window.fresh.__ooga?.scene === "bifrost"'));
+        const [kind, venue] = room.spec.name.split(":");
+        await page.evaluate(`(() => {
+          const tab = window.fresh;
+          Object.assign(tab.BL.net.state, { me: { id: ${id}, login: "test${id}" }, selfId: ${id}, games: ["${kind}"] });
+          tab.link = tab.BL.gameNet.open("${kind}", "${venue}", { state: msg => { tab.seen = !!msg.s; } });
+        })()`);
+        await until("New tab missing game state", () => page.evaluate(
+          `window.fresh.seen && window.fresh.link.state === "live" && window.fresh.link.id === ${id}`));
+      },
       async checkExpired() {
-        // Send the old upgrade to the same handler before issuing a new visit.
-        const request = new Request(origin + room.route, { headers: { origin, upgrade: "websocket" } });
-        assert.equal((await visit(request)).status, 409);
+        await page.send("Page.bringToFront");
+        await until("Old tab did not wake", () => page.evaluate("!document.hidden"));
+        if (room.land === "valhodl") await until("Silent track did not decode", () => page.evaluate("!!BL.keepAudio.music.song"));
+        await page.evaluate("window.gameIdle(false)");
+        await until("Stale retry did not receive a final refusal", () => {
+          assert.deepEqual(page.logs, []);
+          return kick;
+        });
+        assert.deepEqual(query.getAll("gameVersion"), [version]);
+        if (room.land === "valhodl") assert.equal(query.get("many"), "1");
+        assert.equal(kick, "closed");
+        assert.equal(await page.evaluate('window.fresh.link.state'), "live");
+        await page.evaluate("window.fresh.link.close(); window.fresh.close()");
       },
       async enter() {
         const before = socket;
-        pin = room.shown.id;
-        await page.open(origin + "/bifrost?debug=1&net=0&nosim=1&pos=0");
+        version = pageVersion(room.land, room.active.plan.id);
+        await page.open(origin + path);
         await until("Missing offline gateway", () => page.evaluate(
           'window.__ooga?.scene === "bifrost" && !__ooga.transitioning').catch(() => false));
         // Offer only this game. The scene itself must open and maintain its socket.
         const scene = room.land === "dsb" ? "dsb" : "keep";
         assert.equal(await page.evaluate(`(() => {
+          // Drive the usual idle notification without waiting for the idle timer.
+          const subscribe = BL.net.subscribeIdle;
+          BL.net.subscribeIdle = fn => { window.gameIdle = fn; return subscribe(fn); };
           Object.assign(BL.net.state, { me: { id: ${id}, login: "test${id}" }, selfId: ${id}, games: ["${room.spec.game}"] });
           return __ooga.go("${scene}", null, true);
         })()`), true);
@@ -141,7 +211,7 @@ function prepare(tmp, land, core) {
   assert.notEqual(first.release, next.release);
   const spec = lands[land], dir = join(tmp, land);
   mkdirSync(dir);
-  return { land, spec, dir, sessions: sessionRoutes(land), plans, first, next,
+  return { land, spec, dir, sessions: sessionRoutes(land, { WebSocketPair, Response: LocalResponse }), plans, first, next,
     route: "/game/" + spec.name.split(":").slice(0, 2).join("/") };
 }
 
@@ -155,11 +225,14 @@ async function run(room, plan, play) {
     // Core requires its game namespace before checking the session. A
     // selected native release must never actually consult that namespace.
     const core = { idFromName() { assert.fail("Unexpected fallback to Core"); } };
-    const join = (id, search, release = pair.build.release) => sessions.connect({
-      GAMES: core, [spec.key + "_GAMES"]: service, [spec.key + "_RELEASE"]: release
-    }, id, search);
-    assert.equal((await join(91, "", "0".repeat(64))).status, 503);
-    room.active = { plan, join };
+    let contacts = 0;
+    const games = { getByName(name, options) { contacts++; return service.getByName(name, options); } };
+    const bindings = { GAMES: core, [spec.key + "_GAMES"]: games, [spec.key + "_RELEASE"]: "0".repeat(64) };
+    assert.equal((await sessions.connect(bindings, 91)).status, 503);
+    bindings[spec.key + "_RELEASE"] = pair.build.release;
+    bindings[spec.key + "_PAGE"] = pair.page;
+    const join = (id, search) => sessions.connect(bindings, id, search);
+    room.active = { plan, join, get contacts() { return contacts; } };
     try { await play(host); }
     finally {
       room.active = null;
@@ -170,7 +243,7 @@ async function run(room, plan, play) {
 
 async function exercise(room, peer, preview, site) {
   await run(peer, peer.first, async other => {
-    const connection = await peer.active.join(91);
+    const connection = await peer.active.join(91, "?gameVersion=" + pageVersion(peer.land, peer.first.id));
     assert.equal(connection.status, 101);
     const socket = connection.webSocket, welcome = message(socket, "welcome");
     const visitors = [];
@@ -180,12 +253,18 @@ async function exercise(room, peer, preview, site) {
       assert.equal((await welcome).you, 91);
       heartbeat = setInterval(() => { if (socket.readyState === 1) socket.send("ping"); }, 10000);
       for (const [id, mobile] of [[73, false], [81, true]]) visitors.push(await visitor(id, mobile, site, room));
-      for (const plan of [room.first, room.next, room.first]) {
+      const plans = [room.first, room.next, room.first];
+      for (const [index, plan] of plans.entries()) {
         preview.use(room.land, plan.id);
         await run(room, plan, async host => {
-          if (visitors[0].socket) {
-            for (const v of visitors) await v.checkExpired();
-            assert.deepEqual(await host.connected(), []);
+          if (index) {
+            await Promise.all(visitors.map(v => v.openTab()));
+            assert.deepEqual(await host.connected(), [73, 81]);
+            const contacts = room.active.contacts;
+            await Promise.all(visitors.map(v => v.checkExpired()));
+            assert.equal(room.active.contacts, contacts);
+            await Promise.all(visitors.map(v => v.leave()));
+            await until("New tabs left connections behind", async () => !(await host.connected()).length);
           }
           await Promise.all(visitors.map(v => v.enter()));
           assert.deepEqual(await host.connected(), [73, 81]);
@@ -199,7 +278,8 @@ async function exercise(room, peer, preview, site) {
           assert.equal(desktop.socket, returned);
           assert.deepEqual(await host.connected(), [73, 81]);
           assert.deepEqual(await other.connected(), [91]);
-          await Promise.all(visitors.map(v => v.leave()));
+          if (index + 1 < plans.length) await Promise.all(visitors.map(v => v.pause()));
+          else await Promise.all(visitors.map(v => v.leave()));
           await until("Connections left behind", async () => !(await host.connected()).length);
         });
       }

@@ -9,7 +9,8 @@ import { extname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { check, digest } from "./land-package.mjs";
-import { planDesk } from "./native-land-plan.mjs";
+import { pageVersion, planDesk } from "./native-land-plan.mjs";
+import { lands } from "../worker/src/native/gateway.js";
 import { previewResponse } from "./preview-response.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -26,6 +27,8 @@ const types = new Map(Object.entries({
 // probes and retries. Never use the site's baked geometry with a different Valhodl layout.
 function entry(source, active) {
   const maps = new Set();
+  const versions = {};
+  for (const [land, release] of active) versions[lands[land].game] = release.version;
   const text = source.replace(/window\.BL\.deferred(Scripts|Styles)=(\{[^}]+\});/g, (_, kind, json) => {
     const paths = JSON.parse(json);
     const ext = kind === "Scripts" ? "js" : "css";
@@ -35,7 +38,8 @@ function entry(source, active) {
       paths[group] = release.prefix + "scene." + ext;
     }
     maps.add(kind);
-    return "window.BL.deferred" + kind + "=" + JSON.stringify(paths) + ";";
+    const labels = kind === "Scripts" ? "window.BL.nativeGameVersions=" + JSON.stringify(versions) + ";" : "";
+    return labels + "window.BL.deferred" + kind + "=" + JSON.stringify(paths) + ";";
   });
   check(maps.size === 2, "Expected the site's script and style maps");
   if (!active.has("valhodl")) return Buffer.from(text);
@@ -63,18 +67,21 @@ export function previewSite(site, readClient) {
     check(Object.hasOwn(groups, land) && /^[a-f0-9]{64}$/.test(id), "Expected <valhodl|dsb> <plan ID>");
     const { script, style } = readClient(land, id);
     const prefix = "/native-preview/" + land + "/" + digest(digest(script) + digest(style)) + "/";
-    const old = active.get(land);
-    if (old?.prefix === prefix) return;
-    const release = { prefix, script, style };
+    const old = active.get(land), version = pageVersion(land, id);
+    if (old?.version === version) return;
+    const release = { prefix, script, style, version };
     const body = entry(source, new Map(active).set(land, release));
     const name = "/js/main-" + digest(body).slice(0, 16) + ".js";
     // Publish only after verification and rewriting succeed. Evict per game, so
     // changing one game does not retire the other game's in-flight requests.
     const expired = previous.get(land);
-    if (expired && expired.prefix !== prefix) {
-      files.delete(expired.prefix + "scene.js");
-      files.delete(expired.prefix + "scene.css");
-      for (const [path, versions] of entries) if (versions.includes(expired.prefix)) {
+    if (expired && expired.version !== version) {
+      // Two versions can share the same scene files.
+      if (expired.prefix !== prefix && expired.prefix !== old.prefix) {
+        files.delete(expired.prefix + "scene.js");
+        files.delete(expired.prefix + "scene.css");
+      }
+      for (const [path, versions] of entries) if (versions.includes(expired.version)) {
         files.delete(path);
         entries.delete(path);
       }
@@ -83,7 +90,7 @@ export function previewSite(site, readClient) {
     active.set(land, release);
     files.set(prefix + "scene.js", script);
     files.set(prefix + "scene.css", style);
-    entries.set(name, [...active.values()].map(value => value.prefix));
+    entries.set(name, [...active.values()].map(value => value.version));
     current = name;
     files.set(name, body);
   }

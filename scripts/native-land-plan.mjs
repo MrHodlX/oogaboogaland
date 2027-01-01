@@ -17,6 +17,10 @@ const bundleLimit = 32 * 1024 * 1024;
 const modulePath = "bundle/service.js";
 const scriptPath = "client/scene.js", stylePath = "client/scene.css";
 
+// The public label covers the whole reviewed plan, including server-only
+// updates. Never put the operator's plan ID or Worker pin in a page.
+export const pageVersion = (land, id) => digest("obl-game-page:" + land + ":" + id);
+
 // Match the site build with embedded media. Do not link to a separate
 // image or audio directory from a different build.
 function client(land, commit) {
@@ -99,7 +103,9 @@ export function planDesk(land, directory) {
     if (output === "worker" || output === "pair") {
       const build = { release: receipt.release, date: JSON.parse(worker).compatibility_date,
         modules: { "service.js": service.toString("utf8") } };
-      return output === "pair" ? { land, id, client: { script, style }, build } : build;
+      if (output === "worker") return build;
+      const page = land + ":" + build.release + ":" + pageVersion(land, id);
+      return { land, id, client: { script, style }, build, page };
     }
     return { ...receipt, id, directory: target };
   }
