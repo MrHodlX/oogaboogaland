@@ -428,6 +428,16 @@ test("contract: simultaneous bedroom shares keep grants, clocks, counts and canc
   laptop.sync();
   assert.equal(a.current(), null, "identical decor in another slot is a new grant");
   await a.start();
+  const unchanged = a.current();
+  await applyEdit(room, { key: a.key, slot: 0 });
+  assert.equal(a.gate.active, 0, "deleting the earlier slot moves the cached gate with the study");
+  laptop.sync();
+  assert.equal(a.current(), unchanged, "renumbering alone keeps the same publication");
+  await a.start();
+  const restarted = a.current();
+  a.gate.active = 0;
+  laptop.sync();
+  assert.ok(restarted && a.current() === restarted, "a later refresh keeps a new share in the renumbered slot");
   await applyEdit(room, { replacedKeys: [a.key, c.key] });
   assert.equal(a.current(), null);
   await a.start();

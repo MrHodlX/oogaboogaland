@@ -15,7 +15,8 @@ Each share has its own projector, audience, frame limits and publication checks.
 
 The island checks the live claim, owner, door and active design. Moving or swapping
 the room, changing its active layout, losing the claim or going to sleep ends that owner's
-share. A closed window cuts off the listeners outside it. Other admitted viewers keep
+share. Deleting an earlier saved design only renumbers the same study and keeps
+the share running. A closed window cuts off the listeners outside it. Other admitted viewers keep
 their places. A player follows one desk at a time. The owner keeps their controls across
 both HQ floors, and visitors follow their room or the nearest desk on their floor.
 

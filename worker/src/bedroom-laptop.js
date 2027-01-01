@@ -199,6 +199,17 @@ export class BedroomLaptop {
     this.sync();
   }
 
+  // A lower slot disappeared under the same study. The editor and the
+  // repository refresh both remap its seats here under the door input gate.
+  // Selecting another design closes the session even with identical decor.
+  renumber(key, slot) {
+    const gate = this.room.bedrooms.rooms.get(key);
+    if (!gate || !(gate.active > slot)) return;
+    const session = this.sessions.get(key);
+    if (session?.gate === gate && session.layout === gate.layout && session.slot === gate.active) session.slot = slot;
+    gate.active = slot;
+  }
+
   zone(p) {
     const session = this.sessions.get(p.watchKey);
     if (session?.host !== p) return;

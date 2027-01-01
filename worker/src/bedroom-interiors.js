@@ -246,6 +246,7 @@ export const refreshAccess = room => {
 // Stage 5 calls after commit, including after evacuation. Deleting a slot
 // below the active one renumbers the same furniture under its occupants.
 export const refreshLayout = (room, key, activeSlot) => {
+  if (activeSlot !== undefined) room.laptop?.renumber(key, activeSlot);
   if (!enabled(room.env)) return;
   const frame = { t: "interior", key, refresh: true };
   for (const p of room.players.values()) {
