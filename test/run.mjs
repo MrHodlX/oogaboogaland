@@ -25649,6 +25649,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       const muted = fader.value === "0";
       media.receive({ key, visit: session, owner: false, level: 2, at: 1, generation: 3, projecting: true, media: { op: "tab", audio: false } });
       mute.click();
+      await M.refresh();
       const personalVolume = hostVolume && away && idle && muted && fader.value === "36" && expand.offsetWidth > 0 &&
         !controls.offsetWidth && card.hidden && !card.querySelector(".bedroom-project") && ops.length === before;
       const prior = session, desk = M.sites.get(room).group, wall = desk.projector;

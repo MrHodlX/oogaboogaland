@@ -1009,7 +1009,7 @@
         }
         originalRooms.clear();
         studies.length = desks.length = 0; rugs.clear();
-        hearthRoom = laptop = null;
+        hearthRoom = null;
         denRoom = feed.denReserved ? null : undefined;
         login = user; ready = !!account; custom = !!account?.custom; backup = account?.backup; own = null;
         for (const [room, site] of seen) {
@@ -1033,6 +1033,9 @@
           if (site.owner === login || site.occupant && site.occupant === login) own = site;
           sites.set(room, site); visible.push(site);
         }
+        // A poll renders before the next step. Keep an unchanged subscription
+        // so a viewer's folded bar does not gain a Room controls button.
+        if (laptop && !desks.includes(laptop)) laptop = null;
         if (editor && (editingRoom !== own?.room || !claim?.library || own?.owner !== login)) editor.dispose();
         else if (editor && ask) editor.sync(claim.library);
         if (changed) for (const bed of hq.mattresses) {

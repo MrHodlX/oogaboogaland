@@ -240,10 +240,10 @@ export class BedroomLaptop {
       if (s) s.videoCount = s.audioCount = 0;
     }
     // Give existing recipients first refusal on their current side of the door.
-    const limited = room.env.ENVIRONMENT === "production";
-    if (limited) for (const q of room.players.values()) {
+    const production = room.env.ENVIRONMENT === "production";
+    if (production) for (const q of room.players.values()) {
       const s = q.laptopSource;
-      if (!s || s !== this.sessions.get(q.watchKey)?.source || q.laptopLevel !== eligible(room, q, s, now)) continue;
+      if (s?.msg.op !== "tab" || s !== this.sessions.get(q.watchKey)?.source || q.laptopLevel !== eligible(room, q, s, now)) continue;
       if (q.laptopLevel === 2) s.videoCount++;
       if (q.laptopLevel === 1) s.audioCount++;
     }
@@ -254,7 +254,8 @@ export class BedroomLaptop {
       if (s?.host === q) continue;
       const r = room.bedrooms.rooms.get(key);
       let level = s ? eligible(room, q, s, now) : 0;
-      const reserved = limited && s && q.laptopSource === s && q.laptopLevel === level;
+      const limited = production && s?.msg.op === "tab";
+      const reserved = limited && q.laptopSource === s && q.laptopLevel === level;
       const waiting = limited && !reserved && level === 2 && s.videoCount >= 4;
       if (!reserved) {
         if (waiting || limited && level === 1 && s.audioCount >= 4) level = 0;

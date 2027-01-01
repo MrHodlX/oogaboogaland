@@ -59,7 +59,11 @@ export const applyEdit = async (room, effect) => {
     for (const key of replacedKeys) replaced(room, key);
     return;
   }
-  if (parts) room.laptop?.close(key);
+  if (parts && room.laptop) {
+    room.laptop.close(key);
+    // The next share must pin the committed layout, even for a rug edit.
+    await gates?.refresh();
+  }
   if (parts && gates) {
     const r = gates.rooms.get(key);
     if (r) {
