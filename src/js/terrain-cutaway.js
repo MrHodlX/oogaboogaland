@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const BL = window.BL = window.BL || {};
-  const { createNode, addChild } = BL.scene;
+  const { createNode, addChild, shareBounds } = BL.scene;
   const CACHE_CAP = 8, DETAIL_STEP = 0.05, EPS = 1e-7;
   const pathChannel = (key, state) => {
     if (!key || !state) return -1;
@@ -294,8 +294,8 @@
   const createRampRoof = (source, canonicalGeometry, releaseGeometry = () => {}, halls = []) => {
     const paths = source?.cutawayPaths;
     const birdseyeWindows = source?.birdseyeWindows;
-    const makeGeometry = (template = canonicalGeometry) => ({ ...template, compactGeometry: undefined, verts: template.verts, faces: [], lines: [] });
-    const refilledGeometry = () => ({ ...makeGeometry(), refilled: true });
+    const makeGeometry = (refilled) => shareBounds({ ...canonicalGeometry, compactGeometry: undefined, faces: [], lines: [], ...refilled }, canonicalGeometry);
+    const refilledGeometry = () => makeGeometry({ refilled: true });
     const baseGeometry = makeGeometry(), keptGeometry = refilledGeometry();
     const cutGeometry = Array.from({ length: 4 }, refilledGeometry);
     const lowerFloorGeometry = Array.from({ length: 2 }, refilledGeometry);

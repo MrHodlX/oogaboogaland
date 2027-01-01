@@ -182,19 +182,21 @@
   const boundsOf = (geometry) => {
     let b = boundsCache.get(geometry);
     if (b) return b;
-    const v = geometry.verts;
+    // Lists of several types come through here, so each corner is read once.
+    const v = geometry.verts, length = v.length;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    for (let i = 0; i < v.length; i += 3) {
-      minX = Math.min(minX, v[i]);
-      maxX = Math.max(maxX, v[i]);
-      minY = Math.min(minY, v[i + 1]);
-      maxY = Math.max(maxY, v[i + 1]);
-      minZ = Math.min(minZ, v[i + 2]);
-      maxZ = Math.max(maxZ, v[i + 2]);
+    for (let i = 0; i < length; i += 3) {
+      const x = v[i], y = v[i + 1], z = v[i + 2];
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+      minZ = Math.min(minZ, z);
+      maxZ = Math.max(maxZ, z);
     }
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
     let r2 = 0;
-    for (let i = 0; i < v.length; i += 3) {
+    for (let i = 0; i < length; i += 3) {
       const dx = v[i] - cx, dy = v[i + 1] - cy, dz = v[i + 2] - cz;
       r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
     }
@@ -202,6 +204,8 @@
     boundsCache.set(geometry, b);
     return b;
   };
+  // For a piece that carries the whole's own, finished `verts`: it takes the whole's measurement instead of its own.
+  const shareBounds = (piece, whole) => { boundsCache.set(piece, boundsOf(whole)); return piece; };
   const tweens = [];
   const addTween = ({ delay = 0, dur, ease = (t) => t, update, done }) => {
     const tw = { delay, dur, ease, update, done, t: 0, alive: true };
@@ -236,5 +240,5 @@
     for (const tw of tweens) tw.alive = false;
     tweens.length = 0;
   };
-  BL.scene = { createNode, addChild, removeChild, updateLocal, updateWorld, withDrawPoses, traverseVisible, createCamera, cameraProjection, boundsOf, matrixModeOf, hiddenFromCamera, hideFromCamera, hiddenFromCutaway, addTween, stepTweens, tweenCount, clearTweens };
+  BL.scene = { createNode, addChild, removeChild, updateLocal, updateWorld, withDrawPoses, traverseVisible, createCamera, cameraProjection, boundsOf, shareBounds, matrixModeOf, hiddenFromCamera, hideFromCamera, hiddenFromCutaway, addTween, stepTweens, tweenCount, clearTweens };
 })();
