@@ -337,6 +337,10 @@ the current and previous scene files in memory on loopback. Anyone who can reach
 can read the browser files. It serves no review records, Worker code or credentials. It keeps no
 request log. Use a disposable browser profile for local preferences and saves. Close the preview,
 discard the profile and remove any leftover temporary `obl-preview-` build after a forced stop.
+The [browser connection rehearsal](native-land-rehearsal.md#rehearse-browser-connections) uses
+disposable Chrome profiles and synthetic in-memory accounts. The local fixture holds the session
+cookies and release IDs. The browser receives the synthetic player number and game offer.
+Discard any leftover `obl-browser-` directory with its temporary plans and simulated game stores.
 The [save compatibility check](native-land-rehearsal.md#check-save-compatibility) creates synthetic
 players and game records in a separate temporary store. It removes that store on exit. Discard any
 leftover `obl-compatibility-` directory after a forced stop. The result contains only the land,

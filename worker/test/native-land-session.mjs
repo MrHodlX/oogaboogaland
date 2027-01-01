@@ -21,10 +21,10 @@ export function sessionRoutes(land) {
   const cookie = token => "__Host-obl_session=" + token;
   const env = { DB, SITE_ORIGIN: origin, DSB_RESCUE: "1" };
 
-  const join = (bindings, token, site = origin) => worker.fetch(new Request(url, { headers: {
+  const join = (bindings, token, site = origin, search = "") => worker.fetch(new Request(url + search, { headers: {
     upgrade: "websocket", origin: site, cookie: cookie(token)
   } }), { ...env, ...bindings });
-  const connect = (bindings, id) => join(bindings, tokens.get(id));
+  const connect = (bindings, id, search) => join(bindings, tokens.get(id), origin, search);
 
   // Only Rescue has permanent accounts. Keep unrelated table cleanup out
   // of the two game stores while routing Rescue through the real gateway.

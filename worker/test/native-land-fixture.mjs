@@ -93,14 +93,9 @@ async function checkpoint(store) {
   return state;
 }
 
-// Only the drain and reconnect checks supply VISITS. Keep the actual
-// GameHost upgrade, account read and socket handlers with test sessions.
-export const transferProbe = Host => class extends probe(Host) {
-  joining = 0;
-  writing = 0;
-  schedule() {}
-  sweep() {}
-
+// Keep the real GameHost upgrade, account read and socket handlers with
+// synthetic Core sessions in both browser and transfer checks.
+export const visitProbe = Host => class extends probe(Host) {
   // The incompatible-restore test uses a private build on both sides.
   // Only the real Core registry has no separate admission switch.
   async admission(land, action) {
@@ -121,6 +116,24 @@ export const transferProbe = Host => class extends probe(Host) {
     }
     return true;
   }
+
+  // A dropped transport should trigger the page's retry, unlike a kick.
+  interrupt(id) {
+    const player = this.sockets.get(id);
+    if (!player) throw Error("Missing fixture player");
+    player.ws.close(1000, "local interruption");
+  }
+
+  connected() {
+    return [...this.sockets.keys()].sort((a, b) => a - b);
+  }
+};
+
+export const transferProbe = Host => class extends visitProbe(Host) {
+  joining = 0;
+  writing = 0;
+  schedule() {}
+  sweep() {}
 
   async fetch(request) {
     this.joining++;
