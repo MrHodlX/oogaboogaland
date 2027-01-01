@@ -39,9 +39,11 @@
   };
   // A generator so a released hub's return can build it in slices behind the fade (`prepareSteps`), and the hub's boot
   // after its first paint (`createSteps`); `create` drains it.
-  const buildSteps = function* (island, slice = null) {
+  // `saved` is the walls of an earlier build of the same island (`takeUnsaved`): the sections are set up as ever and take
+  // those walls, and no face of the island is read.
+  const buildSteps = function* (island, slice = null, saved = null) {
     const H = island.headquarters, contexts = [], windowOwners = new Map();
-    const slopes = yield* BL.slopeGuides.createSteps({ island }, slice), slopeSample = { side: 0, sector: 0 };
+    const slopes = saved ? null : yield* BL.slopeGuides.createSteps({ island }, slice), slopeSample = { side: 0, sector: 0 };
     const probe = { distance: Infinity, floor: 0, side: 0, station: 0 };
     yield* pause(slice);
     // Ramp routes are immutable: keep each segment's exact measures instead of rebuilding per point query.
@@ -181,7 +183,7 @@
     // Wall faces are clipped at that same piecewise-linear floor during build.
     const floorVertices = new Map();
     const floorKey = (context, x, z) => `${context.basement ? 1 : 0}:${context.index}:${round(x)},${round(z)}`;
-    for (const face of island.rampFaces) {
+    if (!saved) for (const face of island.rampFaces) {
       if (due(slice, 63)) yield* pause(slice);
       if (!face.headquartersRamp && !face.headquartersBasementRamp) continue;
       const v = island.geometry.verts;
@@ -271,6 +273,7 @@
         context.walls.length = 0;
         for (let section = 0; section < 3; section++) context.walls.push({ ...wall, key: section, bounds: new Float32Array(wall.bounds) });
       }
+      context.made = [gx, gz, frontage, side, sector];
       outdoorMap.set(key, context); outdoorContexts.push(context);
       return context;
     };
@@ -548,7 +551,7 @@
       return false;
     };
     let tested = 0, creases = 0, windowReveals = 0;
-    const faceAt = BL.compactGeometry.reader(island.geometry, ["headquartersWindowReveal", "windowIndex", "headquartersRamp", "headquartersBasementRamp"]), faceCount = island.geometry.faces.length;
+    const faceAt = BL.compactGeometry.reader(island.geometry, ["headquartersWindowReveal", "windowIndex", "headquartersRamp", "headquartersBasementRamp"]), faceCount = saved ? 0 : island.geometry.faces.length;
     for (let at = 0; at < faceCount; at++) {
       const face = faceAt(at);
       // A long ramp face can cross many floor samples. Keep busy slices short.
@@ -658,6 +661,7 @@
       appendOutdoorFace(points, front ? nx : -nx, outwardY, front ? nz : -nz);
     }
     cells.clear();
+    if (saved) for (const { made } of saved.contexts) if (made) outdoorContextAt(...made);
     contexts.push(...outdoorContexts);
     floorVertices.clear(); floorGrids.clear();
     const finish = function* (context, budget) {
@@ -773,12 +777,54 @@
       return context.count;
     };
     let total = 0;
-    for (const context of contexts) {
+    if (saved) {
+      if (saved.contexts.length !== contexts.length) throw new Error("Saved walls of another island");
+      contexts.forEach((context, n) => wear(context, saved.contexts[n]));
+      ({ total, tested, creases, windowReveals } = saved);
+    } else for (const context of contexts) {
       yield* pause(slice);
       total += yield* finish(context, slice);
     }
     outdoorMap.clear(); windowOwners.clear();
     return { contexts, total, tested, creases, windowReveals, surfaceContexts: outdoorContexts.filter((context) => context.kind === "surface").length, frontageContexts: outdoorContexts.filter((context) => context.kind === "front").length, rampAt, probe, splitFace, appendOutdoor, finish };
+  };
+  // What a finished build keeps of each section beside what its setup makes again: its numbers, and its walls with their
+  // samples' order by station. `wear` gives them to a section set up afresh.
+  const pack = ({ contexts, total, tested, creases, windowReveals }) => ({ total, tested, creases, windowReveals, contexts: contexts.map(({ made = null, contains, source, windows, walls, ...lists }) =>
+    ({ made, lists, walls: walls.map(wall => ({ ...wall, stations: STATION_ORDERS.get(wall.surfaceOrder) || null })) })) });
+  const wear = (context, { lists, walls }) => {
+    Object.assign(context, lists);
+    walls.forEach(({ stations, ...wall }, n) => {
+      context.walls[n] = Object.assign(context.walls[n] || {}, wall);
+      if (stations) STATION_ORDERS.set(wall.surfaceOrder, stations);
+    });
+  };
+  // A saved record is used only if its lists agree with each other: every number that places another is in range.
+  const sound = (saved) => Number.isInteger(saved?.total) && Array.isArray(saved.contexts) && saved.contexts.every(({ made, lists: l, walls }) => {
+    const groups = l?.surfaceGroupCount, whole = (list, length, below) => ArrayBuffer.isView(list) && list.length === length && (below === undefined || list.every(n => n < below));
+    return (made === null || Array.isArray(made) && made.length === 5 && made.every(Number.isInteger)) && Number.isInteger(groups)
+      && l.lines instanceof Float32Array && l.lines.length === l.count * 6 && l.surfaceValues instanceof Float32Array && whole(l.surfaceCodes, l.surfaceCount * 9, l.surfaceValues.length)
+      && whole(l.surfaceGroups, l.surfaceCount, groups) && whole(l.surfaceWallGroups, groups, walls.length) && whole(l.surfaceSamples, groups * 3) && whole(l.surfaceCenters, groups * 3) && whole(l.surfaceStations, groups)
+      && (l.surfaceGroupBounds === null || whole(l.surfaceGroupBounds, groups * 6)) && l.surfaceColumnTargets instanceof Float32Array && l.surfaceColumns.every(n => n < l.surfaceColumnTargets.length)
+      && whole(l.bounds, 6) && whole(l.searchBounds, 6) && walls.every(({ bounds, surfaceTree: tree, surfaceOrder: order, stations }) => {
+        const nodes = tree?.spans.length / 4;
+        return whole(bounds, 6) && Number.isInteger(nodes) && whole(tree.boxes, nodes * 6) && whole(order, order?.length, groups) && (stations === null || whole(stations, order.length, groups))
+          && tree.spans.every((at, n) => at <= (n % 4 < 2 ? order.length : nodes - 1));
+      });
+  });
+  // The build of this page that waits to be saved (terrain-cache.js), once; kept only where `onBuilt` answers that it will be.
+  let unsaved = null;
+  const takeUnsaved = () => { const built = unsaved; unsaved = null; return built && pack(built); };
+  const buildFor = function* (island, slice) {
+    const built = yield* buildSteps(island, slice);
+    BUILDS.set(island, built);
+    if (BL.rockGuides.onBuilt?.()) unsaved = built;
+    return built;
+  };
+  // Walls saved by an earlier page or visit, for an island just restored.
+  const adopt = (island, saved) => {
+    if (!sound(saved)) throw new Error("Invalid saved walls");
+    BUILDS.set(island, drain(buildSteps(island, null, saved)));
   };
   const arm = (context, island) => {
     const count = context.surfaceGroupCount;
@@ -802,8 +848,7 @@
   const drain = (steps) => { let step; do { step = steps.next(); } while (!step.done); return step.value; };
   // A generator so the hub can build its cue in slices after its first paint (`createSteps`); `create` drains it.
   const createSteps = function* ({ island, sealed = [] }, slice = null) {
-    let built = BUILDS.get(island);
-    if (!built) BUILDS.set(island, built = yield* buildSteps(island, slice));
+    const built = BUILDS.get(island) || (yield* buildFor(island, slice));
     yield* pause(slice);
     const { rampAt, probe, splitFace, appendOutdoor, finish } = built;
     const contexts = [];
@@ -1151,7 +1196,7 @@
   const create = (options) => drain(createSteps(options));
   // The shared wall build alone, ahead of `create`: a released hub's return builds it in slices behind the fade.
   const prepareSteps = function* (island, slice) {
-    if (!BUILDS.has(island)) BUILDS.set(island, yield* buildSteps(island, slice));
+    if (!BUILDS.has(island)) yield* buildFor(island, slice);
   };
-  BL.rockGuides = { create, createSteps, prepareSteps, codeSurface: (faces) => drain(codeSteps(faces)), built: (island) => BUILDS.has(island) };
+  BL.rockGuides = { create, createSteps, prepareSteps, codeSurface: (faces) => drain(codeSteps(faces)), built: (island) => BUILDS.has(island), takeUnsaved, adopt, onBuilt: null };
 })();

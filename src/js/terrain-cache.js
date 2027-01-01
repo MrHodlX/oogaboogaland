@@ -1,8 +1,9 @@
 // The island saved in IndexedDB, where `npm run site` packaged the Worker, whose description names this build. Every
 // device reads it at boot and when a released hub comes back (`prepare`), and stores the island it had to build itself
-// (`save`, at idle). Where the hub is kept, a cold WebGL hub boot has the same-origin Worker build and store it instead
-// (`fill`), posted back while that boot waits; once it stops waiting, any held snapshot is dropped. Bounded to two
-// snapshots of this build, and skipped when storage is missing or throws. The Worker loads this file too, for `write`.
+// (`save`, at idle). The walls of its outlines (rock-guides.js) are a record beside it, read and stored the same way.
+// Where the hub is kept, a cold WebGL hub boot has the same-origin Worker build and store the island instead (`fill`),
+// posted back while that boot waits; once it stops waiting, any held snapshot is dropped. Bounded to four records of this
+// build, and skipped when storage is missing or throws. The Worker loads this file too, for `write`.
 // On the hub's own pages the head loads it first, inside js/terrain-start-<hash>.js, whose `start` reads the cache, and
 // starts the Worker where one may, while the game's script still downloads; the copy in the page's terrain-cache chunk
 // then leaves that one standing.
@@ -10,7 +11,7 @@
   "use strict";
   const BL = window.BL;
   if (BL.terrainCache) return;
-  const DB = "ooga-terrain-v1", STORE = "snapshots", LIMIT = 2, DB_TIMEOUT = 1500, READ_TIMEOUT = 4000, WRITE_TIMEOUT = 20000, FILL_TIMEOUT = 30000;
+  const DB = "ooga-terrain-v1", STORE = "snapshots", LIMIT = 4, DB_TIMEOUT = 1500, READ_TIMEOUT = 4000, WRITE_TIMEOUT = 20000, FILL_TIMEOUT = 30000;
   // `credit` is what the director's `bootCPU` adds for a restored island: the build CPU the Worker measured when it
   // stored the snapshot, less the restore's own, so a cached boot reports the same work as a direct one.
   const stats = { attempts: 0, hits: 0, misses: 0, workers: 0, stored: 0, failures: 0, cacheFailures: 0, lastSource: "", credit: 0 };
@@ -128,14 +129,16 @@
   });
   const valid = descriptor => !!descriptor && /^[0-9a-f]{64}$/.test(descriptor.build);
   const usable = descriptor => valid(descriptor) && typeof Worker === "function";
-  const keyOf = (descriptor, options) => `${descriptor.build}:${JSON.stringify(options)}`;
+  const keyOf = (descriptor, options) => `${descriptor.build}:${JSON.stringify(options)}`, wallsOf = key => `${key}:walls`;
+  // The outlines' walls saved beside an island, or null: without them the page builds them as ever.
+  const readWalls = key => read(wallsOf(key)).catch(() => null);
   // From the page's head: reads the saved island or, on a miss where the device `builds` in the background, starts the
   // Worker. `prepare` takes the read and `fill` the Worker; a boot that wants another island ends both.
   const start = (options, builds) => {
     const descriptor = BL.terrainWorker;
     if (early || stats.attempts || !valid(descriptor)) return;
     options = normalize(options);
-    const key = keyOf(descriptor, options), controller = new AbortController(), entry = { key, controller, saved: null, filling: null };
+    const key = keyOf(descriptor, options), controller = new AbortController(), entry = { key, controller, saved: null, walls: readWalls(key), filling: null };
     early = entry;
     entry.saved = read(key).then(saved => {
       if (saved || !builds || !usable(descriptor) || controller.signal.aborted) return saved;
@@ -163,18 +166,21 @@
       }
       const key = keyOf(descriptor, options);
       if (begun && begun.key !== key) { begun.controller.abort(); begun = null; }
-      let cached;
+      let cached, walls = null;
       if (delivered && delivered.key === key && delivered.build === descriptor.build) {
         cached = delivered; discard();
       } else {
         if (!begun) discard();
-        try { cached = await (begun ? begun.saved : read(key)); } catch { stats.cacheFailures++; stats.lastSource = "unavailable"; return false; }
+        try { [cached, walls] = await Promise.all([begun ? begun.saved : read(key), begun ? begun.walls : readWalls(key)]); } catch { stats.cacheFailures++; stats.lastSource = "unavailable"; return false; }
       }
       aborted(signal);
       if (cached?.build === descriptor.build && Number.isFinite(cached.cpu) && cached.cpu > 0 && cached.cpu < 60000) {
         const cpu = BL.buildTasks.cpu;
         try {
-          BL.buildTasks.measure(() => BL.models.withScope(scope, () => BL.terrain.restoreIslandSnapshot(cached.snapshot, options)));
+          const island = BL.buildTasks.measure(() => BL.models.withScope(scope, () => BL.terrain.restoreIslandSnapshot(cached.snapshot, options)));
+          if (walls?.build === descriptor.build) {
+            try { BL.buildTasks.measure(() => BL.rockGuides.adopt(island, walls.snapshot)); } catch { await remove(wallsOf(key)); }
+          }
           stats.credit = Math.max(0, cached.cpu - (BL.buildTasks.cpu - cpu));
           stats.hits++; stats.lastSource = "indexeddb"; return true;
         } catch { await remove(key); }
@@ -201,16 +207,18 @@
       throw error;
     });
   };
-  // The island this page built itself, stored as the Worker would have: nobody builds it a second time for that. Null
-  // when there is none to store: it was restored, or its scene has gone.
+  // The island this page built itself, stored as the Worker would have: nobody builds it a second time for that; and the
+  // outlines' walls it built. Null when there is neither to store: they were restored, or their scene has gone.
   const save = options => {
     const descriptor = BL.terrainWorker;
     if (!valid(descriptor) || typeof BL.terrainPack?.pack !== "function") return null;
     options = normalize(options);
-    const unsaved = BL.terrain.takeUnsaved(options);
-    if (!unsaved) return null;
-    return write(keyOf(descriptor, options), descriptor.build, unsaved.cpu, BL.terrainPack.pack(unsaved.state))
-      .then(() => { stats.stored++; stats.lastSource = "stored"; }, error => { stats.cacheFailures++; throw error; });
+    const key = keyOf(descriptor, options), unsaved = BL.terrain.takeUnsaved(options), walls = BL.rockGuides.takeUnsaved(), writes = [];
+    if (unsaved) writes.push(write(key, descriptor.build, unsaved.cpu, BL.terrainPack.pack(unsaved.state)));
+    if (walls) writes.push(write(wallsOf(key), descriptor.build, 1, walls));
+    if (!writes.length) return null;
+    return Promise.all(writes)
+      .then(() => { stats.stored += writes.length; stats.lastSource = "stored"; }, error => { stats.cacheFailures++; throw error; });
   };
   BL.terrainCache = { start, prepare, fill, save, discard, normalize, write, stats };
 })();
