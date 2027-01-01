@@ -460,7 +460,7 @@
   };
   // A mesh whose points move (`dynamic`) has its faces packed alone: `verts` stays the one list its owner writes, never
   // copied nor shared with a mesh that happens to lie the same.
-  const ownPoints = (geometry) => { if (!(geometry.verts instanceof Float64Array)) throw new TypeError("A moving mesh needs its points in 64 bits"); };
+  const ownPoints = (geometry) => { if (!ArrayBuffer.isView(geometry.verts)) throw new TypeError("A moving mesh needs its points in a typed array"); };
   const packMoving = (geometry) => { ownPoints(geometry); return pack(geometry, { renderOnly: true, moving: true }); };
   // The same for a copy of packed `source` with moving points of its own: the two hold one set of faces.
   const moving = (geometry, source) => {

@@ -4856,10 +4856,11 @@ void main() {
         smooth[a] += nx; smooth[a + 1] += ny; smooth[a + 2] += nz; smooth[b] += nx; smooth[b + 1] += ny; smooth[b + 2] += nz;
         smooth[c] += nx; smooth[c + 1] += ny; smooth[c + 2] += nz; smooth[d] += nx; smooth[d + 1] += ny; smooth[d + 2] += nz;
       } else for (let index = 0; index < faces.length; index++) {
-        const f = faces[index].i;
+        // A packed face's corners are read where they lie: asking for the face itself would make it an object.
+        const f = packed ? packed.indices : faces[index].i, start = packed ? packed.offsets[index] : 0, m = packed ? packed.offsets[index + 1] - start : f.length;
         let nx = 0, ny = 0, nz = 0;
-        for (let k = 0, m = f.length; k < m; k++) {
-          const a = f[k] * 3, b = f[(k + 1) % m] * 3;
+        for (let k = 0; k < m; k++) {
+          const a = f[start + k] * 3, b = f[start + (k + 1) % m] * 3;
           nx += (verts[a + 1] - verts[b + 1]) * (verts[a + 2] + verts[b + 2]);
           ny += (verts[a + 2] - verts[b + 2]) * (verts[a] + verts[b]);
           nz += (verts[a] - verts[b]) * (verts[a + 1] + verts[b + 1]);
@@ -4868,11 +4869,11 @@ void main() {
           // Match the Float32 accumulator before normalizing, even at a fold.
           const normal = packDynamic(Math.fround(nx), Math.fround(ny), Math.fround(nz));
           for (let k = 0, o = index * 4 * stride; k < 4; k++, o += stride) {
-            const b = f[k] * 3;
+            const b = f[start + k] * 3;
             floats[o] = verts[b]; floats[o + 1] = verts[b + 1]; floats[o + 2] = verts[b + 2];
             words[o + 3] = normal;
           }
-        } else for (let k = 0; k < f.length; k++) { const idx = f[k] * 3; smooth[idx] += nx; smooth[idx + 1] += ny; smooth[idx + 2] += nz; }
+        } else for (let k = 0; k < m; k++) { const idx = f[start + k] * 3; smooth[idx] += nx; smooth[idx + 1] += ny; smooth[idx + 2] += nz; }
       }
       if (smooth) for (let c = 0, o = 0; c < cornerOf.length; c++, o += stride) {
         const b = cornerOf[c] * 3;
