@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P09](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P10](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -66,7 +66,8 @@ Enforce existing limits, including one hosted chat per account, until separately
 The [server meter](../worker/src/ooga-plus-hosting.js) has disabled
 [Voice Only](ooga-chat-hosts.md#voice-only-pilot) and [Go Live](ooga-chat-hosts.md#go-live-pilot)
 pilots. Only offline fixtures supply their senders. The [poker pilot](#private-poker-suites)
-checks admission. P10–P11 cover the other hosts. Keep existing paths unchanged until each
+checks admission. P10 isolates [bedroom media](#bedroom-media-isolation). P11 covers
+hosting access and limits for those rooms. Keep existing paths unchanged until each
 controller has an approved budget, trusted delivery counts and a tested stop mechanism.
 Configure version 1 separately for each action. Supply platform slots and, for media,
 the audience ceiling, monthly milliseconds and outbound bytes, and a per-window byte
@@ -156,6 +157,14 @@ Before activation, rehearse migrations through 0061 and verify the Worker, Room 
 page together on staging. An older page can miss a refusal notice. To roll back,
 disable new pilot admissions and let pending reservations drain. Leave running
 games and balances alone.
+
+### Bedroom media isolation
+
+The [study relay](bedroom-laptop.md#session-boundaries) separates simultaneous
+sessions and checks each active design independently. Only offline fixtures
+grant multiple desks. The existing HQ 2 switch remains independent of membership.
+Expanding sharing to other rooms still requires a separate hosting decision,
+usage enforcement and an approved audience policy.
 
 ## Plan and payment boundary
 

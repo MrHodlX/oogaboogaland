@@ -1,9 +1,9 @@
 // The Worker grants the controls. A desk, a login or an editor preview
-// alone never opens the source picker. One sharing room per island.
+// alone never opens the source picker. One subscription per player.
 (() => {
   "use strict";
   const BL = window.BL;
-  let send = null, visit = null;
+  let send = null, visit = null, serial = 0;
   // The laptop, wall speakers and two openings are specific to this room.
   // Resolve their fixed positions once, even when the listener is in the hall.
   const roomSound = site => {
@@ -26,7 +26,10 @@
     const stage = document.getElementById("stage"), screen = site.group.laptop;
     const roomLabel = BL.bedroomAccess.label(site.key);
     const surface = screen.geometry.imageSurface, canvas = surface.canvas, projector = site.group.projector;
-    const write = (op, extra) => send?.(JSON.stringify({ t: "laptop", key: site.key, op, ...extra }));
+    const id = ++serial;
+    let seq = 0, stopped = 0, generation = 0;
+    const write = (op, extra) => send?.(JSON.stringify({ t: "laptop", key: site.key, visit: id, seq: ++seq, op,
+      revision: op === "watch" ? site.revision : undefined, ...extra }));
     const element = (parent, tag, text) => {
       const node = document.createElement(tag);
       if (text) node.textContent = text;
@@ -178,6 +181,7 @@
     const stop = () => {
       picking++;
       write("stop");
+      stopped = seq;
       if (recoverUntil) { leave(); return; }
       reset();
       note("Playback stopped.");
@@ -269,7 +273,7 @@
       showMedia(owner || media ? menu : null, personal, !owner && !youtube);
     };
     const receive = msg => {
-      if (msg.key !== site.key || disposed) return;
+      if (msg.key !== site.key || msg.visit !== id || msg.seq < stopped || disposed) return;
       if (recoverUntil) {
         if (!send || BL.bedroomUse.recovering) return;
         if (Date.now() >= recoverUntil || !msg.owner || msg.error || stream.getVideoTracks()[0].readyState !== "live") {
@@ -288,6 +292,8 @@
         clearTimeout(closeTimer);
         recoverUntil = 0;
         awaiting = "";
+        generation = msg.generation;
+        tab.resume(generation);
         at = msg.at;
         media = msg.media;
         if (project) project.disabled = false;
@@ -313,21 +319,24 @@
       summary.textContent = owner && msg.media ? roomLabel + " · " + msg.viewers + " watching · " + msg.listeners + " audio only" : "";
       // Crossing an open threshold changes picture access. Keep the same
       // listener and its playback permission while the audio remains live.
-      if (tab && !stream && at === msg.at && msg.media?.op === "tab" && level !== msg.level) {
+      if (tab && !stream && generation === msg.generation && at === msg.at && msg.media?.op === "tab" && level !== msg.level) {
         level = msg.level;
         if (level === 1) { tab.discardPicture(); clearPicture(); }
-      } else if (at !== msg.at || level !== msg.level || !!msg.media !== !!media) {
+      } else if (generation !== msg.generation || at !== msg.at || level !== msg.level || !!msg.media !== !!media) {
         if (media) reset();
+        generation = msg.generation;
         at = msg.at; level = msg.level; media = msg.media;
         note("");
         if (media?.op === "tab") {
           clearTimeout(closeTimer);
           if (owner && !stream) { stop(); return; }
           enable.hidden = true;
-          tab = BL.screenShare.create({ surface, stream, send: data => {
-            if (!disposed && !recoverUntil) send?.(data);
-          }, stop, status: note, needsGesture, watch, ear, audience,
+          const capture = BL.screenShare.create({ surface, stream, generation, send: data => {
+            if (tab === capture && !disposed && !recoverUntil && data.byteLength >= 8 &&
+                new DataView(data).getUint32(4, true) === generation) send?.(data);
+          }, stop: () => { if (tab === capture) stop(); }, status: note, needsGesture, watch, ear, audience,
             sound: roomSound(site), preview: BL.bedroomInteriors.preview });
+          tab = capture;
           if (tab.crop) {
             fill = tab.browser;
             zoom.input.value = 100;
@@ -401,7 +410,8 @@
     };
     return { site, receive, step, dispose, sharing, maskGameplay, pause, get paused() { return !!recoverUntil; },
       recheck() { lastWatch = 0; watch(); }, packet: (data, magic) => {
-      if (level === 2 || magic === 0x31414c42) tab?.packet(data, magic);
+      if (tab && (level === 2 || magic === 0x31414c42) && data.byteLength >= 8 &&
+          new DataView(data).getUint32(4, true) === generation) tab.packet(data, magic);
     } };
   };
   const leave = () => { visit?.dispose(); visit = null; };

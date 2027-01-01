@@ -25544,14 +25544,21 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       };
       const choice = text => Array.from(card.querySelectorAll("nav button")).find(b =>
         !card.hidden && !b.parentNode.hidden && !b.hidden && b.textContent === text);
-      rooms = [{ key, owner, layout: { ...layout, study: true, shelf: ["none", "none", "none"] }, screenShare: true }];
+      rooms = [{ key, owner, revision: "a".repeat(64), layout: { ...layout, study: true, shelf: ["none", "none", "none"] }, screenShare: true }];
+      rooms.push({ ...rooms[0], key: dest, owner: "neighbor", revision: "b".repeat(64), layout: { ...rooms[0].layout, room: dest } });
       account = { home: key, offers: [] };
       const controls = document.querySelector(".hq-reopen"), switchRoom = card.querySelector(":scope > button");
       // Walking across the building keeps one room card and one subscription.
       const ops = [], media = BL.bedroomMedia;
-      media.connect(data => ops.push(JSON.parse(data).op));
+      let session, watched;
+      const observe = data => {
+        const msg = JSON.parse(data);
+        if (msg.op === "watch") { session = msg.visit; watched = msg; }
+        ops.push(msg.op);
+      };
+      media.connect(observe);
       await visit(room);
-      media.receive({ key, owner: true, level: 0 });
+      media.receive({ key, visit: session, owner: true, level: 0 });
       if (card.hidden) controls.click();
       const panel = card.querySelector(".bedroom-media");
       const hostVolume = card.querySelector("#bedroom-volume")?.offsetWidth > 0;
@@ -25561,7 +25568,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         M.step(-1, hall, floor);
         return !card.hidden && panel && card.contains(panel) && !panel.hidden && !!choice("Share screen");
       };
-      const roaming = inHall("hq", room.floor) && inHall("hq-basement", H.basement.floor) && ops.join() === "watch";
+      const roaming = watched.key === key && watched.revision === rooms[0].revision && inHall("hq", room.floor) && inHall("hq-basement", H.basement.floor) && ops.join() === "watch";
       // A dropout may reuse a live capture only after a fresh owner reply
       // and publication. Exercise the real controls without opening a picker.
       const capture = BL.screenShare, source = document.createElement("canvas").captureStream(0);
@@ -25571,10 +25578,10 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
           create: ({ send, watch }) => {
             forward = send;
             renew = watch;
-            return { volume() {}, update() {}, dispose() {} };
+            return { volume() {}, update() {}, resume() {}, dispose() {} };
           } };
         await choice("Share screen").onclick();
-        const shared = { key, owner: true, media: { op: "tab", audio: false }, viewers: 1, listeners: 0, level: 2, projecting: true };
+        const shared = { key, visit: session, generation: 1, owner: true, media: { op: "tab", audio: false }, viewers: 1, listeners: 0, level: 2, projecting: true };
         media.receive({ ...shared, at: 1 });
         media.pause();
         const sent = [];
@@ -25584,14 +25591,17 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         // watch so a second empty reply cannot cancel the new publication.
         const clock = Date.now, late = clock() + 3100;
         try { Date.now = () => late; renew(); } finally { Date.now = clock; }
-        forward(new ArrayBuffer(4));
-        media.receive({ key, owner: true, level: 0 });
-        forward(new ArrayBuffer(4));
+        const frame = new Uint32Array([0x31564c42, 1]);
+        forward(frame.buffer);
+        media.receive({ key, visit: session, owner: true, level: 0 });
+        forward(frame.buffer);
         // The old publication is gone. The new one starts with the
         // projector off, then acknowledges the host's restore command.
-        media.receive({ ...shared, at: 2, projecting: false });
-        media.receive({ ...shared, at: 2 });
-        forward(new ArrayBuffer(4));
+        media.receive({ ...shared, at: 2, generation: 2, projecting: false });
+        media.receive({ ...shared, at: 2, generation: 2 });
+        forward(frame.buffer);
+        frame[1] = 2;
+        forward(frame.buffer);
         const restored = source.active && media.sharing && picks === 1 && sent.join() === "watch,tab,project,frame";
         media.pause();
         document.querySelector(".bedroom-live button").click();
@@ -25601,9 +25611,9 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         BL.screenShare = capture;
         for (const track of source.getTracks()) track.stop();
       }
-      media.connect(data => ops.push(JSON.parse(data).op));
+      media.connect(observe);
       M.step(-1, hall, H.basement.floor);
-      media.receive({ key, owner: true, level: 0 });
+      media.receive({ key, visit: session, owner: true, level: 0 });
       const remounted = card.querySelector(".bedroom-media");
       card.querySelector(".modal-close").click();
       const basement = card.hidden && !controls.closest("[hidden]");
@@ -25628,7 +25638,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       rooms[0].owner = other;
       account = {};
       await visit(room);
-      media.receive({ key, owner: false, level: 0 });
+      media.receive({ key, visit: session, owner: false, level: 0 });
       const fader = document.querySelector(".hq-room-bar #bedroom-volume"), before = ops.length;
       const expand = fader.parentNode.querySelector('[aria-label="Fullscreen for me"]');
       const idle = fader.offsetWidth > 0 && fader.value === "70" && !expand.offsetWidth && !controls.offsetWidth;
@@ -25637,10 +25647,22 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       const mute = fader.parentNode.querySelector("button");
       mute.click();
       const muted = fader.value === "0";
-      media.receive({ key, owner: false, level: 2, at: 1, media: { op: "tab", audio: false } });
+      media.receive({ key, visit: session, owner: false, level: 2, at: 1, generation: 3, projecting: true, media: { op: "tab", audio: false } });
       mute.click();
+      await M.refresh();
       const personalVolume = hostVolume && away && idle && muted && fader.value === "36" && expand.offsetWidth > 0 &&
         !controls.offsetWidth && card.hidden && !card.querySelector(".bedroom-project") && ops.length === before;
+      const prior = session, desk = M.sites.get(room).group, wall = desk.projector;
+      wall.step();
+      const masked = [];
+      media.maskGameplay(node => masked.push(node));
+      const projected = wall.image.visible && masked.includes(wall.image) && masked.includes(desk.laptop);
+      await visit(target);
+      const switched = projected && !wall.image.visible && watched.key === dest && watched.revision === rooms[1].revision && session !== prior &&
+        ops.slice(-2).join() === "leave,watch" && !fader.isConnected;
+      await visit(room);
+      media.receive({ key, visit: prior, owner: true, level: 0 });
+      const isolated = switched && watched.key === key && !card.querySelector(".bedroom-project");
       media.connect(null);
       account = { home: key, offers: [] };
       rooms = [{ key, owner }];
@@ -25694,7 +25716,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       const swap = change?.action === "accept" && change.source === dest && change.room === key && change.token === "latest" &&
         canEdit && choice("Edit room")?.disabled;
       account = {}; rooms = []; await M.refresh();
-      return { roaming, basement, left, personalVolume, nearby, replacementOnly, review, cancel, move, guestBar, offer, stale, safeFocus, swap, all, mapped, single, home, movedDen, returned, persistent, free, restarted, protectedHold,
+      return { roaming, basement, left, personalVolume, isolated, nearby, replacementOnly, review, cancel, move, guestBar, offer, stale, safeFocus, swap, all, mapped, single, home, movedDen, returned, persistent, free, restarted, protectedHold,
         restored: upper.node.visible && upper.bunk.visible && !lower.privateRoom && !!lower.standAt, defaults, reserve, above, copy, countdown, stable, reopened, cleared: !site.group.parent && !site.plate.parent &&
         M.open(room) && H.solids.props.stats.nodes === solids };
     } finally {

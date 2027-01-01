@@ -107,7 +107,7 @@
   };
   // Venues supply a canvas, local sound positions and a transport. Audience
   // flags save encoding work. The server still decides who receives each packet.
-  const create = ({ surface, stream, send, stop, status, needsGesture, watch, ear, audience, sound, preview = false }) => {
+  const create = ({ surface, stream, generation, send, stop, status, needsGesture, watch, ear, audience, sound, preview = false }) => {
     const canvas = surface.canvas, g = canvas.getContext("2d");
     let active = true, video, frame, crop, encoding = false, decoding = false, next = 0;
     let ctx, transport, pcm, left, right, source, sender, volume;
@@ -130,19 +130,22 @@
       const mini = document.createElement("canvas");
       mini.width = 640; mini.height = 360;
       const small = mini.getContext("2d");
+      let captured;
       const encode = async blob => {
         try {
-          if (!active || !blob || blob.size > 49148) return;
-          const message = new Uint8Array(blob.size + 4);
-          new DataView(message.buffer).setUint32(0, 0x31564c42, true);
-          message.set(new Uint8Array(await blob.arrayBuffer()), 4);
+          if (!active || !blob || blob.size > 49144) return;
+          const message = new Uint8Array(blob.size + 8);
+          const header = new DataView(message.buffer);
+          header.setUint32(0, 0x31564c42, true);
+          header.setUint32(4, captured, true);
+          message.set(new Uint8Array(await blob.arrayBuffer()), 8);
           if (active && audience.video) send(message.buffer);
         } finally { encoding = false; }
       };
       // Detailed desktops can exceed the room packet limit. Retry once
       // at lower quality, keeping the same canvas until encoding finishes.
       const picture = blob => {
-        if (active && blob && blob.size > 49148) mini.toBlob(encode, "image/jpeg", .32);
+        if (active && blob && blob.size > 49144) mini.toBlob(encode, "image/jpeg", .32);
         else encode(blob);
       };
       // Crop once, before mirroring and relay. Framing changes also
@@ -154,6 +157,7 @@
           next = now + 100;
           if (!audience.video) return;
           encoding = true;
+          captured = generation;
           small.drawImage(canvas, 0, 0, 640, 360);
           mini.toBlob(picture, "image/jpeg", .62);
         }
@@ -243,7 +247,7 @@
         if (!active) return;
         pcm = new AudioWorkletNode(transport, "screen-share-pcm", {
           numberOfInputs: stream ? 1 : 0, numberOfOutputs: stream ? 0 : 1,
-          outputChannelCount: stream ? [] : [2], channelCount: 2, channelCountMode: "explicit", processorOptions: { sender: !!stream } });
+          outputChannelCount: stream ? [] : [2], channelCount: 2, channelCountMode: "explicit", processorOptions: { sender: !!stream, generation } });
         ctx.onstatechange = transport.onstatechange = audioStatus;
         if (stream) {
           if (audio?.readyState !== "live") { audioStatus(); return; }
@@ -254,7 +258,7 @@
           pcm.port.onmessage = ({ data }) => {
             if (!active || audio.readyState === "ended") return;
             if (!signal) {
-              const samples = new Int16Array(data, 4);
+              const samples = new Int16Array(data, 8);
               for (let i = 0; i < samples.length; i++) {
                 if (Math.abs(samples[i]) < 32) continue;
                 signal = true;
@@ -353,14 +357,14 @@
     const packet = async (data, magic) => {
       if (stream) return;
       if (magic === 0x31414c42) {
-        if (data.byteLength === 16388 && pcm && ctx.state === "running") pcm.port.postMessage(data, [data]);
+        if (data.byteLength === 16392 && pcm && ctx.state === "running") pcm.port.postMessage(data, [data]);
         return;
       }
       if (decoding) return;
       const generation = pictures;
       decoding = true;
       try {
-        const image = await createImageBitmap(new Blob([new Uint8Array(data, 4)], { type: "image/jpeg" }));
+        const image = await createImageBitmap(new Blob([new Uint8Array(data, 8)], { type: "image/jpeg" }));
         if (active && generation === pictures && image.width === 640 && image.height === 360) paint(image, 640, 360);
         image.close();
       } catch { /* The next frame is independently decodable. */ }
@@ -381,7 +385,11 @@
       pcm?.disconnect();
       ctx?.close();
     };
-    return { video, crop, browser, monitor, update, packet, dispose, startAudio, listen, discardPicture: () => { pictures++; }, volume: value => { volume = value; } };
+    const resume = next => {
+      generation = next;
+      pcm?.port.postMessage(next);
+    };
+    return { video, crop, browser, monitor, update, packet, resume, dispose, startAudio, listen, discardPicture: () => { pictures++; }, volume: value => { volume = value; } };
   };
   BL.screenShare = { select, origin, create };
 })();

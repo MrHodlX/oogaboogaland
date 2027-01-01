@@ -6,6 +6,25 @@ Production allows screen sharing only. The island checks the owner’s numeric a
 
 The relay carries up to four video viewers plus four audio-only listeners in production. Eligible viewers and listeners keep their places. Moving between the room and the hall requires space in the new audience. A fifth admitted viewer sees a full notice. When a place opens, the next eligible subscriber receives the stream. The host sends no pictures without viewers and no audio without an audience. The island uses its existing socket, with no new service or recording. At ten pictures and about twelve audio packets a second, one continuous hour adds about 79,200 incoming packets before control traffic. [Cloudflare counts](https://developers.cloudflare.com/durable-objects/platform/pricing/) twenty incoming messages per billed request. An active relay also keeps the island awake and rechecks publication every five seconds.
 
+## Session boundaries
+
+Only the existing HQ 2 grant and explicit loopback preview can start a share. An Ooga+
+membership alone does not enable a desk. The relay has a small shared capacity for
+pending and active grants. A full relay refuses a new start and leaves current shares alone.
+Each share has its own projector, audience, frame limits and publication checks.
+
+The island checks the live claim, owner, door and active design. Moving or swapping
+the room, changing its active layout, losing the claim or going to sleep ends that owner's
+share. Renaming or copying Home for the first time and deleting an earlier design
+keep the same study and share. A closed window cuts off the listeners outside it. Other admitted viewers keep
+their places. A player follows one desk at a time. The owner keeps their controls across
+both HQ floors, and visitors follow their room or the nearest desk on their floor.
+
+Release the Worker, page and audio worklet together. Drain sharing before a rollout
+or rollback and reload older tabs. Older controls cannot open a new share on an
+updated Worker. An updated page ignores replies without its visit number. Resume
+requires a new publication check and a fresh generation for pictures and audio.
+
 ## Local setup
 
 Use the integrated Personal Bedrooms build (#1778, #1781, #1780, #1779 and #1783), including bedroom migrations 0048–0053 and 0055. Live controls use the island’s bedroom admission service from #1781.
