@@ -3467,21 +3467,23 @@ const { autoQualityProbe } = (() => {
     const hubMemory = [0.25, 1, 2, 4].every(gb => !keepHub(gb) && !keepHub(gb, "auto", true)) && [8, 16, 32, undefined, 0, NaN].every(gb => keepHub(gb))
       && [8, 16].every(gb => keepHub(gb, "auto", true)) && [undefined, 0, NaN].every(gb => !keepHub(gb, "auto", true) && keepHub(gb, "keep", true))
       && keepHub(4, "keep") && !keepHub(32, "release");
-    // The island cache's second build follows the keep rule, so a phone or a small device never pays for it.
-    const terrainCache = (memory, coarse, worker = null) => runInNewContext(`${policy}\nTERRAIN_CACHE`, { DEVICE_MEMORY: memory, COARSE: coarse, params: new URLSearchParams(worker === null ? {} : { terrainworker: worker }) });
+    // The island's background builder follows the keep rule, so a phone or a small device never holds two islands at
+    // once; every device reads and saves the island unless told not to.
+    const terrainCache = (memory, coarse, worker = null, name = "TERRAIN_WORKER") => runInNewContext(`${policy}\n${name}`, { DEVICE_MEMORY: memory, COARSE: coarse, params: new URLSearchParams(worker === null ? {} : { terrainworker: worker }) });
     const cacheMemory = [0.25, 1, 2, 4].every(gb => !terrainCache(gb, false) && !terrainCache(gb, true)) && [8, 16].every(gb => terrainCache(gb, false) && terrainCache(gb, true))
-      && terrainCache(undefined, false) && !terrainCache(undefined, true) && terrainCache(4, true, "1") && !terrainCache(32, false, "0");
-    // The head's early start keeps the same rule, so a page never starts a Worker its director would not.
+      && terrainCache(undefined, false) && !terrainCache(undefined, true) && terrainCache(4, true, "1") && !terrainCache(32, false, "0")
+      && [undefined, 0.25, 4, 8].every(gb => [false, true].every(coarse => terrainCache(gb, coarse, null, "TERRAIN_CACHE") && terrainCache(gb, coarse, "1", "TERRAIN_CACHE") && !terrainCache(gb, coarse, "0", "TERRAIN_CACHE")));
+    // The head's early start keeps the same rules, so a page never starts a Worker its director would not.
     const starter = readFileSync(new URL("../src/js/terrain-start.js", import.meta.url), "utf8");
     const starts = (deviceMemory, coarse, query = {}) => {
-      let started = 0;
-      const BL = { terrainCache: { start: () => { started++; } }, terrainWorker: { options: {} } };
+      let started = "none";
+      const BL = { terrainCache: { start: (options, builds) => { started = builds ? "worker" : "read"; } }, terrainWorker: { options: {} } };
       runInNewContext(starter, { window: { BL, matchMedia: () => ({ matches: coarse }) }, navigator: { deviceMemory }, location: { search: `?${new URLSearchParams(query)}` }, URLSearchParams });
-      return started === 1;
+      return started;
     };
     const earlyRule = [undefined, 0, 2, 4, 8, 16].every(gb => [false, true].every(coarse => [null, "0", "1"].every(worker =>
-      starts(gb, coarse, worker === null ? {} : { terrainworker: worker }) === terrainCache(gb, coarse, worker))))
-      && !starts(16, false, { hubcache: "release" }) && starts(2, false, { hubcache: "keep" }) && !starts(16, false, { scene: "race" }) && !starts(16, false, { canvas2d: "1" });
+      starts(gb, coarse, worker === null ? {} : { terrainworker: worker }) === (worker === "0" ? "none" : terrainCache(gb, coarse, worker) ? "worker" : "read"))))
+      && starts(16, false, { hubcache: "release" }) === "read" && starts(2, false, { hubcache: "keep" }) === "worker" && starts(16, false, { scene: "race" }) === "none" && starts(16, false, { canvas2d: "1" }) === "none";
     const opening = source.slice(source.indexOf("  const COARSE ="), source.indexOf("  const $ ="));
     const initial = (deviceMemory, coarse = false) => runInNewContext(`${opening}\nINITIAL_QUALITY`, { navigator: { deviceMemory }, window: { matchMedia: () => ({ matches: coarse }) }, params: new URLSearchParams() });
     const create = (quality = "high", renderedFrames = 100, deviceMemory) => {
@@ -69482,7 +69484,7 @@ const listenOnlyMicStatusProof = async () => {
 // director's `bootCPU`, and missing storage must skip the cache entirely.
 const terrainCacheChecks = async () => {
   const source = readFileSync(join(root, "src/js/terrain-cache.js"), "utf8"), build = "a".repeat(64);
-  const boot = (records, storage = true) => {
+  const boot = (records, storage = true, workerless = false) => {
     // The stand-ins and the wait below must use the same task queue.
     const later = fn => setImmediate(fn), workers = [];
     const request = run => { const r = {}; later(() => { r.result = run(); r.onsuccess?.(); }); return r; };
@@ -69496,13 +69498,14 @@ const terrainCacheChecks = async () => {
       this.sent = m;
       if (m.deliver) later(() => this.onmessage?.({ data: { type: "built", key: m.key, cpu: 1200, snapshot: {} } }));
       later(() => later(() => this.onmessage?.({ data: { type: "stored", key: m.key } }))); } terminate() { this.ended = true; } }
-    let cpu = 0, restored = 0, reads = 0;
+    let cpu = 0, restored = 0, reads = 0, built = null;
     const BL = { terrainWorker: { build, url: `/js/terrain-worker-${build.slice(0, 16)}.js` },
       buildTasks: { measure: work => { cpu += 100; return work(); }, get cpu() { return cpu; } }, models: { withScope: (scope, work) => work() },
-      terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; } } };
-    const context = { window: { BL, indexedDB }, Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
+      terrainPack: { pack: state => ({ packed: state }) },
+      terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; }, takeUnsaved: () => { const own = built; built = null; return own; } } };
+    const context = { window: { BL, indexedDB }, Worker: workerless ? undefined : Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
     runInNewContext(source, context);
-    return { cache: BL.terrainCache, workers, restored: () => restored, reads: () => reads };
+    return { cache: BL.terrainCache, workers, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; } };
   };
   const options = { seed: 1, roofHole: null }, key = `${build}:${JSON.stringify(options)}`;
   // The page's head starts the island before the game's own script arrives (terrain-start.js); boot must take that one
@@ -69510,21 +69513,21 @@ const terrainCacheChecks = async () => {
   {
     const until = async (done) => { for (let n = 0; n < 200 && !done(); n++) await new Promise(next => setImmediate(next)); return done(); };
     const cold = boot(new Map());
-    cold.cache.start(options);
+    cold.cache.start(options, true);
     const early = await until(() => cold.workers.length === 1), missed = await cold.cache.prepare(options, "hub");
-    const taken = await cold.cache.fill(null, true).then(() => cold.cache.prepare(options, "hub"));
+    const taken = await cold.cache.fill().then(() => cold.cache.prepare(options, "hub"));
     const stored = await until(() => cold.cache.stats.stored === 1);
     const warmRecords = new Map([[key, { key, build, cpu: 1200, used: 1, snapshot: {} }]]), warm = boot(warmRecords);
-    warm.cache.start(options); warm.cache.start(options);
+    warm.cache.start(options, true); warm.cache.start(options, true);
     const warmed = await warm.cache.prepare(options, "hub");
     const other = boot(new Map());
-    other.cache.start(options);
+    other.cache.start(options, true);
     await until(() => other.workers.length === 1);
     const mismatch = await other.cache.prepare({ seed: 2, roofHole: null }, "hub"), dropped = other.workers[0].ended === true;
     await other.cache.fill();
     // A page that opens somewhere else never asks for it: the end of its boot (`discard`) must end the Worker.
     const unused = boot(new Map());
-    unused.cache.start(options);
+    unused.cache.start(options, true);
     await until(() => unused.workers.length === 1);
     unused.cache.discard();
     const ended = unused.workers[0].ended === true;
@@ -69541,11 +69544,21 @@ const terrainCacheChecks = async () => {
   const parallel = await miss.cache.prepare(options, "hub");
   record("terrain cache: the same boot can restore a completed fill exactly once without another Worker",
     parallel && miss.restored() === 1 && miss.cache.stats.credit === 1100 && miss.workers.length === 1 && miss.cache.fill() === null, JSON.stringify(miss.cache.stats));
+  // A device that builds its own island stores that one, once, with no Worker, and its next boot or return restores it.
+  const phoneRecords = new Map(), phone = boot(phoneRecords, true, true);
+  phone.cache.start(options, false);
+  const phoneMissed = await phone.cache.prepare(options, "hub"), phoneFill = phone.cache.fill(), early = phone.cache.save(options);
+  phone.builds();
+  await phone.cache.save(options);
+  const phoneKept = phoneRecords.get(key), twice = phone.cache.save(options), back = await phone.cache.prepare(options, "hub");
+  record("terrain cache: a device without the background builder stores the island it built itself, once, and restores it when the hub comes back (rule: a phone rebuilt the same island on every return)",
+    !phoneMissed && phoneFill === null && early === null && phoneKept?.cpu === 900 && phoneKept.build === build && twice === null && back === true && phone.restored() === 1 && phone.workers.length === 0 && phone.cache.stats.stored === 1,
+    JSON.stringify({ phoneMissed, kept: !!phoneKept, back, workers: phone.workers.length, stats: phone.cache.stats }));
   const hit = boot(records), restored = await hit.cache.prepare(options, "hub");
   const none = boot(new Map(), false), unavailable = await none.cache.prepare(options, "hub");
   const result = { missed, started, sent, stored: miss.cache.stats.stored, once, restored, credit: hit.cache.stats.credit, hitWorkers: hit.workers.length,
     hitFill: hit.cache.fill(), unavailable, noneSource: none.cache.stats.lastSource, noneFill: none.cache.fill() };
-  record("terrain cache: a boot miss builds as usual with no Worker started and fills the cache once afterwards, a hit counts as the build it replaced, and missing storage skips the cache",
+  record("terrain cache: a boot miss starts no Worker by itself and fills the cache once when asked, a hit counts as the build it replaced, and missing storage skips the cache",
     !missed && started === 0 && sent?.key === key && sent.build === build && result.stored === 1 && once
       && restored === true && hit.restored() === 1 && result.credit === 1100 && result.hitWorkers === 0 && result.hitFill === null
       && unavailable === false && result.noneSource === "unavailable" && result.noneFill === null, JSON.stringify(result));
@@ -69616,18 +69629,20 @@ const terrainParityChecks = (BL, island) => {
   const direct = islandDigest(island);
   const steps = BL.terrain.islandSnapshotSteps({ seed: 1 }, { until: 0, budget: 0, work: 0 });
   let step, slices = 0; do { step = steps.next(); if (!step.done) slices++; } while (!step.done);
-  const clone = structuredClone(step.value), packed = structuredClone(BL.terrainPack.pack(step.value));
-  BL.terrainSnapshot.validate(clone);
-  // The saved form's columns against the plain clone: every value, -0 and key order included.
+  // The Worker's island and the one this page built itself, each as it is saved. The page's own is handed over once.
+  const clone = step.value, packed = structuredClone(BL.terrainPack.pack(clone));
+  const unsaved = BL.terrain.takeUnsaved({ seed: 1 }), own = unsaved && structuredClone(BL.terrainPack.pack(unsaved.state)), once = !!unsaved && unsaved.cpu > 0 && BL.terrain.takeUnsaved({ seed: 1 }) === null;
+  // Every value of the saved form against the build, -0 and key order included.
   const same = (a, b) => {
     if (ArrayBuffer.isView(a)) return a.constructor === b?.constructor && a.length === b.length && !Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength));
     if (!a || typeof a !== "object") return Object.is(a, b);
     const keys = Object.keys(a);
     return !!b && keys.join() === Object.keys(b).join() && keys.every((key) => same(a[key], b[key]));
   };
-  const plain = BL.terrainPack.unpack(packed), lossless = Object.keys(plain).length === Object.keys(clone).length
-    && Object.keys(clone).every((key) => key === "geometry" ? ["verts", "faces", "lines", "voxel"].every((part) => same(clone.geometry[part], plain.geometry[part])) : same(clone[key], plain[key]));
-  // The graph check reads the packed record, a few thousand values, never the 300,000 faces the unpacking makes of them;
+  const { fieldsOf } = BL.compactGeometry, plain = BL.terrainPack.unpack(packed), parts = (g) => ({ ...fieldsOf(g), lines: g.lines, voxel: g.voxel });
+  const lossless = once && same(packed, own) && Object.keys(plain).length === Object.keys(clone).length - 1
+    && Object.keys(plain).every((key) => key === "geometry" ? same(parts(clone.geometry), parts(plain.geometry)) : key === "grid" ? ["runs", "cells"].every(list => same(clone.grid[list], plain.grid[list])) : same(clone[key], plain[key]));
+  // The graph check reads the saved record, a few thousand values, never the 300,000 faces it stands for;
   // what it refuses there it must still refuse, wherever in the record it hides.
   const describe = Object.getOwnPropertyDescriptor;
   let walked = 0, restored;
@@ -69673,12 +69688,15 @@ const terrainParityChecks = (BL, island) => {
   });
   record("terrain: the pieces the windows cut keep their own points in at most 4 MB, built or restored",
     pieceBytes > 0 && pieceBytes <= 4 * 1024 * 1024 && cut.every(({ pieces, of, astray }) => pieces === of && pieces > 0 && !astray), JSON.stringify({ pieceBytes, cut }));
-  const color = packed.faces.columns.findIndex(([key]) => key === "color"), values = packed.faces.columns[color][1].values;
+  const { fields } = packed, [first, ...others] = fields.columns;
   const refused = [
     [() => ({ ...packed, rest: { ...packed.rest, extra: { deep: [() => {}] } } }), "Executable terrain snapshot"],
     [() => ({ ...packed, rest: { ...packed.rest, extra: { get trap() { return 1; } } } }), "Terrain accessor"],
-    [() => ({ ...packed, faces: { ...packed.faces, columns: packed.faces.columns.with(color, ["color", { ...packed.faces.columns[color][1], values: values.with(0, () => {}) }]) } }), "Executable terrain snapshot"],
-    [() => ({ ...packed, corners: Uint32Array.from(packed.corners).fill(0xffffffff, 0, 1) }), "Invalid terrain face"]
+    [() => ({ ...packed, fields: { ...fields, columns: [{ ...first, values: first.values.with(0, () => {}) }, ...others] } }), "Executable terrain snapshot"],
+    [() => ({ ...packed, fields: { ...fields, indices: Uint32Array.from(fields.indices).fill(0xffffffff, 0, 1) } }), "Invalid terrain face"],
+    [() => ({ ...packed, fields: { ...fields, offsets: Uint32Array.from(fields.offsets).fill(0, 1, 2) } }), "Invalid terrain face"],
+    [() => ({ ...packed, fields: { ...fields, kinds: Uint32Array.from(fields.kinds).fill(0xffffffff, 0, 1) } }), "Invalid terrain face"],
+    [() => ({ ...packed, grid: { ...packed.grid, runs: Uint32Array.from(packed.grid.runs).fill(0xffffffff, 0, 1) } }), "Invalid terrain gridData"]
   ].map(([record, reason]) => { try { BL.terrainSnapshot.create(record()); return "accepted"; } catch (error) { return error.message === reason ? "refused" : error.message; } });
   // A seeded sample over the grid's box (and a little past it), every query with its own argument shape.
   let seed = 0x9e3779b9;
@@ -73844,7 +73862,10 @@ const unitChecks = async () => {
   record("NPC activity refresh: followers keep host states and poses despite local activity, then resume local transitions on release",
     npcActivity.every(row => row.preserved && row.restoredByHost && row.resumedLocally), JSON.stringify(npcActivity));
 
+  // On the staged site, which describes its Worker, a page's own build waits to be saved.
+  BL.terrainWorker = {};
   const island = BL.terrain.island({ seed: 1 });
+  delete BL.terrainWorker;
   terrainParityChecks(BL, island);
   speechHoldChecks(BL);
   refilledMeshChecks(BL);
