@@ -121,7 +121,8 @@ const library = async (env, found, op, config) => {
   if (switchBody) {
     const target = await tryBody(env, found.player, state, op);
     if (!target || await current() !== stamp) return changed();
-    if (op.action === "tryBody" || op.action === "tryPet") return json({ model: target.data, digest: target.digest });
+    if (op.action === "tryBody" || op.action === "tryPet") return json({ model: target.data, digest: target.digest,
+      ...(target.digest === (state.row.worn || state.source.digest) ? { unchanged: true } : null) });
     const writes = await bodyWrites(state, target);
     if (!writes) return changed();
     const reply = await save(db, args, stamp, op.action, op, null, null, writes);

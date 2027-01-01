@@ -11,6 +11,7 @@ import { changeRoom, publishRoom } from "../src/main-room.js";
 import { editLayout, ownerLayouts, parseDesigns, provision, publication } from "../src/bedroom-layouts.js";
 import { commit } from "../src/bedroom-moves.js";
 import { creationInventory } from "../src/ooga-plus-inventory.js";
+import { withCompanion } from "../src/ooga-plus-pets.js";
 import { getSessionFromRequest } from "../src/http.js";
 import { appearances } from "../src/appearance-revisions.js";
 import { landAppearance } from "../src/land-travel.js";
@@ -443,6 +444,27 @@ test("rule: stale fittings, changed ownership, damaged bytes and holds keep the 
 });
 
 const petMesh = model => model.geometries[model.nodes[model.parts.dog].geometry];
+test("regression: the fitted pet takes both colourways and leaves both replaced meshes behind", () => {
+  const file = JSON.parse(readFileSync(new URL("../../src/characters-baked/w-s-bitcoin.json", import.meta.url)));
+  const paint = (model, name) => {
+    const pet = model.nodes[model.parts.dog].geometry, face = model.build.headOpen;
+    model.geometries[pet].colors = name;
+    const twin = model.geometries.push({ ...model.geometries[pet], colors: name + " alt" }) - 1;
+    const other = model.geometries.push({ ...model.geometries[face], colors: name + " face" }) - 1;
+    model.build.tint = [[face, other], [other, face], [pet, twin], [twin, pet]];
+  };
+  const donor = structuredClone(file);
+  paint(file, "old");
+  paint(donor, "new");
+  const fit = withCompanion(file, donor);
+  const pairs = new Map(fit.build.tint), pet = fit.nodes[fit.parts.dog].geometry;
+  assert.equal(petMesh(fit).colors, "new");
+  assert.equal(fit.geometries[pairs.get(pet)].colors, "new alt");
+  assert.equal(pairs.get(pairs.get(pet)), pet);
+  assert.equal(fit.geometries[pairs.get(fit.build.headOpen)].colors, "old face");
+  assert.ok(!fit.geometries.some(g => ["old", "old alt", "new face"].includes(g.colors)));
+});
+
 const petStudio = async t => {
   const f = await studio(t), { env, model, sql, call, publish } = f;
   const before = await call();
@@ -493,7 +515,7 @@ test("playthrough: Original follows its own slot across Studio body changes, a v
   const fitted = await call({ ...change, action: "tryPet" });
   assert.equal(petMesh(fitted.model).colors, original);
   assert.deepEqual(fitted.model.character, preview.model.character);
-  assert.equal(fitted.model.made, undefined);
+  assert.deepEqual(fitted.model.made, preview.model.made);
   await visible(preview.digest);
   await call(change);
   await call(change, 409);

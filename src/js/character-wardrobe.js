@@ -377,6 +377,26 @@
     else next.pet = pet;
     return Object.keys(next).length ? next : null;
   };
+  // Dressing a reproducible bake rebuilds only the owner. The published
+  // Original can have a different rig and colourway from the code's pet.
+  // Keep its actual subtree in the fitting and the template-to-node map.
+  const keepOriginal = (base, target) => {
+    const dog = base.parts.dog;
+    if (!base.baked || !dog) return target;
+    const children = target.root.children.filter(n => n !== target.parts.dog);
+    children.splice(base.root.children.indexOf(dog), 0, dog);
+    let tint = target.tint;
+    if (tint && base.tint) {
+      tint = new Map(tint);
+      const pairs = n => {
+        const twin = base.tint.get(n.geometry);
+        if (twin) tint.set(n.geometry, twin).set(twin, n.geometry);
+        for (const child of n.children) pairs(child);
+      };
+      pairs(dog);
+    }
+    return { ...target, root: { ...target.root, children }, parts: { ...target.parts, dog }, tint };
+  };
   // Dresses the body in a saved wardrobe (null: its own look). False while a piece is not on this page yet, or when the
   // body cannot be built again the same way (a likeness made otherwise), which leaves it as it was.
   const apply = (cave, value, fitting = null) => {
@@ -396,6 +416,7 @@
         // (A baked base was drawn wearing its repository's look, and is made again from the same code.)
         if (!state.base.baked && (fresh.height !== state.base.traits.height || !!fresh.slim !== !!state.base.traits.slim)) return false;
         target = BL.models.templateFor({ ...fresh, ...(r.body || null), wardrobe: r.traits, wardrobeKey: r.key || OWN, ...(r.axe === undefined ? null : { stoneAxe: r.axe }) }, !!fitting);
+        target = keepOriginal(state.base, target);
       }
     }
     const template = target || cave.template, changeMask = target || state.maskKey !== r.maskKey;

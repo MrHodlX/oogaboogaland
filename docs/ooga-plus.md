@@ -483,7 +483,8 @@ It creates no account, cast member, NPC, profile or progression record.
 * The linked body counts once. Free has one choice and Ooga+ or Team has
   three, including the active body. After expiry a player can revert to
   the repository. Private extras stay stored. A newer publication of the
-  body, movements or pet book supersedes the saved selection.
+  body, movements or pet book supersedes the saved selection, with the
+  exception for an existing pet collection below.
 
 The public appearance reader serves only the equipped edition or the existing
 moderation fallback. Studio must read that decision before displaying a
@@ -516,6 +517,10 @@ to the repository and verify that `ooga_body_worn` is empty.
   Changing bodies keeps the selected pet. The pilot needs a verified
   original in both files. A model without a pet can still wear another
   petless body. The existing selector controls species, size and visibility.
+  With an existing collection, changing only species or sizes keeps the
+  fitted pair. Removing the collection, changing the linked model or
+  movements, or updating a restricted character clears the selection.
+  Restore both before changing the repository body in Studio.
 * Only the parented companion nodes and their meshes cross between bakes.
   Recheck both sources, account, limits, rig, combined geometry and moderation
   before publishing one model. An incompatible, held or stale choice leaves

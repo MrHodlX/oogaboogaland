@@ -77822,12 +77822,16 @@ const equipmentAppChecks = async () => {
     const fitted = await b.evaluate(`(async () => {
       const W = BL.characterWardrobe, M = BL.models, handle = "reardencode", gear = { weapon: ${JSON.stringify(look.weapon)} };
       const live = M.caveman(BL.contributors.traitsFor(handle)), data = W.bake(live, {});
+      // A fitted Original can have a different rig from the character's code.
+      data.nodes.push({ parent: data.parts.dog, position: [0,0,0], rotation: [0,0,0], scale: [1,1,1] });
       if (!W.apply(live, gear)) return false;
       const before = live.template, bare = live.bareHead();
       const traits = BL.characterLive.fittingTraits(handle, data, await BL.characterBaked.sha256(JSON.stringify(data)));
       const clone = M.caveman(traits, M.templateFor(traits, true));
+      const pet = clone.parts.dog, original = clone.template.parts.dog;
       if (!W.apply(clone, W.compose(clone, gear), traits)) return false;
-      return clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
+      return clone.parts.dog === pet && clone.template.parts.dog === original &&
+        clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
         W.wearing(clone) === W.wearing(live) && W.apply(live, null) && W.apply(live, gear) &&
         live.template === before && live.bareHead() === bare;
     })()`);

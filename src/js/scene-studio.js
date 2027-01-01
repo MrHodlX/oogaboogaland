@@ -590,7 +590,7 @@
     panel.append(element("summary", "link", "My " + title + "s"), fields);
     panel.name = "studio-saved-looks";
     shelf.before(panel);
-    let menu, version, preview, observer, fitted, account, repo, busy, ticket = 0;
+    let menu, version, preview, observer, fitted, account, repo, busy, pending = false, ticket = 0;
     const chosen = () => menu?.list[pick.selectedIndex];
     const equipment = BL.equipment;
     const reset = () => {
@@ -604,7 +604,7 @@
       preview?.dispose();
       stage.replaceChildren();
       observer = preview = null;
-      busy = false;
+      pending = busy = false;
     };
     const controls = () => {
       const locked = busy || view.committing || equipment.state.busy || view.dirty;
@@ -617,10 +617,19 @@
       remove.hidden = !chosen()?.id || chosen().active;
       remove.disabled = locked;
       reload.disabled = locked;
-      if (view.dirty) note.textContent = "Save or discard your wardrobe changes first.";
+      if (panel.open && view.dirty) {
+        pending = true;
+        note.textContent = "Save or discard your wardrobe changes first.";
+      }
     };
     const run = async action => {
-      if (busy || !panel.open || panel.hidden || view.dirty || view.committing || equipment.state.busy) return;
+      if (busy || !panel.open || panel.hidden) return;
+      if (view.dirty || view.committing || equipment.state.busy) {
+        pending = true;
+        controls();
+        return;
+      }
+      pending = false;
       const id = ++ticket, choice = chosen(), player = account;
       remove.textContent = "Remove saved copy";
       const valid = () => ticket === id && !signal.aborted && wardrobe === view && owns() && player === BL.net.state.me?.id;
@@ -673,8 +682,9 @@
             return BL.characterWardrobe.apply(clone, look, traits) && BL.characterEquipment.apply(clone, selection, size, true) && clone;
           }, companion);
           if (!ok) throw new Error();
-          fitted = result.digest;
-          note.textContent = companion ? "Private preview. This changes Original only. A shared pet or No pet stays selected." :
+          fitted = result.unchanged ? null : result.digest;
+          note.textContent = result.unchanged ? "This looks exactly like the version already in use." :
+            companion ? "Private preview. This changes Original only. A shared pet or No pet stays selected." :
             choice.reset ? "This restores both your repository Ooga and its original pet." :
             choice.active ? "Already wearing this Ooga." : "Private preview. Wearing it changes what others see.";
         } else {
@@ -740,8 +750,11 @@
         account = player;
         repo = view.repo;
         if (panel.hidden) panel.open = false;
-        else if (panel.open) run();
+        else if (panel.open) pending = true;
       }
+      // A repository save can invalidate the open shelf while the editor
+      // is still locked. Read it once when the confirmed look is ready.
+      if (pending && !view.dirty && !view.committing && !equipment.state.busy) run();
       controls();
     };
     return { refresh, dispose() { reset(); panel.remove(); } };
@@ -982,10 +995,12 @@
     };
     // The pet's height as its file built it, from its feet (the node's origin) to its top, legs and all: read off the
     // character's own build, which neither a worn size nor a worn height changes.
-    let petHeight = NaN;
+    let petHeight, measured;
     const petTall = () => {
-      if (Number.isNaN(petHeight)) {
-        const node = BL.models.templateFor(BL.contributors.traitsFor(state.name)).parts.dog, top = (n) => Math.max(n.geometry ? BL.scene.boundsOf(n.geometry).max[1] : 0, ...n.children.map((c) => c.position.y + c.scale.y * top(c)));
+      const template = BL.models.templateFor(BL.contributors.traitsFor(state.name));
+      if (measured !== template) {
+        measured = template;
+        const node = template.parts.dog, top = (n) => Math.max(n.geometry ? BL.scene.boundsOf(n.geometry).max[1] : 0, ...n.children.map((c) => c.position.y + c.scale.y * top(c)));
         petHeight = node ? top(node) * node.scale.y : 0;
       }
       return petHeight;
@@ -1120,7 +1135,8 @@
           changed();
           return;
         }
-        const decisionChanged = publication(next)?.held !== publication(view.repo)?.held;
+        const decisionChanged = publication(next)?.held !== publication(view.repo)?.held ||
+          publication(next)?.canEditPet !== publication(view.repo)?.canEditPet;
         const request = (!view.dirty || !view.repo) && (digest || prior) && (decisionChanged || digest !== (BL.characters.get(state.name)?.digest || null))
           && loadPublished(next, state.name, digest);
         if (view.repo && next.head === view.repo.head && next.error === view.repo.error
@@ -1272,7 +1288,8 @@
         : !BL.net.state.me ? "Sign in to save a look for your Ooga." : !own ? "Preview any Ooga. Switch to your own to save a look."
         : waiting ? "Checking your repository before saving…"
         : fallback ? "Your published body is unavailable. Save my look can still save account equipment."
-        : publication(view.repo)?.worn ? "Wearing a saved Ooga. Switch back to your repository Ooga before publishing edits."
+        : publication(view.repo)?.canEditPet ? "Save my look publishes pet settings and keeps your fitted Original. Restore your repository pair before editing the body."
+        : publication(view.repo)?.worn ? "Return to the repository in My Oogas before publishing edits."
         : petBook() ? `Save my look publishes your pet choice to ${view.repo.repository}. Choose No pet to put it away.`
         : toRepo() && !view.repo.characters?.some((c) => c.handle.toLowerCase() === state.name.toLowerCase()) ? `Press Save my look to move your Ooga to ${view.repo.repository}.`
         : toRepo() ? view.dirty ? `Previewing. Save puts this look in ${view.repo.repository}; your hat, mask, pet and weapon stay with your account.` : `Your look is kept in ${view.repo.repository}.`
@@ -1384,13 +1401,14 @@
       const bake = toRepo() && (!digest || installed(shown, digest)) && (!shown.baked || BL.characterBaked.reproducible(shown))
         && (W.key(look) !== W.key(kept) || !petEdit && (!shown.baked || renamed));
       if (!bake && !petEdit) return true;
-      if (publication(view.repo)?.worn) {
-        view.status.textContent = "Switch back to your repository Ooga before publishing changes.";
+      const file = publication(view.repo);
+      if (file?.worn && (bake || !file.canEditPet)) {
+        view.status.textContent = "Return to the repository in My Oogas before publishing these changes.";
         return false;
       }
       view.committing = true; requestId++; view.repoError = ""; view.install.hidden = true; changed();
       try {
-        const handle = shown.handle, base = bake ? editBase : published(view.repo), change = { handle, base };
+        const handle = shown.handle, base = bake ? editBase : file.digest, change = { handle, base };
         if (petEdit) Object.assign(change, { head: view.repo.head, pet });
         if (bake) {
           if (look && !equipment.wardrobeReady(look)) await equipment.loadWardrobe();
@@ -1415,11 +1433,11 @@
         if (!reply.ok) throw new Error(body.error || "Your look could not be saved to your repository. Try again.");
         view.repo = { ...body };
         // Shown at once rather than when the room's word comes round.
-        if (body.saved && published(body) === body.saved) {
+        if (body.saved && (published(body) === body.saved || petEdit && !bake && publication(body)?.digest === body.saved)) {
           // The player can keep editing during this save. That preview
           // continues from our own confirmed write, even while still dirty.
           editBase = body.saved;
-          await loadPublished(body, handle, body.saved);
+          await loadPublished(body, handle, published(body));
         }
         if (body.error) view.repoError = `Saved on GitHub. ${body.error}`;
         return true;

@@ -62,7 +62,8 @@ digests with the equipped model until that row is removed. One identifies
 the body and one the original companion. The public file contains only
 the combined appearance. Names of private copies, their IDs and inactive
 alternatives stay private. Choosing Original never writes to GitHub or
-changes the account's shared pet, hiding or travel preferences.
+changes the account's shared pet, hiding or travel preferences. Studio
+tells the owner when editing a linked pet collection can keep the pair.
 No new profile or activity log is created.
 
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming

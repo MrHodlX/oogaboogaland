@@ -501,15 +501,18 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
               if (old?.digest === digest) {
                 if (old.movements === motion && old.pets === collection) continue;
                 // Changing companions or loops leaves the immutable body, its receipt and its pet timestamp alone.
-                const [written] = await env.DB.batch([
+                const [written, , visible] = await env.DB.batch([
                   env.DB.prepare(`UPDATE character_published SET movements = ?1, pets = ?7 WHERE player_id = ?2 AND handle = ?3
                     AND digest = ?4 AND movements IS ?5 AND pets IS ?8 AND ${publish("?2", "?6", "?9")}`)
                     .bind(motion, playerId, handle, digest, old.movements, grant, collection, old.pets, sync),
                   env.DB.prepare(`UPDATE character_repos SET head = NULL, publish_count = CASE WHEN publish_day = ?2 THEN publish_count + 1 ELSE 1 END,
                     publish_day = ?2 WHERE player_id = ?1 AND changes() > 0`).bind(playerId, today()),
+                  ...(bodyPilot(env) && env.OOGA_PLUS_PETS === "1" ? [
+                    env.DB.prepare("SELECT digest FROM ooga_appearances WHERE handle = ?").bind(handle)
+                  ] : []),
                 ]);
                 if (!written.meta.changes) held = await heldBack(env, playerId) || "Repository changed during publication";
-                else changed(handle, digest);
+                else changed(handle, visible?.results[0]?.digest || digest);
                 continue;
               }
               // Record a receipt in the same transaction as the actual publication, not for a webhook or an
@@ -929,7 +932,9 @@ export const syncOnVisit = async (env, player) => {
 const status = async (env, playerId) => {
   const link = await env.DB.prepare("SELECT repo_id, repo, head, checked_at, error, outfits FROM character_repos WHERE player_id = ?").bind(playerId).first();
   const bodies = bodyPilot(env);
+  const savedPets = bodies && env.OOGA_PLUS_PETS === "1";
   const worn = bodies ? `, studio_switched AS switched, movements,
+    ${savedPets ? "EXISTS (SELECT 1 FROM ooga_body_worn w WHERE w.handle = c.handle AND w.player_id = c.player_id AND w.model_digest IS NOT NULL AND w.pet_digest IS NOT NULL) AS paired," : ""}
     (SELECT token FROM appearance_owners WHERE player_id = c.player_id) AS token,
     EXISTS (SELECT 1 FROM appearance_quarantine q WHERE q.kind = 'character'
       AND q.player_id = c.player_id AND q.subject = c.handle) AS restricted,
@@ -941,9 +946,10 @@ const status = async (env, playerId) => {
   const decisions = bodies && await visibleRevisions(env.DB, results.filter(r => r.restricted)
     .map(r => ({ ...r, kind: "character", subject: r.handle, digest: r.worn || r.digest })));
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
-    ...(bodies ? { bodies: true } : null), ...(bodies && env.OOGA_PLUS_PETS === "1" ? { savedPets: true } : null),
+    ...(bodies ? { bodies: true } : null), ...(savedPets ? { savedPets: true } : null),
     characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
       ...(decisions && decisions.some(d => d.subject === r.handle && d.revoked) ? { held: true } : null),
+      ...(r.paired && r.pets && !r.restricted ? { canEditPet: true } : null),
       ...(r.worn ? { worn: r.worn } : r.switched ? { returned: true } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
     outfits: link?.outfits && results.length ? JSON.parse(link.outfits) : null, outfitLimit: OUTFITS_MAX,
     save: { available: appConfigured(env), install: installUrl(env) } };

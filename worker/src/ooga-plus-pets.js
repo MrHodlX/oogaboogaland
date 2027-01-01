@@ -42,22 +42,27 @@ export const withCompanion = (body, donor) => {
       if (n.skins) n.skins = remap(n.skins, geometry);
       nodes.push(n);
     }
-    return { node, geometry };
+    // A colourway may have a second mesh referenced only by its pair.
+    // Bring both directions across for the meshes this branch uses.
+    const tint = () => {
+      const used = new Set(meshes.keys());
+      return (data.build.tint || []).filter(([a, b]) => used.has(a) || used.has(b))
+        .map(pair => pair.map(geometry));
+    };
+    return { node, geometry, tint };
   };
   try {
-    const { node, geometry } = copy(body, false), companion = copy(donor, true);
+    const { node, geometry, tint } = copy(body, false), companion = copy(donor, true);
     const parts = { ...body.parts };
     for (const [key, id] of Object.entries(parts))
       parts[key] = key === "dog" ? companion.node(donor.parts.dog) : Array.isArray(id) ? id.map(node) : node(id);
     const build = { ...body.build };
     for (const key of ["headOpen", "headClosed", "portraitHead"]) build[key] = geometry(build[key]);
     build.skins = remap(build.skins, skins => remap(skins, geometry));
-    if (build.tint) build.tint = build.tint.map(pair => pair.map(geometry));
     const bare = body.bare && remap(body.bare, geometry);
-    // Rebuilding from the original recipe would silently put its own pet back.
-    const result = { ...body, nodes, geometries, parts, build, bare };
-    delete result.made;
-    return result;
+    if (build.tint) build.tint = [...tint(), ...companion.tint()];
+    // The body's recipe still dresses it. Wardrobe swaps keep the baked pet.
+    return { ...body, nodes, geometries, parts, build, bare };
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;

@@ -1466,7 +1466,8 @@ in place. You can still choose **Repository** and wear that version.
 Switching leaves your GitHub files and saved pet choice alone. It counts
 toward your daily publication limit in both directions. You can still
 preview while publishing is paused. A new publication of your body,
-movements or pets brings the linked version back. If the outfit or original
+movements or pets brings the linked version back, except for the collection
+settings described under [Saved pets](#saved-pets). If the outfit or original
 pet doesn't fit, change your equipment or choose another version.
 If your selected version is held for review, Studio shows the same
 approved appearance other players see. The selection may be unavailable.
@@ -1482,7 +1483,10 @@ the custom companion on your published Ooga. It counts as a publication.
 Your [pet settings](#personal-pets) still decide whether you see Original,
 a shared species or No pet. Hide pet and each saved size still work.
 Switching Oogas keeps your chosen Original. If two versions cannot fit
-together, the current pair stays in place. In **My Oogas**, choose
+together, the current pair stays in place. When you already have a
+repository pet collection, saving only a species or size keeps the fitted
+pair. Return to the repository before editing the body or a restricted look.
+In **My Oogas**, choose
 **Repository · Restore Ooga and pet** when offered to return both to
 the linked version, including after deleting a private copy.
 
