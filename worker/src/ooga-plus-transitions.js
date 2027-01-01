@@ -43,8 +43,9 @@ export const transitionReport = async (env, owner, version, catalog, state, copi
   const categories = {};
   for (const [kind, rows] of Object.entries(order)) {
     const limit = limits[kind];
-    const eligible = kind === "rooms" ? rows.filter(Boolean) : rows;
-    categories[kind] = { limit, total: rows.length, kept: eligible.slice(0, limit).filter(Boolean) };
+    // Follow the selector's ranking. A held slot is unavailable and
+    // cannot unlock a later choice outside the owner's allowance.
+    categories[kind] = { limit, total: rows.length, kept: rows.slice(0, limit).filter(Boolean) };
   }
   // Exclude checks, sessions and sync generations. Refreshing an unchanged
   // repository or signing in again must not repeat the same notice.

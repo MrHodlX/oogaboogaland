@@ -208,10 +208,12 @@ export const transitionRooms = async (env, id) => {
   const choices = [];
   for (const index of custom) {
     const slot = slots[index];
+    // A conflicting push leaves the accepted base and furniture selectable
+    // while the replacement waits for the owner to resolve it.
     const layout = displayed({ slots, active: index }, row.room_key);
-    const pending = slot.pending || slot.base.interior && !slot.art || conflict(slot.base, slot.placements, row.room_key) ||
+    const unavailable = slot.base.interior && !slot.art || conflict(slot.base, slot.placements, row.room_key) ||
       !slot.base.interior && await quarantined(env.DB, await revisionOf({ ...row, kind: "room", subject: row.room_key, layout }));
-    choices.push(pending ? null : slot.name);
+    choices.push(unavailable ? null : slot.name);
   }
   return choices;
 };

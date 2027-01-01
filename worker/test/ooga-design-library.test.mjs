@@ -759,7 +759,7 @@ test("contract: an owner can rehearse two rooms and twelve originals before any 
   assert.equal(receipt(), undefined);
 });
 
-test("regression: a held furnished room is excluded from the forecast after a new publication restores Home", async t => {
+test("regression: preview follows My Room through a conflicting push, a hold and a return to Home", async t => {
   const { env, DB, sql, request, call } = await studio(t);
   env.OOGA_PLUS_TRANSITIONS = "report";
   const headers = { "x-obl-transition": "1" };
@@ -768,24 +768,38 @@ test("regression: a held furnished room is excluded from the forecast after a ne
     assert.equal(response.status, 200);
     return response.json();
   };
-  const room = "HQ-22";
-  const base = { format: 1, room, palette: "lagoon", furniture: "writing-desk", rug: "diamond" };
-  await DB.batch(publishRoom(DB, owner, 101, base));
+  const room = "B1-10";
+  const designs = furniture => parseDesigns(JSON.stringify({ format: 1, room, palette: "lagoon", lighting: "amber",
+    furniture: "console", art: "orchard", rug: "diamond", shelf: ["books", "apple", "plant"], welcome: "Home",
+    layouts: [{ name: "Study", furniture }, { name: "Library", palette: "cedar" }] }));
+  const { primary, alternatives } = designs("console");
+  await DB.batch([...publishRoom(DB, owner, 101, primary, null, "sync"), ...provision(DB, owner, 101, primary, alternatives, "sync")]);
+  env.OOGA_PLUS_ROOMS = "1";
+  const layouts = () => ownerLayouts(DB, owner, true, env);
   const edit = async (action, index, fields) => editLayout(DB, owner, {
-    room, version: (await ownerLayouts(DB, owner)).version, action, index, ...fields });
-  await edit("duplicate", 0, { name: "Study" });
-  await edit("duplicate", 0, { name: "Library" });
+    room, version: (await layouts()).version, action, index, ...fields }, false, true, env);
   await edit("select", 1);
-  const furnished = await edit("place", 1, { item: "worktop", position: { x: -2, z: 3.25, yaw: 90 } });
+  const furnished = await edit("place", 1, { item: "worktop", position: { x: -2, z: 1.5, yaw: 180 } });
   assert.ok(furnished.slots[1].placements.worktop);
+  const incoming = designs("writing-desk").alternatives;
+  await DB.batch(await publication(DB, owner, 101, room, primary, "sync", incoming));
+  const waiting = await layouts();
+  assert.equal(waiting.slots[1].pending.item, "worktop");
+  assert.equal(waiting.slots[1].base.furniture, "console");
+  assert.equal((await edit("select", 1)).active, 1);
   assert.deepEqual((await read()).transition.categories.rooms.kept, ["Study"]);
   const [current] = await appearances(DB, "room", room);
   sql.prepare("INSERT INTO appearance_quarantine(revision,player_id,kind,subject,created_at) VALUES (?,?,'room',?,1)")
     .run(current.revision, owner, room);
-  await DB.batch(await publication(DB, owner, 101, room, { ...base, palette: "midnight" }, "sync"));
-  assert.equal((await ownerLayouts(DB, owner)).active, 0);
+  await DB.batch(await publication(DB, owner, 101, room, { ...primary, palette: "midnight" }, "sync", incoming));
+  assert.equal((await layouts()).active, 0);
   assert.equal(await edit("select", 1), null);
+  assert.equal(await edit("select", 2), null);
+  assert.deepEqual((await read()).transition.categories.rooms, { limit: 1, total: 2, kept: [] });
+  env.DESIGN_LIBRARY.team = async () => true;
   assert.deepEqual((await read()).transition.categories.rooms.kept, ["Library"]);
+  assert.equal((await edit("select", 2)).active, 2);
+  delete env.DESIGN_LIBRARY.team;
 
   // The same model bytes can be approved under a new appearance revision.
   // Only the verified original remains downloadable while the old copy is held.

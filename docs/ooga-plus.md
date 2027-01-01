@@ -583,8 +583,10 @@ is part of this switch.
 * On POST use the library version and `acknowledge` with the displayed
   `transition.receipt`. A stale report needs a refresh. Retry the same
   receipt if the response was lost. Republishing identical room choices
-  keeps the acknowledgement. A layout held with its furniture in place
-  cannot displace an eligible room in the preview. The [one private record](privacy.md)
+  keeps the acknowledgement. While a conflicting furniture update awaits
+  repair, the preview uses the accepted layout. A held layout is unavailable.
+  Its place in My Room's order cannot unlock a later design outside the
+  allowance. The [one private record](privacy.md)
   is independent of the library version. `exportSource` takes a current
   source key in `source`. It returns validated JSON. A current original
   can remain available for export when a matching historical copy is
