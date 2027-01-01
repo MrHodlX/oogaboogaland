@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { bedroomFrame, publishRoom } from "../src/main-room.js";
 import { handleCharacterRepos } from "../src/character-repos.js";
-import { BedroomLaptop, laptopEnabled, VIDEO, AUDIO } from "../src/protocol.js";
+import { BedroomLaptop, laptopEnabled, interiors, VIDEO, AUDIO } from "../src/protocol.js";
+import { BedroomPrivacy } from "../src/bedroom-privacy.js";
+import { refreshOtherDoors } from "../src/bedroom-features.js";
 import { parseLaptop } from "../src/bedroom-laptop.js";
 import { appearances } from "../src/appearance-revisions.js";
 import { applyEdit } from "../src/bedroom-moves.js";
@@ -312,6 +314,40 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   assert.ok(sent.some(row => row.ws === 2 && row.msg.level === 0 && !row.msg.media));
 });
 
+
+test("regression: during a drain a moved beanbag returns its island sitter before the laptop refresh releases the seat", async t => {
+  const DB = memoryD1(new URL("../migrations/", import.meta.url)), key = "HQ-12";
+  t.after(() => DB.raw.close());
+  const env = { DB, ENVIRONMENT: "staging", PERSONAL_BEDROOMS: "1", CHARACTER_REPOS: "1",
+    MOVEMENT_HOST: "drain", DESTINATION_HQ: "1", DESTINATION_ADMISSION: "1" };
+  DB.raw.exec(`INSERT INTO players(id,login,created_at,last_login_at) VALUES(1,'One',1,1),(2,'Two',1,1);
+    INSERT INTO character_repos(player_id,repo_id,checked_at) VALUES(1,101,1)`);
+  const layout = { format: 1, room: key, palette: "cedar", lighting: "amber", furniture: "writing-desk",
+    art: "none", rug: "none", shelf: ["none","none","none"], welcome: "Home", study: true };
+  await DB.batch(publishRoom(DB, 1, 101, layout));
+  const [{ revision }] = await appearances(DB, "room", key);
+  const f = bedroomFrame(key), sent = [];
+  const guest = { id: 2, body: "Guest", zone: f.zone, inHub: true, visible: true, bedroomPose: true, ws: { readyState: 1 },
+    x: (f.radius - .4) * f.sin - 2.65 * f.cos, z: -(f.radius - .4) * f.cos - 2.65 * f.sin, y: f.floor };
+  const island = { env, ctx: { id: { name: "island" } }, players: new Map([[2, guest]]),
+    saveAttachment() {}, enforceStudio() {}, scheduleFlush() {}, send(ws, msg) { sent.push(msg); },
+    refreshBedrooms: effect => applyEdit(island, effect) };
+  island.laptop = new BedroomLaptop(island);
+  island.bedrooms = new BedroomPrivacy(island, { interiors });
+  await island.bedrooms.refresh();
+  await interiors.command(island, guest, { key, revision, seq: 1, i: 17, slot: 0, on: true });
+  assert.ok(guest.interior?.bagSeat);
+  const sofa = { x: -2, z: -2, yaw: 0 };
+  const parts = globalThis.BL.roomPlacement.footprint("sofa", sofa, layout, true);
+  await DB.batch(publishRoom(DB, 1, 101, { ...layout, placements: { sofa } }));
+  const writer = { ctx: { id: { name: "island-hq" } },
+    env: { ...env, ROOM: { getByName(name) { assert.equal(name, "island"); return island; } } } };
+  await refreshOtherDoors(writer, { key, parts, items: ["sofa"] });
+  assert.equal(guest.interior, null);
+  assert.equal(guest.bedroom, null);
+  assert.ok(sent.some(m => m.t === "bedroom-return" && m.key === key));
+  assert.deepEqual(JSON.parse(island.bedrooms.rooms.get(key).layout).placements, { sofa });
+});
 
 test("contract: simultaneous bedroom shares keep grants, clocks, counts and cancellation per publication", async t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
