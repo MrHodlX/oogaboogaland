@@ -5,9 +5,10 @@ import "../../src/js/room-placement.js";
 import { parseMainRoom, MAIN_ROOM_BYTES, MAIN_ROOM_PATH } from "./main-room.js";
 import { revisionOf } from "./appearance-revisions.js";
 import { roomPilot, roomChoices, activate, roomGuard, unpin } from "./ooga-plus-rooms.js";
+import { editing, personalArt } from "./bedroom-features.js";
 
 const { present, arrange, conflict } = globalThis.BL.roomPlacement;
-export { editing } from "./bedroom-features.js";
+export { editing };
 // Original code-built interiors are owner-specific choices in the ordinary
 // library. They are never inherited by the next owner of the original door.
 export const DEN_OWNER = 185141343;
@@ -198,6 +199,22 @@ const privateView = row => ({ ...row.library, conflict: adjustment(row), room: r
   ...(originalBuild(row.player_id) ? { original: originalBuild(row.player_id) } : {}),
   ...(row.kind ? { builtIn: row.kind } : {}) });
 const quarantined = (db, revision) => db.prepare("SELECT 1 FROM appearance_quarantine WHERE revision = ?").bind(revision).first();
+// Forecast the same editions as My Room without enabling its selection pilot.
+export const transitionRooms = async (env, id) => {
+  if (!editing(env)) return null;
+  const row = await read(env.DB, id);
+  if (!row?.layout || row.library.retained || await quarantined(env.DB, row.revision)) return null;
+  const { slots, custom, version } = await roomChoices(env, row, personalArt(env), undefined, true);
+  const choices = [];
+  for (const index of custom) {
+    const slot = slots[index];
+    const layout = JSON.stringify({ ...slot.base, room: row.room_key });
+    const pending = slot.pending || slot.base.interior && !slot.art || conflict(slot.base, slot.placements, row.room_key) ||
+      !slot.base.interior && await quarantined(env.DB, await revisionOf({ ...row, kind: "room", subject: row.room_key, layout }));
+    choices.push(pending ? null : slot.name);
+  }
+  return { version, choices };
+};
 export const ownerLayouts = async (db, id, art = false, env, sources = false) => {
   const row = await read(db, id);
   if (!row?.layout || await quarantined(db, row.revision)) return null;

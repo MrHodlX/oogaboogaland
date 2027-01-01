@@ -683,6 +683,136 @@ const roomsAtHome = async DB => {
   return { primary, alternatives, names, room };
 };
 
+test("contract: an owner can rehearse two rooms and twelve originals before any selector pilot, retry and roll back", async t => {
+  const { DB, env, sql, request, call } = await studio(t);
+  const { room, names } = await roomsAtHome(DB);
+  delete env.OOGA_PLUS_BODIES;
+  const read = async (body, status = 200, id = owner, headers = {}) => {
+    const response = await request(body, id, { "x-obl-transition": "1", ...headers });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response.json();
+  };
+  const status = async () => (await (await request(null, owner, {}, "/api/characters/repo")).json());
+  const original = (await status()).outfits;
+  assert.equal(original.length, 12);
+  assert.equal((await read()).transition, undefined);
+  env.OOGA_PLUS_TRANSITIONS = "report";
+  assert.equal((await status()).transitionReport, true);
+  assert.equal((await call()).transition, undefined);
+  const legacy = await ownerLayouts(DB, owner, true, env);
+  assert.ok(!legacy.slots[2].locked);
+  const before = await read(), { transition, version } = before;
+  assert.equal(before.presets, undefined);
+  assert.deepEqual(transition.categories.outfits, { limit: 1, total: 12, kept: ["Look 0"] });
+  assert.deepEqual(transition.categories.rooms, { limit: 1, total: 2, kept: names.slice(0, 1) });
+  const operation = data => ({ action: "acknowledge", version, receipt: data.transition.receipt });
+  const receipt = () => sql.prepare("SELECT * FROM ooga_transition").get();
+  assert.deepEqual((await read()).transition, transition);
+  assert.equal(receipt(), undefined);
+  await read({ ...operation(before), expanded: true }, 400);
+  await read(operation(before), 409, guest);
+  await read(operation(before), 409, owner, { "x-obl-player": String(guest) });
+  await call(operation(before), 400);
+  const exported = { action: "exportSource", source: before.sources.find(row => row.name === names[1]).key, version };
+  assert.equal((await read(exported)).name, names[1]);
+  await read({ ...exported, source: "f".repeat(64) }, 409);
+  await read({ ...exported, version: null }, 409, guest);
+  // A legacy client may still choose the second room. The new report
+  // must follow it without turning on the proposed free limit.
+  const selected = await editLayout(DB, owner, { action: "select", room, index: 2, version: legacy.version }, false, true, env);
+  assert.equal(selected.active, 2);
+  await read(operation(before), 409);
+  const now = await read();
+  assert.deepEqual(now.transition.categories.rooms.kept, names.slice(1));
+  sql.exec("CREATE TRIGGER interrupted BEFORE INSERT ON ooga_transition BEGIN SELECT RAISE(ABORT, 'offline'); END");
+  await read(operation(now), 503);
+  assert.equal(receipt(), undefined);
+  sql.exec("DROP TRIGGER interrupted");
+  await read(operation(now));
+  const first = receipt();
+  assert.equal(first.receipt, now.transition.receipt);
+  assert.deepEqual(await read(operation(now)), { reviewed: true });
+  assert.deepEqual(receipt(), first);
+  assert.equal((await read()).transition.reviewed, true);
+  assert.deepEqual((await status()).outfits, original);
+  assert.equal((await call()).version, version);
+  const updated = [...original].reverse();
+  sql.prepare("UPDATE character_repos SET outfits=?, head=?").run(JSON.stringify(updated), "d".repeat(40));
+  await read(operation(now), 409);
+  assert.deepEqual((await read()).transition.categories.outfits.kept, ["Look 11"]);
+  env.DESIGN_LIBRARY.team = async () => null;
+  assert.equal((await read()).transition, null);
+  await read(operation(now), 503);
+  assert.equal((await read(exported)).name, names[1]);
+  assert.deepEqual(receipt(), first);
+  delete env.OOGA_PLUS_TRANSITIONS;
+  assert.equal((await read()).transition, undefined);
+  assert.equal((await status()).transitionReport, undefined);
+  await read(operation(now), 400);
+  await deletePlayer(DB, owner);
+  assert.equal(receipt(), undefined);
+});
+
+test("playthrough: a private slot preview follows membership, lapse and renewal without rewriting a primary or publication", async t => {
+  const { DB, env, sql, request, call, op, copy, pet, select, active, visitor } = await petStudio(t);
+  await roomsAtHome(DB);
+  env.OOGA_PLUS_TRANSITIONS = "report";
+  env.OOGA_PLUS_ROOMS = env.OOGA_PLUS_OUTFITS = "1";
+  sql.prepare("UPDATE character_repos SET head=?").run("a".repeat(40));
+  const read = async body => {
+    const response = await request(body, owner, { "x-obl-transition": "1" });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const mark = data => read({ action: "acknowledge", version: data.version, receipt: data.transition.receipt });
+  const term = await bindTerm(DB, { playerId: owner, origin: "transition", source: "gift", offer: "monthly-v1" });
+  const date = new Date(), start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1);
+  const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  let now = end - 1;
+  t.mock.method(Date, "now", () => now);
+  await mark(await read());
+  await recordTermEvent(DB, term, "grant", start);
+  await call(await op(copy.id));
+  await call(await select(pet.id));
+  const published = active();
+  let primary;
+  for (const name of ["Look 1", "Look 3", "Look 7", "Look 8", "Look 11"]) {
+    const menu = await call();
+    primary = await call({ action: "import", version: menu.version, source: menu.sources.find(s => s.name === name).key });
+  }
+  await call({ ...primary, action: "select" });
+  const plus = await read();
+  assert.equal(plus.transition.categories.outfits.kept.length, 5);
+  assert.equal(plus.transition.categories.rooms.kept.length, 2);
+  assert.equal(plus.transition.categories.pets.kept[0], "Little friend");
+  assert.equal(plus.transition.categories.oogas.kept[0], "Winter");
+  await mark(plus);
+  now = end;
+  const free = await read();
+  assert.deepEqual(free.transition.categories.outfits.kept, ["Look 11"]);
+  assert.deepEqual(free.transition.categories.oogas.kept, ["Winter"]);
+  assert.deepEqual(free.transition.categories.pets.kept, ["Little friend"]);
+  assert.equal(free.transition.reviewed, false);
+  await mark(free);
+  for (const item of free.items.filter(i => i.kind === "outfits")) {
+    const args = { id: item.id, version: free.version };
+    assert.equal((await call({ ...args, action: "export" })).name, item.name);
+    await call({ ...args, action: "tryOutfit", head: free.presets.head, revision: 0 }, item.primary ? 200 : 409);
+  }
+  const renewed = await bindTerm(DB, { playerId: owner, origin: "transition-renewed", source: "gift", offer: "monthly-v1" });
+  await recordTermEvent(DB, renewed, "grant", ++now);
+  const restored = await read();
+  assert.equal(restored.transition.restored, true);
+  assert.deepEqual(restored.transition.categories, plus.transition.categories);
+  assert.equal(restored.items.filter(i => i.selectable).length, 5);
+  assert.equal(restored.version, free.version);
+  assert.deepEqual(active(), published);
+  assert.doesNotMatch(await (await visitor("?handles=testdesk&revisions=1")).text(), /transition|Winter|Little friend/);
+  await mark(restored);
+  assert.equal((await read()).transition.restored, false);
+});
+
 test("contract: a resting pet keeps one trip while My Room changes and travel sees the same equipped appearance", async t => {
   const { DB, sql, env, request, call, select, active, visible } = await petStudio(t);
   const { room, alternatives } = await roomsAtHome(DB);

@@ -73,6 +73,15 @@ the library version, account equipment revision and repository commit.
 Picking a primary shares nothing with visitors. The usual public appearance
 rules apply when the owner saves a look. Exports download to the owner's device.
 
+The disabled [slot preview](ooga-plus.md#design-slot-preview) computes
+the choices that would fit the owner's allowance on demand. Reading the
+preview stores nothing. **Mark preview read** keeps one private D1 row
+with the numeric owner, a fingerprint of the choices and limits, whether
+the allowance was expanded, and the acknowledgement time. A new acknowledgement
+replaces the old one. Deleting the account removes it. Visitors and public
+profiles receive none of these details. The record has no effect on access,
+payment, retention or publication.
+
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming
 **Use layout** publishes only the chosen decor at the owner's door. Its slot
 keeps a copy of the selected art, its private reference and the latest linked
