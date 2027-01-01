@@ -4829,14 +4829,6 @@ void main() {
       }
       staleMeshes.length = 0;
     };
-    // A packed face's corners in one list, written over by the next read.
-    const CORNERS = [];
-    const cornersOf = (packed, index) => {
-      const start = packed.offsets[index], m = packed.offsets[index + 1] - start;
-      if (CORNERS.length !== m) CORNERS.length = m;
-      for (let k = 0; k < m; k++) CORNERS[k] = packed.indices[start + k];
-      return CORNERS;
-    };
     // A dynamic geometry whose `revision` moved: its positions and vertex normals rewritten into its buffer, nothing allocated after the first.
     const refreshDynamic = (rec) => {
       const part = rec.mesh, dyn = part && part.dynamic, geometry = rec.geometry;
@@ -4864,7 +4856,7 @@ void main() {
         smooth[a] += nx; smooth[a + 1] += ny; smooth[a + 2] += nz; smooth[b] += nx; smooth[b + 1] += ny; smooth[b + 2] += nz;
         smooth[c] += nx; smooth[c + 1] += ny; smooth[c + 2] += nz; smooth[d] += nx; smooth[d + 1] += ny; smooth[d + 2] += nz;
       } else for (let index = 0; index < faces.length; index++) {
-        const f = packed ? cornersOf(packed, index) : faces[index].i;
+        const f = faces[index].i;
         let nx = 0, ny = 0, nz = 0;
         for (let k = 0, m = f.length; k < m; k++) {
           const a = f[k] * 3, b = f[(k + 1) % m] * 3;
