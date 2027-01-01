@@ -371,7 +371,8 @@ credentials and cannot provision a live service.
 
 ## Check a closed game on staging
 
-The optional `native_land` input to **Deploy OBL staging** checks one game without moving players.
+The [closed staging check](https://github.com/OogaBoogaX/oogaboogaland/issues/2235#issuecomment-8274266341)
+uses the optional `native_land` input to **Deploy OBL staging** for one game without moving players.
 It only accepts the land as committed to the selected OBL `rock` revision. Owner releases,
 private review directories and local builds are never deployment inputs. Core still serves the
 normal site, authenticates players, owns both games and handles DSB account deletion.

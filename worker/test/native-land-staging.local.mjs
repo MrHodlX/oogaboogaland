@@ -49,7 +49,7 @@ async function exercise(dir, island, game) {
   const { land } = island.vars.NATIVE_STAGE;
   const binding = island.durable_objects.bindings.find(b => b.name === "NATIVE_CHECK");
   assert.equal(binding.script_name, game.name);
-  let change = "";
+  let change = "", missing = "";
   const source = file => mod(join(dir, file), readFileSync(join(root, "worker/src", file), "utf8"));
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1", port: 0, cf: false, telemetry: { enabled: false }, resourcePersistencePath: join(dir, "storage"),
@@ -65,6 +65,7 @@ async function exercise(dir, island, game) {
         serviceBindings: { [game.assets.binding]: request => {
           const file = new URL(request.url).pathname;
           assert.ok(["/scene.js", "/scene.css"].includes(file));
+          if (missing === file) return new Response(null, { status: 404 });
           return new Response(change === file ? "changed" : readFileSync(join(dir, game.assets.directory, file)));
         } } }
     ]
@@ -75,9 +76,15 @@ async function exercise(dir, island, game) {
     assert.deepEqual(await tick("/"), [true, ["fulfilled"]], land);
     assert.match(await (await mf.dispatchFetch("http://fixture.test/start")).text(), /closed staging game/);
     for (const field of ["release", "version"]) assert.deepEqual(await tick("/" + field), [true, ["rejected"]]);
-    for (change of ["/scene.js", "/scene.css"]) assert.deepEqual(await tick("/"), [true, ["rejected"]]);
+    for (const file of ["/scene.js", "/scene.css"]) {
+      change = file;
+      assert.deepEqual(await tick("/"), [true, ["rejected"]]);
+      change = "";
+      missing = file;
+      assert.deepEqual(await tick("/"), [true, ["rejected"]]);
+      missing = "";
+    }
     assert.deepEqual(await tick("/expired"), [true, []]);
-    change = "";
     assert.deepEqual(await tick("/"), [true, ["fulfilled"]]);
   } finally { await mf.dispose(); }
 }
