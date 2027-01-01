@@ -319,6 +319,11 @@ scene script and stylesheet with embedded media, local service settings and revi
 alongside those packages. Keep the bundles private with the source. Discard them together after
 review, including any incomplete builds. A temporary copy of committed OBL modules is removed on exit
 from preparation. After a forced stop, discard any leftover private `obl-plan-` directory as well.
+The [local browser preview](native-land-rehearsal.md#preview-the-browser-files) holds site files and
+the current and previous scene files in memory on loopback. Anyone who can reach that local port
+can read the browser files. It serves no review records, Worker code or credentials. It keeps no
+request log. Use a disposable browser profile for local preferences and saves. Close the preview,
+discard the profile and remove any leftover temporary `obl-preview-` build after a forced stop.
 The [save compatibility check](native-land-rehearsal.md#check-save-compatibility) creates synthetic
 players and game records in a separate temporary store. It removes that store on exit. Discard any
 leftover `obl-compatibility-` directory after a forced stop. The result contains only the land,

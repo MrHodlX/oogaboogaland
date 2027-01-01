@@ -1,0 +1,80 @@
+// Hold a page open across switches, including between requests for the two scene files.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { previewSite } from "../../scripts/native-land-preview.mjs";
+
+test("contract: a local page pins browser files across independent updates and rollback", async t => {
+  const site = mkdtempSync(join(tmpdir(), "obl-preview-test-"));
+  t.after(() => rmSync(site, { recursive: true, force: true }));
+  const main = "/js/main-0123456789abcdef.js";
+  mkdirSync(join(site, "js"));
+  for (const page of ["index", "valhodl", "dsb"])
+    writeFileSync(join(site, page + ".html"), '<title>OBL</title><script src="' + main + '"></script>');
+  writeFileSync(join(site, main), [
+    'window.BL.deferredScripts={"keep-scene":"/js/keep-scene-a.js","dsb":"/js/dsb-a.js"};',
+    'window.BL.deferredStyles={"keep-scene":"/css/keep-scene-a.css","dsb":"/css/dsb-a.css"};',
+    'window.BL.keepGeometry={"url":"/js/keep-geometry-a.bin"};'
+  ].join(""));
+  const preview = previewSite(site, (land, id) => {
+    if (id.startsWith("f")) throw Error("Rejected plan");
+    return { script: Buffer.from(land + id[0] + ".js"), style: Buffer.from(land + id[0] + ".css") };
+  });
+  const a = "a".repeat(64), b = "b".repeat(64);
+  preview.use("dsb", a);
+  const origin = await preview.listen();
+  t.after(() => preview.close());
+  const get = (path, method) => fetch(origin + path, { method });
+  async function read(path) {
+    const response = await get(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response.text();
+  }
+  async function page(route) {
+    const html = await read(route);
+    const path = html.match(/src="([^"]+)"/)[1];
+    const body = await read(path);
+    const scripts = JSON.parse(body.match(/deferredScripts=(\{[^}]+\})/)[1]);
+    const styles = JSON.parse(body.match(/deferredStyles=(\{[^}]+\})/)[1]);
+    return { path, body, keep: [scripts["keep-scene"], styles["keep-scene"]], dsb: [scripts.dsb, styles.dsb] };
+  }
+  const single = await page("/dsb");
+  assert.deepEqual(single.keep, ["/js/keep-scene-a.js", "/css/keep-scene-a.css"]);
+  assert.match(single.body, /keepGeometry/);
+  preview.use("valhodl", a);
+  const old = await page("/valhodl");
+  assert.doesNotMatch(old.body, /keepGeometry/);
+  assert.equal(await read(old.keep[0]), "valhodla.js");
+  assert.equal(await read(old.dsb[1]), "dsba.css");
+  preview.use("valhodl", b);
+  const one = await page("/dsb");
+  assert.deepEqual(one.dsb, old.dsb);
+  assert.notEqual(one.keep[0], old.keep[0]);
+  assert.equal(await read(one.keep[1]), "valhodlb.css");
+  preview.use("dsb", b);
+  const both = await page("/");
+  assert.deepEqual(both.keep, one.keep);
+  assert.equal(await read(both.dsb[0]), "dsbb.js");
+  assert.equal(await read(old.path), old.body);
+  assert.equal((await get(old.keep[1], "HEAD")).status, 200);
+  assert.equal(await read(old.keep[1] + "?retry=1"), "valhodla.css");
+  assert.equal(await read(old.dsb[0]), "dsba.js");
+  assert.throws(() => preview.use("dsb", "f".repeat(64)), /Rejected plan/);
+  assert.deepEqual(await page("/dsb"), both);
+  preview.use("valhodl", a);
+  const restored = await page("/valhodl");
+  assert.deepEqual(restored.keep, old.keep);
+  assert.deepEqual(restored.dsb, both.dsb);
+  assert.equal(await read(old.path), old.body);
+  preview.use("dsb", "c".repeat(64));
+  for (const path of old.dsb) assert.equal((await get(path)).status, 410);
+  assert.equal((await get(old.path)).status, 404);
+  assert.equal(await read(both.dsb[1]), "dsbb.css");
+  assert.equal(await read(one.keep[0]), "valhodlb.js");
+  assert.equal((await get("/", "POST")).status, 405);
+  for (const path of ["/receipt.json", "/bundle/service.js", "/core.json", "/wrangler.json", "/api/me"])
+    assert.equal((await get(path)).status, 404);
+});

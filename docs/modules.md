@@ -106,7 +106,9 @@ Manual selection checks the reviewed OBL commit and retains it for Worker plans 
 `scripts/native-land-plan.mjs` pairs that Worker with the browser script and stylesheet from the
 same reviewed commit. It uses the site's module formatting and loading guard in
 `scripts/distribution-scene.mjs`. It verifies both bundles and the Core configuration before reuse or rollback.
-Its optional save check runs the previous and selected Workers against disposable state in
+`scripts/native-land-preview.mjs` serves the local site on loopback with verified script and style
+paths pinned in each page's main script. Only the terminal can switch the preview.
+The plan's optional save check runs the previous and selected Workers against disposable state in
 `worker/test/native-land-compatibility.mjs`. The separate `worker/test/native-land-transfer.mjs`
 check moves synthetic saves between Core and the selected Worker using the same receipt protocol
 as the SQLite rehearsal. Before each move, `worker/test/native-land-drain.mjs` exercises the source
