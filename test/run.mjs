@@ -75041,7 +75041,6 @@ const unitChecks = async () => {
       record("speech behind rock: the pieces of the drawn ground share the whole ground's one measurement, the same numbers as measured afresh (rule: a visit measured 400,000 points again for each of a dozen pieces)",
         pieces.length > 7 && shared === pieces.length && isDeepStrictEqual(boundsOf({ verts: geo.verts }), whole) && boundsOf({ verts: geo.verts }) !== whole, JSON.stringify({ pieces: pieces.length, shared, points: geo.verts.length / 3 }));
     }
-||||||| 0a2b56a2a
     {
       // The drawn ground's tree, built by a head under the island asking what hides it, saved, and put on the same ground
       // cut again from the island another visit restores.
