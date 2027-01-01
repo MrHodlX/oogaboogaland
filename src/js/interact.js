@@ -8,8 +8,6 @@
   const DOUBLE_MS = 380;
   const DOUBLE_PX = 24;
   const WHEEL_GAP_MS = 220;
-  // A second finger down this soon after the first is a pinch, not the other thumb.
-  const TOGETHER_MS = 150;
   // How much faster a slow and a quick thumb turn the view of an Ooga driven by touch.
   const LOOK_SLOW = 1.5, LOOK_FAST = 2.4;
   const create = ({ canvas, renderer, camera, hooks = {}, preciseHover = false }) => {
@@ -234,16 +232,17 @@
       const tracked = pointers.get(e.pointerId);
       if (tracked && tracked.pointerType !== e.pointerType) return;
       const p = local(e);
-      // Two fingers that come down together pinch. Otherwise one in the move stick's corner takes the stick, whatever
-      // the other thumb is doing, and is still a tap on the world if it lifts where it came down.
+      // A lost lift must never turn the next swipe into a pinch, even if the other thumb kept walking.
       if (e.pointerType === "touch") {
-        const first = BL.controls.unland(e);
+        clearTouches(e);
+        const first = pointers.size ? null : BL.controls.unland(e);
         if (first) {
           pointers.set(first.pointerId, local(first));
           canvas.setPointerCapture(first.pointerId);
-        } else if (!(gesture && gesture.mode === "pending" && e.timeStamp - gesture.at < TOGETHER_MS
-          && Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) < Math.max(canvas.clientWidth, canvas.clientHeight) / 2)
+        } else if (!(gesture && gesture.mode === "pending" && gesture.start.pointerType === "touch"
+          && BL.controls.pinchPair(e.timeStamp - gesture.at, p.x - gesture.start.x, p.y - gesture.start.y))
           && BL.controls.land(e, (up) => { if (up) tap(pick(p.x, p.y), p, up.timeStamp); })) return;
+        if (pointers.size >= 2) return;
       }
       pointers.set(e.pointerId, p);
       if (document.pointerLockElement !== canvas) {
@@ -342,34 +341,51 @@
         call("onTap", hit, p);
       }
     };
-    const endGesture = (e, cancelled) => {
-      const tracked = pointers.get(e.pointerId);
-      // The virtual mouse can share an id with a real touch. Its handoff
-      // cancellation must not release a finger or interrupt that pinch.
-      if (tracked && tracked.pointerType !== e.pointerType) return;
-      const p = local(e);
-      pointers.delete(e.pointerId);
+    const finish = (id, p, cancelled, at) => {
+      pointers.delete(id);
       clearLongPress();
       if (!gesture) return;
       if (gesture.mode === "pinch") {
         if (pointers.size < 2) gesture = null;
         return;
       }
-      if (gesture.pointerId !== e.pointerId) return;
+      if (gesture.pointerId !== id) return;
       const g = gesture;
       gesture = null;
-      if (g.mode === "orbit" && e.pointerType === "touch") BL.controls.markLook();
+      if (g.mode === "orbit" && p.pointerType === "touch") BL.controls.markLook();
       canvas.style.cursor = "grab";
       hoverDirty = true;
       if (g.mode === "grab") {
         const dropHit = cancelled ? null : pick(p.x, p.y);
         call("onGrabEnd", g.hit, p, dropHit && dropHit.node !== g.hit.node ? dropHit : null, cancelled);
-      } else if (g.mode === "pending" && !cancelled && e.timeStamp - g.at < TAP_MS) {
-        tap(g.hit, p, e.timeStamp);
+      } else if (g.mode === "pending" && !cancelled && at - g.at < TAP_MS) {
+        tap(g.hit, p, at);
       }
+    };
+    const endGesture = (e, cancelled) => {
+      // A virtual mouse can share a finger's id. A late loss of capture can arrive after a normal lift.
+      if (pointers.get(e.pointerId)?.pointerType !== e.pointerType) return;
+      finish(e.pointerId, local(e), cancelled, e.timeStamp);
     };
     const onPointerUp = (e) => endGesture(e, false);
     const onPointerCancel = (e) => endGesture(e, true);
+    // Cancel only touch input. A missing lift must not tap, drop a grabbed object or reset the double-tap clock.
+    const clearTouches = (next = null) => {
+      for (const [id, p] of pointers) if (p.pointerType === "touch" && (!next || BL.controls.staleTouch(canvas, id, next)))
+        finish(id, p, true);
+    };
+    const onLostCapture = (e) => { if (e.pointerType === "touch") endGesture(e, true); };
+    const onTouchesEnd = (e) => { if (!e.touches.length) clearTouches(); };
+    const onInterrupt = () => clearTouches();
+    const onHidden = () => { if (document.hidden) clearTouches(); };
+    const listenTouchEnds = (method) => {
+      canvas[method]("lostpointercapture", onLostCapture);
+      window[method]("touchend", onTouchesEnd, { capture: true, passive: true });
+      window[method]("touchcancel", onTouchesEnd, { capture: true, passive: true });
+      window[method]("blur", onInterrupt);
+      window[method]("pagehide", onInterrupt);
+      document[method]("visibilitychange", onHidden);
+    };
     const onPointerLeave = () => {
       hoverX = -1;
       hoverY = -1;
@@ -395,6 +411,7 @@
     };
     const onContextMenu = (e) => e.preventDefault();
     let suspended = false;
+    listenTouchEnds("addEventListener");
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -444,6 +461,7 @@
       if (suspended) return;
       suspended = true;
       reset();
+      listenTouchEnds("removeEventListener");
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -455,6 +473,7 @@
     const resume = () => {
       if (!suspended) return;
       suspended = false;
+      listenTouchEnds("addEventListener");
       canvas.addEventListener("pointerdown", onPointerDown);
       canvas.addEventListener("pointermove", onPointerMove);
       canvas.addEventListener("pointerup", onPointerUp);

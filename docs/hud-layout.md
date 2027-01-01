@@ -167,7 +167,8 @@ other invitations in place. Select the host to see the title and **Not now**, or
   the screen's side stays the thumb's, not iOS Safari's swipe back. A ring (`#look-mark`) follows the thumb that
   turns the view, and a drag that starts on JUMP, Hit! or Shoot! turns it too, the button still held. Held at the screen's
   side, a looking thumb goes on turning the view that way, faster the nearer the side, until it slides back or lifts
-  (`TURN_PX`, `TURN_FULL` in controls.js).
+  (`TURN_PX`, `TURN_FULL` in controls.js). Separated thumbs can start walking and looking together. To pinch across
+  the move corner, start with two fingers close together. Away from that corner, start a pinch at any width.
 
 ## Ooga Arcade
 

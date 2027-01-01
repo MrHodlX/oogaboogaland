@@ -53251,6 +53251,19 @@ const touchThumbs = { name: "touch thumbs", why: "rule: on a phone one thumb wal
   out.pinch = { zoom: +(c.dist - a.dist).toFixed(2), live: c.live, d: walked(a, c) };
   await touch("touchStart", L); await touch("touchEnd"); a = await see(0.3);
   out.tap = { live: a.live, home: home(a) };
+  // Separated thumbs used to zoom if they happened to land together. Exercise both orders.
+  const left = { x: at.w * 0.3, y: at.h * 0.59, id: 1 }, right = { x: at.w * 0.69, y: at.h * 0.42, id: 2 };
+  out.together = [];
+  for (const pair of [[left, right], [right, left]]) {
+    const before = await see(0.1);
+    await touch("touchStart", ...pair);
+    for (let i = 1; i <= 4; i++) await touch("touchMove", { ...left, y: left.y - 9 * i }, { ...right, x: right.x - 12 * i });
+    const during = await see(0.25);
+    await touch("touchEnd"); await see(0.5);
+    out.together.push({ walk: walked(before, during), yaw: during.yaw - before.yaw, zoom: during.dist - before.dist, live: during.live, mark: during.mark });
+  }
+  record("touch thumbs: separated thumbs arriving together in either order walk and turn without zoom",
+    out.together.every(row => row.walk > 0.1 && Math.abs(row.yaw) > 0.1 && Math.abs(row.zoom) < 0.01 && row.live && row.mark), JSON.stringify(out.together));
   record("touch thumbs: the stick comes to a thumb beside it and goes home on the lift, the other thumb looks meanwhile and from JUMP and goes on turning the view at the screen's side until it slides back, two fingers together zoom and walk nowhere, and a tap beside the stick leaves it be",
     out.walk.live && out.walk.came && out.walk.d > 0.3 && out.both.live && out.both.mark && out.both.d > 0.3 && Math.abs(out.both.yaw) > 0.1 && out.lookLifted.live && !out.lookLifted.mark
       && !out.lifted.live && out.lifted.home && out.lifted.d < 0.05 && Math.abs(out.button.yaw) > 0.1 && !out.button.mark && out.side.yaw < -0.4 && out.side.back === 0 && Math.abs(out.pinch.zoom) > 0.2 && !out.pinch.live && out.pinch.d < 0.2 && !out.tap.live && out.tap.home, JSON.stringify(out));
@@ -53345,6 +53358,25 @@ const touchRelease = { name: "touch release", why: "regression: on iPhone Safari
     await drop("pointer"); await touch("touchEnd");
     side.lifted = await turned();
   } finally { await undrop(); await lift(); }
+  // A missed lift could leave a permanent pinch partner. The next swipe and the one after it must both turn.
+  const fresh = [], camera = () => b.evaluate("[__ooga.pilot.orbit.tYaw, __ooga.pilot.orbit.tDist]");
+  for (const loss of ["pointer", "all"]) {
+    if (loss === "all") {
+      await touch("touchStart", [thumb]);
+      try { await drop(loss); await touch("touchEnd"); } finally { await undrop(); }
+    }
+    for (const dx of [36, -36]) {
+      const [yaw, dist] = await camera(), start = { ...thumb, x: thumb.x + 65 };
+      await touch("touchStart", [start]);
+      await touch("touchMove", [{ ...start, x: start.x + dx }]);
+      await b.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
+      await touch("touchEnd");
+      const [y, d] = await camera();
+      fresh.push({ loss, turn: y - yaw, zoom: d - dist });
+    }
+  }
+  record("touch release: after losing the look thumb's pointer end or the entire lift, each fresh one-finger drag turns without zoom",
+    fresh.every(row => Math.abs(row.turn) > 0.05 && Math.abs(row.zoom) < 0.01), JSON.stringify(fresh));
   const stopped = (w) => w.d < 0.02 && !w.live;
   record("touch release: the move stick lets go on a slide onto the toolbar and a cancel, lost capture, blur, a hidden page, pagehide, a lift whose pointer end never arrives, and, when no end of the lift arrives at all, on the next press of the stick",
     at.move.shown && at.look.shown && rows.length === 7 && rows.every(r => r.walking.d > 0.3 && r.walking.live && stopped(r.after)) && unheard.d > 0.3 && unheard.live, JSON.stringify({ rows, unheard }));
@@ -63938,8 +63970,8 @@ const rescueChecks = BL => {
     record("Rescue stray capacity: 300 strays in fixed slots and batches, at most 128 drawn and only within reach, a pick on each dog drawn, shadows only from those near the camera, the far ones still roaming near home",wide.strays===D.STRAY_CAP&&wide.dogs<=D.DOG_CAP&&drawnStrays.length>0&&drawnStrays.length<=D.DRAWN.high&&inReach&&dogPicks.length===wide.dogsDrawn&&dogPicks.every(([n,o])=>T.strays().some(e=>e.slot===o.dog&&e.shown))&&moved>20&&atHome&&fixed&&cast+flat===wide.dogsDrawn&&far>0&&flat>=far&&cast<=wide.dogsDrawn-far,JSON.stringify({wide,drawn:drawnStrays.length,moved,atHome,fixed,picks:dogPicks.length,cast,flat,far}));
     // Use the real pointer picker against the drawn stray targets. A nearby Ooga's overlapping sphere must not
     // outrank a nearer dog, while an Ooga in front must still win. Head clicks use the body's actual posed bounds.
-    const pickWindow={BL:{...BL},clearTimeout:noop};
-    runInNewContext(readFileSync(join(root,"src/js/interact.js"),"utf8"),{window:pickWindow});
+    const pickWindow={BL:{...BL},clearTimeout:noop,addEventListener:noop,removeEventListener:noop};
+    runInNewContext(readFileSync(join(root,"src/js/interact.js"),"utf8"),{window:pickWindow,document:pickWindow});
     const pointerRay={ox:0,oy:0,oz:0,dx:0,dy:0,dz:-1},point=new Float32Array(3),center=new Float32Array(3);
     let pickable=dogPicks.length>0;
     for(const [node,owner] of dogPicks){

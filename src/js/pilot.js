@@ -317,7 +317,7 @@
     let petFollowing = false;
     // The pet branch takes every pointer before interact.js sees it, so it reads a two-finger pinch itself;
     // its gesture ids are negative, apart from interact.js's wheel ids.
-    const petFingerA = { id: -1, x: 0, y: 0 }, petFingerB = { id: -1, x: 0, y: 0 };
+    const petFingerA = { id: -1, x: 0, y: 0, at: 0 }, petFingerB = { id: -1, x: 0, y: 0, at: 0 };
     let petDragX = 0, petDragY = 0, petPinchDist = 0, petPinchGesture = 0, petZoomSpent = null, petTook = false;
     const petPinch = (e) => {
       const a = petFingerA, b = petFingerB;
@@ -328,9 +328,11 @@
         const free = f || (a.id < 0 ? a : b.id < 0 ? b : null);
         if (free) {
           free.id = e.pointerId; free.x = e.clientX; free.y = e.clientY;
-          if (e.type === "pointermove") canvas.setPointerCapture(e.pointerId);
+          free.at = e.type === "pointerdown" ? e.timeStamp : -Infinity;
+          if (e.type === "pointermove" || e.pointerType === "touch") canvas.setPointerCapture(e.pointerId);
         }
       } else if (f && e.type === "pointermove") {
+        f.at = -Infinity;
         petDragX = e.clientX - f.x; petDragY = e.clientY - f.y;
         f.x = e.clientX; f.y = e.clientY;
       } else if (f) f.id = -1;
@@ -1591,9 +1593,14 @@
       petTook = takes;
       // A pet is steered by the same stick, from the same corner of the view as interact.js gives it on foot.
       if (takes && e.type === "pointerdown" && e.pointerType === "touch") {
-        const first = BL.controls.unland(e);
+        if (petFingerA.id >= 0 && BL.controls.staleTouch(canvas, petFingerA.id, e)) petFingerA.id = -1;
+        if (petFingerB.id >= 0 && BL.controls.staleTouch(canvas, petFingerB.id, e)) petFingerB.id = -1;
+        if (petFingerA.id < 0 || petFingerB.id < 0) petPinchDist = 0;
+        const held = petFingerA.id >= 0 ? petFingerA : petFingerB.id >= 0 ? petFingerB : null;
+        const first = held ? null : BL.controls.unland(e);
         if (first) { canvas.setPointerCapture(first.pointerId); petFingerA.id = first.pointerId; petFingerA.x = first.clientX; petFingerA.y = first.clientY; }
-        else if (BL.controls.land(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+        else if (!(held && BL.controls.pinchPair(e.timeStamp - held.at, e.clientX - held.x, e.clientY - held.y))
+          && BL.controls.land(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       }
       // Fingers are tracked with the menu open too, so one lifted under it frees its slot.
       const pinching = petCamera() && active && e.pointerType !== "mouse" && petPinch(e);

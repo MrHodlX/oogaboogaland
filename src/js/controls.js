@@ -22,9 +22,14 @@
   // A driven Ooga's stick, in ring radii of travel from where the thumb came down: how much does nothing, where the walk
   // is at full speed, and how gently it starts in between.
   const REST = 0.1, FULL = 0.75, EASE = 1.3;
-  // A press that strays no farther and lifts no later is a tap on the world, as interact.js reads one. Two fingers that
-  // come down this close together in time are a pinch, not two thumbs.
+  // A press that strays no farther and lifts no later is a tap on the world, as interact.js reads one.
   const TAP_PX = 7, TAP_MS = 420, TOGETHER_MS = 150;
+  // Only a close pair can borrow the move corner for a pinch. Keep widely spaced thumbs independent in either
+  // order, even on a tall phone. Two fingers outside the corner can still pinch from any distance.
+  const pinchPair = (ms, dx, dy) => ms <= TOGETHER_MS && Math.hypot(dx, dy) <= Math.min(180, window.innerWidth * 0.36);
+  // On a fresh touch, a primary finger starts a new sequence. With another thumb still down, a native pointer
+  // we captured must still belong to us. Generated events have no browser capture.
+  const staleTouch = (el, id, e) => e.isPrimary || id === e.pointerId || e.isTrusted && !el.hasPointerCapture(id);
   // iOS Safari takes a press this near the screen's side for its own swipe back.
   const EDGE_PX = 32;
   // A looking thumb pushed on to this near the screen's side has no room left, so the view goes on turning that way, at
@@ -149,8 +154,9 @@
     // The press that took the stick from the view, given back when `e` came down so soon after it, and so near, that
     // the two are a pinch; else null.
     s.unland = (e) => {
-      if (!press.view || press.moved || e.timeStamp - press.at > TOGETHER_MS
-        || Math.hypot(e.clientX - press.x, e.clientY - press.y) > Math.max(window.innerWidth, window.innerHeight) / 2) return null;
+      if (!press.view) return null;
+      if (staleTouch(el, s.id, e)) { release(); return null; }
+      if (press.moved || !pinchPair(e.timeStamp - press.at, e.clientX - press.x, e.clientY - press.y)) return null;
       const first = { pointerId: s.id, pointerType: "touch", clientX: press.x, clientY: press.y };
       press.end = null;
       release();
@@ -586,5 +592,5 @@
   };
   // A prompt written for the keyboard, with "Space" named as the controller's button when the pad was last used.
   const words = (text) => usingPad() && text.includes("Space") ? text.replace(/\bSpace\b/g, label("act")) : text;
-  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, markLook };
+  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, markLook };
 })();
