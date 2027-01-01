@@ -456,10 +456,29 @@
     }
   };
 
-  const screenGeometryFrom = (ctx, curved) => {
+  // A board's picture at the size the world shows it. It is made the first time a renderer reads it, and painted again
+  // only when one reads it after a change, so a board nobody can see holds no canvas and repaints nothing.
+  const RESOLUTION = 5;
+  const worldPicture = (paint) => {
+    let canvas = null, ctx = null, stale = true;
+    return {
+      get canvas() {
+        if (!canvas) {
+          canvas = document.createElement("canvas");
+          canvas.width = BOARD_W * RESOLUTION; canvas.height = BOARD_H * RESOLUTION;
+          ctx = canvas.getContext("2d", { alpha: false });
+        }
+        if (stale) { stale = false; paint(ctx); }
+        return canvas;
+      },
+      change() { stale = true; },
+      dispose() { stale = false; if (canvas) canvas.width = canvas.height = 0; }
+    };
+  };
+  const screenGeometryFrom = (picture, curved) => {
     const geo = { verts: [], faces: [], lines: [], castShadow: false };
     pushQuad(geo, -SW / 2, SW / 2, -SH / 2, SH / 2, SCREEN_Z, [255, 255, 255], 1, curved, FX);
-    geo.imageSurface = { canvas: ctx.canvas, version: 0, rect: [-SW / 2, -SH / 2, SW, SH], pixelScreen: true, tessellated: curved };
+    geo.imageSurface = { get canvas() { return picture.canvas; }, version: 0, rect: [-SW / 2, -SH / 2, SW, SH], pixelScreen: true, tessellated: curved };
     return geo;
   };
 
@@ -569,11 +588,9 @@
       section.total++;
       return { name: repo.name.toUpperCase(), entry: state.repos[i], section };
     });
-    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { alpha: false });
-    const resolution = 5;
-    canvas.width = BOARD_W * resolution; canvas.height = BOARD_H * resolution;
+    const picture = worldPicture(ctx => drawPage(ctx, board.index, BOARD_W));
     const root = createNode({ position: { x: 0, y: 0, z: REAR_Z }, rotation: { x: 0, y: Math.PI, z: 0 } });
-    const geometry = screenGeometryFrom(ctx, curved);
+    const geometry = screenGeometryFrom(picture, curved);
     bendRear(geometry, curved, FX);
     const screen = createNode({ geometry, scale: { x: FX, y: FY, z: 1 } });
     addChild(root, screen);
@@ -614,7 +631,7 @@
     const pageTitle = page => page === 0 ? "MERGE ROCK" : page === 1 ? "LATEST MERGES" : "LIT BY SECTION " + (page - 1) + "/" + pages;
     const drawPage = (ctx, page, width) => {
       const extra = width - BASE_W, half = Math.round(extra / 2);
-      clearBoard(ctx, resolution, width);
+      clearBoard(ctx, RESOLUTION, width);
       header(ctx, pageTitle(page), status || "LAST 24H", warm, width);
       const unavailable = status === "LOADING" ? "WAITING FOR MERGE DATA" : "MERGE DATA UNAVAILABLE";
       if (!page) {
@@ -653,11 +670,11 @@
       }
     };
     const paint = () => {
-      drawPage(ctx, board.index, BOARD_W);
+      picture.change();
       board.version = ++geometry.imageSurface.version;
     };
     const board = {
-      floating: true, canvas, count: 2 + pages, index: 0, version: 0, paused: false,
+      floating: true, get canvas() { return picture.canvas; }, count: 2 + pages, index: 0, version: 0, paused: false,
       createReader(saved) {
         const canvas = document.createElement("canvas"), context = readerContext(canvas);
         const page = saved?.screen.params.page ?? board.index;
@@ -705,7 +722,7 @@
         chrome.release(renderer);
         renderer?.releaseGeometry?.(geometry);
         screen.geometry = null;
-        canvas.width = canvas.height = 0;
+        picture.dispose();
       }
     };
     return board;
@@ -717,10 +734,10 @@
     canvas.height = BOARD_H;
     // Popup readers and the pixel-content regression inspect this opaque public board canvas.
     const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-    const worldCanvas = document.createElement("canvas");
-    worldCanvas.width = BOARD_W * 5; worldCanvas.height = BOARD_H * 5;
-    const worldContext = worldCanvas.getContext("2d", { alpha: false });
-    worldContext.imageSmoothingEnabled = false;
+    const picture = worldPicture(world => {
+      world.imageSmoothingEnabled = false;
+      world.drawImage(canvas, 0, 0, world.canvas.width, world.canvas.height);
+    });
 
     let model = null;
     try {
@@ -843,9 +860,9 @@
       geometry: cabinet(drop, curved)
     });
     // Drawn at board size then scaled in to clear the rails; z is left alone.
-    const screenNode = createNode({ geometry: screenGeometryFrom(worldContext, curved), scale: { x: FX, y: FY, z: 1 } });
+    const screenNode = createNode({ geometry: screenGeometryFrom(picture, curved), scale: { x: FX, y: FY, z: 1 } });
     // The renderer can upload the screen before its first repaint.
-    screenNode.geometry.imageSurface.pixelScale = worldCanvas.width / canvas.width;
+    screenNode.geometry.imageSurface.pixelScale = BOARD_W * RESOLUTION / canvas.width;
     addChild(node, screenNode);
     const frontChrome = mountChrome(node, curved, false);
     const rear = mergeRockBoard(node, curved);
@@ -854,8 +871,8 @@
     const refresh = () => {
       renderBoard(ctx);
       // Keep one texture through every slide. Tell WebGL how many texels make one source pixel.
-      worldContext.drawImage(canvas, 0, 0, worldCanvas.width, worldCanvas.height);
-      screenNode.geometry.imageSurface.pixelScale = worldCanvas.width / canvas.width;
+      picture.change();
+      screenNode.geometry.imageSurface.pixelScale = BOARD_W * RESOLUTION / canvas.width;
       screenNode.geometry.imageSurface.version++;
       dirty = false;
       version++;
@@ -1145,7 +1162,7 @@
         }
         frontChrome.release(renderer);
         rear.dispose(renderer);
-        worldCanvas.width = worldCanvas.height = 0;
+        picture.dispose();
         screenNode.geometry = null;
         node.geometry = null;
       }

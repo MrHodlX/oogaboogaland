@@ -8933,7 +8933,7 @@ void main() {
           }
           if (surface.glazing) bindGlazing(rec, surface.glazing);
           else gl.activeTexture(gl.TEXTURE0);
-        } else if (warmCanvas === true && !surface?.picture && surface?.canvas && !surface.feed && !surface.owner && (!surface.atlas || surface.sharedAtlas)) {
+        } else if (warmCanvas === true && surface && !surface.picture && !surface.feed && !surface.owner && (!surface.atlas || surface.sharedAtlas) && surface.canvas) {
           gl.activeTexture(gl.TEXTURE6);
           uploadCanvas(canvasOwner(rec, surface), surface, surface.canvas, surface.version);
           gl.activeTexture(gl.TEXTURE0);

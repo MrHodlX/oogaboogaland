@@ -787,8 +787,8 @@
     ctx.restore();
   };
   // Project stone grain, fissures and the shadow at each foot over the island's
-  // three meshes together. The pavement holds their single texture.
-  const stoneSurface = (totems) => {
+  // three meshes together. The pavement holds their single texture, painted when the island is first drawn.
+  const stonePicture = (totems) => {
     const canvas = document.createElement("canvas"), size = 640, rand = mulberry32(0x51a7e);
     canvas.width = size * 3;
     canvas.height = size;
@@ -823,8 +823,7 @@
       ctx.fillStyle = shade;
       ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
     }
-    return { canvas, version: 1, atlas: true, rect: [0, 0, 1, 1],
-      atlasMin: [-16, -16, -16], atlasMax: [16, 16, 16] };
+    return canvas;
   };
 
   const packed = (g) => { if (BL.compactGeometry?.enabled) BL.compactGeometry.pack(g, { immutable: true, renderOnly: true }); return g; };
@@ -854,8 +853,11 @@
     // Each diamond sits halfway along a pair of stones. Project each pole out to that arc.
     for (const t of P.totems) inlays[Math.floor(t.theta / TAU * inlays.length) % inlays.length].totems.push(t.at);
     if (typeof document !== "undefined") {
-      pavement.imageSurface = stoneSurface(P.totems);
-      soilGeo.imageSurface = lip.imageSurface = { ...pavement.imageSurface, owner: pavement };
+      let picture = null;
+      const surface = (owner) => ({ get canvas() { return picture ||= stonePicture(P.totems); }, owner, version: 1,
+        atlas: true, rect: [0, 0, 1, 1], atlasMin: [-16, -16, -16], atlasMax: [16, 16, 16] });
+      pavement.imageSurface = surface(null);
+      soilGeo.imageSurface = lip.imageSurface = surface(pavement);
     }
     // Keep the small soil grid for the camera's cross section. The lip
     // surrounds the stepped edge of the grid and has its own slate bed.
