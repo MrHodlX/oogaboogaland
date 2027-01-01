@@ -13,6 +13,7 @@
   "use strict";
   const BL = window.BL, { cachedSteps, cached, scopedMap } = BL.models, { CANNON } = BL.keepModels;
   const { sin, cos, abs, min, max, hypot, PI, TAU, lerp, ramp, noise, put, pause, mold, sheet, rod, ball, shade, finish } = BL.keepSculpt;
+  const { kept, facesOf } = BL.keepPack;
   // Where the trunnions stand in the carriage's frame, the wheels' radius, middle and breadth, and the cheeks' middle.
   const T = { y: CANNON.y, z: 0.25 }, WHEEL = { r: 0.44, x: 0.63, wide: 0.13, face: 0.355 }, CHEEK = 0.4;
 
@@ -229,6 +230,7 @@
     for (const M of all) for (let i = 0; i < M.verts.length; i += 3) { M.verts[i] /= K; M.verts[i + 1] /= K; M.verts[i + 2] = (M.verts[i + 2] - BACK) / K; }
     const out = finish(P, { barrel: [0, T.y, T.z], carriage: [0, 0, 0] }, { barrel: 0.12, carriage: 0.08 });
     for (const name of ["barrel", "carriage"]) for (const kind of ["plate", "soft"]) out[name][kind].paint = Uint32Array.from(P[name][kind].paint || []);
+    for (const M of [out.barrel, out.carriage]) { kept(M.plate, 64); kept(M.soft, 64); }
     return out;
   };
   const levels = [0, 1, 2].map((level) => cachedSteps(buildSteps(level))), fitted = cachedSteps(buildSteps(0, true));
@@ -239,11 +241,11 @@
     const from = g.vertexPigment, to = new Uint8Array(from.length), painted = new Uint8Array(from.length / 3), rgb = [0, 0, 0];
     for (const i of g.paint) painted[i] = 1;
     for (let i = 0; i < painted.length; i++) { rgb[0] = from[i * 3]; rgb[1] = from[i * 3 + 1]; rgb[2] = from[i * 3 + 2]; tint(rgb, painted[i]); to.set(rgb, i * 3); }
-    let faces = g.faces;
+    let faces = bare || flat ? facesOf(g) : g.faces;
     // (a painted band is iron, seen from off, and stays; what a brush laid on it glows faintly, and goes)
     if (bare) faces = faces.filter((f) => !(painted[f.i[0]] && f.emissive === 0.125));
     if (flat) faces = faces.map((f) => { const i = f.i[0] * 3; return { ...f, color: [to[i], to[i + 1], to[i + 2]] }; });
-    return { ...g, vertexPigment: to, faces, foliageLods: undefined };
+    return kept({ ...g, vertexPigment: to, faces, foliageLods: undefined }, 64);
   };
   const BLUE = (c, painted) => { if (painted) { const k = c[0] / 224; c[0] = min(255, 112 * k); c[1] = min(255, 196 * k); c[2] = min(255, 250 * k); } };
   const BLACK = (c) => { const k = 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]; c[0] = 0.5 * k; c[1] = 0.5 * k; c[2] = 0.54 * k; };
@@ -252,7 +254,7 @@
   const steps = cachedSteps(function* (slice = null) {
     const M = []; for (const level of levels) M.push(lists(yield* level.steps(slice)));
     const blue = M.map((m) => inPaint(m, BLUE, false, false)); yield* pause(slice);
-    const black = [lists(yield* fitted.steps(slice)), M[1], M[2]].map((m) => inPaint(m, BLACK, true, false)); yield* pause(slice);
+    const black = [lists(yield* fitted.steps(slice)), M[1], M[2]].map((m) => inPaint(m, BLACK, true, false)); fitted.clear(); yield* pause(slice);
     return { orange: ranked(M), blue: ranked(blue), gun: broadside(black) };
   });
   const lite = cached(() => { const M = lists(levels[2]()); return { orange: M, blue: inPaint(M, BLUE, false, true), gun: broadside([inPaint(M, BLACK, true, true)]) }; });
@@ -262,9 +264,9 @@
       const g = { verts: [], faces: [], lines: [], smooth: true, chrome: 0.1, castShadow: false }, tone = [];
       for (const [list, y, z] of [[M.carriage, 0, 0], [M.barrel, T.y, T.z]]) for (const part of list) {
         const v = part.verts, map = new Int32Array(v.length / 3).fill(-1);
-        for (const f of part.faces) g.faces.push({ ...f, i: f.i.map((i) => { if (map[i] < 0) { map[i] = g.verts.length / 3; g.verts.push(v[i * 3 + 2] + z, v[i * 3 + 1] + y, -v[i * 3]); tone.push(part.vertexPigment[i * 3], part.vertexPigment[i * 3 + 1], part.vertexPigment[i * 3 + 2]); } return map[i]; }) });
+        for (const f of facesOf(part)) g.faces.push({ ...f, i: f.i.map((i) => { if (map[i] < 0) { map[i] = g.verts.length / 3; g.verts.push(v[i * 3 + 2] + z, v[i * 3 + 1] + y, -v[i * 3]); tone.push(part.vertexPigment[i * 3], part.vertexPigment[i * 3 + 1], part.vertexPigment[i * 3 + 2]); } return map[i]; }) });
       }
-      g.vertexPigment = Uint8Array.from(tone); return g;
+      g.vertexPigment = Uint8Array.from(tone); return kept(g);
     });
     if (made.length > 1) made[0].foliageLods = { owner: made[0], medium: made[1], far: made[2] };
     return made;
@@ -291,7 +293,7 @@
         for (const f of one.faces) g.faces.push({ ...f, i: f.i.map((i) => base + i), ...(f.n ? { n: undefined } : {}) });
       });
       if (g.normals) g.normals = Float32Array.from(g.normals);
-      sets.set(key, g);
+      sets.set(key, kept(g, 64));
     }
     return sets.get(key);
   };
@@ -303,7 +305,7 @@
     for (const [n, u, v] of [[X, Y, Z], [Y, Z, X], [Z, X, Y]]) for (const m of [-1, 1]) Brush(M, (s, t) => { const p = [0, 1, 2].map((k) => n[k] * m * R + u[k] * s + v[k] * t), l = hypot(p[0], p[1], p[2]), d = p.map((c) => c / l); return [d[0] * (R + 0.004), d[1] * (R + 0.004), d[2] * (R + 0.004), d[0], d[1], d[2]]; }, 0.06).stave(0, 0, 0.17, 0, 0.018, true);
     const g = finish(P, { ball: [0, 0, 0] }, { ball: 0.12 }).ball.plate;
     g.castShadow = false;
-    return g;
+    return kept(g);
   });
   BL.keepCannon = { parts, gun, gunsFar, shot };
 })();

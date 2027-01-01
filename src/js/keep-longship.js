@@ -15,7 +15,7 @@
 (() => {
   "use strict";
   const BL = window.BL, L = BL.keepLayout, KM = BL.keepModels, DATA = BL.keepLongshipData, W = L.LONGSHIP;
-  const { geometry, pushVert, face, box, bevelBox, lathe, merge, moved, turnedX, turnedY, turnedZ, torus, noShadow, cached, cachedSteps, shaded, turn, beam } = BL.models;
+  const { geometry, pushVert, face, box, bevelBox, lathe, merge, moved, turnedX, turnedY, turnedZ, torus, noShadow, cached, cachedSteps, shaded, turn, beam } = BL.models, { kept, facesOf } = BL.keepPack;
   const { cord, ribbon, tone, faceN, quadN, BIG_BTC_MARK, BITCOIN_MARK, LOGO_MARK } = KM.shipKit, { hexToRgb, mulberry32 } = BL.math;
   const { sin, cos, abs, min, max, hypot, floor, PI, TAU, clamp, lerp, pause, picture, pictured } = BL.keepSculpt, { round, pow } = Math;
 
@@ -597,11 +597,12 @@
     const { tint } = SIDES[side], T = TINTS[tint], key = p.cloth === undefined ? tint : side, name = `${key} ${p.flip ? 1 : 0}`;
     let by = looks.dressed.get(p.geometry); if (!by) looks.dressed.set(p.geometry, by = {});
     if (!by[name]) {
+      kept(p.geometry, 64);
       const P = p.cloth !== undefined ? clothOf(p.cloth, side) : p.paint && sheet[p.paint];
       if (P) by[name] = { ...p.geometry, imageSurface: surfaceOf(P, p.cloth !== undefined ? SIDES[side].cloth[2] : p.back, p.flip) };
       else if (!T) by[name] = p.geometry;
       // Fire stays fire, but in a stone dragon's throat.
-      else by[name] = { ...p.geometry, faces: p.geometry.faces.map((f) => { if (f.emissive >= 0.5 && !p.dragon) return f; const c = [...f.color]; if (p.dragon && tint === "bone" && f.emissive > 0.2 && warm(c) > 0.5) toward(c, c[0] * 0.3, c[0] * 0.86, c[0] * 0.45, 1); else T.paint(c); return { ...f, color: c.map(round) }; }) };
+      else by[name] = kept({ ...p.geometry, faces: facesOf(p.geometry).map((f) => { if (f.emissive >= 0.5 && !p.dragon) return f; const c = [...f.color]; if (p.dragon && tint === "bone" && f.emissive > 0.2 && warm(c) > 0.5) toward(c, c[0] * 0.3, c[0] * 0.86, c[0] * 0.45, 1); else T.paint(c); return { ...f, color: c.map(round) }; }) }, 64);
     }
     return { ...p, geometry: by[name] };
   };
@@ -620,7 +621,7 @@
       if (!done.has(g)) {
         const P = surface.picture; if (p.paint !== "hide" && !read.has(P)) read.set(P, P.read());
         const d = read.get(P), [x0, y0, rw, rh] = surface.rect;
-        done.set(g, { ...g, imageSurface: undefined, faces: g.faces.map((f) => {
+        done.set(g, kept({ ...g, imageSurface: undefined, faces: facesOf(g).map((f) => {
           if (p.paint === "hide") return { ...f, color: p.plain || [58, 34, 24] };
           // A hull's broad panel takes the mean of its paint, or one with a line across its middle would be all line.
           if (p.paint === "hull" && f.i.length === 4) {
@@ -633,7 +634,7 @@
           }
           let x = 0, y = 0; for (const i of f.i) { x += g.verts[i * 3] / f.i.length; y += g.verts[i * 3 + 1] / f.i.length; }
           const o = (clamp(floor((1 - (y - y0) / rh) * d.height), 0, d.height - 1) * d.width + clamp(floor((x - x0) / rw * d.width), 0, d.width - 1)) * 4; return { ...f, color: [d.data[o], d.data[o + 1], d.data[o + 2]] };
-        }) });
+        }) }, 64));
       }
       return { ...p, geometry: done.get(g) };
     });
@@ -650,9 +651,9 @@
     const g = merge(...flat(kind, side).map((p) => {
       const c = cos(p.yaw || 0), s = sin(p.yaw || 0), k = p.k || 1, v = p.geometry.verts, verts = [];
       for (let i = 0; i < v.length; i += 3) verts.push((p.x || 0) + (v[i] * c + v[i + 2] * s) * k, (p.y || 0) + v[i + 1] * k, (p.z || 0) + (v[i + 2] * c - v[i] * s) * k);
-      return { verts, faces: p.geometry.faces.map((f) => ({ i: f.i, color: tint(f.color), emissive: 1 })), lines: [] };
+      return { verts, faces: facesOf(p.geometry).map((f) => ({ i: f.i, color: tint(f.color), emissive: 1 })), lines: [] };
     }));
-    return noShadow(g);
+    return kept(noShadow(g));
   };
   /** Her sails for the wind on them (scene-keep.js `windUpdate`): each its yaw, where it stands along her, its half
    *  breadth, and a point of its cloth in its own frame, `f` across and `v` down. */

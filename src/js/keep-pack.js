@@ -53,6 +53,12 @@
     for (const g of found) { C.pack(g, { immutable: true, renderOnly: true }); yield* BL.buildTasks.pause(slice); }
     return value;
   };
+  // A shape its builder keeps for the page and only draws, packed as it is finished: many never stand in the scene for
+  // `start` to find (a ship's other colours, a weapon nobody holds). `precision` 64 keeps its points exact, for a shape
+  // others are scaled from. `facesOf` gives a builder that makes another shape from one fresh faces: reading a packed
+  // mesh's own `faces` leaves one object a face with it for good.
+  const kept = (g, precision = 32) => BL.compactGeometry && BL.compactGeometry.enabled ? BL.compactGeometry.pack(g, { immutable: true, renderOnly: true, precision }) : g;
+  const facesOf = (g) => BL.compactGeometry && BL.compactGeometry.storageOf(g) ? BL.compactGeometry.unpack(g).faces : g.faces;
   const start = (root, { least = LEAST, precision = 32 } = {}) => {
     const C = BL.compactGeometry, mine = ++run;
     if (!C || !C.enabled) return;
@@ -68,5 +74,5 @@
     };
     idle(next);
   };
-  BL.keepPack = { built, steps, start, stop };
+  BL.keepPack = { kept, facesOf, built, steps, start, stop };
 })();

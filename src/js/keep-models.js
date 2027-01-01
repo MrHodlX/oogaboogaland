@@ -757,7 +757,7 @@
     geo = merge(FONT.ready ? fontSign(text) : BL.hubModels.caveSign(text, null, false, true));
     const verts = geo.verts;
     for (let i = 0; i < verts.length; i += 3) { verts[i] *= scale; verts[i + 1] *= scale; verts[i + 2] = (verts[i + 2] + 0.08) * scale; }
-    WORD_SIGNS.set(key, geo);
+    WORD_SIGNS.set(key, BL.keepPack.kept(geo, 64));
     return geo;
   };
 
@@ -2026,7 +2026,7 @@
         s16(0.34, 2.2, 1.4, BLACK, 9.9, 1.2), s16(0.3, 3.4, 1.0, BLACK, 9.7, 2.3), s16(0.26, 4.4, 0.55, BLACK, 9.5, 3.05), s16(0.22, 4.8, 0.3, ORANGE, 9.45, 3.45),
         s16(0.36, 0.3, 1.2, ORANGE, 11.0, 0.9), s16(0.36, 0.3, 1.2, ORANGE, 8.8, 0.9)), h / 16), { slingTurn: Math.PI / 2 });
     }
-    KEEP_ARMS.set(key, g);
+    KEEP_ARMS.set(key, BL.keepPack.kept(g, 64));
     return g;
   };
   // The same weapon as an Ooga holds it, in proportion to its body: `keepWeapon`'s model at `HELD`'s share of its size,
@@ -2037,11 +2037,11 @@
     const key = "held|" + id + "|" + h.toFixed(3);
     let g = KEEP_ARMS.get(key);
     if (g) return g;
-    const full = keepWeapon(id, h), [size, up] = HELD[id], lift = up * h / 16, verts = full.verts.slice();
+    const full = keepWeapon(id, h), [size, up] = HELD[id], lift = up * h / 16, verts = Array.from(full.verts);
     for (let i = 0; i < verts.length; i++) verts[i] = verts[i] * size + (i % 3 === 1 ? lift : 0);
-    g = { ...full, verts, reach: BL.scene.boundsOf(full).max[1] };
+    g = { ...full, verts, faces: BL.keepPack.facesOf(full), reach: BL.scene.boundsOf(full).max[1] };
     if (full.voxel) g.voxel = new Float32Array([full.voxel[0] * size, full.voxel[1] * size, full.voxel[2] * size + lift, full.voxel[3] * size]);
-    KEEP_ARMS.set(key, g);
+    KEEP_ARMS.set(key, BL.keepPack.kept(g));
     return g;
   };
   // Frey's crystal, waiting on the small island's far beach: a cluster of glowing orange shards, six-sided and pointed,
