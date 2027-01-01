@@ -929,7 +929,7 @@
     <div class="joysticks">
       <div class="joystick" id="joy-move" aria-hidden="true"><span></span></div>
       <div class="joystick" id="joy-look" aria-hidden="true"><span></span></div>
-      <div class="look-mark" id="look-mark" aria-hidden="true"></div>
+      <div class="look-mark" id="look-mark" aria-hidden="true"><span></span></div>
       <button type="button" class="act attack-hud" id="attack-hud" hidden>Hit!</button>
     </div>
     <div class="deep-guide" id="deep-guide" data-scene="deep" hidden>
@@ -2439,6 +2439,11 @@
         <button type="button" data-input="controller">Controller</button>
       </div>
       <p id="controls-help-note"></p>
+      <div class="controls-modes controls-look" id="controls-look" role="group" aria-labelledby="controls-look-title" hidden>
+        <span id="controls-look-title">Look around by</span>
+        <button type="button" data-look="swipe">Swiping</button>
+        <button type="button" data-look="stick" title="Hold your thumb to one side and the view keeps turning that way until you let go">Joystick</button>
+      </div>
       <div class="controls-list" id="controls-help-list" role="region" aria-label="Actions" tabindex="0"></div>
       <div class="controls-help-buttons">
         <button type="button" class="controls-help-minimap" id="minimap-toggle" aria-pressed="false" title="Shift+I shows or hides the corner minimap · I opens the map">Corner minimap</button>

@@ -53426,6 +53426,32 @@ const touchThumbs = { name: "touch thumbs", why: "rule: on a phone one thumb wal
     await touch("touchEnd"); await see(0.5);
     out.together.push({ walk: walked(before, during), yaw: during.yaw - before.yaw, zoom: during.dist - before.dist, live: during.live, mark: during.mark });
   }
+  // Chosen in Controls, the looking thumb pushes like a stick: held still it goes on turning the view, up and down too,
+  // from the view or from JUMP by the screen's side, until it is back where it came down, lifts or becomes a pinch.
+  const choose = (how) => b.evaluate(`(() => { document.getElementById("controls-help-button").click(); const d = document.getElementById("controls-help"), open = d.open;
+    d.querySelector('[data-input="touch"]').click(); const pick = d.querySelector('[data-look="${how}"]'), shown = pick.getClientRects().length > 0; pick.click();
+    const pressed = pick.getAttribute("aria-pressed"); document.getElementById("controls-help-close").click(); return open && shown && pressed === "true"; })()`);
+  const tilt = () => b.evaluate("__ooga.pilot.orbit.tPitch"), turning = async (s = 0.4) => { await drawn(); const from = await see(0.05), pitch = await tilt(), to = await see(s); return { yaw: +(to.yaw - from.yaw).toFixed(3), pitch: +(await tilt() - pitch).toFixed(3), walk: walked(from, to), live: to.live, mark: to.mark, zoom: +(to.dist - from.dist).toFixed(2) }; };
+  const stick = { chosen: await choose("stick") };
+  try {
+    await touch("touchStart", R); await slide(R, 40); stick.right = await turning();
+    await touch("touchMove", { ...R, x: R.x + 1 }); stick.centre = await turning();
+    await touch("touchMove", { ...R, y: R.y - 40 }); stick.up = await turning(0.2);
+    await touch("touchEnd"); stick.lifted = await turning();
+    // The steps above left the Ooga at the back wall: walk on open floor.
+    await b.evaluate("(() => { const B = __ooga; B.pilot.navigate({ position: { x: 0, y: 0, z: 3 }, yaw: 0, pitch: 0.4, dist: 10 }); B.advance(0.2, 1 / 60); })()");
+    await touch("touchStart", L); await touch("touchMove", up); await touch("touchStart", up, R); await slide(R, -40, up); stick.walking = await turning();
+    await touch("touchEnd"); await see(0.5);
+    await touch("touchStart", S); await slide(S, E.x - S.x); stick.jump = await turning(); await touch("touchEnd"); stick.jumpLifted = await turning();
+    await see(1.5);
+    await touch("touchStart", R); await slide(R, -40); const Q = { ...R, x: R.x - 120, y: R.y - 60, id: 3 }; await touch("touchStart", { ...R, x: R.x - 40 }, Q);
+    await touch("touchMove", { ...R, x: R.x - 40 }, { ...Q, x: Q.x - 40 }); stick.pinch = await turning(); await touch("touchEnd");
+  } finally { stick.back = await choose("swipe"); }
+  await touch("touchStart", R); await slide(R, 40); stick.swipe = await turning(); await touch("touchEnd");
+  const still = (row) => row.yaw === 0 && row.pitch === 0;
+  record("touch thumbs: with Joystick chosen in Controls the thumb held to one side goes on turning the view that way, while walking and from JUMP too, and stops back at its start, on the lift and for a pinch; Swiping stops with the thumb",
+    stick.chosen && stick.back && stick.right.yaw < -0.2 && stick.right.mark && still(stick.centre) && stick.up.pitch < -0.03 && still(stick.lifted) && !stick.lifted.mark
+      && stick.walking.yaw > 0.2 && stick.walking.walk > 0.3 && stick.walking.live && stick.jump.yaw < -0.2 && still(stick.jumpLifted) && still(stick.pinch) && still(stick.swipe), JSON.stringify(stick));
   record("touch thumbs: separated thumbs arriving together in either order walk and turn without zoom",
     out.together.every(row => row.walk > 0.1 && Math.abs(row.yaw) > 0.1 && Math.abs(row.zoom) < 0.01 && row.live && row.mark), JSON.stringify(out.together));
   record("touch thumbs: the stick comes to a thumb beside it and goes home on the lift, the other thumb looks meanwhile and from JUMP and goes on turning the view at the screen's side until it slides back, two fingers together zoom and walk nowhere, and a tap beside the stick leaves it be",

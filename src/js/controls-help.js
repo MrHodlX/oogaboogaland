@@ -30,6 +30,7 @@
     const closeButton = document.getElementById("controls-help-close"), list = document.getElementById("controls-help-list");
     const context = document.getElementById("controls-help-context"), note = document.getElementById("controls-help-note");
     const modes = dialog.querySelector(".controls-modes"), settings = document.getElementById("pad-settings");
+    const look = document.getElementById("controls-look");
     let chosen = false;
     const coarse = window.matchMedia("(pointer: coarse)");
     let mode = coarse.matches ? "touch" : "keyboard", usedInput = false, owner = null, returnFocus = null;
@@ -87,6 +88,8 @@
     const render = () => {
       clear(); caps = []; list.replaceChildren();
       for (const b of modes.children) b.setAttribute("aria-pressed", String(b.dataset.input === mode));
+      look.hidden = mode !== "touch";
+      for (const b of look.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.look === "stick") === BL.controls.stickLook));
       if (mode === "controller") { renderPad((owner?.controlsHelp?.(false) || { title: owner?.id || "Island" }).title); return; }
       const touch = mode === "touch", help = owner?.controlsHelp?.(touch) || { title: owner?.id || "Island", rows: [] };
       context.textContent = help.title;
@@ -97,7 +100,7 @@
       const movement = [], actions = [];
       for (const r of sceneRows) {
         const moves = r.keys?.length && r.keys.every(k => moveKeys.includes(k) || reset.includes(k) || k === "shiftleft") ||
-          ["Left stick", "Left stick, past its ring", "Drag", "Pinch", "Drag / scroll"].includes(r.gesture);
+          ["Left stick", "Left stick, past its ring", "Drag", "Push and hold", "Pinch", "Drag / scroll"].includes(r.gesture);
         (moves ? movement : actions).push(r);
       }
       const rows = movement.concat(actions), general = rows.length;
@@ -232,6 +235,10 @@
       if (!e.target.dataset.input) return;
       chosen = true; setMode(e.target.dataset.input);
     };
+    const chooseLook = e => {
+      if (!e.target.dataset.look) return;
+      BL.controls.setStickLook(e.target.dataset.look === "stick"); render();
+    };
     const openPad = () => { clear(); BL.padSettings.open(); };
     const resume = () => {
       if (!dialog.open || settings.open) return;
@@ -247,7 +254,7 @@
     const onBlur = () => { clear(); down.clear(); BL.controls.resetAll(); };
     const onVisibility = () => { if (document.hidden) onBlur(); };
     const onMedia = () => { if (!usedInput) { mode = coarse.matches ? "touch" : "keyboard"; if (dialog.open) render(); } };
-    modes.addEventListener("click", choose); settings.addEventListener("close", resume);
+    modes.addEventListener("click", choose); look.addEventListener("click", chooseLook); settings.addEventListener("close", resume);
     button.addEventListener("click", open); closeButton.addEventListener("click", close); padButton.addEventListener("click", openPad);
     dialog.addEventListener("cancel", onCancel); dialog.addEventListener("close", onClose);
     window.addEventListener("keydown", onDown, true); window.addEventListener("keyup", onUp, true);
@@ -255,7 +262,7 @@
     document.addEventListener("visibilitychange", onVisibility); coarse.addEventListener("change", onMedia);
     return { close, get open() { return dialog.open; }, dispose() {
       close();
-      modes.removeEventListener("click", choose); settings.removeEventListener("close", resume);
+      modes.removeEventListener("click", choose); look.removeEventListener("click", chooseLook); settings.removeEventListener("close", resume);
       button.removeEventListener("click", open); closeButton.removeEventListener("click", close); padButton.removeEventListener("click", openPad); offPad();
       dialog.removeEventListener("cancel", onCancel); dialog.removeEventListener("close", onClose);
       window.removeEventListener("keydown", onDown, true); window.removeEventListener("keyup", onUp, true);

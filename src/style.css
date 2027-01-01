@@ -4292,6 +4292,9 @@ body[data-thumbs] #joy-move.live span { width: 54px; height: 54px; margin: -27px
   transition: opacity 0.12s ease;
 }
 .look-mark[data-on] { opacity: 1; }
+/* Looking like a stick, the ring stays where the thumb came down and its knob shows the push. */
+.look-mark span { display: none; }
+.look-mark[data-stick] span { display: block; position: absolute; inset: 12px; border-radius: 50%; background: rgba(111, 159, 202, 0.8); }
 
 #joy-look,
 #joy-look span {
@@ -10550,6 +10553,9 @@ body[data-entering] :is(#mode-hud, #view-hud, #pet-hud) { visibility: hidden; }
 }
 .controls-modes button:hover { background: var(--control-face); }
 .controls-modes button[aria-pressed="true"] { color: #20180a; background: var(--control-gold); }
+.controls-look { grid-template-columns: 1.3fr 1fr 1fr; align-items: center; font-size: 13px; }
+.controls-look[hidden] { display: none; }
+.controls-look span { padding-left: 8px; }
 .controls-help :focus-visible { outline: 2px solid var(--control-gold); outline-offset: 1px; }
 #controls-help-note { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .controls-list {

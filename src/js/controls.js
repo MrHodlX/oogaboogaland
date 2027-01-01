@@ -42,6 +42,11 @@
   // A looking thumb pushed on to this near the screen's side has no room left, so the view goes on turning that way, at
   // full speed `TURN_FULL` farther out.
   const TURN_PX = 44, TURN_FULL = 28;
+  // A visitor can have that thumb push like a stick instead (Controls, `setStickLook`): the view turns the way it is held
+  // from where it came down, at full speed `STICK_PX` out, or sooner where the screen ends, until it is back or lifts.
+  const STICK_PX = 56, STICK_KEY = "ooga-look-stick";
+  let stickLook = false;
+  try { stickLook = localStorage.getItem(STICK_KEY) === "1"; } catch {}
   const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend", "touchcancel"];
   const THUMB_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture"];
   // How long after a press's pointer lifts its own click may still arrive (a phone sends it a beat later).
@@ -221,25 +226,58 @@
     return s;
   };
   // The stick of the Ooga driven by touch, while there is one: interact.js offers it each finger that comes down on the
-  // view (`land`, `unland`), and shows where the other thumb is turning the view (`markLook`, away without a place).
+  // view (`land`, `unland`), and shows where the other thumb is turning the view (`markLook`, away without an event).
   let floating = null;
-  const lookThumb = { on: false, x: 0, y: 0, low: 0, high: 0, turn: 0 };
+  // `pushX` and `pushY` are the thumb's push as a stick, -1..1 from where it came down (`homeX`, `homeY`).
+  const lookThumb = { on: false, id: null, x: 0, y: 0, homeX: 0, homeY: 0, low: 0, high: 0, turn: 0, pushX: 0, pushY: 0 };
   const driving = () => !!floating;
   const land = (e, end = null) => !!floating && e.pointerType === "touch" && floating.land(e, end);
   const unland = (e) => floating && e.pointerType === "touch" ? floating.unland(e) : null;
-  const markLook = (x = null, y = 0) => {
+  // How far of a full push a thumb has gone along one axis, with `room` left that way where it came down.
+  const pushed = (d, room) => d / clamp(room - 4, 12, STICK_PX);
+  const placeAt = (el, x, y) => { el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+  // `dx` and `dy` are the thumb's travel since it was last heard, so a look's first ones tell where it came down.
+  const markLook = (e = null, dx = 0, dy = 0) => {
     const mark = document.getElementById("look-mark");
-    if (x !== null) {
-      mark.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    lookThumb.turn = lookThumb.pushX = lookThumb.pushY = 0;
+    if (e) {
+      const x = e.clientX, y = e.clientY;
+      if (!lookThumb.on) { lookThumb.homeX = x - dx; lookThumb.homeY = y - dy; }
+      lookThumb.id = e.pointerId;
       lookThumb.x = x; lookThumb.y = y;
       lookThumb.low = lookThumb.on ? Math.min(lookThumb.low, x) : x;
       lookThumb.high = lookThumb.on ? Math.max(lookThumb.high, x) : x;
-      // Only a thumb on its way there: one that came down by the side has to push on first.
-      lookThumb.turn = clamp((x - Math.max(window.innerWidth - TURN_PX, lookThumb.low + TAP_PX)) / TURN_FULL, 0, 1)
-        - clamp((Math.min(TURN_PX, lookThumb.high - TAP_PX) - x) / TURN_FULL, 0, 1);
-    } else lookThumb.turn = 0;
-    lookThumb.on = x !== null;
+      if (stickLook) {
+        const outX = x - lookThumb.homeX, outY = y - lookThumb.homeY;
+        const px = pushed(outX, outX > 0 ? window.innerWidth - lookThumb.homeX : lookThumb.homeX);
+        const py = pushed(outY, outY > 0 ? window.innerHeight - lookThumb.homeY : lookThumb.homeY);
+        const far = Math.hypot(px, py), held = Math.min(1, far);
+        const gain = held > REST ? ((held - REST) / (1 - REST)) ** EASE / far : 0;
+        lookThumb.pushX = px * gain; lookThumb.pushY = py * gain;
+        placeAt(mark, lookThumb.homeX, lookThumb.homeY);
+        placeAt(mark.firstElementChild, far ? px * held / far * KNOB : 0, far ? py * held / far * KNOB : 0);
+      } else {
+        placeAt(mark, x, y);
+        // Only a thumb on its way there: one that came down by the side has to push on first.
+        lookThumb.turn = clamp((x - Math.max(window.innerWidth - TURN_PX, lookThumb.low + TAP_PX)) / TURN_FULL, 0, 1)
+          - clamp((Math.min(TURN_PX, lookThumb.high - TAP_PX) - x) / TURN_FULL, 0, 1);
+      }
+    }
+    lookThumb.on = !!e;
     mark.toggleAttribute("data-on", lookThumb.on);
+    mark.toggleAttribute("data-stick", stickLook);
+  };
+  // Takes a drag for the stick when that is how this visitor looks: true where it did, and interact.js then turns the
+  // view by the push each frame. A second finger leaves the first one's push alone.
+  const pushLook = (e, dx, dy) => {
+    if (!stickLook || !floating || e.pointerType !== "touch") return false;
+    if (!lookThumb.on || lookThumb.id === e.pointerId) markLook(e, dx, dy);
+    return true;
+  };
+  const setStickLook = (on) => {
+    markLook();
+    stickLook = on;
+    try { localStorage.setItem(STICK_KEY, on ? "1" : "0"); } catch {}
   };
   // The look ends when no finger is left where its thumb was, since the lift itself may go unheard (`joystick`).
   const checkLook = (e) => {
@@ -471,7 +509,7 @@
     // A thumb that drags from one turns the view as well (`onDrag`), the button still held.
     const drag = { pointerId: null, button: null, x: 0, y: 0, on: false };
     const endDrag = () => {
-      if (drag.on) markLook();
+      if (drag.on && lookThumb.id === drag.pointerId) markLook();
       if (drag.button) {
         drag.button.removeAttribute("data-pressed");
         if (drag.button === boost && drag.pointerId === boostPointer) onBoostUp(drag);
@@ -617,5 +655,5 @@
   };
   // A prompt written for the keyboard, with "Space" named as the controller's button when the pad was last used.
   const words = (text) => usingPad() && text.includes("Space") ? text.replace(/\bSpace\b/g, label("act")) : text;
-  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, lostButtonTouch, markLook };
+  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, lostButtonTouch, markLook, pushLook, lookThumb, setStickLook, get stickLook() { return stickLook; } };
 })();

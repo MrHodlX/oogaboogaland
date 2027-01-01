@@ -1002,7 +1002,7 @@
       location.replace(`${location.pathname}?${params}${location.hash}`);
       return;
     }
-    active.input.update();
+    active.input.update(sceneDt);
     active.overlay(sceneDt);
     if (!transition && firstPlayable) BL.gameplayCapture.frame(active, sceneCanvas, drawn);
     if (!transition && firstPlayable) BL.arcadeLive.frame(active, game, drawn, now, openIntro());

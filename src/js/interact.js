@@ -10,6 +10,9 @@
   const WHEEL_GAP_MS = 220;
   // How much faster a slow and a quick thumb turn the view of an Ooga driven by touch.
   const LOOK_SLOW = 1.5, LOOK_FAST = 2.4;
+  // A thumb that looks by pushing like a stick (controls.js) turns the view as a steady swipe would: this many pixels a
+  // second at full push, and less of them up and down.
+  const PUSH_RATE = 500, PUSH_TILT = 0.65;
   const create = ({ canvas, renderer, camera, hooks = {}, preciseHover = false }) => {
     const targets = [];
     const weaponTargets = BL.weaponTargets.create(targets);
@@ -219,11 +222,12 @@
     // A drag that began on a button comes here too, from controls.js.
     let lookAt = 0;
     const orbitBy = (e, dx, dy) => {
+      if (BL.controls.pushLook(e, dx, dy)) return;
       if (e.pointerType === "touch" && BL.controls.driving()) {
         const speed = Math.hypot(dx, dy) / Math.max(4, e.timeStamp - lookAt);
         BL.interact.lookGain = LOOK_SLOW + (LOOK_FAST - LOOK_SLOW) * BL.math.clamp((speed - 0.25) / 1.25, 0, 1);
         lookAt = e.timeStamp;
-        BL.controls.markLook(e.clientX, e.clientY);
+        BL.controls.markLook(e, dx, dy);
       }
       call("onOrbit", dx, dy);
       BL.interact.lookGain = 1;
@@ -419,7 +423,9 @@
     canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", onContextMenu);
-    const update = () => {
+    const update = (dt = 0) => {
+      const { pushX, pushY } = BL.controls.lookThumb;
+      if (dt && (pushX || pushY)) call("onOrbit", pushX * PUSH_RATE * dt, pushY * PUSH_RATE * PUSH_TILT * dt);
       // A view change can hide our own name without any pointer movement.
       const ignored = call("hoverIgnore") || null;
       if (ignored !== hoverIgnored) { hoverIgnored = ignored; hoverDirty = true; }

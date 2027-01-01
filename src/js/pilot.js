@@ -1609,9 +1609,9 @@
         if (turns) {
           // A finger's own travel: a touch screen's browser may report none.
           const finger = e.pointerType !== "mouse";
-          turnPet(finger ? petDragX : e.movementX, finger ? petDragY : e.movementY);
+          if (!BL.controls.pushLook(e, petDragX, petDragY)) turnPet(finger ? petDragX : e.movementX, finger ? petDragY : e.movementY);
         }
-        if (e.pointerType === "touch" && BL.controls.driving()) BL.controls.markLook(turns ? e.clientX : null, e.clientY);
+        if (e.pointerType === "touch" && BL.controls.driving() && !(turns && BL.controls.stickLook)) BL.controls.markLook(turns ? e : null, petDragX, petDragY);
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
       if (!active || externalControl || e.pointerType !== "mouse") return;
@@ -4504,7 +4504,7 @@
       const add = (action, text, gesture) => rows.push(H.row(touch ? [] : BL.controls.shortcutKeys(action), text, touch ? gesture : ""));
       if (touch) {
         if (cave?.pet && petButton && !petButton.hidden) rows.push(H.row([], canRide() ? "Ride your pet, or get off" : "Drive your pet, or return", "Tap the paw"));
-        rows.push(H.row([], "Walk", "Left stick"), H.row([], "Look around", "Drag"), H.row([], "Change camera distance", "Pinch"));
+        rows.push(H.row([], "Walk", "Left stick"), H.row([], "Look around", BL.controls.stickLook ? "Push and hold" : "Drag"), H.row([], "Change camera distance", "Pinch"));
       } else {
         rows.push(H.movement("Walk"));
         rows.push(H.row(BL.controls.keysFor("yawLeft", "yawRight"), "Turn the view"));

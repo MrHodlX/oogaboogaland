@@ -170,7 +170,11 @@ other invitations in place. Select the host to see the title and **Not now**, or
   leave a press at the edge with the game. A ring (`#look-mark`) follows the thumb that
   turns the view, and a drag that starts on JUMP, Hit! or Shoot! turns it too, the button still held. Held at the screen's
   side, a looking thumb goes on turning the view that way, faster the nearer the side, until it slides back or lifts
-  (`TURN_PX`, `TURN_FULL` in controls.js). Separated thumbs can start walking and looking together. To pinch across
+  (`TURN_PX`, `TURN_FULL` in controls.js). **Look around by** in Controls keeps swiping as the default and the
+  choice in this browser (localStorage `ooga-look-stick`). With Joystick,
+  the thumb can come down anywhere it can swipe, buttons included. The ring stays there, its knob shows the push, and the
+  view turns that way until the thumb is back at the middle or lifts (`STICK_PX` in controls.js, `PUSH_RATE` and
+  `PUSH_TILT` in interact.js). Separated thumbs can start walking and looking together. To pinch across
   the move corner, start with two fingers close together. Away from that corner, start a pinch at any width.
   A lost button lift releases the drag and attack when the touch list shows that thumb has gone. If the lift went
   unheard entirely, the next press can take over. The other thumb can keep walking.
@@ -241,7 +245,7 @@ Use the live menus from the top-right menu button. They exercise the same markup
 | Open | Compare |
 | --- | --- |
 | Sound | Game sound switch, close button, labelled sliders, changing values and reset |
-| Controls | Selected mode, keyboard focus and touch targets |
+| Controls | Selected mode, the Touch tab's choice of Swiping or Joystick, keyboard focus and touch targets |
 | Map | Selected tools, long labels and the narrow layout |
 | HQ room card | Fold and reopen above a voice notice and without one. Switch doors and floors. Check personal screen volume as a guest and owner, and the owner's audience count and Stop sharing in both views. |
 
