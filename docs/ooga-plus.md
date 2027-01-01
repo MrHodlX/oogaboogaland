@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P11](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P12](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -339,6 +339,33 @@ repository and client clock cannot supply the date.
 
 Update [privacy](privacy.md) alongside the first change that handles each kind of data.
 No payment identifiers, Team roster, private activity or viewer history in public replies.
+
+## Creation inventory
+
+The [offline inventory](../worker/src/ooga-plus-inventory.js) reads one verified
+owner at a time. It never syncs a repository, repairs a fit or changes a selection.
+It has no HTTP route. Use only disposable fixtures until a separate measurement
+is approved. Keep names, identifiers and selections private and report totals only.
+
+- **Studio.** Follow the account's owned handles and visible publications, including
+  moderation decisions. A bundled or default body stays distinct from a repository
+  body. Inspect the verified bake for an embedded pet, even when put away. Shared
+  species and saved sizes do not add custom pets. A repository collection controls
+  the pet before the account choice. A missing bake or a bundled custom look
+  without a verified pet description leaves that fact unresolved.
+- **My Room.** Follow the permanent owner's library. Keep Home and the protected
+  original separate from both room files, preset alternatives and private copies.
+  A retained library can still display a protected original without a selected slot. Preserve
+  unavailable entries without exposing art or treating them as permission to use it.
+- **Outfits.** Keep the current equipment separate from every named preset.
+  Studio still lists saved outfits when moderation hides a published body.
+  Matching choices do not establish which preset the player intended.
+
+Keys are local to the numeric owner and source. They survive display renames and
+room moves. The existing formats lack permanent IDs for private copies and
+identical presets. Their order distinguishes them within a snapshot. Reconcile
+again after deletions or source changes before assigning durable library IDs.
+These totals describe existing sources. They cannot authorize a switch or downgrade.
 
 ## Transition and checks
 

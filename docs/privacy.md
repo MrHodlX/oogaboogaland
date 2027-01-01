@@ -32,6 +32,11 @@ Deleting the account removes the rows. Only the database sequence survives to pr
 No payment details or public profile fields are stored here. Live retention terms need approval
 before accepting real payments or gifts.
 
+The [creation inventory](ooga-plus.md#creation-inventory) runs only on offline
+fixtures. It compares one owner's visible designs, private layout choices and
+equipment in memory. It saves nothing and adds no public or owner endpoint.
+Any later measurement needs separate approval and reports aggregate counts only.
+
 The optional [My Ooga+ panel](ooga-plus.md#my-ooga) reads the current island
 account’s ID, check time, coverage status and dates in a private, uncached response.
 When enabled, the response includes the sharing preference and private hosting summary.
