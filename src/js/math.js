@@ -413,15 +413,14 @@
   };
   // Boxes (minimum then maximum corner, six numbers each) in float32, rounded outward: a search tree's box only has to
   // contain what is under it, so half the storage finds the same triangles.
+  const outward = (exact, low) => {
+    const v = Math.fround(exact);
+    return (low ? v > exact : v < exact) ? Math.fround(v + (low ? -1 : 1) * Math.max(Math.abs(v) * 1.2e-7, 1.5e-45)) : v;
+  };
   const outwardBoxes = (boxes) => {
     const out = new Float32Array(boxes.length);
-    for (let i = 0; i < out.length; i++) {
-      const exact = boxes[i], low = i % 6 < 3;
-      let v = Math.fround(exact);
-      if (low ? v > exact : v < exact) v = Math.fround(v + (low ? -1 : 1) * Math.max(Math.abs(v) * 1.2e-7, 1.5e-45));
-      out[i] = v;
-    }
+    for (let i = 0; i < out.length; i++) out[i] = outward(boxes[i], i % 6 < 3);
     return out;
   };
-  BL.math = { TransformVector, clamp, lerp, damp, angleDelta, ease, fnv1a, mulberry32, randomInt, hexToRgb, sortScratch, sortByKey, outwardBoxes, mat4, quat };
+  BL.math = { TransformVector, clamp, lerp, damp, angleDelta, ease, fnv1a, mulberry32, randomInt, hexToRgb, sortScratch, sortByKey, outward, outwardBoxes, mat4, quat };
 })();
