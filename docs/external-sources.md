@@ -45,7 +45,7 @@ an invited staging visitor who accepts the [pilot](breakwater-pilot.md) loads a 
 frame pass, with no referrer or island credentials. The island sends the [agreed public look](privacy.md#breakwater-staging)
 through a message port. Room traffic stays on the island socket dedicated to this visit.
 
-The production candidate specifies `breakwater-production.wickedsmartbitcoin.workers.dev` for the
+The [production owner visit](breakwater-pilot.md#one-production-visit) uses `breakwater-production.wickedsmartbitcoin.workers.dev` for the
 frame and one credential-free scenery download by the chamber. It requires separate approval before
 use. The normal production configuration enables neither request. Local rehearsals use loopback.
 

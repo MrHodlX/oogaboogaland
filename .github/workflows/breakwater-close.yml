@@ -1,0 +1,47 @@
+name: Close Breakwater production
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full approved rock SHA for closed installation or emergency stop of Breakwater alone
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Serialize with island deployments, including a visit already in progress.
+concurrency:
+  group: cloudflare-production
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  close:
+    if: github.repository == 'OogaBoogaX/oogaboogaland' && github.ref == 'refs/heads/rock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Prepare only the closed Worker
+        env:
+          CLOSE_REVISION: ${{ inputs.revision }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          node scripts/breakwater-production.mjs close
+          npm ci --prefix worker --include=dev
+          worker/node_modules/.bin/wrangler deploy --dry-run --config .breakwater-stop.json --outdir "$RUNNER_TEMP/check-stop"
+      - name: Install closed or stop existing visits
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1e5c1e8f7c343bf6cabced151b1ae2c6
+          WRANGLER_SEND_METRICS: 'false'
+        run: worker/node_modules/.bin/wrangler deploy --config .breakwater-stop.json

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hash, productionFrame, reviewedFrame } from "./breakwater-frame.mjs";
+import { closedService } from "./breakwater-production.mjs";
 import { partName, partSize, production, staging } from "../worker/src/land/release.js";
 
 const json = path => JSON.parse(readFileSync(path, "utf8"));
@@ -46,7 +47,9 @@ if (mode) {
   split(scenery, target.scenery, target.sceneryBytes);
 } else split(frame, release, target.bytes);
 
-const name = "breakwater-" + environment, class_name = "BreakwaterRoom";
+const closed = closedService(island, target);
+const { name } = closed;
+const { class_name } = closed.durable_objects.bindings[0];
 const invited = mode !== "--production-closed";
 const until = invited ? Math.floor(Date.now() / 1000) + 3600 : 0;
 if (invited) {
@@ -59,14 +62,10 @@ if (invited) {
 island.durable_objects.bindings.push({ name: "LAND_BREAKWATER_ROOM", class_name, script_name: name });
 write(".breakwater-island.json", island);
 const land = {
-  name, main: "worker/src/land/index.js", compatibility_date: island.compatibility_date,
-  account_id: island.account_id, workers_dev: true, preview_urls: false, observability: { enabled: false },
-  vars: { ENVIRONMENT: environment, OPEN: invited ? "1" : "0", RELEASE: release, UNTIL: String(until) },
+  ...closed,
+  vars: { ...closed.vars, OPEN: invited ? "1" : "0", UNTIL: String(until) },
   assets: { directory, binding: "PACKAGE", run_worker_first: true, html_handling: "none" },
-  services: [{ binding: "LAND_SESSIONS", service: island.name, entrypoint: "LandSessions" }],
-  // An occupied room must pick up a stop even if it never goes idle.
-  durable_objects: { bindings: [{ name: "ROOM", class_name }], code_update_strategy: { mode: "immediate" } },
-  migrations: [{ tag: "v1", new_sqlite_classes: [class_name] }]
+  services: [{ binding: "LAND_SESSIONS", service: island.name, entrypoint: "LandSessions" }]
 };
 write(".breakwater-land.json", land);
 // Reuse the exact assets, service and room namespace on emergency close.

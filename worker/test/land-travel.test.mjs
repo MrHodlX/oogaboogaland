@@ -152,6 +152,19 @@ async function visitLand(t, target) {
   const expired = await issue();
   DB.raw.exec("UPDATE land_travel_grants SET expires_at = unixepoch()");
   assert.equal((await visit(expired)).status, 403);
+  // Regression: an ordinary release removes the invitation and its limiter before daily cleanup.
+  const fresh = await post("request", { ...coast, challenge, revision: null }, other);
+  assert.equal(fresh.status, 200);
+  const grants = DB.raw.prepare("SELECT count(*) AS n FROM land_travel_grants");
+  assert.equal(grants.get().n, 2);
+  const pending = [];
+  // The daily jobs submit several D1 batches concurrently. SQLite has one transaction at a time.
+  let queue = Promise.resolve();
+  const daily = { ...DB, batch: statements => (queue = queue.then(() => DB.batch(statements))) };
+  await worker.scheduled({ cron: "0 4 * * *" }, { DB: daily }, { waitUntil: task => pending.push(task) });
+  await Promise.all(pending);
+  assert.equal(grants.get().n, 1);
+  assert.equal((await visit((await fresh.json()).code, other)).status, 200);
   // Contract: a fresh room grant is scoped to the approved release and login.
   const roomRequest = () => post("room-request", { ...coast, challenge, revision: null });
   const connect = (code, who = cookie, extra = "") => request("/api/land-travel/room/breakwater", { headers: {

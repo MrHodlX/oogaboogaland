@@ -2,8 +2,9 @@
 
 The optional [Breakwater staging Worker](breakwater-pilot.md) has separate static assets and a private room.
 Deploy ordinary staging first to register the island service it calls. The extra workflow input defaults to off.
-The [production candidate](breakwater-pilot.md#production-candidate) can be prepared offline.
-The production workflow and default production bindings remain unchanged.
+The [owner visit](breakwater-pilot.md#one-production-visit) needs an approved manual production
+release after **Close Breakwater production** installs the separate Worker closed.
+Leave `breakwater` blank on ordinary releases. The close workflow can also stop the land alone.
 
 The optional [closed native land check](native-land-rehearsal.md#check-a-closed-game-on-staging)
 adds a private staging Worker for Valhodl or DSB Land. Its connections and files stay private.

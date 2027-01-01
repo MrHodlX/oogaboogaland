@@ -95,9 +95,31 @@ Record the workflow URLs, revision, frame digest, checks and any gaps on the pil
 ## Production candidate
 
 The [hosting decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8243838264)
-covers preparing and reviewing this candidate. The production workflow does not publish or open
-this land. Keep the second seat closed outside local fixtures. Deployment, production admission
-and public directory placement require separate approval.
+covers preparing this candidate. The [production controls](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8284102893)
+keep admission off on ordinary releases. Deployment and invitation need specific approval.
+There is no second account or public directory listing.
+
+### One production visit
+
+1. Review the whole island release, staging results and current profile. Follow the
+   [manual release procedure](multiplayer-rollout.md#manual-production-dispatch) for the exact
+   approved revision and invitation. Confirm the existing island exports `LandSessions`.
+   Use fresh dispatches as `w-s-bitcoin` on official `rock`. Stop if the revision changes.
+2. Run **Close Breakwater production** with the full approved `revision`. It installs only the
+   closed Worker, with the same room identity and immediate code updates. It needs no game
+   download, database, island binding or multiplayer profile. Check the successful publish,
+   denial of a direct visit and refusal of entry through the island. Record the run ID.
+3. Run **Deploy OBL production** on the same revision. For `breakwater` enter the full SHA,
+   an `@` and that numeric run ID. Leave `profile_digest` empty and `from_roster` off.
+   The deploy job verifies the latest closed run and partitioned profile before migrations.
+   An intervening production dispatch invalidates the closed run. Close again before retrying.
+   It checks the pinned archive, prepares the paired files and dry-runs both configurations.
+   Only after the isolated publish succeeds can the island grant the initiating account access.
+   The hour starts at preparation. Record the UTC cutoff, release and both Worker versions.
+4. Check [the direct link](https://oogabooga.land/x/breakwater) signed out and as the owner.
+   Repeat the desktop and phone checks above, including re-entry and a return from a shared room.
+   Complete the normal island checks. Record gaps without publishing visit passes or account data.
+   An ordinary deployment with the option empty removes the invitation.
 
 Use a fresh build directory for each mode. Start with the normal multiplayer preparation for the
 reviewed revision and environment. Keep its existing island capacity, destinations and voice settings.
@@ -134,11 +156,13 @@ Two consecutive failed service checks also end a visit. A room disconnect uses f
 reconnect. A failed remote body download shows the fallback and retries with backoff. Departure or
 a changed revision cancels the pending download.
 
-After separate approval, install the closed service first. Verify rejection before opening one seat.
+If publishing the island fails after publishing the land, close the land and check the earlier
+island and private service versions before recovery. To stop early, run **Close Breakwater production**
+at the approved current revision. It shares the production queue and waits for any running deployment.
+It replaces only Breakwater, without game assets or session access. Expiry also ends admission.
 Watch the admission, transfer and session checks, Worker errors and room disconnects. Keep request URL
 logging disabled. The land and stop configurations request immediate updates for active room
-objects. Expect open sockets to disconnect on update. The stop configuration closes only
-the land, using the same room namespace. A solo visitor returns after the failed service checks.
+objects. Expect open sockets to disconnect on update. A solo visitor returns after the failed service checks.
 Verify failed admission and return to the chamber, then remove the island invitation. Keep the
 reviewed pair of Worker versions and asset digests. For recovery, restore a known matching pair
 closed, verify both payloads, then prepare a fresh window. A changed release pin requires a matching
