@@ -25,6 +25,8 @@
     const dx = (bounds.max[0] - minX) / SIZE, dy = (bounds.max[1] - minY) / SIZE, diagonal = Math.hypot(dx, dy);
     const lastUnion = new Uint8Array(count);
     const actors = [], records = new WeakMap(), faceCursors = new WeakMap();
+    // Where the parts of the body being sampled stand. Only one that has come near keeps its last ones, for a crossing.
+    const standing = [];
     let alive = true, paused = false;
     // Registration follows the scene's bounded actor and object pools. Only
     // model changes walk a subtree or resize scratch; sampling never scans the scene.
@@ -40,7 +42,7 @@
       };
       visit(body);
       actor.parts = parts;
-      actor.previous = parts.map(() => mat4.create()); actor.current = parts.map(() => mat4.create());
+      actor.previous = null;
       actor.sampled = false;
       if (vertices.length < maximum) vertices = new Float64Array(maximum);
       return true;
@@ -50,7 +52,7 @@
       let actor = records.get(body);
       if (actor?.active) return false;
       if (!actor) {
-        actor = { body, radius, vertexCapacity, parts: null, previous: null, current: null,
+        actor = { body, radius, vertexCapacity, parts: null, previous: null,
           lastMask: null, touching: false, sampled: false, active: false };
         records.set(body, actor); refresh(body);
       } else {
@@ -162,7 +164,7 @@
     function bodyMask(actor, blend = 1) {
       mask.fill(0);
       for (let p = 0; p < actor.parts.length; p++) {
-        const current = actor.current[p];
+        const current = standing[p];
         if (blend === 1) partMask(actor.parts[p], current);
         else {
           const previous = actor.previous[p];
@@ -179,7 +181,7 @@
       for (let p = 0; p < actor.parts.length; p++) {
         const part = actor.parts[p];
         if (!visible(part)) continue;
-        const box = BL.scene.boundsOf(part.geometry), previous = actor.previous[p], current = actor.current[p];
+        const box = BL.scene.boundsOf(part.geometry), previous = actor.previous[p], current = standing[p];
         const x = (box.min[0] + box.max[0]) * 0.5, y = (box.min[1] + box.max[1]) * 0.5, z = (box.min[2] + box.max[2]) * 0.5;
         mat4.transformPoint(point, previous, x, y, z);
         const px = point[0], py = point[1], pz = point[2] - plane;
@@ -258,7 +260,9 @@
         let touching = false;
         if (nearby) {
           BL.scene.updateWorld(body, body.parent?.world);
-          for (let p = 0; p < actor.parts.length; p++) mat4.multiply(actor.current[p], inverse, actor.parts[p].world);
+          while (standing.length < actor.parts.length) standing.push(mat4.create());
+          actor.previous ||= actor.parts.map(() => mat4.create());
+          for (let p = 0; p < actor.parts.length; p++) mat4.multiply(standing[p], inverse, actor.parts[p].world);
           touching = bodyMask(actor);
           if (touching) {
             contacts++;
@@ -266,7 +270,7 @@
             (actor.lastMask ||= new Uint8Array(count)).set(mask);
             for (let i = 0; i < count; i++) union[i] |= mask[i];
           } else if (!actor.touching && actor.sampled) crossing(actor, elapsed);
-          for (let p = 0; p < actor.parts.length; p++) actor.previous[p].set(actor.current[p]);
+          for (let p = 0; p < actor.parts.length; p++) actor.previous[p].set(standing[p]);
         }
         if (!touching && actor.touching && shown) emit(actor.lastMask);
         actor.touching = touching; actor.sampled = nearby;
