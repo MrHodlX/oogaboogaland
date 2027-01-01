@@ -5,6 +5,10 @@ Deploy ordinary staging first to register the island service it calls. The extra
 The [production candidate](breakwater-pilot.md#production-candidate) can be prepared offline.
 The production workflow and default production bindings remain unchanged.
 
+The optional [closed native land check](native-land-rehearsal.md#check-a-closed-game-on-staging)
+adds a private staging Worker for Valhodl or DSB Land. Its connections and files stay private.
+Leave `native_land` empty for ordinary staging, including rollback. Never combine it with a pilot or preview.
+
 The island runs as two Cloudflare Workers in the account `1e5c1e8f7c343bf6cabced151b1ae2c6`. Each serves the staged site (`npm run build:site` → `_site/`) from static assets plus GitHub sign-in on D1, the island room and voice (see `docs/auth-and-presence.md`):
 
 | Worker | Address | Config | Deploys |

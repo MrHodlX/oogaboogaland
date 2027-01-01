@@ -109,6 +109,9 @@ Manual selection checks the reviewed OBL commit and retains it for Worker plans 
 same reviewed commit. It uses the site's module formatting and loading guard in
 `scripts/distribution-scene.mjs`. It verifies both bundles and the Core configuration before reuse or rollback.
 Its `settings` command returns the same private binding, Worker pin and page setting as the browser rehearsal.
+`scripts/stage-native-land.mjs` prepares a closed game for the optional staging check. Only that
+configuration uses `worker/src/native/staging.js`. It checks the private Worker and scene on the
+island's existing schedule, leaving the active game and account cleanup in Core.
 `scripts/native-land-preview.mjs` serves the normal Worker page build on loopback with verified script and style
 paths and a public game version pinned in each page's main script. Only the terminal can switch the preview.
 `game-net.js` keeps that version across retries. Core checks it in `worker/src/native/page.js`

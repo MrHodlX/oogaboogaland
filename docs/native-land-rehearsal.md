@@ -369,6 +369,50 @@ Check the other land with its own plan ID. Follow the stop and restart procedure
 simulation. The plan commands leave saves, routes and admission alone. They require no Cloudflare
 credentials and cannot provision a live service.
 
+## Check a closed game on staging
+
+The optional `native_land` input to **Deploy OBL staging** checks one game without moving players.
+It only accepts the land as committed to the selected OBL `rock` revision. Owner releases,
+private review directories and local builds are never deployment inputs. Core still serves the
+normal site, authenticates players, owns both games and handles DSB account deletion.
+The staging check never opens a seat, switches a save store or changes voice or player URLs.
+
+For the offline check, start from a clean committed checkout with the locked Worker development
+dependencies and run `npm run build:worker-data`, then
+`node --test worker/test/native-land-staging.local.mjs`. The test uses disposable directories,
+Wrangler dry runs and local Workers. The separate [browser rehearsal](#rehearse-browser-connections)
+exercises playable versions locally. It does not connect to this closed Worker.
+
+**A live staging run needs separate permission.** Coordinate use of the shared site as in
+[After the merge](pull-requests.md#after-the-merge). Review the whole staging deployment,
+including pending migrations, equipment retention and the current multiplayer profile.
+
+1. Agree on a land and the full current `rock` SHA. Start from ordinary staging with any other
+   pilot closed. Confirm that the saved staging multiplayer profile is present and still applies.
+2. As `w-s-bitcoin`, dispatch **Deploy OBL staging** on official `rock` with `native_land` set to
+   `valhodl@<full SHA>` or `dsb@<full SHA>`. Leave Breakwater off and the multiplayer tree blank.
+   Use a fresh dispatch. A different revision or a rerun is refused before migrations.
+3. Verify the chosen land, revision, public page version and expiry in the preparation step.
+   The runner compares the source to the checked-out commit, builds a fresh paired plan and
+   dry-runs both configs. It publishes the private game first. Its only store belongs to the
+   check Worker, with no public route, Core callback or shared database. Its two scene files
+   are accessible to the game through its own asset binding. Even a start command is refused.
+4. Confirm the island deploy succeeded. Only the staging entry has the private `NATIVE_CHECK`
+   binding. It uses the existing ten-minute maintenance tick for one hour from preparation.
+   Look for scheduled invocations on the island and corresponding calls to
+   `obl-valhodl-check-staging` or `obl-dsb-check-staging` in Worker metrics. Require a completed
+   tick without exceptions. Wrong releases, missing or changed files, a different page version
+   or an open game fail the check. A green deploy alone cannot prove the private binding works.
+   Record the revision, workflow run, version, observed checks and any gaps.
+
+**Stop and recovery.** If the private publish fails, the island step must not run. If the island
+publish fails, a closed candidate may remain. An older check of the same land may now report
+a mismatch. Leave it closed. After confirming the approved revision and staging profile again,
+deploy ordinary staging with the optional inputs empty. Confirm that Core uses its normal entry
+and no longer checks the candidate. This removes the binding, leaving the private Worker dormant.
+It neither deletes storage nor reverses any ordinary staging migrations. Expiry stops the checks
+only. Replacing a candidate, giving it players or transferring saves requires a separate decision.
+
 ## Preview the browser files
 
 Use the [local preview](https://github.com/OogaBoogaX/oogaboogaland/issues/2211#issuecomment-8269105212) on a private machine.
