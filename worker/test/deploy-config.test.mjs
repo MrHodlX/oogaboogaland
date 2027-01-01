@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { readJsonc } from "./cloudflare-host.mjs";
 import { takeInputs } from "../../scripts/deploy-inputs.mjs";
 import { releaseConfigs } from "../../scripts/multiplayer-release.mjs";
+import { stagingRequest } from "../../scripts/stage-native-land.mjs";
 import { stageHuntTrack } from "../../scripts/distribution-audio.mjs";
 
 test("staging and production move every Durable Object onto new code the moment a deploy lands", () => {
@@ -86,13 +87,18 @@ test("rule: island deployments serialize equipment retention, migrations and the
     assert.match(deploy, /needs: \[build, check\]/);
     const config = `--config wrangler.${env}.jsonc`;
     const staging = env === "staging";
-    if (staging) assert.match(prepare, /breakwater:[\s\S]*?type: boolean\s+default: false/);
-    else assert.doesNotMatch(workflow, /breakwater/i);
-    const pilot = staging ? "steps.breakwater.outputs.config || " : "";
+    if (staging) {
+      assert.match(prepare, /breakwater:[\s\S]*?type: boolean\s+default: false/);
+      assert.match(prepare, /native_land:[^\n]*\n[^\n]*\n +type: string\s+required: false/);
+    } else assert.doesNotMatch(workflow, /breakwater|native_land|native-land|\.native-|NATIVE_STAGE/i);
+    const pilot = staging ? "steps.native.outputs.config || steps.breakwater.outputs.config || " : "";
     let index = -1;
     for (const step of [`equipment-retention.mjs preflight ${env} .`, "id: multiplayer",
       `if: vars.MULTIPLAYER_${env.toUpperCase()}_PROFILE != ''`, 'node scripts/multiplayer-release.mjs "$TARGET" prepare',
-      ...(staging ? ["if: inputs.breakwater\n        id: breakwater", 'test "$GITHUB_REF" = refs/heads/rock',
+      ...(staging ? ["if: inputs.native_land != ''\n        id: native", "NATIVE_LAND: ${{ inputs.native_land }}",
+        "OTHER_PILOT: ${{ inputs.breakwater || inputs.multiplayer_tree != '' }}", "node scripts/stage-native-land.mjs",
+        'deploy --dry-run --config ".native-$role.json"', "config=.native-island.json",
+        "if: inputs.breakwater\n        id: breakwater", 'test "$GITHUB_REF" = refs/heads/rock',
         'test "$GITHUB_ACTOR" = w-s-bitcoin', 'test "$TRIGGER" = "$GITHUB_ACTOR"',
         'test "$BASE_CONFIG" = .multiplayer-island.json', 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
         'node scripts/stage-breakwater.mjs', 'deploy --dry-run --config ".breakwater-$role.json"',
@@ -102,11 +108,26 @@ test("rule: island deployments serialize equipment retention, migrations and the
       `equipment-retention.mjs saved ${env} .`, "EQUIPMENT_RETENTION_RESULT: ${{ steps.equipment_versions.outputs.command-output }}",
       "deploy --config .multiplayer-movement.json", "deploy --config .multiplayer-motion.json",
       ...(staging ? ["if: inputs.breakwater && steps.breakwater.outcome == 'success'", "deploy --config .breakwater-land.json"] : []),
+      ...(staging ? ["if: inputs.native_land != '' && steps.native.outcome == 'success'", "deploy --config .native-land.json"] : []),
       "command: deploy --config ${{ " + pilot + "steps.multiplayer.outputs.config || 'wrangler." + env + ".jsonc' }}"]) {
       index = deploy.indexOf(step, index + 1);
       assert.ok(index >= 0, `${env} missing or out of order: ${step}`);
     }
   }
+});
+
+test("rule: a closed native check requires one freshly dispatched staging revision", () => {
+  const head = "a".repeat(40);
+  const env = { GITHUB_SHA: head, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/rock",
+    GITHUB_REPOSITORY: "OogaBoogaX/oogaboogaland", GITHUB_ACTOR: "w-s-bitcoin", GITHUB_TRIGGERING_ACTOR: "w-s-bitcoin",
+    GITHUB_RUN_ATTEMPT: "1", BASE_CONFIG: ".multiplayer-island.json", OTHER_PILOT: "false", NATIVE_LAND: "dsb@" + head };
+  for (const land of ["dsb", "valhodl"])
+    assert.equal(stagingRequest({ ...env, NATIVE_LAND: land + "@" + head }, head), land);
+  for (const key of Object.keys(env))
+    assert.throws(() => stagingRequest({ ...env, [key]: "other" }, head), /Dispatch one closed land/);
+  for (const input of ["", "dsb@" + "b".repeat(40), "dsb,valhodl@" + head, "other@" + head])
+    assert.throws(() => stagingRequest({ ...env, NATIVE_LAND: input }, head), /Dispatch one closed land/);
+  assert.throws(() => stagingRequest(env, "b".repeat(40)), /Dispatch one closed land/);
 });
 
 test("a deploy takes the built files and data, and no code", () => {

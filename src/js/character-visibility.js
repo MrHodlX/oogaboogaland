@@ -1,7 +1,7 @@
 // Character-attached UI shares one geometric visibility result per frame, held briefly between exact checks.
 (() => {
   "use strict";
-  const BL = window.BL = window.BL || {}, { mat4, outwardBoxes } = BL.math, { boundsOf } = BL.scene;
+  const BL = window.BL = window.BL || {}, { mat4, outward, outwardBoxes } = BL.math, { boundsOf } = BL.scene;
   const UP = { x: 0, y: 1, z: 0 }, VERTICES = 64, FRAGMENTS = 1024, EPS = 1e-10;
   // Whether scenery hides a character holds for HOLD seconds while its head keeps placing the anchor every frame.
   // The answers past half of that are renewed with the first one due, sharing its pass over the scene's blockers. A view
@@ -154,7 +154,7 @@
   };
   // Keep the long loops in ordinary functions. Only the outer traversal needs
   // to suspend when an idle callback runs out of time.
-  const fillTriangles = (geometry, from, to, n, indices, fans, shift, boxes, order, keys) => {
+  const fillTriangles = (geometry, from, to, n, indices, fans, shift, boxes, order) => {
     const vertices = geometry.verts, data = BL.compactGeometry?.storageOf(geometry);
     for (let index = from; index < to; index++) {
       const face = data ? null : geometry.faces[index];
@@ -168,22 +168,22 @@
         order[n] = n;
         for (let axis = 0; axis < 3; axis++) {
           const va = vertices[a + axis], vb = vertices[b + axis], vc = vertices[c + axis];
-          const low = Math.min(va, vb, vc), high = Math.max(va, vb, vc);
-          boxes[n * 6 + axis] = low; boxes[n * 6 + axis + 3] = high;
-          keys[n * 3 + axis] = low + high;
+          boxes[n * 6 + axis] = outward(Math.min(va, vb, vc), true); boxes[n * 6 + axis + 3] = outward(Math.max(va, vb, vc), false);
         }
         n++;
       }
     }
     return n;
   };
-  const partition = (order, keys, axis, pivot, split, slice) => {
+  // Triangles are split by the middle of their boxes, twice over.
+  const middleOf = (boxes, id, axis) => boxes[id * 6 + axis] + boxes[id * 6 + axis + 3];
+  const partition = (order, boxes, axis, pivot, split, slice) => {
     let { left, right } = split;
     // Check only after making progress. A resumed scan may already be out of idle time.
     let nextCheck = right - left - 512;
     while (left <= right) {
-      while (keys[order[left] * 3 + axis] < pivot) left++;
-      while (keys[order[right] * 3 + axis] > pivot) right--;
+      while (middleOf(boxes, order[left], axis) < pivot) left++;
+      while (middleOf(boxes, order[right], axis) > pivot) right--;
       if (left <= right) { const id = order[left]; order[left++] = order[right]; order[right--] = id; }
       if (slice.until !== Infinity && right - left <= nextCheck) {
         if (performance.now() >= slice.until) break;
@@ -207,6 +207,12 @@
   const offsetsFor = length => length <= 65536 ? Uint16Array : Uint32Array;
   const rangesFor = count => count <= 65535 ? Uint16Array : Uint32Array;
   const childrenFor = size => size <= 32768 ? Int16Array : Int32Array;
+  // How many nodes halving a range down to leaves of twelve makes. A level's ranges are of two sizes at most.
+  const nodesFor = (count, known = new Map()) => {
+    if (count <= 12) return count ? 1 : 0;
+    if (!known.has(count)) known.set(count, 1 + nodesFor(count >>> 1, known) + nodesFor(count - (count >>> 1), known));
+    return known.get(count);
+  };
   // The gallery walls already run in spatial order. Keep neighbouring
   // triangles together and union their bounds bottom up. A first speech
   // bubble then needs neither a median sort nor per-triangle scratch.
@@ -270,7 +276,7 @@
   const buildMesh = function* (geometry, slice) {
     const orderedData = geometry.visibilityOrdered && BL.compactGeometry?.storageOf(geometry);
     if (orderedData) return yield* orderedMesh(geometry.verts, orderedData, slice);
-    const vertices = geometry.verts, nodes = [];
+    const vertices = geometry.verts;
     // An immediate query drains the range. Idle work stops at 512-item boundaries.
     const chunkEnd = (i, end) => slice.until === Infinity ? end : Math.min(end, i + 512 - i % 512);
     const data = BL.compactGeometry?.storageOf(geometry), faceCount = geometry.faces.length;
@@ -282,37 +288,41 @@
     }
     const Offset = offsetsFor(vertices.length), Range = rangesFor(count);
     const fanned = data && !geometry.refilled, shift = fanned ? 32 - Math.clz32(Math.max(0, data.maxCorners - 3)) : 0, Fan = fanned && data.indices.length << shift <= 65536 ? Uint16Array : Uint32Array;
-    const fans = fanned ? new Fan(count) : null, indices = fanned ? null : new Offset(count * 3), boxes = new Float64Array(count * 6), order = new Range(count);
-    const keys = new Float64Array(count * 3), split = { left: 0, right: 0 };
+    const fans = fanned ? new Fan(count) : null, indices = fanned ? null : new Offset(count * 3), order = new Range(count);
+    // The boxes are rounded outward as the tree's own are, one of half a million triangles being 12 MB even so.
+    const boxes = new Float32Array(count * 6), split = { left: 0, right: 0 };
     let n = 0;
     for (let i = 0; i < faceCount;) {
       if (slice.until !== Infinity && performance.now() >= slice.until) yield;
       const end = chunkEnd(i, faceCount);
-      n = fillTriangles(geometry, i, end, n, indices, fans, shift, boxes, order, keys);
+      n = fillTriangles(geometry, i, end, n, indices, fans, shift, boxes, order);
       i = end;
     }
-    const ordered = !keys.includes(NaN);
-    let scratch = null;
+    const ordered = !boxes.includes(NaN);
+    let scratch = null, keys = null;
+    // Kept for both character visibility and object outlines.
+    const size = nodesFor(count), bounds = new Float32Array(size * 6);
+    const Child = childrenFor(size), left = new Child(size).fill(-1), right = new Child(size).fill(-1), starts = new Range(size), counts = new Range(size);
     // A single resumable traversal. Save the right half while visiting the left,
     // keeping the original node order without a generator per branch.
     const pending = [];
-    let from = 0, to = count;
+    let from = 0, to = count, made = 0;
     while (from < to) {
-      const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      const node = made++, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let i = from; i < to;) {
         if (!(i & 511) && slice.until !== Infinity && performance.now() >= slice.until) yield;
         const end = chunkEnd(i, to);
         growBox(boxes, order, i, end, box);
         i = end;
       }
-      const node = { box, from, to, left: -1, right: -1 };
-      nodes.push(node);
+      bounds.set(box, node * 6);
+      starts[node] = from; counts[node] = to - from;
       if (to - from <= 12) {
         if (!pending.length) break;
         const parent = pending.pop();
-        parent.right = nodes.length;
-        from = (parent.from + parent.to) >>> 1;
-        to = parent.to;
+        right[parent] = made;
+        to = starts[parent] + counts[parent];
+        from = (starts[parent] + to) >>> 1;
         continue;
       }
       let axis = 0;
@@ -324,38 +334,31 @@
       while (lo < hi) {
         if (slice.until !== Infinity && performance.now() >= slice.until) yield;
         if (!ordered || --budget < 0) {
-          if (!scratch) scratch = BL.math.sortScratch(count);
+          if (!scratch) {
+            scratch = BL.math.sortScratch(count); keys = new Float64Array(count * 3);
+            for (let i = 0; i < keys.length; i++) keys[i] = middleOf(boxes, Math.floor(i / 3), i % 3);
+          }
           BL.math.sortByKey(order, lo, hi + 1, keys, 3, axis, scratch);
           break;
         }
-        const a = keys[order[lo] * 3 + axis], b = keys[order[(lo + hi) >>> 1] * 3 + axis], c = keys[order[hi] * 3 + axis];
+        const a = middleOf(boxes, order[lo], axis), b = middleOf(boxes, order[(lo + hi) >>> 1], axis), c = middleOf(boxes, order[hi], axis);
         const pivot = a < b ? b < c ? b : Math.max(a, c) : a < c ? a : Math.max(b, c);
         split.left = lo; split.right = hi;
-        while (!partition(order, keys, axis, pivot, split, slice)) yield;
+        while (!partition(order, boxes, axis, pivot, split, slice)) yield;
         if (middle <= split.right) hi = split.right;
         else if (middle >= split.left) lo = split.left;
         else break;
       }
       pending.push(node);
-      node.left = nodes.length;
+      left[node] = made;
       to = middle;
-    }
-    // Keep one tree for both character visibility and object outlines. Only the builder needs node objects.
-    const size = nodes.length, bounds = new Float64Array(size * 6);
-    const Child = childrenFor(size), left = new Child(size), right = new Child(size), starts = new Range(size), counts = new Range(size);
-    for (let i = 0; i < size; i++) {
-      if (!(i & 511) && slice.until !== Infinity && performance.now() >= slice.until) yield;
-      const node = nodes[i];
-      bounds.set(node.box, i * 6);
-      left[i] = node.left; right[i] = node.right;
-      starts[i] = node.from; counts[i] = node.to - node.from;
     }
     const leaves = fanned ? new Fan(count) : null;
     if (leaves) for (let i = 0; i < count; i++) {
       if (!(i & 511) && slice.until !== Infinity && performance.now() >= slice.until) yield;
       leaves[i] = fans[order[i]];
     }
-    return { vertices, indices, order: leaves ? null : order, fans: leaves, data, shift, bounds: outwardBoxes(bounds), left, right, starts, counts };
+    return { vertices, indices, order: leaves ? null : order, fans: leaves, data, shift, bounds, left, right, starts, counts };
   };
   const create = ({ root, renderer, camera, occluded = null, renderOpts = null }) => {
     let records = new WeakMap(), memo = new WeakMap();

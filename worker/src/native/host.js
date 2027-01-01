@@ -2,6 +2,15 @@
 // with just this game's registry. Only Core holds the cross-script binding.
 import { lands } from "./gateway.js";
 
+// Check exactly the files attached to the closed Worker. Its fetch handler
+// always returns 404, and no browser or request supplies either path.
+async function fileHash(files, path) {
+  const response = await files.fetch("https://game.internal/" + path);
+  if (response.status !== 200) throw Error("Missing staged game file");
+  const hash = await crypto.subtle.digest("SHA-256", await response.arrayBuffer());
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function privateKind(land, game, seats) {
   const { name } = lands[land];
   if (game.venues.length !== 1 || game.id + ":" + game.venues[0] + ":v" + game.version !== name)
@@ -18,6 +27,7 @@ export const privateHost = (Host, land) => class extends Host {
     if (ctx.id.name !== lands[land].name || !/^[a-f0-9]{64}$/.test(env.NATIVE_RELEASE))
       throw Error("Incorrect native game");
     this.release = env.NATIVE_RELEASE;
+    this.staged = env.STAGE_PAGE !== undefined || env.STAGE_FILES !== undefined;
     ctx.blockConcurrencyWhile(async () => {
       this.gate = await ctx.storage.get("admission") || { revision: 0, active: null };
       if (this.gate.active && !this.open()) await this.#switchAdmission(false);
@@ -25,7 +35,7 @@ export const privateHost = (Host, land) => class extends Host {
     });
   }
 
-  open() { return this.gate?.active === this.release && !!this.release; }
+  open() { return !this.staged && this.gate?.active === this.release && !!this.release; }
   schedule() { if (this.open()) super.schedule(); }
 
   fetch(request) {
@@ -64,6 +74,11 @@ export const privateHost = (Host, land) => class extends Host {
   // authorize a new build. The revision survives rollback in the same store.
   async operate(input) {
     if (input?.land !== land || input.release !== this.release) throw Error("Wrong game release");
+    if (this.staged) {
+      if (input.action !== "status" || this.gate.active || this.sockets.size) throw Error("Expected closed staging game");
+      return { land, release: this.release, open: false, players: 0, version: this.env.STAGE_PAGE,
+        script: await fileHash(this.env.STAGE_FILES, "scene.js"), style: await fileHash(this.env.STAGE_FILES, "scene.css") };
+    }
     if (input.action !== "status") {
       if (!["start", "stop"].includes(input.action) || input.revision !== this.gate.revision)
         throw Error("Invalid or stale command");
