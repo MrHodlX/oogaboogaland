@@ -217,14 +217,27 @@
       const a = floorCorner(grid, context, gx, gz), b = floorCorner(grid, context, gx, gz + 1), c = floorCorner(grid, context, gx + 1, gz + 1), d = floorCorner(grid, context, gx + 1, gz);
       return tz >= tx ? a * (1 - tz) + b * (tz - tx) + c * tx : a * (1 - tx) + c * tz + d * (tx - tz);
     };
+    // A polygon the plane does not touch comes back as it is, so nobody writes into a list this returns: most of the
+    // build's 800,000 clips cut nothing, and the lists they made were megabytes for the collector.
     const clipFace = (points, axis, value, direction) => {
+      let inside = 0;
+      for (const p of points) if ((p[axis] - value) * direction >= 0) inside++;
+      if (inside === points.length) return points;
       const output = [];
+      if (!inside) return output;
       for (let n = 0; n < points.length; n++) {
         const a = points[n], b = points[(n + 1) % points.length], da = (a[axis] - value) * direction, db = (b[axis] - value) * direction;
         if (da >= 0) output.push(a);
         if ((da < 0) !== (db < 0)) { const t = da / (da - db); output.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
       }
       return output;
+    };
+    // A face's corners as points, in one list for each size that the next face writes over: none outlives its face.
+    const cornerLists = [];
+    const cornersOf = (face) => {
+      const ids = face.i, points = cornerLists[ids.length] ||= ids.map(() => [0, 0, 0]);
+      for (let n = 0; n < ids.length; n++) { const at = ids[n] * 3, p = points[n]; p[0] = v[at]; p[1] = v[at + 1]; p[2] = v[at + 2]; }
+      return points;
     };
     const triangleHasArea = (a, b, c) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -370,7 +383,7 @@
       for (const p of points) { min = Math.min(min, p[axis]); max = Math.max(max, p[axis]); bottom = Math.min(bottom, p[1]); }
       const faces = [];
       for (let cell = Math.floor((min - origin) / unit); cell < Math.ceil((max - origin) / unit); cell++) {
-        const part = clipFace(clipFace(points, axis, origin + cell * unit, 1), axis, origin + (cell + 1) * unit, -1), output = [];
+        const part = clipFace(clipFace(points, axis, origin + cell * unit, 1), axis, origin + (cell + 1) * unit, -1).slice(), output = [];
         // A cut voxel can start just above the slope: snap that last fraction of a cell to the floor or a notch is left.
         for (let n = 0; n < part.length; n++) {
           const p = part[n], floor = floorAt(context, p[0], p[2]);
@@ -585,11 +598,12 @@
         // A split keeps the face normal. Reject ceilings and non-wall ramp
         // faces before subdividing them and looking up the floor at every corner.
         if (windowCap || face.headquartersRamp || face.headquartersBasementRamp || ny < -0.5 || (context.kind === "ramp" && Math.abs(ny) > 0.2)) continue;
-        const points = face.i.map((i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]);
+        const points = cornersOf(face);
         const polygons = context.kind === "ramp" ? rampWallFaces(context, points, nx, ny, nz) : [points];
         if (!polygons.length) continue;
         for (const polygon of polygons) {
           if (context.kind === "ramp") splitFace(polygon, island.unit, (part) => {
+            part = part.slice();
             for (let n = 0; n < part.length; n++) {
               const p = part[n], floor = floorAt(context, p[0], p[2]), gap = p[1] - floor;
               if (gap >= -EPS && gap < island.unit * 0.2) part[n] = [p[0], floor, p[2]];
@@ -657,7 +671,7 @@
       // Outdoor panels use the vertex test alone, without the interior centre sample.
       const cell = candidatesFor(minX, minY, minZ, maxX, maxY, maxZ);
       if (isReveal(face, cell, minX, minY, minZ, maxX, maxY, maxZ)) continue;
-      const points = face.i.map((i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]);
+      const points = cornersOf(face);
       appendOutdoorFace(points, front ? nx : -nx, outwardY, front ? nz : -nz);
     }
     cells.clear();
