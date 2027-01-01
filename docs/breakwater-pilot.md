@@ -107,12 +107,15 @@ keep admission off by default. Deployment and authorization for each audience ar
 Public access means any signed-in player with an eligible Ooga can use `/x/breakwater`.
 The chamber offers solo play and asks separately about multiplayer. Each group has eight
 seats. A new group opens as the last fills, up to sixteen groups. Rejoining replaces
-the previous connection in the same group. These bounds limit fan-out. Measure
+an existing connection. After a disconnect the room briefly remembers the group
+and prefers it if space remains. These bounds limit fan-out. Measure
 capacity with synthetic players locally before offering a wider release.
 
 The chamber offers **Join voice** only after a shared connection. Listening does
 not start the microphone. **Turn mic on** requests permission. **Mute mic** stops
-capture. **Voice controls** lets a visitor mute an individual or leave voice.
+capture. **Voice controls** lets a visitor mute an individual in both directions or leave voice.
+Movement, interaction and local speech count as activity. The island's idle pause ends
+the shared visit, releases the seat and stops capture. Returning requires fresh consent.
 The land frame never gets microphone permission. The room relays live audio only
 between participants within 12 metres using current reported positions and both
 participants' choices. A shorter hearing preference applies. Walls do not block

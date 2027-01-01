@@ -37,6 +37,7 @@
   padding:10px; border-radius:14px; font:14px/1.45 var(--ui-font); overflow-wrap:anywhere; }
 #land-audio { position:absolute; right:0; top:calc(100% + 6px); min-width:190px; max-height:calc(100dvh - 162px); overflow:auto; }
 #land-audio-summary { margin:0; text-align:center; }
+#land-mute-note { margin:6px 0 0; }
 #land-audio .menu-button { display:block; width:100%; margin-top:6px; }
 @media (max-width:620px) {
   #land-voice { right:max(14px,env(safe-area-inset-right)); }

@@ -8,6 +8,7 @@ function landVoicePanel(BL, dialog, frame, peers, send) {
   const more = button(box, "land-people", "Voice controls");
   const panel = element(box, "div", "land-audio", "", "slab");
   const summary = element(panel, "p", "land-audio-summary", "Nearby voice · 12 m");
+  element(panel, "p", "land-mute-note", "Muting stops voice in both directions.");
   const list = element(panel, "div", "land-listeners");
   const leave = button(panel, "land-hang-up", "Leave voice");
   const notice = element(box, "div", "land-audio-notice");
@@ -16,7 +17,7 @@ function landVoicePanel(BL, dialog, frame, peers, send) {
   const local = {}, slots = Array(landSeats).fill(null);
   // Keep per-visit mutes across reconnects, with a hard bound on retained names.
   const muted = new Set();
-  let live, last, voices, chat;
+  let live, last, voices, chat, nextWake = 0;
   box.hidden = panel.hidden = true;
 
   const blocked = peer => muted.has(peer.handle) || BL.characters.visibility?.blocked(peer.handle) ||
@@ -113,6 +114,19 @@ function landVoicePanel(BL, dialog, frame, peers, send) {
         if (live !== s) return;
         if (s.source) {
           const now = performance.now();
+          // The worklet sends square-root companded samples. Match the
+          // island's 0.02 speech RMS threshold. Silence never keeps a seat.
+          if (now >= nextWake) {
+            let sum = 0;
+            for (let i = 1; i < data.length; i++) {
+              const v = (data[i] - 128) / 127;
+              sum += v * v * v * v;
+            }
+            if (sum > 0.02 * 0.02 * (data.length - 1)) {
+              nextWake = now + 1000;
+              BL.net.wake();
+            }
+          }
           for (const peer of slots) if (near(peer, now, landVoiceRange)) {
             send(data.buffer);
             break;

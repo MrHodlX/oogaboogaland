@@ -162,6 +162,17 @@
           resumeVoice = voice.enabled || voice.joining || voice.returning;
           if (resumeVoice || voice.micWanted || voice.preflight || voice.preflightPending) BL.voice.stop();
         }
+        if (joinRoom && info.voice) {
+          // Stop media and the room before the island clears its roster and
+          // local mute lookups. Re-entry requires a fresh choice to share.
+          const idle = on => {
+            if (!on) return;
+            resumeVoice = false;
+            close(null, "Your shared visit ended while you were away.");
+          };
+          if (BL.net.idle) return idle(true);
+          signal.addEventListener("abort", BL.net.subscribeIdle(idle), { once: true });
+        }
         unmute = BL.sound.holdOutput();
         BL.net.setZone("none");
         frame = document.createElement("iframe");

@@ -18,7 +18,7 @@ namespace would mix worlds. The operator selects `LAND_MULTIPLAYER=elastic-v1` a
 The coordinator checks access on entry and periodically thereafter. Pending joins reserve capacity.
 Breakwater's deployed room has no path to select this profile. Its [shared release](breakwater-pilot.md#shared-release)
 fills bounded groups in the existing room object and keeps each group's poses, actions and voice separate.
-A reconnect replaces its previous seat before the group admits a new player.
+A reconnect replaces an active seat or briefly prefers the previous group if a seat is free.
 
 Socket homes hold connections for their lifetime. Movement owners can change independently.
 Placement opens capacity as the population grows. After sustained quiet, the directory can move a

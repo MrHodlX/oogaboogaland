@@ -489,6 +489,14 @@ test("rule: nearby audio requires two current opt-ins and fresh positions in the
     assert.equal(b.heard.length, 1);
     room.leave(b);
     assert.equal(land.select(9), overflow);
+    overflow.leave(sockets[8]);
+    assert.equal(land.select(10), room);
+    const returning = land.select(9);
+    assert.equal(returning, overflow);
+    const replacement = returning.join(socket(), { owner: 9, handle: "p9" }, 3590);
+    assert.notEqual(replacement.id, seats[8].id);
+    assert.equal(replacement.chat, undefined);
+    assert.equal(land.recent.has(9), false);
     const newcomer = socket();
     room.join(newcomer, { owner: 10, handle: "p10" }, 3600);
     pose(newcomer, 0, 3620);

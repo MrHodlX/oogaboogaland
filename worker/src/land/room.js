@@ -8,22 +8,41 @@ const send = (ws, packet) => {
   try { ws.send(packet); } catch { ws.close(1011, "Delivery failed"); }
 };
 
-// Fill groups in order. A reconnect must find its previous seat even
-// when space has since opened up in an earlier group.
+// The chamber closes a lost socket before retrying. Prefer its group during
+// the bounded retry window, without reserving a seat or retaining the look.
 export class VisitRooms {
   rooms = [];
+  recent = new Map();
   constructor(refresh, shared) {
     this.refresh = refresh;
     this.shared = shared;
+  }
+  forget(owner) {
+    const entry = this.recent.get(owner);
+    if (entry) {
+      clearTimeout(entry.timer);
+      this.recent.delete(owner);
+    }
+    return entry?.room;
+  }
+  remember(owner, room) {
+    this.forget(owner);
+    if (this.recent.size === 128) this.forget(this.recent.keys().next().value);
+    const timer = setTimeout(() => this.recent.delete(owner), 120000);
+    timer.unref?.();
+    this.recent.set(owner, { room, timer });
   }
   select(owner) {
     for (const room of this.rooms) {
       for (const seat of room.seats.values()) if (seat.owner === owner) return room;
     }
+    const last = this.forget(owner);
+    if (last && last.seats.size < last.capacity) return last;
     const free = this.rooms.find(room => room.seats.size < room.capacity);
     if (free) return free;
     if (this.rooms.length >= (this.shared ? 128 / landSeats : 1)) return null;
     const room = new Roster(this.refresh, null, this.shared);
+    if (this.shared) room.onDeparture = owner => this.remember(owner, room);
     this.rooms.push(room);
     return room;
   }
@@ -133,7 +152,9 @@ export class Roster {
     });
   }
   leave(ws, code) {
+    const seat = this.seats.get(ws);
     if (!this.forget(ws)) return;
+    if (!code || code === 1011) this.onDeparture?.(seat.owner);
     if (code) ws.close(code, "Visit ended");
     this.publish();
   }

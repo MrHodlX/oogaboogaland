@@ -455,15 +455,22 @@ The terms hash describes the offer and invitation window. It contains no player 
 out of the sandbox. A changed offer ends both solo and shared visits on recheck.
 Other participants in the room can see a temporary room ID, handle, public appearance, movement and actions.
 The room keeps the latest pose and look in memory while connected. Shared switches clear when the room empties.
+After a disconnect the shared service can remember up to 128 account IDs and their groups
+in memory for up to two minutes to help reconnecting players find one another. Reconnecting
+clears this preference. It confers no admission rights and reserves no seat.
 Logout, account removal, a ban, loss of the current appearance or closing admission ends room access on recheck.
 Returning closes the port and socket and removes the frame. The chamber rechecks access during both solo and shared visits. Losing the session or withdrawing the invitation ends access on recheck. A sustained outage also ends the visit.
 
 Only the shared release offers nearby voice. Other room participants can see who has
 joined voice. The OBL chamber starts in listening mode and asks separately to use
-the microphone. The isolated room relays short audio packets to opted-in nearby
+the microphone. Each participant sends the room their hearing radius and the temporary
+IDs of peers they allow for voice. Omitting a peer can reveal a mute, block or zero volume
+to the room. It holds those choices in memory until leaving voice or the room and never
+shows them to other players. Muting cuts audio both ways. The isolated room relays short audio packets to opted-in nearby
 listeners over the existing visit socket. No audio goes to the game frame or into
 storage. Distance uses reported positions. Anyone nearby could record what they hear.
-Closing voice, disconnecting or leaving the visit ends capture. Reconnecting starts
+Closing voice, disconnecting or leaving the visit ends capture. Local speech activity
+counts as input for the island's idle timer. Going idle ends the shared visit. Reconnecting starts
 with voice off.
 
 The island D1 table `land_travel_grants` holds at most one pending proof challenge per session and land,
