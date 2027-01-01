@@ -4829,18 +4829,29 @@ void main() {
       }
       staleMeshes.length = 0;
     };
+    // A packed face's corners in one list, written over by the next read.
+    const CORNERS = [];
+    const cornersOf = (packed, index) => {
+      const start = packed.offsets[index], m = packed.offsets[index + 1] - start;
+      if (CORNERS.length !== m) CORNERS.length = m;
+      for (let k = 0; k < m; k++) CORNERS[k] = packed.indices[start + k];
+      return CORNERS;
+    };
     // A dynamic geometry whose `revision` moved: its positions and vertex normals rewritten into its buffer, nothing allocated after the first.
     const refreshDynamic = (rec) => {
       const part = rec.mesh, dyn = part && part.dynamic, geometry = rec.geometry;
       if (!dyn || dyn.revision === geometry.revision) return;
       dyn.revision = geometry.revision;
       if (geometry.settle) geometry.settle();
+      const packed = geometry.compactGeometry && BL.compactGeometry.storageOf(geometry);
       const verts = geometry.verts, faces = geometry.faces, smooth = dyn.smooth, floats = dyn.floats, words = dyn.words, cornerOf = dyn.cornerOf, stride = dyn.stride;
       if (smooth) smooth.fill(0);
       // All quads, as every cloth and hide is: their corners read from one flat list, summed in the same order.
       if (smooth && dyn.quads === undefined) {
-        dyn.quads = faces.every(f => f.i.length === 4) ? new (verts.length > 65535 * 3 ? Uint32Array : Uint16Array)(faces.length * 4) : null;
-        if (dyn.quads) for (let i = 0; i < faces.length; i++) dyn.quads.set(faces[i].i, i * 4);
+        // With no face over four corners, four to a face on the whole means every one has four.
+        if (packed) dyn.quads = packed.maxCorners === 4 && packed.indices.length === packed.count * 4 ? packed.indices : null;
+        else dyn.quads = faces.every(f => f.i.length === 4) ? new (verts.length > 65535 * 3 ? Uint32Array : Uint16Array)(faces.length * 4) : null;
+        if (dyn.quads && !packed) for (let i = 0; i < faces.length; i++) dyn.quads.set(faces[i].i, i * 4);
       }
       const quads = smooth && dyn.quads;
       if (quads) for (let q = 0; q < quads.length; q += 4) {
@@ -4853,7 +4864,7 @@ void main() {
         smooth[a] += nx; smooth[a + 1] += ny; smooth[a + 2] += nz; smooth[b] += nx; smooth[b + 1] += ny; smooth[b + 2] += nz;
         smooth[c] += nx; smooth[c + 1] += ny; smooth[c + 2] += nz; smooth[d] += nx; smooth[d + 1] += ny; smooth[d + 2] += nz;
       } else for (let index = 0; index < faces.length; index++) {
-        const f = faces[index].i;
+        const f = packed ? cornersOf(packed, index) : faces[index].i;
         let nx = 0, ny = 0, nz = 0;
         for (let k = 0, m = f.length; k < m; k++) {
           const a = f[k] * 3, b = f[(k + 1) % m] * 3;

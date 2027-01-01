@@ -243,8 +243,8 @@
     for (const { color } of g.faces) for (let k = 0; k < 3; k++) color[k] = whole(color[k]);
     return BL.compactGeometry.pack(g, { immutable: true, renderOnly: true });
   };
-  const pack = function* (parts, slice, but = null) {
-    for (const name of Object.keys(parts)) if (name !== but) for (const g of Object.values(parts[name])) { packed(g); yield* pause(slice); }
+  const pack = function* (parts, slice) {
+    for (const name of Object.keys(parts)) for (const g of Object.values(parts[name])) { packed(g); yield* pause(slice); }
     return parts;
   };
   // A picture painted anew, by `paint`, for whoever needs it: WebGL for its texture (gl-renderer.js `bindPicture`), `read`
