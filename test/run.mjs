@@ -31468,6 +31468,36 @@ const hubJumbotron = { name: "hub jumbotron", why: "rule: the island rotation st
   record("hub jumbotron: equal-time recent events use merge, PR, commit, review, issue, comment priority and stable event keys", r.stableOrder, JSON.stringify({ stableOrder: r.stableOrder }));
   record("hub jumbotron: a draft PR changes the stable canvas ticker and exact chrome cycles without GPU buffer churn, including after records are pruned", r.differs && r.stable && r.bufferCreates === 0 && r.bufferDeletes === 0 && r.cycleStable && r.rewarm, JSON.stringify({ differs: r.differs, stable: r.stable, bufferCreates: r.bufferCreates, bufferDeletes: r.bufferDeletes, cycleStable: r.cycleStable, rewarm: r.rewarm }));
 } };
+// A canvas costs Safari three to four times its bytes, so a picture nobody has looked at yet must not stand.
+const hubUnseenPictures = { name: "hub unseen pictures", why: "rule: a phone held 10 MB of canvas at the first picture for two boards and a stone floor out of sight", run: async (b) => {
+  const r = await b.evaluate(`(() => {
+    const real = document.createElement, large = [], drawImage = CanvasRenderingContext2D.prototype.drawImage;
+    let enlarged = 0;
+    document.createElement = function (...args) { const node = real.apply(this, args); if (args[0] === "canvas") large.push(node); return node; };
+    CanvasRenderingContext2D.prototype.drawImage = function (...args) { if (this.canvas.width === 1240 && args.length === 5) enlarged++; return drawImage.apply(this, args); };
+    const big = () => large.filter((c) => c.width * c.height > 300000).length;
+    try {
+      const M = BL.repoIslandModels, j = BL.jumbotron.create({ data: BL.jumbotronData, curved: true });
+      const surfaceIn = (node) => node.children.find((child) => child.geometry?.imageSurface).geometry.imageSurface;
+      const front = surfaceIn(j.node), rear = surfaceIn(j.node.children.find((node) => node.children.some((child) => child.geometry?.imageSurface)));
+      M.rockSteps.clear();
+      const rock = M.rockSteps();
+      for (const page of [2, 3, 0]) { j.goToView(page); j.rear.go(page % j.rear.count); j.update(0, null); }
+      const unseen = big(), idle = enlarged, version = front.version;
+      const shown = front.canvas, back = rear.canvas, stone = rock.pavement.imageSurface.canvas;
+      const seen = big(), once = enlarged;
+      const again = front.canvas === shown && rear.canvas === back && rock.soil.imageSurface.canvas === stone && rock.lip.imageSurface.canvas === stone && enlarged === once && big() === seen;
+      const pixels = () => { const d = new Uint32Array(shown.getContext("2d").getImageData(0, 0, shown.width, shown.height).data.buffer); let h = 0; for (const v of d) h = Math.imul(h ^ v, 16777619); return h; };
+      const first = pixels();
+      j.goToView(2); j.update(0, null);
+      const waits = pixels() === first && front.version > version, turned = front.canvas === shown && pixels() !== first;
+      j.dispose(null);
+      return { unseen, idle, seen, once, again, waits, turned };
+    } finally { document.createElement = real; CanvasRenderingContext2D.prototype.drawImage = drawImage; }
+  })()`);
+  record("hub unseen pictures: the Oogatron's two boards and Merge Rock's stone hold no canvas until something reads them, then one each, kept and repainted only for a new page",
+    r.unseen === 0 && r.idle === 0 && r.seen === 3 && r.once === 1 && r.again && r.waits && r.turned, JSON.stringify(r));
+} };
 const oogatronPopups = { name: "oogatron popups", why: "rule: Oogatron windows keep their displays apart during drags, a phone holds one at a time, and they remember their controls and layout after reload", run: async (b) => {
   const mobile = await b.evaluate("matchMedia('(pointer: coarse)').matches"), mode = mobile ? "phone" : "desktop", windows = mobile ? 1 : 2;
   const read = () => b.evaluate(`Array.from(document.querySelectorAll('.board-floating[open]'), node => {
@@ -52247,7 +52277,7 @@ scene("hub", { label: "shoulder replay", query: "solo=1&character=portlandhodl&w
 for (const character of ["portlandhodl", "w-s-bitcoin"]) for (const opts of [{ w: 1920, h: 1080 }, PHONE_SIZE]) {
   scene("hub", { label: "players camera targeting " + character, query: "solo=1&character=" + character + "&weapon=1&mode=shoulder&combat=1", opts, steps: [hubPlayersAim] });
 }
-scene("hub", { label: "mirror", query: "status=chillin", steps: [hubJumbotron, hubMirrorMedium, hubMirror, hubObservatoryIsolation, hubObservatoryFloor] });
+scene("hub", { label: "mirror", query: "status=chillin", steps: [hubJumbotron, hubMirrorMedium, hubMirror, hubObservatoryIsolation, hubObservatoryFloor, hubUnseenPictures] });
 scene("hub", { label: "observatory focus", query: "view=architect&character=w-s-bitcoin&combat=0&pos=0", steps: [hubObservatoryFocus] });
 scene("hub", { label: "observatory lake", query: "view=architect&character=w-s-bitcoin&pos=0", steps: [hubObservatoryLake] });
 scene("hub", { label: "observatory admission", query: "view=architect&character=w-s-bitcoin&pos=0", steps: [hubObservatoryAdmission] });
