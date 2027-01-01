@@ -484,6 +484,14 @@ While an allowlisted operator watches, the private Inspector also marks a player
 
 The Inspector also records which signed-in player moved from which Room to which, with their login and numeric account ID, the home server that seats them, how the move ended and how long the server took. While someone watches, each player's row adds that home server, the place their zone belongs to and how many other players they are being sent, as counts that name nobody. The page at `/topology` puts these together: which server and place each signed-in player is on now, who is not being sent everyone in their place, and one chosen player's joins, moves, zone changes and drops in order, found by their account ID. These follow the Inspector's rules: kept for 24 hours at most, shown only to the accounts `INSPECTOR_IDS` names, and recorded only while it names one. No positions, session identifiers, keys or tokens are included.
 
+## Feed the Oogas
+
+Check the display name before you send sats. The name may start as your GitHub login. You can change it and leave the message blank. The island and Ooga Chat can remember your name and message in this browser. They can also suggest names you used for earlier paid tips on this browser.
+
+When connected to the payment service, the page sends the amount and any display name and message with the invoice request. The service receives your IP address for rate limits. If you’re signed in with GitHub, the site also passes your GitHub account ID and login when requesting an invoice. Entering `anon` changes the public name only.
+
+When a payment settles, the [donation feed](https://github.com/OogaBoogaX/bananapayserver/blob/rock/docs/protocol.md) can show the amount, time, display name and message to other visitors. The leaderboard groups donations by display name, so different people using the same name share a total. The payment service keeps donation records even if you delete your OBL account. See [what donations support](../README.md#feed-the-oogas).
+
 ## Who is listed as a contributor
 
 Three lists in `src/js/contributor-identities.js` are public, in the source and on the page: `PLAYERS` and `INVITED`, GitHub logins that have an Ooga and have not contributed, and `CREDITED`, logins that contributed without a commit, each with the day they were credited. A login joins `CREDITED` when a merged pull request closes their public issue, or when a maintainer adds it for a design approved in public or a merged co-author. Somebody who reported a security problem privately is added only when they ask for credit (`SECURITY.md`): the line would otherwise tell everyone who reported it.
