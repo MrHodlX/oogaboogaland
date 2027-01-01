@@ -31487,7 +31487,9 @@ const hubUnseenPictures = { name: "hub unseen pictures", why: "rule: a phone hel
       const shown = front.canvas, back = rear.canvas, stone = rock.pavement.imageSurface.canvas;
       const seen = big(), once = enlarged;
       const again = front.canvas === shown && rear.canvas === back && rock.soil.imageSurface.canvas === stone && rock.lip.imageSurface.canvas === stone && enlarged === once && big() === seen;
-      const pixels = () => { const d = new Uint32Array(shown.getContext("2d").getImageData(0, 0, shown.width, shown.height).data.buffer); let h = 0; for (const v of d) h = Math.imul(h ^ v, 16777619); return h; };
+      const small = real.call(document, "canvas"), reader = small.getContext("2d", { willReadFrequently: true });
+      small.width = 248; small.height = 108;
+      const pixels = () => { reader.drawImage(shown, 0, 0, 248, 108); const d = new Uint32Array(reader.getImageData(0, 0, 248, 108).data.buffer); let h = 0; for (const v of d) h = Math.imul(h ^ v, 16777619); return h; };
       const first = pixels();
       j.goToView(2); j.update(0, null);
       const waits = pixels() === first && front.version > version, turned = front.canvas === shown && pixels() !== first;
