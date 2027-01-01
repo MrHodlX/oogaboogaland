@@ -31,7 +31,7 @@
     const suffix = version === undefined ? query : query + (query ? "&" : "?") + "gameVersion=" + encodeURIComponent(version);
     let ws = null, retry = 0, retryTimer = 0, pingTimer = 0, keptTimer = 0, stopped = false, offset = 0, synced = false;
     const link = {
-      state: "connecting", refused: "", id: 0, heardAt: 0,
+      state: "connecting", refused: "", reloadMessage: "", id: 0, heardAt: 0,
       get buffered() { return ws ? ws.bufferedAmount : 0; },
       get synced() { return synced; },
       serverNow: () => Date.now() + offset,
@@ -99,6 +99,11 @@
         link.refused = typeof msg.reason === "string" ? msg.reason : "closed";
         stopped = true;
         teardown("refused");
+        // A closed venue, shutdown or replacement cannot be fixed with a reload.
+        if (msg.reason === "closed" && msg.reload === true && (kind === "keep" || kind === "dsb-rescue")) {
+          link.reloadMessage = kind === "keep" ? "Valhodl was updated" : "DSB Land was updated";
+          BL.hud.offerReload(link.reloadMessage, true);
+        }
       }
     };
     const connect = () => {

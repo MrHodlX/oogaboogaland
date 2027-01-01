@@ -28,7 +28,7 @@ import "../../src/js/character-baked.js";
 import "../../src/js/character-movements.js";
 import { GAME_KINDS, gameName } from "../src/games.js";
 import { gameObject } from "../src/native/gateway.js";
-import { gamePageMatches } from "../src/native/page.js";
+import { gamePageStatus } from "../src/native/page.js";
 import * as inspectReport from "../src/inspect-report.js";
 import * as cpuModel from "../src/cpu-model.js";
 import { PAGE } from "../src/inspect-page.js";
@@ -96,7 +96,7 @@ anthropic = class { constructor() { throw new Error("Unexpected Claude call"); }
     WorkerEntrypoint: class { constructor(ctx, env) { this.env = env; } } }, ["LandSessions"]);
   const { closedGame } = load("closed-game", sockets, ["closedGame"]);
   const main = load("index", {
-    ...travel, gameObject, gamePageMatches, closedGame,
+    ...travel, gameObject, gamePageStatus, closedGame,
     syncChatHosts: env => syncChatHosts(env, fetcher),
     syncRevisionModerators: (env, at) => syncRevisionModerators(env, at, fetcher),
     ...http, ...db, ...auth, ...api, ...repos, ...moderation, ...equipment, ...donations, ...tess, ...highscores, ...replays, ...replayStore, ...plays, ...reports, ...reviewNotices, ...inspect, ...world, ...summaries, inspectEdge: inspectReport.inspectEdge, gameName, GAME_KINDS }, ["worker"]);

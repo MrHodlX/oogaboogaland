@@ -16,7 +16,7 @@ import { pageVersion, planDesk } from "../../scripts/native-land-plan.mjs";
 import { releaseDesk } from "../../scripts/native-land-release.mjs";
 import { pathsFor } from "../../scripts/native-land-source.mjs";
 import { lands } from "../src/native/gateway.js";
-import { gamePageMatches } from "../src/native/page.js";
+import { gamePageStatus } from "../src/native/page.js";
 import { message, roundTrip } from "./native-land-compatibility.mjs";
 import { moveSaves } from "./native-land-transfer.mjs";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
@@ -209,8 +209,8 @@ function checkSettings(tmp, { land, old, plans }, peer) {
   const { binding, pin } = settings;
   assert.equal(binding.name, key + "_GAMES");
   assert.equal(binding.script_name, json(join(old.directory, "wrangler.json")).name);
-  const accepts = (pins, id) => gamePageMatches(pins, name,
-    new URL("https://example.test/game?gameVersion=" + pageVersion(land, id)));
+  const accepts = (pins, id) => gamePageStatus(pins, name,
+    new URL("https://example.test/game?gameVersion=" + pageVersion(land, id))) === "current";
   assert.ok(accepts(pin, old.id));
   const other = peer.plans.settings(peer.old.id);
   const template = { binding, pin: { [key + "_RELEASE"]: old.release } };

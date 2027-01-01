@@ -112,7 +112,8 @@ Its `settings` command returns the same private binding, Worker pin and page set
 `scripts/native-land-preview.mjs` serves the normal Worker page build on loopback with verified script and style
 paths and a public game version pinned in each page's main script. Only the terminal can switch the preview.
 `game-net.js` keeps that version across retries. Core checks it in `worker/src/native/page.js`
-before a stale page can replace the current connection.
+before a stale page can replace the current connection. Only a release mismatch asks
+the game link to offer a reload through `hud.js`. The old link stays stopped.
 `worker/test/native-land-browser.local.mjs` pairs those files with the Worker from the same
 verified plan and exercises the scenes' game sockets with synthetic Core sessions.
 The plan's optional save check runs the previous and selected Workers against disposable state in

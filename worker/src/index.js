@@ -42,7 +42,7 @@ import { GAME_KINDS, gameName } from "./games.js";
 import { closedGame } from "./closed-game.js";
 import { handleGameSummaries } from "./game-summaries.js";
 import { gameObject } from "./native/gateway.js";
-import { gamePageMatches } from "./native/page.js";
+import { gamePageStatus } from "./native/page.js";
 import { handleProfiles } from "./profiles.js";
 import { handleXLink } from "./x-link.js";
 import { handleInspect } from "./inspect.js";
@@ -117,7 +117,8 @@ const handleGame = async (request, env, url, ctx) => {
     return text("Too many reconnects", 429);
   }
   // A stale tab must stop retrying before GameHost could replace a newer socket.
-  if (!gamePageMatches(env, name, url)) return closedGame();
+  const page = gamePageStatus(env, name, url);
+  if (page !== "current") return closedGame(page === "stale");
   const extra = { "x-game-name": name, "x-game-many": url.searchParams.get("many") === "1" ? "1" : "0" };
   if (kind === "ghost-hunt" && env.HUNT_MATCHES === "1" && hunts.enabled(env)) {
     const ticket = await env.ROOM.getByName("arcade").huntOffer(found.player.id, name);
