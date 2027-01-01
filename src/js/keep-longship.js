@@ -568,7 +568,7 @@
   // its two sides under their picture; all the rest is one geometry with her `body`, in plain colours.
   const HIDE = [58, 34, 24];
   const farOf = (body, tiny, stem, stern) => {
-    const plain = (p, at) => { const c = cos(p.yaw + at.yaw), s = sin(p.yaw + at.yaw), v = p.geometry.verts, out = { ...p.geometry, verts: [], smooth: undefined, normals: undefined, faces: p.geometry.faces.map((f) => ({ ...f, color: p.paint === "belly" ? [150, 62, 18] : p.paint ? HIDE : f.color })) }; for (let i = 0; i < v.length; i += 3) out.verts.push(at.x + (v[i] * c + v[i + 2] * s) * at.k, at.y + v[i + 1] * at.k, at.z + (v[i + 2] * c - v[i] * s) * at.k); return out; };
+    const plain = (p, at) => { const c = cos(p.yaw + at.yaw), s = sin(p.yaw + at.yaw), v = p.geometry.verts, out = { ...p.geometry, verts: [], smooth: undefined, normals: undefined, faces: facesOf(p.geometry).map((f) => ({ ...f, color: p.paint === "belly" ? [150, 62, 18] : p.paint ? HIDE : f.color })) }; for (let i = 0; i < v.length; i += 3) out.verts.push(at.x + (v[i] * c + v[i + 2] * s) * at.k, at.y + v[i + 1] * at.k, at.z + (v[i + 2] * c - v[i] * s) * at.k); return out; };
     return [{ geometry: noShadow(merge(body, ...tiny.filter((p) => p.paint !== "hide").map((p) => plain(p, stem)), ...tiny.map((p) => plain(p, stern)))), yaw: 0 }, ...tiny.filter((p) => p.paint === "hide").map((p) => ({ ...p, yaw: p.yaw + stem.yaw, x: stem.x, y: stem.y, z: stem.z, k: stem.k }))];
   };
   // Every part of both plans in the Oogas' own colours, and what is drawn on them, each picture and each part in another
