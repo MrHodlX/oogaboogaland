@@ -51,11 +51,15 @@ export const applyEdit = async (room, effect) => {
   const { replacedKeys, key, parts, items, slot } = effect;
   const gates = room.bedrooms;
   if (replacedKeys) {
-    for (const key of replacedKeys) clear(room, key);
+    for (const key of replacedKeys) {
+      room.laptop?.close(key);
+      clear(room, key);
+    }
     await gates?.refresh();
     for (const key of replacedKeys) replaced(room, key);
     return;
   }
+  if (parts) room.laptop?.close(key);
   if (parts && gates) {
     const r = gates.rooms.get(key);
     if (r) {

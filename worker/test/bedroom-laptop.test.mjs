@@ -1,11 +1,28 @@
 // The real room publication and parser with local sockets on both sides of the room.
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 import { memoryD1 } from "./cloudflare-host.mjs";
 import { bedroomFrame, publishRoom } from "../src/main-room.js";
 import { handleCharacterRepos } from "../src/character-repos.js";
 import { BedroomLaptop, laptopEnabled, VIDEO, AUDIO } from "../src/protocol.js";
 import { parseLaptop } from "../src/bedroom-laptop.js";
+import { appearances } from "../src/appearance-revisions.js";
+import { applyEdit } from "../src/bedroom-moves.js";
+
+const session = (laptop, key) => laptop.sessions.get(key)?.source || null;
+const packet = (s, magic, size = magic === AUDIO ? 16392 : 128) => {
+  const data = new ArrayBuffer(size), header = new DataView(data);
+  header.setUint32(0, magic, true);
+  header.setUint32(4, s.generation, true);
+  return data;
+};
+const controls = async (laptop, key, visit = 1) => {
+  const [{ revision }] = await appearances(laptop.room.env.DB, "room", key);
+  let seq = 0;
+  return (p, msg) => laptop.command(p, parseLaptop({ key, revision, visit, seq: ++seq, ...msg }));
+};
 
 test("rule: only the approved HQ 2 study can host in production, with separate picture and nearby sound limits", async t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url));
@@ -31,13 +48,14 @@ test("rule: only the approved HQ 2 study can host in production, with separate p
   const players = new Map(), sent = [];
   const laptop = new BedroomLaptop({ env, players, bedrooms: { rooms: new Map([[key, gate]]) },
     send: (ws, msg) => sent.push({ ws, msg }) });
-  t.after(() => laptop.stop());
+  t.after(() => laptop.close(key));
+  const send = await controls(laptop, key), current = () => session(laptop, key);
   const join = (n, inside) => {
     const distance = inside ? f.radius : gate.door - 2;
     const p = { id: n, ws: n, body: "One", bedroom: inside ? gate : null, zone: f.zone, inHub: true,
       bedroomPose: true, x: f.sin * distance, z: -f.cos * distance, y: f.floor };
     players.set(n, p);
-    laptop.command(p, { op: "watch", key });
+    send(p, { op: "watch", key });
     return p;
   };
   const owner = join(id, true);
@@ -45,18 +63,18 @@ test("rule: only the approved HQ 2 study can host in production, with separate p
   const lateViewer = join(14, true), lateListener = join(19, false);
   lateViewer.inHub = lateListener.inHub = false;
   for (let n = 10; n < 19; n++) if (n !== 14) join(n, n < 15);
-  await laptop.command(owner, { op: "youtube", key, id: "abcdefghijk", start: 0 });
-  assert.equal(laptop.source, null);
-  await laptop.command(owner, { op: "project", key, on: true });
-  assert.ok(laptop.source.projecting);
-  await laptop.command(owner, { op: "tab", key, audio: true });
+  await send(owner, { op: "youtube", key, id: "abcdefghijk", start: 0 });
+  assert.equal(current(), null);
+  await send(owner, { op: "project", key, on: true });
+  assert.ok(current().projecting);
+  await send(owner, { op: "tab", key, audio: true });
   lateViewer.inHub = lateListener.inHub = true;
   laptop.sync();
-  assert.equal(laptop.source.viewers, 4);
-  assert.equal(laptop.source.listeners, 4);
+  assert.equal(current().viewers, 4);
+  assert.equal(current().listeners, 4);
   assert.deepEqual(sent.filter(s => s.msg.waiting).map(s => s.ws), [14]);
   assert.equal(sent.find(s => s.msg.waiting).msg.media, undefined);
-  const sound = new ArrayBuffer(16388), picture = new ArrayBuffer(128);
+  const sound = packet(current(), AUDIO), picture = packet(current(), VIDEO);
   sent.length = 0;
   laptop.frame(owner, picture, VIDEO);
   laptop.frame(owner, sound, AUDIO);
@@ -66,23 +84,23 @@ test("rule: only the approved HQ 2 study can host in production, with separate p
   laptop.sync();
   assert.equal(lateListener.laptopLevel, 1);
   assert.equal(lateViewer.laptopLevel, 0);
-  assert.equal(laptop.source.listeners, 4);
+  assert.equal(current().listeners, 4);
   gate.audible = 0;
   players.get(10).bedroom = null;
   sent.length = 0;
-  laptop.nextSound = 0;
+  current().nextSound = 0;
   laptop.frame(owner, sound, AUDIO);
   assert.deepEqual(sent.map(s => s.ws), [11, 12, 13]);
   laptop.sync();
   assert.equal(players.get(14).laptopLevel, 2);
   assert.equal(players.get(14).laptopWaiting, false);
-  assert.equal(laptop.source.listeners, 0);
+  assert.equal(current().listeners, 0);
   // The screen stays in HQ 2 when the host goes down the stairs. A zone
   // message precedes the first accepted pose on the new floor.
-  const source = laptop.source, basement = bedroomFrame("B1-10");
+  const source = current(), basement = bedroomFrame("B1-10");
   Object.assign(owner, { bedroom: null, x: 0, z: 0 });
   laptop.sync();
-  assert.equal(laptop.source, source);
+  assert.equal(current(), source);
   const zone = name => {
     owner.zone = name;
     owner.bedroomPose = false;
@@ -91,49 +109,49 @@ test("rule: only the approved HQ 2 study can host in production, with separate p
   };
   for (const name of ["hq-basement", "hq"]) {
     zone(name);
-    assert.equal(laptop.source, source);
+    assert.equal(current(), source);
     sent.length = 0;
-    laptop.nextPicture = 0;
+    current().nextPicture = 0;
     laptop.frame(owner, picture, VIDEO);
     assert.equal(sent.length, 0, "no delivery before the new pose");
     owner.y = name === "hq" ? f.floor : basement.floor;
     owner.bedroomPose = true;
     laptop.sync();
-    assert.equal(laptop.source, source);
+    assert.equal(current(), source);
     assert.equal(source.projecting, true);
     laptop.frame(owner, picture, VIDEO);
     assert.deepEqual(sent.filter(s => s.msg === picture).map(s => s.ws), [14, 11, 12, 13]);
   }
   for (const exit of ["outside", "disc", "rainforest"]) {
     zone(exit);
-    assert.equal(laptop.source, null);
+    assert.equal(current(), null);
     assert.equal(players.get(11).laptopLevel, 0);
     owner.laptopStartAt = 0;
-    await laptop.command(owner, { op: "tab", key, audio: true });
-    assert.equal(laptop.source, null);
+    await send(owner, { op: "tab", key, audio: true });
+    assert.equal(current(), null);
     zone("hq-basement");
-    await laptop.command(owner, { op: "tab", key, audio: true });
-    assert.equal(laptop.source, null);
+    await send(owner, { op: "tab", key, audio: true });
+    assert.equal(current(), null);
     owner.y = basement.floor;
     owner.bedroomPose = true;
-    await laptop.command(owner, { op: "tab", key, audio: true });
-    assert.equal(laptop.source.host, owner);
+    await send(owner, { op: "tab", key, audio: true });
+    assert.equal(current().host, owner);
   }
   // A quick return cannot revive a start awaiting the publication read.
-  laptop.stop();
+  laptop.stop(owner);
   owner.laptopStartAt = 0;
-  const pending = laptop.command(owner, { op: "tab", key, audio: true });
+  const pending = send(owner, { op: "tab", key, audio: true });
   zone("outside");
   zone("hq");
   owner.bedroomPose = true;
   owner.y = f.floor;
   await pending;
-  assert.equal(laptop.source, null);
+  assert.equal(current(), null);
   await DB.batch(publishRoom(DB, id, 101, { ...layout, study: false }));
   assert.ok((await list(env)).every(row => !row.laptop && !row.screenShare));
   owner.laptopStartAt = 0;
-  await laptop.command(owner, { op: "tab", key, audio: true });
-  assert.equal(laptop.source, null);
+  await send(owner, { op: "tab", key, audio: true });
+  assert.equal(current(), null);
   const local = { ...env, ENVIRONMENT: "local", BEDROOM_EDITOR: "1", SITE_ORIGIN: "http://localhost:8787",
     BEDROOM_LAPTOP_OWNER: String(id) };
   await DB.batch(publishRoom(DB, id, 101, { ...layout, furniture: "console", study: false }));
@@ -164,38 +182,39 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   const laptop = new BedroomLaptop({ players, env: { DB, BEDROOM_EDITOR: "1", ENVIRONMENT: "local",
     SITE_ORIGIN: "http://localhost:8787", BEDROOM_LAPTOP_OWNER: "1" },
     bedrooms: { rooms: new Map([[key, gate]]) }, send: (ws, msg) => sent.push({ ws, msg }) });
-  t.after(() => laptop.stop());
-  const command = (p, op, args) => laptop.command(p, parseLaptop({ key, op, ...args }));
+  t.after(() => laptop.close(key));
+  const send = await controls(laptop, key), current = () => session(laptop, key);
+  const command = (p, op, args) => send(p, { op, ...args });
   for (const p of players.values()) command(p, "watch");
   assert.deepEqual(sent.filter(row => row.msg.owner).map(row => row.ws), [1]);
-  assert.equal(parseLaptop({ key, op: "youtube", id: "https://example.com", start: 0 }), null);
-  assert.equal(parseLaptop({ key, op: "project", on: 1 }), null);
+  assert.equal(parseLaptop({ key, visit: 1, seq: 1, op: "youtube", id: "https://example.com", start: 0 }), null);
+  assert.equal(parseLaptop({ key, visit: 1, seq: 1, op: "project", on: 1 }), null);
   await command(guest, "project", { on: true });
   await command(guest, "tab", { audio: true });
-  assert.equal(laptop.source, null);
+  assert.equal(current(), null);
   await command(owner, "project", { on: true });
   assert.ok(sent.some(row => row.ws === 2 && row.msg.projecting && !row.msg.media));
   await command(owner, "tab", { audio: true });
-  const start = laptop.source.at;
+  const start = current().at;
   command(guest, "project", { on: false });
-  assert.equal(laptop.source.projecting, true);
+  assert.equal(current().projecting, true);
   sent.length = 0;
   owner.laptopProjectAt = 0;
   command(owner, "project", { on: false });
   for (const id of [1, 2, 3]) assert.ok(sent.some(row => row.ws === id && row.msg.projecting === false &&
     row.msg.media.op === "tab" && row.msg.at === start));
   command(guest, "stop");
-  const picture = new ArrayBuffer(240), sound = new ArrayBuffer(16388);
+  const picture = packet(current(), VIDEO), sound = packet(current(), AUDIO);
   sent.length = 0;
   // The host visits the shared tab to scrub while its watch stays current.
   owner.inHub = false;
   laptop.sync();
-  assert.equal(laptop.source.at, start);
+  assert.equal(current().at, start);
   laptop.frame(guest, picture, VIDEO);
   laptop.frame(owner, picture, VIDEO);
   assert.deepEqual(sent.map(row => row.ws), [2]);
   sent.length = 0;
-  laptop.frame(owner, new ArrayBuffer(4100), AUDIO);
+  laptop.frame(owner, packet(current(), AUDIO, 4104), AUDIO);
   assert.equal(sent.length, 0, "a legacy mono packet never reaches stereo listeners");
   laptop.frame(owner, sound, AUDIO);
   assert.deepEqual(sent.map(row => row.ws), [2, 3]);
@@ -211,7 +230,7 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   assert.equal(hall.laptopLevel, 0);
   assert.ok(sent.some(row => row.ws === 4 && row.msg.level === 1));
   sent.length = 0;
-  laptop.nextSound = laptop.nextPicture = 0;
+  current().nextSound = current().nextPicture = 0;
   laptop.frame(owner, picture, VIDEO);
   assert.deepEqual(sent.map(row => row.ws), [2]);
   sent.length = 0;
@@ -221,14 +240,14 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   for (const change of [{ outsidePose: false }, { y: -12.5 }, outside(8.1), { bedroom: {} }]) {
     Object.assign(rider, outside(3), change);
     sent.length = 0;
-    laptop.nextSound = 0;
+    current().nextSound = 0;
     laptop.frame(owner, sound, AUDIO);
     assert.deepEqual(sent.map(row => row.ws), [2]);
   }
   Object.assign(rider, outside(3));
   gate.audible = 0;
   sent.length = 0;
-  laptop.nextSound = 0;
+  current().nextSound = 0;
   laptop.frame(owner, sound, AUDIO);
   assert.deepEqual(sent.map(row => row.ws), [2]);
   laptop.sync();
@@ -238,7 +257,7 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   gate.inner = gate.radius - 4.02;
   Object.assign(guest, player(2, gate.inner - .2, gate));
   sent.length = 0;
-  laptop.nextSound = laptop.nextPicture = 0;
+  current().nextSound = current().nextPicture = 0;
   laptop.frame(owner, picture, VIDEO);
   laptop.frame(owner, sound, AUDIO);
   assert.equal(sent.length, 0);
@@ -248,7 +267,7 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   laptop.sync();
   assert.equal(guest.laptopLevel, 1);
   sent.length = 0;
-  laptop.nextSound = laptop.nextPicture = 0;
+  current().nextSound = current().nextPicture = 0;
   laptop.frame(owner, picture, VIDEO);
   laptop.frame(owner, sound, AUDIO);
   assert.deepEqual(sent, [{ ws: guest.ws, msg: sound }]);
@@ -259,28 +278,175 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   // the host receives the same revocation that releases the capture.
   owner.inHub = true;
   for (const seat of [{ key, i: 20 }, { key, i: 21 }, { key: "HQ-12", i: 20 }, null]) {
+    const picture = packet(current(), VIDEO), sound = packet(current(), AUDIO);
     owner.interior = seat;
     owner.r = seat ? 0 : [34, 2, 0, 0, 0, 0]; // A vacant bunk has no interior controller.
     sent.length = 0;
-    laptop.nextSound = laptop.nextPicture = 0;
+    current().nextSound = current().nextPicture = 0;
     laptop.frame(owner, picture, VIDEO);
     laptop.frame(owner, sound, AUDIO);
     assert.equal(sent.length, 0);
     laptop.sync();
-    assert.equal(laptop.source, null);
+    assert.equal(current(), null);
     assert.ok(sent.some(row => row.ws === owner.ws && !row.msg.owner && !row.msg.media));
     assert.ok(sent.some(row => row.ws === guest.ws && row.msg.level === 0 && !row.msg.media));
     owner.laptopStartAt = 0;
     await command(owner, "tab", { audio: true });
-    assert.equal(laptop.source, null);
+    assert.equal(current(), null);
     owner.interior = null;
     owner.r = 0;
     await command(owner, "tab", { audio: true });
-    assert.equal(laptop.source.host, owner);
+    assert.equal(current().host, owner);
   }
   sent.length = 0;
   owner.bedroom = null;
   laptop.sync();
-  assert.equal(laptop.source, null);
+  assert.equal(current(), null);
   assert.ok(sent.some(row => row.ws === 2 && row.msg.level === 0 && !row.msg.media));
+});
+
+
+test("contract: simultaneous bedroom shares keep grants, clocks, counts and cancellation per publication", async t => {
+  const DB = memoryD1(new URL("../migrations/", import.meta.url));
+  const rooms = new Map(), players = new Map(), sent = [];
+  const room = { env: { DB, ENVIRONMENT: "local" }, players, send: (ws, msg) => sent.push({ ws, msg }),
+    bedrooms: { rooms, occupants: () => [], evacuate() {}, async refresh() {} } };
+  // The two additional grants exist only in this fixture. The relay still
+  // has to verify the current publication, admission and live player.
+  const laptop = room.laptop = new BedroomLaptop(room, (_, id, key) => rooms.get(key)?.owner === id);
+  t.after(() => {
+    for (const key of rooms.keys()) laptop.close(key);
+    DB.raw.close();
+  });
+  const study = async (id, key) => {
+    DB.raw.exec(`INSERT INTO players(id,login,created_at,last_login_at) VALUES(${id},'P${id}',1,1);
+      INSERT INTO character_repos(player_id,repo_id,checked_at) VALUES(${id},${100 + id},1)`);
+    const layout = { format: 1, room: key, palette: "cedar", lighting: "amber", furniture: "writing-desk",
+      art: "none", rug: "none", shelf: ["none","none","none"], welcome: "Home", study: true };
+    await DB.batch(publishRoom(DB, id, 100 + id, layout));
+    const gate = { ...bedroomFrame(key), key, owner: id, active: 0, door: 25.12, audible: 2, window: true };
+    gate.back = gate.radius + 4.3;
+    rooms.set(key, gate);
+    const send = await controls(laptop, key);
+    const join = (n, outside = false) => {
+      const d = outside ? gate.back + 2 : gate.radius;
+      const p = { id: n, ws: n, body: "A", bedroom: outside ? null : gate,
+        zone: outside ? "outside" : gate.zone, inHub: true, bedroomPose: !outside, outsidePose: outside,
+        x: gate.sin * d, z: -gate.cos * d, y: gate.floor };
+      players.set(n, p);
+      send(p, { op: "watch" });
+      return p;
+    };
+    const host = join(id), guest = join(id + 10), listener = join(id + 20, true);
+    const start = () => {
+      host.laptopStartAt = 0;
+      return send(host, { op: "tab", audio: true });
+    };
+    return { gate, host, guest, listener, key, send, start, current: () => session(laptop, key) };
+  };
+  const a = await study(1, "HQ-22"), b = await study(2, "HQ-23"), c = await study(3, "HQ-24");
+  assert.equal(parseLaptop({ op: "watch", key: a.key }), null);
+  assert.equal(parseLaptop({ op: "watch", key: a.key, seq: 1, visit: 1, revision: "wrong" }), null);
+  await Promise.all([a.start(), b.start(), c.start()]);
+  assert.equal(c.current(), null);
+  assert.ok(sent.some(({ ws, msg }) => ws === c.host.ws && msg.error), "pending grants count toward capacity");
+  const first = a.current(), other = b.current();
+  assert.notEqual(first.generation, other.generation);
+  // Use the actual audio worklet on both ends. Renew midway through a
+  // packet so samples from the previous share cannot enter the next one.
+  let Processor;
+  runInNewContext(readFileSync(new URL("../../src/js/screen-share-pcm.js", import.meta.url), "utf8"), {
+    AudioWorkletProcessor: class { port = {}; },
+    registerProcessor(name, ctor) { Processor = ctor; }
+  });
+  const encoder = new Processor({ processorOptions: { sender: true, generation: first.generation } });
+  const decoder = new Processor({ processorOptions: { sender: false } });
+  const packets = [], channels = [new Float32Array(128), new Float32Array(128)];
+  encoder.port.postMessage = data => packets.push(data);
+  const encode = n => { for (let i = 0; i < n; i++) encoder.process([channels]); };
+  channels[0].fill(1);
+  channels[1].fill(-1);
+  encode(33);
+  const picture = packet(first, VIDEO), [sound] = packets;
+  const deliver = (p, data, magic) => {
+    sent.length = 0;
+    laptop.frame(p, data, magic);
+    return sent.map(row => row.ws);
+  };
+  assert.deepEqual(deliver(b.host, picture, VIDEO), []);
+  assert.deepEqual(deliver(b.host, sound, AUDIO), []);
+  assert.deepEqual(deliver(a.host, picture, VIDEO), [11]);
+  assert.deepEqual(deliver(a.host, sound, AUDIO), [11, 21]);
+  assert.deepEqual(deliver(b.host, packet(other, VIDEO), VIDEO), [12]);
+  assert.deepEqual(deliver(b.host, packet(other, AUDIO), AUDIO), [12, 22]);
+  a.gate.audible = 0;
+  a.guest.bedroom = null;
+  first.nextSound = first.nextPicture = 0;
+  assert.deepEqual(deliver(a.host, sound, AUDIO), []);
+  assert.deepEqual(deliver(a.host, picture, VIDEO), []);
+  laptop.sync();
+  assert.deepEqual([first.viewers, first.listeners, other.viewers, other.listeners], [0, 0, 1, 1]);
+  a.guest.bedroom = a.gate;
+  a.gate.audible = 2;
+  const delayed = a.start();
+  const stop = { key: a.key, op: "stop", visit: 1, seq: a.host.laptopSeq + 1 };
+  a.send(a.host, stop);
+  await a.start();
+  await delayed;
+  const second = a.current();
+  assert.notEqual(first.generation, second.generation);
+  laptop.command(a.host, stop);
+  assert.equal(a.current(), second);
+  assert.deepEqual(deliver(a.host, picture, VIDEO), []);
+  assert.deepEqual(deliver(a.host, sound, AUDIO), []);
+  assert.deepEqual(deliver(a.host, packet(second, VIDEO), VIDEO), [11]);
+  encoder.port.onmessage({ data: second.generation });
+  channels[0].fill(-1);
+  channels[1].fill(1);
+  encode(64);
+  for (const data of packets.slice(1)) {
+    second.nextSound = 0;
+    assert.deepEqual(deliver(a.host, data, AUDIO), [11, 21]);
+    decoder.port.onmessage({ data });
+  }
+  const output = [new Float32Array(128), new Float32Array(128)];
+  decoder.process([], [output]);
+  assert.ok(output[0].every(v => v < -.99) && output[1].every(v => v > .99));
+  const edit = a.start();
+  await applyEdit(room, { key: a.key, parts: [], items: [] });
+  await edit;
+  assert.equal(a.current(), null, "an edit also cancels a pending start");
+  await a.start();
+  a.gate.active++;
+  assert.deepEqual(deliver(a.host, packet(a.current(), VIDEO), VIDEO), []);
+  laptop.sync();
+  assert.equal(a.current(), null, "identical decor in another slot is a new grant");
+  await a.start();
+  await applyEdit(room, { replacedKeys: [a.key, c.key] });
+  assert.equal(a.current(), null);
+  await a.start();
+  laptop.leave(a.host);
+  assert.equal(a.current(), null);
+  const replacement = { ...a.host, ws: 31, connectionToken: "rejoined", laptopStartAt: 0 };
+  players.set(a.host.id, replacement);
+  const next = await controls(laptop, a.key, 2);
+  next(replacement, { op: "watch" });
+  await next(replacement, { op: "tab", audio: true });
+  laptop.leave(a.host);
+  laptop.command(replacement, { ...stop, seq: 1000 });
+  assert.equal(a.current().host, replacement);
+  assert.deepEqual(deliver(a.host, packet(a.current(), VIDEO), VIDEO), []);
+  DB.raw.exec("DELETE FROM main_room_claims WHERE player_id = 1");
+  a.current().verifyAt = 0;
+  laptop.sync();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(a.current(), null, "losing a claim stops its published session");
+  assert.equal(b.current(), other);
+  other.nextSound = 0;
+  assert.deepEqual(deliver(b.host, packet(other, AUDIO), AUDIO), [12, 22]);
+  b.host.watchUntil = 0;
+  laptop.sync();
+  assert.equal(laptop.sessions.size, 0);
+  assert.equal(laptop.timer, null);
+  assert.equal(b.guest.laptopSource, null);
 });

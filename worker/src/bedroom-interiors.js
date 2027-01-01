@@ -2,7 +2,7 @@
 // may follow a held player. Neither a pose nor a door key grants access.
 import { interiors as enabled, privacy, editing, personalArt } from "./bedroom-features.js";
 import { bedroomFrame, insideBedroom, roomKeys } from "./main-room.js";
-import { canHost, pilot } from "./bedroom-laptop.js";
+import { pilot } from "./bedroom-laptop.js";
 import { revisionOf } from "./appearance-revisions.js";
 import "../../src/js/room-data.js";
 
@@ -371,7 +371,7 @@ export const command = async (room, p, m) => {
         if (bag && chair(i)) p.interior.bagSeat = true;
         // A host can rest as a guest elsewhere. Revoke the watched study,
         // including a start still awaiting publication.
-        if (rest && p.watchKey && canHost(room.env, p.id, p.watchKey)) room.laptop?.stop();
+        if (rest) room.laptop?.stop(p);
         room.saveAttachment(p);
         publish(room, m.key, revision, { cue: i });
         ok = true;
