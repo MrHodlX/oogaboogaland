@@ -70,6 +70,8 @@
     } };
     return table;
   };
+  // Hillsides, entrances and caves draw no creases and split into their own patches: only their columns are numbered.
+  const NO_CREASES = { made: [] };
   // A generator so a released hub's return can build it in slices behind the fade (`prepareSteps`), and the hub's boot
   // after its first paint (`createSteps`); `create` drains it.
   // `saved` is the walls of an earlier build of the same island (`takeUnsaved`): the sections are set up as ever and take
@@ -314,7 +316,7 @@
       if (context) return context;
       const minX = gx * OUTDOOR_CHUNK, minZ = gz * OUTDOOR_CHUNK, maxX = minX + OUTDOOR_CHUNK, maxZ = minZ + OUTDOOR_CHUNK;
       const wall = { key: 0, bounds: new Float32Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), distance: Infinity, target: 0, phase: 0, perceived: false, visibleMin: Infinity, visibleMax: -Infinity, surfaceTree: null, surfaceOrder: null };
-      context = { kind: "surface", index: outdoorContexts.length, basement: false, source: { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 }, floor: -Infinity, ceiling: Infinity, height: Infinity, windows: [], groups: numbering(), surfaceFaces: [], surfaceGroupMap: numbering(), surfaceGroups: [], surfaceGroupSums: [], surfaceColumns: [], surfaceColumnMap: numbering(), surfaceWallGroups: [], surfaceSamples: [], walls: [wall], wallMap: new Map([[0, 0]]), lines: null, count: 0, bounds: new Float32Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), searchBounds: new Float64Array([minX, -Infinity, minZ, maxX, Infinity, maxZ]) };
+      context = { kind: "surface", index: outdoorContexts.length, basement: false, source: { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 }, floor: -Infinity, ceiling: Infinity, height: Infinity, windows: [], groups: NO_CREASES, surfaceFaces: [], surfaceGroupMap: null, surfaceGroups: [], surfaceGroupSums: [], surfaceColumns: [], surfaceColumnMap: numbering(), surfaceWallGroups: [], surfaceSamples: [], walls: [wall], wallMap: new Map([[0, 0]]), lines: null, count: 0, bounds: new Float32Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), searchBounds: new Float64Array([minX, -Infinity, minZ, maxX, Infinity, maxZ]) };
       context.contains = (x, y, z, margin = 0) => x >= minX - margin && x <= maxX + margin && z >= minZ - margin && z <= maxZ + margin;
       if (side >= 0) {
         context.source.slopeSide = side; context.source.sector = sector;
@@ -919,7 +921,7 @@
     yield* pause(slice);
     for (const descriptor of caves.contexts) {
       const context = { kind: descriptor.kind, index: descriptor.index, basement: false, source: descriptor.source, floor: descriptor.floor, ceiling: descriptor.ceiling, height: descriptor.ceiling - descriptor.floor,
-        windows: [], groups: numbering(), surfaceFaces: [], surfaceGroupMap: numbering(), surfaceGroups: [], surfaceGroupSums: [], surfaceColumns: [], surfaceColumnMap: numbering(), surfaceWallGroups: [], surfaceSamples: [], walls: [], wallMap: new Map(),
+        windows: [], groups: NO_CREASES, surfaceFaces: [], surfaceGroupMap: null, surfaceGroups: [], surfaceGroupSums: [], surfaceColumns: [], surfaceColumnMap: numbering(), surfaceWallGroups: [], surfaceSamples: [], walls: [], wallMap: new Map(),
         lines: null, count: 0, bounds: new Float32Array(descriptor.bounds), searchBounds: new Float64Array(descriptor.bounds), contains: descriptor.contains };
       for (const face of descriptor.faces) {
         if (due(slice, 63)) yield* pause(slice);
