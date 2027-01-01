@@ -35,7 +35,7 @@
       faces: [{ i: [0, 1, 2, 3], color: [255, 255, 255], emissive: 0.36 }],
       imageSurface: { canvas, version: 1, rect: [-x, -y, w, h], background: null, tessellated: false, smooth: true } };
   };
-  const connectedDesk = row => row.screenShare || row.laptop;
+  const connectedDesk = row => row.screenShare || row.laptop || row.roomScreen;
   const dress = (room, row, pieces = null, camera, size, interiors) => {
     const interactive = interiors || row.privatePreview;
     const l = row.layout, [dark, wood, cloth, trim] = palettes[l.palette];
@@ -1160,6 +1160,7 @@
       laptop = null;
       for (let i = 0; i < desks.length; i++) {
         const desk = desks[i], r = desk.room;
+        if (desk.roomScreen && r !== inside) continue;
         if (desk.owner === login) { laptop = desk; break; }
         if (feet < r.floor - .2 || feet > r.ceiling) continue;
         const dx = p.x - r.x, dz = p.z - r.z;

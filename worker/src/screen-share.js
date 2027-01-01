@@ -13,6 +13,8 @@ export const relayScreenFrame = (room, source, data, magic, now, receives) => {
     source.nextPicture = now + 80;
   }
   for (const q of room.players.values()) {
-    if (receives(room, q, source, audio, now)) room.send(q.ws, data);
+    if (!receives(room, q, source, audio, now)) continue;
+    if (source.delivery) source.delivery.send(q.ws, data, now);
+    else room.send(q.ws, data);
   }
 };

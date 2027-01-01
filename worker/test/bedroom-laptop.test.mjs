@@ -13,6 +13,8 @@ import { parseLaptop } from "../src/bedroom-laptop.js";
 import { appearances } from "../src/appearance-revisions.js";
 import { applyEdit } from "../src/bedroom-moves.js";
 import { editLayout, ownerLayouts } from "../src/bedroom-layouts.js";
+import { bindTerm, recordTermEvent } from "../src/ooga-plus.js";
+import { createHostingMeter } from "../src/ooga-plus-hosting.js";
 
 const session = (laptop, key) => laptop.sessions.get(key)?.source || null;
 const packet = (s, magic, size = magic === AUDIO ? 16392 : 128) => {
@@ -314,6 +316,178 @@ test("contract: a guest cannot publish and each opening carries only nearby audi
   assert.ok(sent.some(row => row.ws === 2 && row.msg.level === 0 && !row.msg.media));
 });
 
+
+test("contract: Room controls quote a private allowance, then meter only admitted delivery on a live study", async t => {
+  let now = Date.UTC(2026, 8, 1), team = true, checking;
+  t.mock.method(Date, "now", () => now);
+  const DB = memoryD1(new URL("../migrations/", import.meta.url));
+  const limits = { slots: 2, viewers: 2, ms: 90000, bytes: 50000, windowBytes: 34000 };
+  const env = { DB, ENVIRONMENT: "staging", PERSONAL_BEDROOMS: "1", CHARACTER_REPOS: "1", OOGA_PLUS_SCREEN: "1",
+    SCREEN_HOSTING: { version: 1, limits, team: async id => { checking?.(); return id === 2 && team; } } };
+  const rooms = new Map(), players = new Map(), sent = [], tasks = [];
+  const laptop = new BedroomLaptop({ env, players, bedrooms: { rooms }, background: task => tasks.push(task),
+    send: (ws, msg) => { if (ws.failed) return false; sent.push({ id: ws.id, msg }); return true; } });
+  const settle = async () => { while (tasks.length) await Promise.all(tasks.splice(0)); };
+  t.after(async () => {
+    for (const key of rooms.keys()) laptop.close(key);
+    await settle();
+    DB.raw.close();
+  });
+  const seat = async (id, key) => {
+    DB.raw.exec(`INSERT INTO players(id,login,created_at,last_login_at) VALUES(${id},'P${id}',1,1);
+      INSERT INTO character_repos(player_id,repo_id,checked_at) VALUES(${id},${100 + id},1)`);
+    const layout = { format: 1, room: key, palette: "cedar", lighting: "amber", furniture: "writing-desk",
+      art: "none", rug: "none", shelf: ["none","none","none"], welcome: "Home", study: true };
+    await DB.batch(publishRoom(DB, id, 100 + id, layout));
+    const gate = { ...bedroomFrame(key), key, owner: id, active: 0, layout: JSON.stringify(layout), audible: 7 };
+    rooms.set(key, gate);
+    const send = await controls(laptop, key);
+    const join = (n, op = "roomWatch") => {
+      const p = { id: n, ws: { id: n }, body: "A", bedroom: gate, zone: gate.zone, inHub: true,
+        bedroomPose: true, x: gate.sin * gate.radius, z: -gate.cos * gate.radius, y: gate.floor };
+      players.set(n, p);
+      send(p, { op });
+      return p;
+    };
+    const host = join(id);
+    const quote = async () => {
+      await send(host, { op: "quote" });
+      return sent.filter(row => row.id === id).at(-1).msg;
+    };
+    const start = offer => send(host, { op: "tab", audio: true, quote: offer.seq });
+    return { send, join, key, gate, host, quote, start, current: () => session(laptop, key) };
+  };
+  const a = await seat(1, "HQ-22"), b = await seat(2, "HQ-23"), free = await seat(3, "HQ-24");
+  const term = await bindTerm(DB, { playerId: 1, origin: "study", source: "gift", offer: "monthly-v1" });
+  await recordTermEvent(DB, term, "grant", now);
+  const url = new URL("https://oogabooga.land/api/characters/published?rooms=1&unified=1&revisions=1");
+  const list = async config => (await (await handleCharacterRepos(new Request(url), config, url)).json()).rooms;
+  assert.deepEqual((await list(env)).filter(r => r.roomScreen).map(r => r.key).sort(), [a.key, b.key, free.key]);
+  for (const config of [{ ...env, OOGA_PLUS_SCREEN: "0" }, { ...env, SCREEN_HOSTING: null },
+    { ...env, SCREEN_HOSTING: { version: 1, limits: { ...limits, viewers: 5 } } }]) {
+    assert.equal(laptopEnabled(config), false);
+    assert.ok((await list(config)).every(r => !r.roomScreen));
+  }
+  const usage = id => DB.raw.prepare("SELECT * FROM ooga_plus_hosting WHERE player_id=? AND action='screen.host'").get(id);
+  assert.equal((await free.quote()).reason, "deny");
+  assert.equal(free.join(99, "watch").watchKey, undefined);
+  const saved = free.gate.layout;
+  free.gate.layout = JSON.stringify({ ...JSON.parse(saved), interior: "art" });
+  assert.equal(free.join(98).watchKey, undefined);
+  free.gate.layout = saved;
+  await a.send(a.host, { op: "tab", audio: true });
+  await a.send(a.host, { op: "project", on: true });
+  const first = await a.quote();
+  assert.deepEqual(Object.keys(first.allowance).sort(), ["bytes", "low", "ms", "resetAt"]);
+  assert.ok(!a.current() && !usage(1));
+  a.gate.active++;
+  await a.start(first);
+  assert.ok(!a.current() && !usage(1), "a changed slot invalidates the picker");
+  now += 1100;
+  const preview = await a.quote(), stream = createHostingMeter({ version: 1, limits: { "stream.host": limits }, clock: () => now });
+  const ctx = { eligible: true, capacity: true, viewers: 1 };
+  const live = await stream.reserve(env, await stream.preview(env, { id: 1, action: "stream.host", session: "game" }, ctx), ctx);
+  assert.equal(live.state, "reserved");
+  await a.start(preview);
+  assert.ok(!a.current() && !usage(1), "Go Live won the race with the picker");
+  await stream.close(DB, live);
+  now += 1100;
+  const guest = a.join(10), second = a.join(11), wait = a.join(12), hall = a.join(13);
+  hall.bedroom = null;
+  hall.x = a.gate.sin * (a.gate.radius - 7);
+  hall.z = -a.gate.cos * (a.gate.radius - 7);
+  await a.send(guest, { op: "quote" });
+  await a.start(await a.quote());
+  await b.start(await b.quote());
+  assert.equal(a.current().viewers, 2);
+  assert.ok(wait.laptopWaiting && !hall.laptopLevel && !a.current().listeners);
+  assert.ok(!sent.some(({ id, msg }) => id >= 10 && (msg.allowance || msg.media?.quote)));
+  const frame = (magic, size) => laptop.frame(a.host, packet(a.current(), magic, size), magic);
+  now += 100;
+  sent.length = 0;
+  frame(VIDEO);
+  frame(AUDIO);
+  assert.deepEqual(sent.map(row => row.id), [10, 11, 10, 11]);
+  guest.bedroom = null;
+  second.ws.failed = true;
+  now += 100;
+  frame(VIDEO);
+  assert.equal(sent.length, 4, "admission is rechecked before the next tick");
+  second.ws.failed = false;
+  laptop.sync();
+  assert.equal(wait.laptopLevel, 2);
+  now += 100;
+  frame(VIDEO, 600);
+  laptop.sync();
+  await settle();
+  assert.equal(a.current(), null);
+  assert.equal(usage(1).used_bytes, 2 * (128 + 16392) + 600);
+  assert.equal(usage(1).used_ms, 200);
+  assert.equal(usage(1).closed, 1);
+  assert.ok(b.current());
+  team = false;
+  for (let i = 0; i < 5; i++) {
+    now += 5000;
+    await b.send(b.host, { op: "roomWatch" });
+    await settle();
+    if (i < 4) assert.ok(b.current(), "the current window runs until its renewal check");
+  }
+  assert.equal(b.current(), null, "a lost Team grant stops renewal");
+  assert.equal(usage(2).closed, 1);
+  assert.equal(usage(2).used_bytes, 0);
+  // Disconnect between the coverage check and the reservation write.
+  team = true;
+  now += 1100;
+  const delayed = await b.quote();
+  let resume;
+  const pending = new Promise(resolve => { checking = resolve; });
+  team = new Promise(resolve => { resume = resolve; });
+  const starting = b.start(delayed);
+  await pending;
+  checking = null;
+  laptop.leave(b.host);
+  resume(true);
+  await starting;
+  await settle();
+  assert.ok(!b.current() && usage(2).closed);
+  team = false;
+  await a.send(a.host, { op: "roomWatch" });
+  const remaining = await a.quote();
+  assert.equal(remaining.allowance.bytes, limits.bytes - usage(1).used_bytes);
+  await a.start(remaining);
+  assert.ok(a.current());
+  const watcher = a.join(20);
+  const lease = usage(1).lease;
+  for (let i = 0; i < 5; i++) {
+    now += 5000;
+    await a.send(a.host, { op: "roomWatch" });
+    await a.send(watcher, { op: "roomWatch" });
+    if (i < 4) frame(VIDEO);
+    await settle();
+    assert.ok(a.current(), "each publication check must finish before advancing the clock");
+  }
+  assert.notEqual(usage(1).lease, lease);
+  assert.equal(usage(1).used_bytes, 2 * (128 + 16392) + 600 + 4 * 128);
+  await a.send(a.host, { op: "project", on: true });
+  assert.ok(a.current().projecting);
+  now = usage(1).stop_at;
+  sent.length = 0;
+  frame(VIDEO);
+  assert.equal(sent.length, 0);
+  laptop.sync();
+  await settle();
+  assert.ok(!a.current() && !watcher.laptopLevel && usage(1).closed);
+  await a.send(a.host, { op: "roomWatch" });
+  await a.start(await a.quote());
+  assert.ok(a.current());
+  laptop.leave(a.host);
+  await settle();
+  assert.equal(usage(1).closed, 1);
+  await recordTermEvent(DB, term, "reverse", now);
+  now += 1200;
+  await a.send(a.host, { op: "roomWatch" });
+  assert.equal((await a.quote()).reason, "deny");
+});
 
 test("regression: during a drain a moved beanbag returns its island sitter before the laptop refresh releases the seat", async t => {
   const DB = memoryD1(new URL("../migrations/", import.meta.url)), key = "HQ-12";

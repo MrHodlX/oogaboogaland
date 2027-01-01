@@ -195,6 +195,16 @@ hub uses the current crossing before the roster zone settles, sends the
 leave message and releases capture even if the tab hides on the next frame.
 Resting in any bedroom also revokes the host's share and any pending start.
 
+The [disabled Ooga+ pilot](ooga-plus.md#screen-hosting) advertises compatible
+studies with `roomScreen` and requires a separate `roomWatch` from inside.
+Both media types require current admission. Only the owner can request a
+private quote. The page echoes its command number after a second gesture
+and successful capture. The reservation stays on the server, bound to the
+current visit and active design. The relay caps the audience, checks each
+outbound copy and counts delivery time once across recipients, allowing at
+most one picture interval between successful packets. Renewal pauses the
+relay until the previous window is settled. Disconnect releases the capture.
+
 ### Go Live pilot
 
 If the detached eye or its near plane touches Mainland terrain or an HQ entrance, the preview and feed use the opaque rock texture at the original aspect ratio. The renderer skips that detached view to keep hidden interiors out of both pictures. The director renders any other approved detached lens first, then settles and draws the ordinary gameplay view last for picking. My View uses that render and the Mainland wall and silhouette layer. Retro cabinets supply their isolated game canvas. The general overlay canvas and document never enter `gameplay-capture.js`.

@@ -42,3 +42,11 @@ export const interiors = env => hosted(env) ? live(env) :
 // Separate rollout. A standalone editor or a partial set of switches
 // cannot publish assets to visitors.
 export const personalArt = env => env?.PERSONAL_ROOM_ART === "1" && editing(env) && privacy(env) && interiors(env);
+
+// The legacy laptop grant belongs to both the account and the door.
+// It remains independent of the private Ooga+ decision.
+export const pilot = (env, id) => env.ENVIRONMENT === "local" && editing(env) &&
+  !!id && String(id) === env.BEDROOM_LAPTOP_OWNER;
+export const hq2 = env => env.ENVIRONMENT === "production" && env.BEDROOM_HQ2_MEDIA === "1" && editing(env);
+export const canHost = (env, id, key) => pilot(env, id) ||
+  hq2(env) && id === 95375789 && key === "10.915214,-7,20.528532";

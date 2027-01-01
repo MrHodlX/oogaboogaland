@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P10](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P11](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -163,8 +163,27 @@ games and balances alone.
 The [study relay](bedroom-laptop.md#session-boundaries) separates simultaneous
 sessions and checks each active design independently. Only offline fixtures
 grant multiple desks. The existing HQ 2 switch remains independent of membership.
-Expanding sharing to other rooms still requires a separate hosting decision,
-usage enforcement and an approved audience policy.
+
+### Screen hosting
+
+The [screen pilot](bedroom-laptop.md#ooga-screen-pilot) is off by default. Only
+offline fixtures supply `OOGA_PLUS_SCREEN=1` and a server-side `SCREEN_HOSTING`
+with version 1, `limits` for `screen.host` and, where applicable, an independent
+trusted `team` check. Limit slots to two and viewers to four or fewer. Bedroom
+access, privacy, editing and interiors must all be available. The public room
+feed identifies compatible studies equally for every tier.
+
+**Room controls → Share screen** checks the owner's admission and publication
+and returns a private allowance. **Choose screen** opens the picker. Only a
+confirmed capture can reserve a window. Go Live and screen sharing compete
+for the same account's broadcast right. Each renewal rechecks eligibility.
+The server charges successful outbound copies, counts simultaneous delivery
+once for time and stops at the byte or time bound. Guests spend nothing.
+
+Before enabling this path, approve budgets, the Team source and retention,
+rehearse the hosting migration on staging and check both broadcast services
+together. Drain shares before changing switches or rolling back. Ship the page,
+Worker and worklet together. No live settings or payment flow change here.
 
 ## Plan and payment boundary
 
