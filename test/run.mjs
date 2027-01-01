@@ -75061,10 +75061,17 @@ const unitChecks = async () => {
   // The cue comes from the sliced build the hub's boot runs after its first paint (its walls the same sliced build a
   // released hub's return runs behind the fade), at its finest slicing, so every sight check below reads that build.
   let rockGuides, wallsBuilt = 0;
+  const madeCorners = new Set(), { push } = Array.prototype;
   BL.rockGuides.onBuilt = () => ++wallsBuilt;
+  // The corners the build cuts, each counted as it joins a polygon.
+  Array.prototype.push = function (...items) { const [p] = items; if (items.length === 1 && Array.isArray(p) && p.length === 3 && typeof p[0] === "number") madeCorners.add(p); return push.apply(this, items); };
   for (const steps = BL.rockGuides.createSteps({ island, sealed: [] }, { until: 0, budget: 0, work: 0 }); !(rockGuides = steps.next()).done;);
+  Array.prototype.push = push;
   rockGuides = rockGuides.value;
   BL.rockGuides.onBuilt = null;
+  record("rock outlines: one pool of corners serves every face the build cuts (rule: the build threw away hundreds of megabytes of them, which Safari let pile up beside a phone's island)",
+    rockGuides.stats.surfaces > 200000 && madeCorners.size < 60000, JSON.stringify({ surfaces: rockGuides.stats.surfaces, corners: madeCorners.size }));
+  madeCorners.clear();
   {
     // The walls a page saves beside its island, put on that island as another visit restores it. Only functions differ.
     const saved = structuredClone(BL.rockGuides.takeUnsaved()), once = BL.rockGuides.takeUnsaved() === null, again = { ...island };
