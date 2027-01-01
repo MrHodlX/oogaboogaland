@@ -5,6 +5,11 @@ Publish them for free in your own public Ooga repository. You can switch
 designs in **My Room** without pushing another commit or opening an OBL PR.
 Local tools only check and preview files.
 
+The separate [saved version pilot](ooga-plus.md#saved-room-versions) is off.
+It lets an owner save an edition of either file in **My Room**, then switch
+between that edition and later publications. Keep the same two filenames.
+Wait for the matching client and Worker before using the new controls.
+
 ## Publication pilot
 
 Use a Worker with bedroom editing, access, privacy, interiors and

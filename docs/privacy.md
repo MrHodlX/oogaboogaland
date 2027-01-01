@@ -42,7 +42,15 @@ repository design. D1 keeps its type, label, numeric owner and repository,
 source key, private ID, applicable moderation revision, digest, byte length,
 primary choice and the file in private parts. An embedded pet includes the
 parent model. Only that signed-in account can read its copies. The responses
-are uncached. No visitor feed, profile or room includes library data.
+are uncached. No visitor feed or profile includes private library metadata.
+
+In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming
+**Use layout** publishes only the chosen decor at the owner's door. Its slot
+keeps a copy of the selected art, its private reference and the latest linked
+file while that version is active. Switching away releases the extra copy
+subject to the usual moderation rollback. Deleting a private version does
+not withdraw the displayed room. Visitors cannot read the private list,
+identifiers, remaining allowance or inactive artwork.
 
 Repository withdrawal or transfer disables selection and leaves the original
 owner's unblocked copies available for export and deletion. The new repository

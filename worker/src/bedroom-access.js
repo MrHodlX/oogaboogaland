@@ -94,7 +94,7 @@ const profile = async (env, id, body) => {
   }
   if (settings?.dnd) result.dnd = true;
   if (query === undefined && editing(env)) {
-    const library = await ownerLayouts(db, id);
+    const library = await ownerLayouts(db, id, false, env);
     if (library?.room === home.room_key) result.saved = {
       names: library.slots.map(slot => slot.name), active: library.retained ? -1 : library.active
     };

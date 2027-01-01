@@ -7,8 +7,11 @@ import { memoryD1 } from "./cloudflare-host.mjs";
 import { routeFixture } from "./routes.mjs";
 import { createSession, deletePlayer, upsertPlayerFromGitHub } from "../src/db.js";
 import { sha256Hex } from "../src/crypto.js";
-import { publishRoom } from "../src/main-room.js";
-import { parseDesigns, provision, publication } from "../src/bedroom-layouts.js";
+import { changeRoom, publishRoom } from "../src/main-room.js";
+import { editLayout, ownerLayouts, parseDesigns, provision, publication } from "../src/bedroom-layouts.js";
+import { commit } from "../src/bedroom-moves.js";
+import { creationInventory } from "../src/ooga-plus-inventory.js";
+import { getSessionFromRequest } from "../src/http.js";
 import { appearances } from "../src/appearance-revisions.js";
 import { bindTerm, recordTermEvent } from "../src/ooga-plus.js";
 import { handleApi } from "../src/api.js";
@@ -27,8 +30,8 @@ const fixture = async t => {
     await upsertPlayerFromGitHub(DB, { id, login: id === owner ? login : "otherguest" });
     tokens[id] = await createSession(DB, id, "fixture");
   }
-  const request = (data, id = owner, headers = {}, endpoint = path) => worker.fetch(new Request(env.SITE_ORIGIN + endpoint, {
-    method: data ? "POST" : "GET", body: data ? JSON.stringify(data) : undefined,
+  const request = (data, id = owner, headers = {}, endpoint = path, method = data ? "POST" : "GET") => worker.fetch(new Request(env.SITE_ORIGIN + endpoint, {
+    method, body: data ? JSON.stringify(data) : undefined,
     headers: { origin: env.SITE_ORIGIN, "x-obl-player": String(id), cookie: "obl_session=" + tokens[id], ...headers }
   }), env);
   const call = async (data, status = 200, id = owner) => {
@@ -238,10 +241,7 @@ test("rule: a source withdrawn or transferred during a save leaves no orphan and
   assert.equal(sql.prepare("SELECT count(*) n FROM ooga_design_parts").get().n, 0);
 });
 
-test("contract: both art files are private choices, only the active room reaches old and current visitor feeds", async t => {
-  const { DB, sql, call, request } = await fixture(t);
-  const term = await bindTerm(DB, { playerId: owner, origin: "design-fixture", source: "gift", offer: "monthly-v1" });
-  await recordTermEvent(DB, term, "grant", Date.now() - 1000);
+const roomsAtHome = async DB => {
   const encode = values => Buffer.from(values.buffer).toString("base64");
   const names = ["Studio", "Study"], room = "HQ-22";
   const layouts = names.map((name, i) => ({ name, interior: i ? "room-data-2.json" : "room-data.json" }));
@@ -252,11 +252,20 @@ test("contract: both art files are private choices, only the active room reaches
       geometries: [{ verts: encode(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])), index: encode(new Uint32Array([0, 1, 2])),
         sizes: "Aw==", colors: "AAAA", emissive: encode(new Float64Array([-1])), picture: { image: 0, rect: [0, 0, 1, 1] } }],
       nodes: [{ name: "panel", geometry: 0, place: "room", position: [3.1, 0, -1.5], rotation: [0, -Math.PI / 2, 0],
-        scale: [1, 1, 1], day: 1, night: 0.3 }], interactions: [] };
+        scale: [1, 1, 1], day: 1, night: 0.3 }],
+      interactions: [{ kind: "turn", id: "tv", node: "panel", at: [2, 1, -1], yaw: -.7, hint: "Turn " + entry.name }] };
     entry.art = JSON.stringify(data);
     entry.base.interior = await sha256Hex(entry.art);
   }
   await DB.batch([...publishRoom(DB, owner, 101, primary, null, "sync"), ...provision(DB, owner, 101, primary, alternatives, "sync")]);
+  return { primary, alternatives, names, room };
+};
+
+test("contract: both art files are private choices, only the active room reaches old and current visitor feeds", async t => {
+  const { DB, sql, call, request } = await fixture(t);
+  const term = await bindTerm(DB, { playerId: owner, origin: "design-fixture", source: "gift", offer: "monthly-v1" });
+  await recordTermEvent(DB, term, "grant", Date.now() - 1000);
+  const { primary, names, room } = await roomsAtHome(DB);
   const catalog = await call(), sources = catalog.sources.filter(row => row.kind === "rooms");
   assert.deepEqual(sources.map(s => s.name), names);
   for (const source of sources) {
@@ -285,6 +294,222 @@ test("contract: both art files are private choices, only the active room reaches
   const gone = await call();
   assert.ok(gone.items.every(item => !item.available && item.exportable));
   await call({ action: "select", id: gone.items[0].id, version: gone.version }, 409);
+});
+
+test("playthrough: My Room switches two files and a saved edition through the door authority, then restores Home", async t => {
+  const { DB, env, sql, call, request, token } = await fixture(t);
+  const { primary, room, alternatives } = await roomsAtHome(DB);
+  const path = "/api/characters/repo/room", feed = "/api/characters/published?rooms=1";
+  const read = async (endpoint, id = owner) => (await request(null, id, {}, endpoint)).json();
+  const library = async () => (await read(path + "?art=1")).library;
+  const initial = await library();
+  const closes = [];
+  const island = { env, players: new Map(), laptop: { close: key => closes.push(key) } };
+  env.ROOM = { getByName: () => ({ commitBedroom: (id, data) => commit(island, id, data) }) };
+  env.OOGA_PLUS_ROOMS = "1";
+  env.DESIGN_LIBRARY.team = async id => id === owner;
+  const select = async (state, index, status = 200, id = owner) => {
+    const reply = await request({ action: "layout", operation: "select", index, version: state.version, room: state.room }, id, {}, path, "PUT");
+    assert.equal(reply.status, status, "select " + index);
+    return (await reply.json()).library;
+  };
+  const active = () => sql.prepare("SELECT layout FROM main_room_claims WHERE player_id = ?").get(owner).layout;
+  const displayed = async expected => {
+    const { rooms } = await read(feed + "&unified=1&revisions=1", guest);
+    const site = rooms.find(r => r.key === room);
+    assert.equal(JSON.stringify(rooms).includes("savedId"), false);
+    if (!expected) return assert.deepEqual(site.layout, primary);
+    assert.equal(site.layout.interior, await sha256Hex(expected));
+    assert.equal((await read(feed + "&interior=" + site.revision, guest)).art, expected);
+    return site.revision;
+  };
+  const first = await library(), original = first.slots[1].art;
+  await select(initial, 1, 409);
+  const copy = await call({ action: "import", version: first.stored, source: first.slots[1].receipt });
+  await select(first, 1, 409);
+  const publish = async (hint, entries = alternatives) => {
+    const slot = alternatives[0];
+    slot.art = JSON.stringify({ ...JSON.parse(original), name: hint });
+    slot.base.interior = await sha256Hex(slot.art);
+    await DB.batch(await publication(DB, owner, 101, room, primary, "sync", entries));
+  };
+  await publish("Current");
+  const choices = await library();
+  assert.equal(choices.slots[3].savedId, copy.id);
+  assert.equal(choices.slots[3].art, original);
+  assert.ok((await read(path)).library.slots.every(s => !s.art));
+  assert.ok(!(await read(path, guest)).library);
+  await select(choices, 3, 409, guest);
+  await displayed();
+  const firstLive = await select(choices, 1);
+  const old = await displayed(alternatives[0].art);
+  await select(choices, 3, 409);
+  const second = await select(firstLive, 2);
+  await displayed(alternatives[1].art);
+  assert.equal((await request(null, guest, {}, feed + "&interior=" + old)).status, 404);
+  const before = active();
+  env.DESIGN_LIBRARY.team = async () => false;
+  await select(second, 3, 409);
+  env.DESIGN_LIBRARY.team = async () => { throw new Error("unavailable"); };
+  await select(second, 1, 409);
+  assert.equal(active(), before);
+  assert.equal(closes.length, 2);
+  env.DESIGN_LIBRARY.team = async () => true;
+  sql.exec("INSERT INTO appearance_quarantine(revision, player_id, kind, subject, created_at) SELECT revision, player_id, 'room', 'HQ-22', 1 FROM ooga_designs");
+  assert.equal((await library()).slots[3].art, undefined);
+  await select(await library(), 3, 409);
+  sql.exec("DELETE FROM appearance_quarantine");
+  const saved = await select(await library(), 3);
+  assert.equal(saved.active, 3);
+  await displayed(original);
+  await publish("Newest");
+  await displayed(original);
+  const account = await getSessionFromRequest(new Request(env.SITE_ORIGIN, { headers: { cookie: "obl_session=" + token } }), env, true);
+  const inventory = await creationInventory(env, account);
+  assert.equal(inventory.rooms.find(r => r.id === inventory.current.room).source, "saved");
+  const latest = await library();
+  assert.ok((await call()).sources.some(s => s.key === latest.slots[1].receipt));
+  assert.ok(!JSON.stringify(await read(path)).includes("Newest"));
+  delete env.OOGA_PLUS_ROOMS;
+  assert.equal((await library()).slots[1].art, original);
+  assert.ok(!JSON.stringify(await read(path)).includes("Newest"));
+  await select(latest, 0, 409);
+  env.OOGA_PLUS_ROOMS = "1";
+  const home = await select(latest, 0);
+  await displayed();
+  assert.equal(home.slots[1].art, alternatives[0].art);
+  await select(home, 3);
+  await publish("Retired", alternatives.slice(1));
+  await displayed();
+  assert.ok(!(await library()).slots.some(s => s.savedId === copy.id));
+  assert.equal(closes.length, 5);
+});
+
+test("rule: a saved room rechecks fit, privacy, source and the current door without disturbing a valid selection", async t => {
+  const { DB, env, sql, call } = await fixture(t);
+  const { primary, alternatives, room } = await roomsAtHome(DB);
+  env.OOGA_PLUS_ROOMS = "1";
+  const read = () => ownerLayouts(DB, owner, true, env);
+  const select = (state, index) => editLayout(DB, owner, { action: "select", version: state.version, room: state.room, index }, false, true, env);
+  const free = await read();
+  assert.equal(await select(free, 2), null);
+  const studio = await select(free, 1);
+  const copy = await call({ action: "import", source: studio.slots[1].receipt, version: studio.stored });
+  const slot = alternatives[0], text = slot.art;
+  slot.art = JSON.stringify({ ...JSON.parse(text), name: "Replacement" });
+  slot.base.interior = await sha256Hex(slot.art);
+  await DB.batch(await publication(DB, owner, 101, room, primary, "sync", alternatives));
+  env.DESIGN_LIBRARY.team = async () => true;
+  const before = await read();
+  assert.ok(await changeRoom({ DB }, owner, { action: "move", source: room, room: "B1-10" }));
+  assert.equal(await select(before, 3), null);
+  const moved = await read();
+  const install = async art => {
+    sql.prepare("UPDATE ooga_designs SET bytes = ?, digest = ? WHERE id = ?").run(Buffer.byteLength(art), await sha256Hex(art), copy.id);
+    sql.prepare("UPDATE ooga_design_parts SET data = ? WHERE design = ?").run(Buffer.from(art), copy.id);
+  };
+  for (const at of [[0, 0, -4], [0, 0, 1]]) {
+    await install(JSON.stringify({ ...JSON.parse(text), pet: { at, yaw: 0 } }));
+    assert.equal((await read()).slots[3].art, undefined);
+    assert.equal(await select(moved, 3), null);
+    assert.equal((await read()).active, 1);
+  }
+  await install(text);
+  const shown = await select(await read(), 3);
+  assert.equal(shown.room, "B1-10");
+  assert.equal(shown.active, 3);
+  // A second tab removes the copy after preview validation, before the
+  // authority can commit the switch. The room write must lose that race.
+  let removed;
+  env.DESIGN_LIBRARY.team = async () => {
+    if (!removed) removed = await call({ ...copy, action: "delete" });
+    return true;
+  };
+  assert.equal(await select(shown, 0), null);
+  assert.ok(removed);
+  assert.equal((await read()).slots[3].art, text);
+  assert.equal((await select(await read(), 0)).slots.length, 3);
+  assert.equal((await call()).version, removed.version);
+});
+
+test("rule: both linked files stay selectable alongside a saved primary within the three-room allowance", async t => {
+  const { DB, env, call, sql } = await fixture(t);
+  const { room, primary, alternatives } = await roomsAtHome(DB);
+  env.OOGA_PLUS_ROOMS = "1";
+  env.DESIGN_LIBRARY.team = async () => true;
+  const read = () => ownerLayouts(DB, owner, true, env);
+  const initial = await read();
+  const first = await call({ action: "import", source: initial.slots[1].receipt, version: initial.stored });
+  const other = await call({ action: "import", source: initial.slots[2].receipt, version: first.version });
+  await call({ ...other, action: "select" });
+  for (const slot of alternatives) {
+    slot.art = JSON.stringify({ ...JSON.parse(slot.art), name: "Updated " + slot.name });
+    slot.base.interior = await sha256Hex(slot.art);
+  }
+  await DB.batch(await publication(DB, owner, 101, room, primary, "sync", alternatives));
+  const state = await read();
+  assert.deepEqual(state.slots.filter(s => !s.locked).map(s => s.savedId || s.name), ["Home", "Studio", "Study", other.id]);
+  const index = state.slots.findIndex(s => s.savedId === first.id);
+  assert.equal(await editLayout(DB, owner, { action: "select", room, index, version: state.version }, false, true, env), null);
+  assert.equal((await read()).active, 0);
+  env.DESIGN_LIBRARY.team = async () => false;
+  const select = async (menu, index) => editLayout(DB, owner, { action: "select", room, index, version: menu.version }, false, true, env);
+  assert.equal(await select(await read(), 1), null);
+  sql.prepare("INSERT INTO appearance_quarantine(revision, player_id, kind, subject, created_at) SELECT revision, player_id, 'room', ?, 1 FROM ooga_designs WHERE id = ?")
+    .run(room, other.id);
+  assert.ok(!(await ownerLayouts(DB, owner, false, env)).slots[1].locked);
+  assert.equal((await select(await read(), 1)).active, 1);
+  sql.exec("DELETE FROM appearance_quarantine");
+  await select(await read(), 0);
+  sql.prepare("UPDATE ooga_design_parts SET data = x'01' WHERE design = ?").run(other.id);
+  assert.ok(!(await read()).slots[1].locked);
+  assert.equal((await select(await read(), 1)).active, 1);
+});
+
+test("rule: a repository preset primary follows its source across a private rename", async t => {
+  const { DB, env, call } = await fixture(t);
+  const room = "HQ-22";
+  const { primary, alternatives } = parseDesigns(JSON.stringify({ format: 1, room, layouts: [{ name: "First" }, { name: "Second" }] }));
+  await DB.batch([...publishRoom(DB, owner, 101, primary, null, "sync"), ...provision(DB, owner, 101, primary, alternatives, "sync")]);
+  env.OOGA_PLUS_ROOMS = "1";
+  const list = await call();
+  const copy = await call({ action: "import", version: list.version, source: list.sources.find(s => s.name === "Second").key });
+  await call({ ...copy, action: "select" });
+  const read = () => ownerLayouts(DB, owner, true, env);
+  await editLayout(DB, owner, { action: "rename", room, index: 2, name: "New", version: (await read()).version }, false, true, env);
+  const menu = await read();
+  assert.equal(menu.slots[2].name, "New");
+  assert.ok(menu.slots[1].locked);
+  assert.equal((await editLayout(DB, owner, { action: "select", room, index: 2, version: menu.version }, false, true, env)).active, 2);
+});
+
+test("regression: a legacy room without Home can revert its pinned file after expiry", async t => {
+  const { DB, env, call, sql } = await fixture(t);
+  const { room, primary, alternatives } = await roomsAtHome(DB);
+  env.OOGA_PLUS_ROOMS = "1";
+  env.DESIGN_LIBRARY.team = async () => true;
+  const read = () => ownerLayouts(DB, owner, true, env);
+  const select = async index => editLayout(DB, owner, { action: "select", room, index, version: (await read()).version }, false, true, env);
+  const initial = await read(), slot = alternatives[0];
+  const copy = await call({ action: "import", source: initial.slots[1].receipt, version: initial.stored });
+  slot.art = JSON.stringify({ ...JSON.parse(slot.art), name: "Updated" });
+  slot.base.interior = await sha256Hex(slot.art);
+  await DB.batch(await publication(DB, owner, 101, room, primary, "sync", alternatives));
+  await select(3);
+  sql.exec("UPDATE bedroom_layouts SET designs = json_set(json_remove(designs, '$.slots[0]'), '$.active', 0)");
+  // The public edition can outlast its original private ID. A new copy
+  // of the same source and digest is still a single choice.
+  sql.prepare("UPDATE bedroom_layouts SET designs = json_set(designs, '$.slots[0].pinned.id', ?)").run("a".repeat(43));
+  env.DESIGN_LIBRARY.team = async () => false;
+  const menu = await read();
+  assert.equal(menu.slots.length, 3);
+  assert.equal(menu.active, 2);
+  assert.equal(menu.slots[2].savedId, copy.id);
+  assert.equal(await select(1), null);
+  const restored = await select(0);
+  assert.equal(restored.active, 0);
+  assert.equal(restored.slots[0].art, slot.art);
+  assert.ok(restored.slots[2].locked);
 });
 
 test("rule: a failed replacement rolls back the primary and every part, damaged bytes cannot be selected", async t => {
