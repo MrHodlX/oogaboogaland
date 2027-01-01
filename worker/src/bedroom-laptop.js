@@ -34,6 +34,9 @@ const desk = (env, layout) =>
 
 export const mediaDesk = (env, id, key, layout) => canHost(env, id, key) && desk(env, layout);
 
+// The implicit Home and the first saved Home are the same active design.
+const activeSlot = gate => gate.active ?? 0;
+
 // Check the live publication, including moderation, before starting or
 // replacing a source. No database read on a frame or movement update.
 const published = async (env, id, key) => {
@@ -159,7 +162,7 @@ export class BedroomLaptop {
     }
     if (!session) {
       if (this.sessions.size >= MAX_SESSIONS) return this.refuse(p);
-      session = { host: p, gate: r, visit, revision: p.watchRevision, layout: r.layout, slot: r.active, verifyBy: now + 10000 };
+      session = { host: p, gate: r, visit, revision: p.watchRevision, layout: r.layout, slot: activeSlot(r), verifyBy: now + 10000 };
       this.sessions.set(key, session);
       this.timer ||= setInterval(() => this.sync(), 250);
     }
@@ -173,7 +176,7 @@ export class BedroomLaptop {
 
   valid(session, now, crossing = false) {
     const { gate, host, layout, slot, revision, visit } = session;
-    return now < session.verifyBy && this.room.bedrooms.rooms.get(gate.key) === gate && gate.layout === layout && gate.active === slot &&
+    return now < session.verifyBy && this.room.bedrooms.rooms.get(gate.key) === gate && gate.layout === layout && activeSlot(gate) === slot &&
       host.watchKey === gate.key && host.watchRevision === revision && host.laptopVisit === visit && host.watchUntil >= now &&
       this.grant(this.room.env, host.id, gate.key) && owns(this.room, host, gate, crossing);
   }
@@ -204,9 +207,9 @@ export class BedroomLaptop {
   // Selecting another design closes the session even with identical decor.
   renumber(key, slot) {
     const gate = this.room.bedrooms.rooms.get(key);
-    if (!gate || !(gate.active > slot)) return;
+    if (!gate || activeSlot(gate) <= slot) return;
     const session = this.sessions.get(key);
-    if (session?.gate === gate && session.layout === gate.layout && session.slot === gate.active) session.slot = slot;
+    if (session?.gate === gate && session.layout === gate.layout && session.slot === activeSlot(gate)) session.slot = slot;
     gate.active = slot;
   }
 

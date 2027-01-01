@@ -10,6 +10,7 @@ import { BedroomLaptop, laptopEnabled, VIDEO, AUDIO } from "../src/protocol.js";
 import { parseLaptop } from "../src/bedroom-laptop.js";
 import { appearances } from "../src/appearance-revisions.js";
 import { applyEdit } from "../src/bedroom-moves.js";
+import { editLayout, ownerLayouts } from "../src/bedroom-layouts.js";
 
 const session = (laptop, key) => laptop.sessions.get(key)?.source || null;
 const packet = (s, magic, size = magic === AUDIO ? 16392 : 128) => {
@@ -330,7 +331,7 @@ test("contract: simultaneous bedroom shares keep grants, clocks, counts and canc
     const layout = { format: 1, room: key, palette: "cedar", lighting: "amber", furniture: "writing-desk",
       art: "none", rug: "none", shelf: ["none","none","none"], welcome: "Home", study: true };
     await DB.batch(publishRoom(DB, id, 100 + id, layout));
-    const gate = { ...bedroomFrame(key), key, owner: id, active: 0, door: 25.12, audible: 2, window: true };
+    const gate = { ...bedroomFrame(key), key, owner: id, active: null, layout: JSON.stringify(layout), door: 25.12, audible: 2, window: true };
     gate.back = gate.radius + 4.3;
     rooms.set(key, gate);
     const send = await controls(laptop, key);
@@ -358,6 +359,14 @@ test("contract: simultaneous bedroom shares keep grants, clocks, counts and canc
   assert.ok(sent.some(({ ws, msg }) => ws === c.host.ws && msg.error), "pending grants count toward capacity");
   const first = a.current(), other = b.current();
   assert.notEqual(first.generation, other.generation);
+  // The first private edit materializes the implicit Home slot in D1.
+  const home = await ownerLayouts(DB, 1);
+  const saved = await editLayout(DB, 1, { room: a.key, version: home.version, action: "duplicate", index: 0, name: "Copy" });
+  assert.equal(saved.active, 0);
+  a.gate.active = saved.active;
+  a.gate.layout = DB.raw.prepare("SELECT layout FROM main_room_claims WHERE player_id = 1").get().layout;
+  laptop.sync();
+  assert.equal(a.current(), first, "saving the first copy keeps Home and its active share");
   // Use the actual audio worklet on both ends. Renew midway through a
   // packet so samples from the previous share cannot enter the next one.
   let Processor;
