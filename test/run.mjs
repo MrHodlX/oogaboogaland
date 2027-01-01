@@ -5669,14 +5669,18 @@ const characterChecks = async () => {
     for (const weapon of Object.values(rebuilt.skins)) for (const skin of Object.values(weapon)) geometries.add(skin);
     (function skins(node) { if (node.skins) for (const skin of Object.values(node.skins)) geometries.add(skin); node.children.forEach(skins); })(rebuilt.root);
     const loose = [...geometries].filter((geo) => geo.faces.length && !geo.dynamic && !bends.includes(geo) && !BL.compactGeometry.storageOf(geo)).length;
+    // What bends as it walks, its welded arms and its wrap, keeps points of its own over one packed set of faces.
+    const moving = (body) => { const found = []; (function look(node) { if (node.geometry?.dynamic) found.push(node.geometry); node.children.forEach(look); })(body.root); return found; };
+    const wrap = rebuilt.parts.loin?.studyWrap, twin = wrap && BL.models.caveman(BL.contributors.traitsFor(c.handle)), pairs = wrap ? [[wrap.geo, twin.parts.loin.studyWrap.geo], ...moving(rebuilt).map((geo, i) => [geo, moving(twin)[i]])] : [];
+    const clothed = pairs.every(([a, b]) => { const A = BL.compactGeometry.storageOf(a), B = BL.compactGeometry.storageOf(b); return A && B && A.indices === B.indices && A.colors === B.colors && a.verts !== b.verts; });
     BL.models.release("character-rebuild", []); BL.models.setScope(null);
-    return { loose, bends: bends.length > 0, baked: !!rebuilt.template?.baked, palette, handle: c.handle, joined: c.joined > 1.7e9 && c.joined < 4e9, built: m.headOpen.faces.length > 0 && m.headClosed.faces.length > 0 && m.headOpen !== m.headClosed,
+    return { loose, clothed, moving: pairs.length, bends: bends.length > 0, baked: !!rebuilt.template?.baked, palette, handle: c.handle, joined: c.joined > 1.7e9 && c.joined < 4e9, built: m.headOpen.faces.length > 0 && m.headClosed.faces.length > 0 && m.headOpen !== m.headClosed,
       parts: ["legR", "legL", "torso", "armR", "armL", "head", "club", "gun"].every((key) => m.parts[key]), hooks: Object.keys(c.dress || {}).every((key) => hooks.includes(key) && (c.baked && !c.source ? c.dress[key] === true : typeof c.dress[key] === "function")),
       tint, voice: !c.voice || typeof c.voice.poke === "string" && Array.isArray(c.voice.idle),
       display: c.display === undefined || typeof c.display === "string" && !!c.display.trim() && c.display.length <= 39 };
   });
-  record("characters: a finished Ooga's fixed meshes are all packed, built or restored, but for arms its clones weld", rows.every((row) => !row.loose) && rows.some((row) => row.baked) && rows.some((row) => !row.baked),
-    JSON.stringify(rows.filter((row) => row.loose).map((row) => [row.handle, row.loose])) + ` jointed ${rows.filter((row) => row.bends).length}, restored ${rows.filter((row) => row.baked).length} of ${rows.length}`);
+  record("characters: a finished Ooga's meshes are all packed, built or restored, its clones' bending arms and wraps over one set of faces", rows.every((row) => !row.loose && row.clothed && (!row.bends || row.moving >= 3)) && rows.some((row) => row.bends) && rows.some((row) => row.baked) && rows.some((row) => !row.baked),
+    JSON.stringify(rows.filter((row) => row.loose || !row.clothed || row.bends && row.moving < 3).map((row) => [row.handle, row.loose, row.clothed, row.moving])) + ` jointed ${rows.filter((row) => row.bends).length}, restored ${rows.filter((row) => row.baked).length} of ${rows.length}`);
   const unique = new Set(all.map((c) => c.handle.toLowerCase())).size === all.length;
   const ordered = all.every((c, i) => !i || all[i - 1].joined <= c.joined);
   record("characters: every src/characters file registers one handle, builds a whole Ooga and uses only known hooks", rows.length === CHARACTER_FILES.length && CAST === BL.contributors.roster.length && unique && ordered && rows.every((r) => r.joined && r.built && r.parts && r.hooks && r.tint && r.voice && r.display && r.palette), JSON.stringify(rows.filter((r) => !(r.joined && r.built && r.parts && r.hooks && r.tint && r.voice && r.display && r.palette))));
