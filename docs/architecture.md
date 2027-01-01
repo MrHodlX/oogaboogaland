@@ -131,7 +131,8 @@ the hold, drops the frame and restores the pilot. Only validated view preference
 Use `BL.screenShare.select()` in the presenter's click handler. Show who can
 watch and hear before opening the picker. Stop late or cancelled tracks.
 Start `BL.screenShare.create` with a canvas surface and version, the selected
-stream for the host or null for a viewer, and the venue's send, stop, status
+stream for the host or null for a viewer, the confirmed generation, and
+the venue's send, stop, status
 and watch callbacks. The optional `needsGesture` callback tells the venue
 when to show its audio resume button. Pass the listener pose and update the audience's video
 and audio flags in place from the server. Call update for the listener, packet
@@ -142,8 +143,8 @@ Supply a sound point or a pair of speakers, a transmission function, and
 optionally an opening with position and reach. A closed space returns zero
 transmission. See `roomSound` in `bedroom-media.js` for the HQ geometry.
 Keep the venue's admission rules in the Worker. Authenticate a presenter,
-set a bounded audience, and give `relayScreenFrame` a separate packet clock
-per share, a source with its audio flag and a live recipient check. Revoke
+set a bounded audience, and give `relayScreenFrame` a source with its own
+packet clocks, generation and audio flag, plus a live recipient check. Revoke
 on lost presence or authority, including while starting.
 
 For example, the Conference Room would check its lock, the Lecture Hall
@@ -157,6 +158,12 @@ The [HQ 2 study](bedroom-laptop.md) uses the writing desk's transform.
 The room feed uses `screenShare` in production. Only the local pilot uses
 `laptop` as a fallback for saved designs with no explicit study choice.
 Pages from before the release need to reload to see sharing controls.
+The room holds a bounded set of sessions keyed by door, including pending starts.
+The live player, claim, active slot and public layout revision must still match.
+One timer checks active sessions and stops when the last one ends. The player's
+visit and command sequence order controls on a connection. Each confirmed source
+gets a new generation. JPEG and PCM frames carry it after the media type so a
+late packet cannot reach a new audience. The relay and receiving page both check it.
 The laptop and retractable wall screen share a depth-tested canvas and its
 version counter. In Fill mode the host samples a small local copy of the capture
 on a slow timer to detect stable dark borders. Framing happens before the room relay.

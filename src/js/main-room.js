@@ -353,7 +353,7 @@
   // `showBed` redraws a bed after its `dressed` bedding is set or cleared.
   const create = (root, hq, viewed, holds, assignBeds, { renderer, camera, showBed, previewDoors }) => {
     const doors = new Map(), sites = new Map(), originals = new Map(), originalRooms = new Map(), visible = [], eligible = new Set();
-    const studies = [], rugs = new Map();
+    const studies = [], desks = [], rugs = new Map();
     displayed = sites;
     for (const door of hq.hangingSigns) doors.set(door.room.roomKey, door);
     let active = true, next = 0, request = 0, offset = 0, near = null, own = null, vacant = [];
@@ -1008,13 +1008,13 @@
           else visible.push(site);
         }
         originalRooms.clear();
-        studies.length = 0; rugs.clear();
-        hearthRoom = laptop = null;
+        studies.length = desks.length = 0; rugs.clear();
+        hearthRoom = null;
         denRoom = feed.denReserved ? null : undefined;
         login = user; ready = !!account; custom = !!account?.custom; backup = account?.backup; own = null;
         for (const [room, site] of seen) {
           // Only the Worker's grant may connect a study to shared media.
-          if (connectedDesk(site) && site.group?.laptop) laptop = site;
+          if (connectedDesk(site) && site.group?.laptop) desks.push(site);
           const props = site.group?.interiors;
           if (props?.sleepingBag) {
             studies.push(props);
@@ -1033,6 +1033,9 @@
           if (site.owner === login || site.occupant && site.occupant === login) own = site;
           sites.set(room, site); visible.push(site);
         }
+        // A poll renders before the next step. Keep an unchanged subscription
+        // so a viewer's folded bar does not gain a Room controls button.
+        if (laptop && !desks.includes(laptop)) laptop = null;
         if (editor && (editingRoom !== own?.room || !claim?.library || own?.owner !== login)) editor.dispose();
         else if (editor && ask) editor.sync(claim.library);
         if (changed) for (const bed of hq.mattresses) {
@@ -1151,6 +1154,18 @@
       }
       if (BL.petPresence?.home) BL.petPresence.visit(root, sites.get(closest), closest && viewed(closest) && holds(closest, p.x, feet, p.z, 0));
       const inHQ = zone === "hq" || zone === "hq-basement";
+      // Keep an owner's controls across both floors. Visitors follow their
+      // room first, then the nearest desk on their floor for hallway sound.
+      let nearest = Infinity;
+      laptop = null;
+      for (let i = 0; i < desks.length; i++) {
+        const desk = desks[i], r = desk.room;
+        if (desk.owner === login) { laptop = desk; break; }
+        if (feet < r.floor - .2 || feet > r.ceiling) continue;
+        const dx = p.x - r.x, dz = p.z - r.z;
+        const distance = r === inside ? -1 : dx * dx + dz * dz;
+        if (distance < nearest) { laptop = desk; nearest = distance; }
+      }
       // A lost repository link can hide the public listing while the
       // private session still identifies the owner's door.
       const assigned = BL.bedroomSession?.own;
@@ -1185,7 +1200,8 @@
       const deskOwner = !!laptop && laptop.owner === login;
       const stop = deskOwner && (!inHQ || sleeping || asleep) || asleep && BL.bedroomInteriors.preview;
       BL.bedroomMedia.step(stop ? null : laptop, camera, p, feet, showMedia, deskOwner);
-      laptop?.group.projector?.step(dt);
+      // The previous screen still needs to retract after switching rooms.
+      for (let i = 0; i < desks.length; i++) desks[i].group.projector?.step(dt);
       for (let i = 0; i < visible.length; i++) {
         const site = visible[i];
         if (site.original) {

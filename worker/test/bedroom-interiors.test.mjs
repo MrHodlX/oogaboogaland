@@ -425,7 +425,7 @@ test("rule: shared furniture honors the privacy controller and guest suspension"
   Object.assign(room.env, { BEDROOM_EDITOR: "1", BEDROOM_LAPTOP_OWNER: String(guest.id) });
   guest.watchKey = "HQ-22";
   let stops = 0;
-  room.laptop = { stop() { stops++; } };
+  room.laptop = { stop(host) { assert.equal(host, guest); stops++; } };
   assert.equal((await act(guest, 20)).ok, true);
   assert.equal(stops, 1);
   interiors.refreshAccess(room);

@@ -227,7 +227,10 @@ Nearby visitors may
 receive shared audio within eight metres of an open door or window on the
 same floor. The entrance passage carries audio only. The owner sees counts for both
 audiences. No microphone access, recording, saved media links or playback
-history. The island holds the source, time, projector state and recipients in memory.
+history. The island holds each source, time, projector state and audience in memory.
+The room tracks the verified owner and claim, active design revision and temporary
+visit, command and media numbers to keep simultaneous shares separate. These
+numbers expire with the connection or share. They are never saved to a profile.
 Only an explicit local preview supports a video ID and start time and loads the [embedded player](external-sources.md). An active screen share defers the host’s ordinary ten-minute idle exit only while the room reports a viewer or listener. Voice keeps its own inactivity checks. Sharing continues when the owner walks away from the study within HQ or its basement. Stopping, leaving those zones, disconnecting or sleeping in any bedroom ends delivery.
 
 During a short network interruption the page may keep the existing browser capture open locally for up to 12 seconds from the last room reply. Transmission pauses. Automatic resumption requires the same resumed player, confirmed seat if seated, fresh room ownership and a new publication grant. Stopping in the browser or on the room bar cancels recovery. No new capture starts automatically.
