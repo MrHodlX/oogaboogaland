@@ -5,7 +5,7 @@ import { randomToken } from "./crypto.js";
 import { designConfig, readCopy } from "./ooga-design-storage.js";
 import { createOogaPlusAccess } from "./ooga-plus-access.js";
 import { designSources, validModel } from "./ooga-design-sources.js";
-import { bodyPilot } from "./appearance-revisions.js";
+import { bodyPilot, outfitPilot } from "./appearance-revisions.js";
 import { announce, canWear, wearProblem } from "./character-repos.js";
 import { bodyChoices, bodyWrites, tryBody } from "./ooga-plus-bodies.js";
 
@@ -64,7 +64,7 @@ const save = async (db, args, stamp, action, item, replace, bytes, writes) => {
   return commit.meta.changes === 1 ? json({ version, id: item.id }) : changed();
 };
 
-const command = async (request, bodies, pets) => {
+const command = async (request, bodies, pets, outfits) => {
   const raw = await readBody(request, 1024);
   if (raw === null) return json({ error: "too large" }, 413);
   let data;
@@ -76,6 +76,9 @@ const command = async (request, bodies, pets) => {
     const reset = pets && data.reset === true && data.id === null && (data.action === "tryBody" || data.action === "wearBody");
     if (data.id !== null && !token(data.id) || typeof data.receipt !== "string" ||
         !/^[a-f0-9]{64}$/.test(data.receipt) || Object.keys(data).length !== (reset ? 5 : 4)) return invalid();
+  } else if (outfits && data.action === "tryOutfit") {
+    if (!token(data.id) || typeof data.head !== "string" || !/^[a-f0-9]{40}$/.test(data.head) ||
+        !Number.isSafeInteger(data.revision) || data.revision < 0 || Object.keys(data).length !== 5) return invalid();
   } else if (data.action === "import") {
     const named = Object.hasOwn(data, "label");
     if (named && (!bodies || typeof data.label !== "string" || data.label.length > 32 ||
@@ -137,11 +140,32 @@ const library = async (env, found, op, config) => {
   const model = row => row.kind === "oogas" || row.kind === "pets";
   const available = row => !row.blocked && sources.some(choice => matches(row, choice) &&
     (row.digest === choice.digest || model(row) && row.name === choice.name));
+  // Only verified named copies are presets. An equipped look doesn't
+  // identify a preset, since different names can have identical gear.
+  let presets, selectable;
+  if (op?.action === "tryOutfit" && item.kind !== "outfits") return invalid();
+  if (outfitPilot(env) && (!op || item?.kind === "outfits" && ["preview", "tryOutfit"].includes(op.action))) {
+    const { head, revision } = await db.prepare(`SELECT r.head, coalesce(e.revision, 0) AS revision
+      FROM character_repos r LEFT JOIN player_equipment e USING (player_id) WHERE r.player_id = ?`)
+      .bind(owner).first() || {};
+    if (op?.action === "tryOutfit" && (op.head !== head || op.revision !== revision)) return changed();
+    const action = "library.outfits";
+    const access = createOogaPlusAccess({ version: 1, enabled: [action], team: config.team });
+    const decision = await access(env, owner, action, { ownerId: owner, eligible: true });
+    const limit = decision.state === "allow" ? decision.limit : 0;
+    const choices = items.filter(row => row.kind === "outfits" && available(row));
+    selectable = limit === 1 ? [choices.find(row => row.chosen) || choices[0]] : choices.slice(0, limit);
+    if (op && !selectable.includes(item)) return !limit ? unavailable() : changed();
+    presets = { head, limit };
+  }
   if (!op) {
     if (await current() !== stamp) return changed();
-    return json({ version, ...(state ? { bodies: state.bodies.menu, pets: state.companions?.menu } : null),
-      sources: sources.map(({ key, name, kind }) => ({ key, name, kind })),
+    return json({ version, presets, ...(state ? { bodies: state.bodies.menu, pets: state.companions?.menu } : null),
+      sources: sources.map(choice => ({ key: choice.key, name: choice.name, kind: choice.kind,
+        ...(presets ? { saved: items.some(row => matches(row, choice) && row.digest === choice.digest) } : null) })),
       items: items.map(row => ({ id: row.id, kind: row.kind, name: row.name, bytes: row.bytes,
+        ...(presets ? { label: row.label || (row.kind === "outfits" ? row.name : row.name + " · " + row.digest.slice(0, 8)),
+          selectable: row.kind === "outfits" ? selectable.includes(row) : undefined } : null),
         primary: !!row.chosen, available: available(row), exportable: !row.blocked })) });
   }
   const importing = op.action === "import";
@@ -152,7 +176,7 @@ const library = async (env, found, op, config) => {
   const text = importing ? choice.text : await readCopy(db, owner, item);
   if (!text) return unavailable();
   if (model(choice) && !validModel(env, found.player, choice, text)) return changed();
-  if (op.action === "preview") {
+  if (op.action === "preview" || op.action === "tryOutfit") {
     if (await current() !== stamp) return changed();
     return json(JSON.parse(text));
   }
@@ -191,7 +215,7 @@ export const handleDesigns = async (request, env, url) => {
     if (!found) return json({ error: "unauthenticated" }, 401);
     if (request.headers.get("x-obl-player") !== String(found.player.id)) return json({ error: "account changed" }, 409);
     if (!await allowed(env.CHARACTER_READ_LIMITER, "library:" + found.player.id)) return json({ error: "rate limited" }, 429);
-    const op = request.method === "POST" ? await command(request, bodyPilot(env), env.OOGA_PLUS_PETS === "1") : null;
+    const op = request.method === "POST" ? await command(request, bodyPilot(env), env.OOGA_PLUS_PETS === "1", outfitPilot(env)) : null;
     if (op instanceof Response) return op;
     return await library(env, found, op, config);
   } catch { return unavailable(); }

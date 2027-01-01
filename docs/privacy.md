@@ -66,6 +66,13 @@ changes the account's shared pet, hiding or travel preferences. Studio
 tells the owner when editing a linked pet collection can keep the pair.
 No new profile or activity log is created.
 
+The optional [Saved designs panel](ooga-plus.md#saved-outfits) shows the
+signed-in owner which copies and originals match, the outfit allowance,
+and which choices are primary, available or inactive. A preview checks
+the library version, account equipment revision and repository commit.
+Picking a primary shares nothing with visitors. The usual public appearance
+rules apply when the owner saves a look. Exports download to the owner's device.
+
 In the disabled [saved room pilot](ooga-plus.md#saved-room-versions), confirming
 **Use layout** publishes only the chosen decor at the owner's door. Its slot
 keeps a copy of the selected art, its private reference and the latest linked

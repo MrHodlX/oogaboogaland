@@ -568,6 +568,159 @@
     asked = state.name;
     return false;
   };
+  const designRequest = async (player, signal, data) => {
+    const headers = { "x-obl-player": String(player), "content-type": "application/json" };
+    const reply = await fetch("/api/me/designs", { headers, cache: "no-store", signal,
+      ...(data ? { method: "POST", body: JSON.stringify(data) } : null) });
+    if (!reply.ok) throw new Error();
+    return reply.json();
+  };
+
+  // One private primary per category. The only action here that changes
+  // the pad is Try outfit, which still needs the regular Save my look.
+  const designShelf = ({ element, shelf, view, signal, owns, previewOutfit }) => {
+    const panel = element("details", "studio-outfits"), fields = element("div", "studio-editor");
+    const kind = element("select"), pick = element("select"), note = element("p", "studio-note");
+    const count = element("p", "studio-note");
+    const button = (id, text) => Object.assign(element("button", "foot-button", text), { type: "button", id: "studio-design-" + id });
+    const save = button("add", "Save private copy"), primary = button("primary", "Make primary");
+    const wear = button("try", "Try outfit"), remove = button("remove", "Remove saved copy");
+    const download = button("export", "Export saved copy"), all = button("originals", "Export wardrobe");
+    const reload = button("refresh", "Refresh");
+    kind.id = "studio-design-kind";
+    kind.setAttribute("aria-label", "Design category");
+    for (const name of ["Outfits", "Oogas", "Rooms", "Pets"])
+      kind.append(Object.assign(element("option", null, name), { value: name.toLowerCase() }));
+    pick.id = "studio-design";
+    pick.setAttribute("aria-label", "My saved designs and repository choices");
+    note.setAttribute("role", "status");
+    fields.append(kind, pick, count, wear, save, primary, note, download, all, remove, reload, element("p", "studio-note",
+      "Free keeps one of each. Your eligible active Ooga, room and pet come first, then your primary. Choose a primary outfit to keep. Making a design primary doesn’t equip it."));
+    panel.append(element("summary", "link", "Saved designs"), fields);
+    panel.name = "studio-saved-looks";
+    shelf.before(panel);
+    let menu, choices = [], account, repo, busy, pending, ticket = 0;
+    const locked = () => view.dirty || view.committing || BL.equipment.state.busy;
+    const reset = () => {
+      ++ticket;
+      menu = null;
+      busy = pending = false;
+      choices = [];
+      pick.replaceChildren();
+      note.textContent = count.textContent = "";
+      remove.textContent = "Remove saved copy";
+    };
+    const controls = () => {
+      const choice = choices[pick.selectedIndex], outfits = kind.value === "outfits";
+      const saved = menu?.items.filter(row => row.kind === kind.value).length || 0;
+      const limit = menu?.presets.limit;
+      count.textContent = !menu ? "" : outfits ? !limit ? "Couldn’t confirm slots. Refresh to try again." :
+        saved + " saved · " + limit + " selectable. " + (saved >= limit ?
+          "Remove a saved copy to free a slot." : "Save a repository outfit to try it.") :
+        saved ? "Choose a saved copy to make it primary." : "No saved copies yet.";
+      primary.hidden = !choice?.id || choice.primary || !choice.available;
+      save.hidden = !choice?.key;
+      wear.hidden = !choice?.selectable;
+      remove.hidden = !choice?.id;
+      download.hidden = !choice?.exportable;
+      all.hidden = !outfits || !repo?.outfits;
+      kind.disabled = pick.disabled = wear.disabled = reload.disabled =
+        remove.disabled = download.disabled = all.disabled = busy || locked();
+      primary.disabled = kind.disabled || outfits && (!limit || saved > limit);
+      save.disabled = kind.disabled || outfits && (!limit || saved >= limit);
+      if (panel.open && view.dirty) {
+        pending = true;
+        note.textContent = "Save or discard your wardrobe changes first.";
+      }
+    };
+    const show = id => {
+      const matches = row => row.kind === kind.value;
+      choices = menu.items.filter(matches).concat(menu.sources.filter(row => matches(row) && !row.saved));
+      pick.replaceChildren();
+      for (const choice of choices) {
+        const option = element("option", null, choice.key ? "Repository · " + choice.name : choice.label +
+          (choice.primary ? " · Primary" : "") + (!choice.available ? " · Unavailable" : choice.selectable === false ? " · Inactive" : ""));
+        option.selected = !!id && choice.id === id;
+        pick.append(option);
+      }
+      if (!choices.length) pick.append(element("option", null, "No designs yet"));
+    };
+    const exportFile = (data, filename) => {
+      const link = element("a");
+      link.download = filename;
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    const run = async action => {
+      if (busy || !panel.open || panel.hidden || !owns() || account !== BL.net.state.me?.id) return;
+      if (locked()) { pending = true; controls(); return; }
+      pending = false;
+      const choice = choices[pick.selectedIndex], player = account, stamp = ++ticket;
+      const current = () => ticket === stamp && !signal.aborted && wardrobe === view && owns() &&
+        player === BL.net.state.me?.id && repo === view.repo && panel.open;
+      const trying = action === "tryOutfit";
+      const op = action && { action, version: menu.version, ...(action === "import" ? { source: choice.key } : { id: choice.id }),
+        ...(trying ? { head: menu.presets.head, revision: BL.equipment.state.record.revision } : null) };
+      busy = true;
+      remove.textContent = "Remove saved copy";
+      note.textContent = "Checking saved designs…";
+      controls();
+      try {
+        const result = await designRequest(player, signal, op);
+        if (!current()) return;
+        if (trying) {
+          if (locked() || op.head !== repo.head || op.revision !== BL.equipment.state.record.revision) throw new Error();
+          note.textContent = previewOutfit(result, { player, op });
+        } else if (action === "export") {
+          exportFile(result, "design.json");
+          note.textContent = "Exported a private copy.";
+        } else {
+          const list = action ? await designRequest(player, signal) : result;
+          if (!current()) return;
+          if (!list.presets) throw new Error();
+          menu = list;
+          show(action && result.id);
+          note.textContent = action === "select" ? "Primary saved." : action === "import" ? "Private copy saved." :
+            action === "delete" ? "Private copy removed." : "";
+        }
+      } catch {
+        if (current()) note.textContent = "Couldn’t confirm this design. Check your slots and refresh.";
+      } finally {
+        if (current()) { busy = false; controls(); }
+      }
+    };
+    panel.addEventListener("toggle", () => { if (panel.open) run(); else reset(); }, { signal });
+    const choose = () => { remove.textContent = "Remove saved copy"; note.textContent = ""; controls(); };
+    kind.addEventListener("change", () => { if (menu) show(); choose(); }, { signal });
+    pick.addEventListener("change", choose, { signal });
+    for (const [control, action] of [[save, "import"], [primary, "select"], [wear, "tryOutfit"], [download, "export"], [reload, null]])
+      control.addEventListener("click", () => { if (!control.hidden && !control.disabled) run(action); }, { signal });
+    all.addEventListener("click", () => {
+      if (!all.hidden && !all.disabled && account === BL.net.state.me?.id && owns())
+        exportFile({ format: 1, outfits: repo.outfits }, "outfits.json");
+    }, { signal });
+    remove.addEventListener("click", () => {
+      if (remove.textContent === "Confirm removal") run("delete");
+      else {
+        remove.textContent = "Confirm removal";
+        note.textContent = "Remove this private copy and any primary choice for it? Your repository and current appearance stay unchanged.";
+      }
+    }, { signal });
+    const refresh = () => {
+      const player = BL.net.state.me?.id;
+      if (player !== account || repo !== view.repo) {
+        reset();
+        account = player;
+        repo = view.repo;
+        pending = panel.open;
+      }
+      if (pending && !locked()) run();
+      controls();
+    };
+    return { refresh, dispose() { reset(); panel.remove(); } };
+  };
+
   // This shelf reads the private library only on request. A preview has its
   // own canvas. Only the confirmed server publication can reach the pad.
   const bodyShelf = ({ element, shelf, view, signal, owns, petBook, readRepo }, companion = false) => {
@@ -1085,7 +1238,7 @@
     const shelf = element("div", "studio-outfits studio-editor"), pickOutfit = element("select");
     const more = element("details"), name = element("input"), publish = element("button", "foot-button", "Add to public repo");
     const feedback = element("p", "studio-note");
-    let listed = null, reading = false, loadingBody = false, requestId = 0, editBase = null, bodies = null, pets = null;
+    let listed = null, reading = false, loadingBody = false, requestId = 0, editBase = null, bodies = null, pets = null, designs = null;
     const publication = repo => repo?.characters?.find(c => c.handle.toLowerCase() === state.name.toLowerCase());
     const published = repo => publication(repo)?.worn || publication(repo)?.digest || null;
     const loadPublished = (repo, handle, digest) => repo?.bodies
@@ -1112,7 +1265,8 @@
         for (const outfit of list) pickOutfit.append(element("option", null, outfit.name));
         listed = list;
       }
-      pickOutfit.disabled = !list.length || view.committing || equipment.state.busy;
+      pickOutfit.hidden = !!view.repo.savedOutfits;
+      pickOutfit.disabled = pickOutfit.hidden || !list.length || view.committing || equipment.state.busy;
       publish.disabled = view.committing || equipment.state.busy || !!view.repo.error || list.length >= view.repo.outfitLimit;
       if (view.repo.error) feedback.textContent = view.repo.error;
       else if (list.length >= view.repo.outfitLimit) feedback.textContent = "Wardrobe full. Edit wardrobe/outfits.json on GitHub to make room.";
@@ -1141,7 +1295,8 @@
           && loadPublished(next, state.name, digest);
         if (view.repo && next.head === view.repo.head && next.error === view.repo.error
           && next.repositoryId === view.repo.repositoryId && digest === prior && next.bodies === view.repo.bodies
-          && next.savedPets === view.repo.savedPets && !decisionChanged && publication(next)?.worn === publication(view.repo)?.worn) return;
+          && next.savedPets === view.repo.savedPets && next.savedOutfits === view.repo.savedOutfits
+          && !decisionChanged && publication(next)?.worn === publication(view.repo)?.worn) return;
         // A hat preview can precede the very first repository reply. Keep
         // the preview, but never treat the old account pet as an edit.
         const first = !view.repo;
@@ -1256,6 +1411,13 @@
       if (wardrobe !== view) return;
       const own = owns(), s = equipment.state;
       showOutfits();
+      if (own && view.repo?.savedOutfits && s.supported) {
+        designs ||= designShelf({ element, shelf, view, signal, owns, previewOutfit });
+        designs.refresh();
+      } else if (designs) {
+        designs.dispose();
+        designs = null;
+      }
       if (own && view.repo?.bodies && s.supported) {
         bodies ||= bodyShelf({ element, shelf, view, signal, owns, petBook, readRepo });
         bodies.refresh();
@@ -1266,6 +1428,7 @@
         bodies = pets = null;
       }
       if (!view.dirty) {
+        view.preset = null;
         view.petEdited = false;
         view.lookEdited = false;
         view.selection = own && s.supported ? s.record.selection : null;
@@ -1299,6 +1462,16 @@
       view.link.href = `https://oogaboogaland-staging.wickedsmartbitcoin.workers.dev/?scene=studio&character=${encodeURIComponent(state.name)}`;
       if (!view.dirty) draw();
     };
+    // The receipt belongs to the exact preset. An edit or a successful
+    // repository write starts a new look with its own save checks.
+    const edited = () => {
+      if (view.preset) view.repoError = "";
+      view.preset = null;
+      feedback.textContent = "";
+      view.dirty = true;
+      changed();
+      draw();
+    };
     for (const row of rows) {
       row.select.addEventListener("change", () => {
         const entry = row.options[Number(row.select.value)];
@@ -1315,7 +1488,7 @@
           else delete next[row.slot.id];
           view.worn = Object.keys(next).length ? next : null;
         }
-        feedback.textContent = ""; view.dirty = true; changed(); draw();
+        edited();
       }, { signal });
       if (!row.range) continue;
       const resize = (size) => {
@@ -1328,29 +1501,25 @@
           if (size === 100) delete next.size; else next.size = size;
           view.worn = { ...view.worn, [row.slot.id]: next };
         }
-        feedback.textContent = ""; view.dirty = true; changed(); draw();
+        edited();
       };
       row.range.addEventListener("input", () => resize(Number(row.range.value)), { signal });
       row.reset.addEventListener("click", () => resize(100), { signal });
     }
-    pickOutfit.addEventListener("change", () => {
-      const outfit = listed?.[pickOutfit.selectedIndex - 1];
-      pickOutfit.selectedIndex = 0;
-      if (!outfit || !owns() || view.committing) return;
+    const previewOutfit = (outfit, preset) => {
       let worn;
       try {
         worn = W.selection(outfit.wardrobe);
+        if (preset || petBook()) worn = withPet(worn, view.worn?.pet);
         if (outfit.selection && (!BL.characterEquipment.supports(cave) || !hats.has(outfit.selection.item, outfit.selection.version)))
           throw new Error();
         const slim = worn?.body ? W.content(worn.body.version)?.build === "slim" : BL.contributors.traitsFor(state.name).slim;
         if (worn && Object.keys(worn).some(id => !BL.characterWardrobe.supports(cave, id, slim)))
           throw new Error();
-      } catch { feedback.textContent = "This outfit needs a different body or a newer catalog."; return; }
+      } catch { return feedback.textContent = "This outfit needs a different body or a newer catalog."; }
+      view.preset = preset;
       view.selection = outfit.selection;
       view.size = outfit.size;
-      // An outfit can still name a pet from before the collection was enabled.
-      // Keep the active collection independent when putting on clothes.
-      if (petBook()) worn = withPet(worn, view.worn?.pet);
       view.worn = worn;
       view.lookEdited = true;
       const saved = equipment.state.record;
@@ -1360,11 +1529,17 @@
       feedback.textContent = view.dirty ? `Trying ${outfit.name}. Save my look to wear it.` : `Already wearing ${outfit.name}.`;
       changed();
       if (view.dirty) draw();
+      return feedback.textContent;
+    };
+    pickOutfit.addEventListener("change", () => {
+      const outfit = listed?.[pickOutfit.selectedIndex - 1];
+      pickOutfit.selectedIndex = 0;
+      if (outfit && owns() && !pickOutfit.disabled) previewOutfit(outfit);
     }, { signal });
     publish.addEventListener("click", async () => {
       if (!owns() || !listed || view.committing || publish.disabled) return;
       const outfit = { name: name.value.trim(), selection: view.selection, size: view.size, wardrobe: view.worn };
-      if (petBook()) outfit.wardrobe = withPet(outfit.wardrobe, null);
+      if (petBook() || view.repo.savedOutfits) outfit.wardrobe = withPet(outfit.wardrobe, null);
       if (!outfit.name) { name.focus(); feedback.textContent = "Give this outfit a name first."; return; }
       const account = BL.net.state.me.id;
       view.committing = true; requestId++; view.repoError = ""; view.install.hidden = true;
@@ -1381,6 +1556,7 @@
           feedback.textContent = body.error || "Could not save this outfit.";
           return;
         }
+        view.preset = null;
         view.repo = body;
         name.value = ""; more.open = false;
         feedback.textContent = `${outfit.name} added to ${body.repository}.`;
@@ -1431,6 +1607,7 @@
           readRepo();
         }
         if (!reply.ok) throw new Error(body.error || "Your look could not be saved to your repository. Try again.");
+        view.preset = null;
         view.repo = { ...body };
         // Shown at once rather than when the room's word comes round.
         if (body.saved && (published(body) === body.saved || petEdit && !bake && publication(body)?.digest === body.saved)) {
@@ -1454,6 +1631,20 @@
       const submitted = hatKey(selection) + W.key(worn);
       view.repoError = "";
       const managed = !!petBook(), account = BL.net.state.me.id;
+      if (view.preset) {
+        const { player, op } = view.preset, ticket = view.ticket;
+        view.committing = true;
+        changed();
+        try {
+          if (account !== player || !view.repo?.savedOutfits || view.repo.head !== op.head) throw new Error();
+          await designRequest(player, signal, op);
+          if (signal.aborted || wardrobe !== view || account !== BL.net.state.me?.id || !owns()) return;
+          if (ticket !== view.ticket || !view.fitted || op.revision !== equipment.state.record.revision) throw new Error();
+        } catch {
+          view.repoError = "Couldn’t confirm this outfit. Discard the preview and refresh your saved designs.";
+          return;
+        } finally { view.committing = false; if (wardrobe === view) changed(); }
+      }
       if ((repo || managed) && !await commit(worn)) return;
       if (signal.aborted || wardrobe !== view || account !== BL.net.state.me?.id || !owns()) return;
       let gear = repo || published(view.repo) ? BL.characterWardrobe.split(worn, true) : worn;
@@ -1484,7 +1675,7 @@
     const timer = setInterval(() => {
       if (!document.hidden && !view.committing && owns() && BL.net.state.characterRepos) readRepo();
     }, 20000);
-    view.stop = () => { off(); clearInterval(timer); bodies?.dispose(); pets?.dispose(); shelf.remove(); };
+    view.stop = () => { off(); clearInterval(timer); bodies?.dispose(); pets?.dispose(); designs?.dispose(); shelf.remove(); };
     changed();
     readRepo();
   };

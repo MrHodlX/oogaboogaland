@@ -18,7 +18,7 @@
 // as JSON or packed under /pack/<digest>. The digest names bytes. Permission to serve them is checked on each read.
 // Live pages use ?revisions=1 to verify notices and the current decision, including an extras-only change.
 
-import { bodyPilot, publicBodies, visibleFile, visibleRevisions } from "./appearance-revisions.js";
+import { bodyPilot, outfitPilot, publicBodies, visibleFile, visibleRevisions } from "./appearance-revisions.js";
 import { MAIN_ROOM_PATH, MAIN_ROOM_BYTES, parseMainRoom, publishRoom, reserveRoom, releaseRoom, inactiveRooms, roomKeys, roomRows, roomAccount, changeRoom, refreshBedroomAccess } from "./main-room.js";
 import "../../src/js/math.js";
 import "../../src/js/room-data.js";
@@ -947,6 +947,7 @@ const status = async (env, playerId) => {
     .map(r => ({ ...r, kind: "character", subject: r.handle, digest: r.worn || r.digest })));
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
     ...(bodies ? { bodies: true } : null), ...(savedPets ? { savedPets: true } : null),
+    ...(outfitPilot(env) ? { savedOutfits: true } : null),
     characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
       ...(decisions && decisions.some(d => d.subject === r.handle && d.revoked) ? { held: true } : null),
       ...(r.paired && r.pets && !r.restricted ? { canEditPet: true } : null),

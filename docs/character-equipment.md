@@ -410,6 +410,11 @@ in their public repository and preview them in **My outfits**. Adding a
 preset writes only that repository. **Save my look** is still the action
 that equips the hat, mask, weapon and pet and publishes any body change. A repository pet is saved alongside the body.
 
+In the [saved outfit pilot](ooga-plus.md#saved-outfits) the owner previews
+private copies in **Saved designs**. Trying a preset keeps the current pet.
+New public presets omit pet settings. The owner can still change the pet
+separately before saving the look.
+
 The local `character:studio` command stays an offline preview. A hosted studio
 uses same-origin account APIs to save equipment without taking over an island
 tab's room connection. Previewing another character never edits that character

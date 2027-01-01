@@ -5,7 +5,7 @@ and standalone Ooga Chat (OC) load [native.css](../src/native.css). A single-cho
 the shared field, triangle, keyboard focus and option styles automatically. Keep widths and
 alignment with the panel. See [HUD layout](hud-layout.md#the-look) for colours and touch behaviour.
 
-The 44 player-facing fields include 7 shared by both apps, 10 elsewhere on the island, 9 in DSB Land
+The 44 default player-facing fields include 7 shared by both apps, 10 elsewhere on the island, 9 in DSB Land
 and 18 in Character Studio. A field counts once even if several panels can open it. The tables list
 choices in display order. For device, account and live room lists, they describe which entries appear.
 This source inventory records no player activity.
@@ -62,6 +62,9 @@ snapshot of the bundled choices on 2026-12-31. The linked catalogues supply addi
 - **Show another Ooga** lists the [cast](../src/characters/) alphabetically by display name or handle.
   A character without a file appears first with “(no file)”.
 - **My outfits** offers Try an outfit… followed by the owner's repository outfit names, or No outfits yet.
+- **Saved designs** in the disabled [outfit pilot](ooga-plus.md#saved-outfits) replaces that picker
+  with Outfits, Oogas, Rooms or Pets and a list of saved copies and remaining repository choices.
+  Private names, primary status and availability appear only for the owner.
 - **My Oogas** in the disabled Studio pilot lists the repository body and saved versions with private names, current selection and availability.
   If the worn copy was removed, the menu starts at **Choose an Ooga…** so the owner can select even a single remaining version.
 - **My pets** in the saved pet pilot lists private versions of Original.
@@ -147,7 +150,7 @@ The Pet list also has a hidden Custom entry for sizing.
 | --- | --- |
 | Shared profile | Links, Bitcoin tips, Sayings, Accounts & links |
 | OBL profile and notifications | Room access, Guests, Backup paths after upgrading, Missing backup paths, No clanker? Do it yourself |
-| Studio and Online Oogas | Pose, Test scene, Camera & play, Appearance, My Oogas and My pets (pilots), Save as a new outfit, Advanced settings |
+| Studio and Online Oogas | Pose, Test scene, Camera & play, Appearance, My Oogas, My pets and Saved designs (pilots), Save as a new outfit, Advanced settings |
 | World Map, Block Frenzy and Observatory | Durable Objects, All controls, Show the math or Technical notes and sources |
 | DSB Land and Studio | World radio, Bitcoin sky & ride, Transcript and description, Personal sound and microphone setup |
 | Maxis | Choose a seat, Book a show, Simulated audience, Playlist & captions, Connection rehearsal |

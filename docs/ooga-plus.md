@@ -530,6 +530,33 @@ to the repository and verify that `ooga_body_worn` is empty.
   explicit return option in `bodies` with null ID and `reset: true` for both
   preview and wear. It reads the unmodified linked file.
 
+## Saved outfits
+
+The disabled Studio pilot needs the library, body and pet pilots and
+`OOGA_PLUS_OUTFITS=1`. Only a matching Worker advertises `savedOutfits`
+on the owner's repository status. Older pages keep their repository picker.
+This is a private library limit. The [public wardrobe](character-repos.md#personal-wardrobe)
+still accepts twelve names. No legacy writes or syncs are gated here.
+
+* **Saved designs** lists private copies and validated repository choices
+  across the four categories. **Make primary** records a preference only.
+  The eligible active body, pet and room take precedence during transition.
+  Equipped gear alone cannot identify a named outfit. Free gets the eligible
+  primary outfit or a stable available fallback. Ooga+ and Team can choose
+  five. An unknown allowance suspends outfit previews and leaves exports open.
+* On the library read, `presets` contains the linked head and selectable
+  limit. Items include a private label and outfits have a `selectable` flag.
+  Sources mark exact saved copies. Post `tryOutfit` with the library version,
+  item ID, head and account equipment revision before preview and again before
+  saving an unchanged preset. Reject stale choices and check pinned catalog
+  versions. An edit or a successful repository write ends that preview's
+  revision check so the owner's next save uses the updated look. The existing
+  fit and save paths still apply. Preserve the independently selected pet.
+* Incoming files still pass the whole wardrobe reader. If equipment from a
+  cached set is withdrawn, omit that choice from new imports and previews.
+  Export the last accepted wardrobe or an unblocked private copy. Disabling
+  the pilot restores the previous picker without removing private copies.
+
 ## Transition and checks
 
 Keep [Home and both room files](personal-room-format.md) and the
