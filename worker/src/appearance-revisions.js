@@ -1,5 +1,12 @@
 // One appearance names everything a viewer can report together. A room and
 // its occupant have independent revisions. Never take an owner from a client.
+import { designConfig } from "./ooga-design-storage.js";
+
+// Repository sync and private source validation always read the original.
+// Public readers, including moderation, must all agree on the displayed bake.
+export const bodyPilot = env => env?.OOGA_PLUS_BODIES === "1" && !!designConfig(env);
+export const publicBodies = env => bodyPilot(env) ? "ooga_appearances" : "character_published";
+
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 export const revisionOf = async row => {
   const parts = [row.kind, row.subject.toLowerCase(), row.token];
@@ -14,12 +21,12 @@ const previous = (db, kind, subject) => db.prepare(`SELECT h.kind, h.subject, h.
 
 // A report can arrive just after a replacement. Only attribute it when
 // we can still verify the exact revision and the same owner holds the slot.
-export const appearances = async (db, kind, subject) => {
+export const appearances = async (db, kind, subject, env) => {
   const current = kind === "room"
     ? db.prepare(`SELECT 'room' AS kind, room_key AS subject, player_id, layout, token
         FROM main_room_claims JOIN appearance_owners USING(player_id) WHERE room_key = ? AND layout IS NOT NULL`)
     : db.prepare(`SELECT 'character' AS kind, handle AS subject, player_id, digest, body, movements, pets, token
-        FROM character_published JOIN appearance_owners USING(player_id) WHERE handle = ?`);
+        FROM ${publicBodies(env)} JOIN appearance_owners USING(player_id) WHERE handle = ?`);
   const [live, prior] = await Promise.all([current.bind(subject).first(), previous(db, kind, subject)]);
   if (!live) return [];
   const rows = prior && live.player_id === prior.player_id ? [live, prior] : [live];
@@ -52,15 +59,18 @@ export const visibleRevisions = async (db, candidates) => {
 
 // Only current publications and explicitly restored snapshots serve bytes.
 // Look up the current decision before using the edge, even on a cache hit.
-export const visibleFile = async (db, digest) => {
+export const visibleFile = async (db, digest, env) => {
+  const table = publicBodies(env);
   const { results } = await db.prepare(`SELECT 'character' AS kind, c.handle AS subject, c.digest, c.movements, c.pets, o.token
-    FROM character_published c JOIN appearance_owners o USING(player_id)
-    WHERE c.digest = ?1 OR c.handle IN (SELECT subject FROM appearance_previous
-      WHERE kind = 'character' AND digest = ?1 AND expires > unixepoch())`).bind(digest).all();
+    FROM ${table} c JOIN appearance_owners o USING(player_id)
+    WHERE c.handle IN (SELECT handle FROM character_published WHERE digest = ?1
+      ${bodyPilot(env) ? "UNION ALL SELECT handle FROM ooga_body_worn WHERE digest = ?1" : ""}
+      UNION ALL SELECT subject FROM appearance_previous
+        WHERE kind = 'character' AND digest = ?1 AND expires > unixepoch())`).bind(digest).all();
   const visible = await visibleRevisions(db, results);
   const row = results.find((_, i) => visible[i].digest === digest);
   if (!row) return null;
   return row.digest === digest
-    ? db.prepare("SELECT data FROM character_published WHERE handle = ? AND digest = ?").bind(row.subject, digest)
+    ? db.prepare(`SELECT data FROM ${table} WHERE handle = ? AND digest = ?`).bind(row.subject, digest)
     : db.prepare("SELECT data FROM appearance_previous WHERE kind = 'character' AND subject = ? AND digest = ? AND expires > unixepoch()").bind(row.subject, digest);
 };

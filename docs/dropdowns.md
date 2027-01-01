@@ -62,6 +62,7 @@ snapshot of the bundled choices on 2026-12-31. The linked catalogues supply addi
 - **Show another Ooga** lists the [cast](../src/characters/) alphabetically by display name or handle.
   A character without a file appears first with “(no file)”.
 - **My outfits** offers Try an outfit… followed by the owner's repository outfit names, or No outfits yet.
+- **My Oogas** in the disabled Studio pilot lists the repository body and saved versions with private names, current selection and availability.
 
 <details>
 <summary>Show another Ooga — bundled names</summary>
@@ -143,7 +144,7 @@ The Pet list also has a hidden Custom entry for sizing.
 | --- | --- |
 | Shared profile | Links, Bitcoin tips, Sayings, Accounts & links |
 | OBL profile and notifications | Room access, Guests, Backup paths after upgrading, Missing backup paths, No clanker? Do it yourself |
-| Studio and Online Oogas | Pose, Test scene, Camera & play, Appearance, Save as a new outfit, Advanced settings |
+| Studio and Online Oogas | Pose, Test scene, Camera & play, Appearance, My Oogas (pilot), Save as a new outfit, Advanced settings |
 | World Map, Block Frenzy and Observatory | Durable Objects, All controls, Show the math or Technical notes and sources |
 | DSB Land and Studio | World radio, Bitcoin sky & ride, Transcript and description, Personal sound and microphone setup |
 | Maxis | Choose a seat, Book a show, Simulated audience, Playlist & captions, Connection rehearsal |

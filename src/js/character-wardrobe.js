@@ -117,8 +117,11 @@
   const IDENTITY = null;
   const mapping = (base, other) => {
     if (base === other) return IDENTITY;
-    const known = maps.get(other);
-    if (known && known.base === base) return known.map;
+    // Live switches can make each target the next base. A strong base
+    // reference here would keep the whole chain of earlier models alive.
+    let targets = maps.get(base);
+    const known = targets?.get(other);
+    if (known) return known;
     const map = new Map();
     const painted = base.traits.stoneIdentity && other.traits.stoneIdentity && base.parts.shinR && !other.parts.shinR;
     const walk = (a, b) => {
@@ -135,7 +138,8 @@
       return true;
     };
     if (!walk(base.root, other.root)) return undefined;
-    maps.set(other, { base, map });
+    if (!targets) maps.set(base, targets = new WeakMap());
+    targets.set(other, map);
     return map;
   };
   const at = (map, node) => map === IDENTITY ? node : map.get(node);

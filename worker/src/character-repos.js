@@ -18,7 +18,7 @@
 // as JSON or packed under /pack/<digest>. The digest names bytes. Permission to serve them is checked on each read.
 // Live pages use ?revisions=1 to verify notices and the current decision, including an extras-only change.
 
-import { visibleFile, visibleRevisions } from "./appearance-revisions.js";
+import { bodyPilot, publicBodies, visibleFile, visibleRevisions } from "./appearance-revisions.js";
 import { MAIN_ROOM_PATH, MAIN_ROOM_BYTES, parseMainRoom, publishRoom, reserveRoom, releaseRoom, inactiveRooms, roomKeys, roomRows, roomAccount, changeRoom, refreshBedroomAccess } from "./main-room.js";
 import "../../src/js/math.js";
 import "../../src/js/room-data.js";
@@ -918,9 +918,14 @@ export const syncOnVisit = async (env, player) => {
 
 const status = async (env, playerId) => {
   const link = await env.DB.prepare("SELECT repo_id, repo, head, checked_at, error, outfits FROM character_repos WHERE player_id = ?").bind(playerId).first();
-  const { results } = await env.DB.prepare("SELECT handle, digest, commit_sha, published_at, pets FROM character_published WHERE player_id = ? ORDER BY handle").bind(playerId).all();
+  const bodies = bodyPilot(env);
+  const worn = bodies ? ", (SELECT digest FROM ooga_body_worn WHERE player_id = c.player_id AND handle = c.handle) AS worn" : "";
+  const { results } = await env.DB.prepare(`SELECT handle, digest, commit_sha, published_at, pets${worn}
+    FROM character_published c WHERE player_id = ? ORDER BY handle`).bind(playerId).all();
   return { repository: link?.repo || null, repositoryId: link?.repo_id || null, head: link?.head || null, checkedAt: link?.checked_at || null, error: link?.error || null,
-    characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at, ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
+    ...(bodies ? { bodies: true } : null),
+    characters: results.map((r) => ({ handle: r.handle, digest: r.digest, commit: r.commit_sha, publishedAt: r.published_at,
+      ...(r.worn ? { worn: r.worn } : null), ...(r.pets ? { pets: JSON.parse(r.pets) } : null) })),
     outfits: link?.outfits && results.length ? JSON.parse(link.outfits) : null, outfitLimit: OUTFITS_MAX,
     save: { available: appConfigured(env), install: installUrl(env) } };
 };
@@ -1423,7 +1428,8 @@ const handlePublished = async (request, env, url, ctx, spend = () => allowed(env
     const handles = [...new Set(url.searchParams.get("handles").toLowerCase().split(","))];
     if (handles.length > ASK_MAX || !handles.every((h) => NAME.test(h))) return json({ error: "bad handles" }, 400);
     if (!(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
-    const { results } = await env.DB.prepare(`SELECT ${columns} FROM character_published WHERE handle IN (${handles.map(() => "?").join(",")})`).bind(...handles).all();
+    const { results } = await env.DB.prepare(`SELECT ${columns} FROM ${publicBodies(env)} AS character_published
+      WHERE handle IN (${handles.map(() => "?").join(",")})`).bind(...handles).all();
     return json(await listing(results), 200, { "cache-control": "no-store" });
   }
   if (url.pathname === "/api/characters/published") {
@@ -1432,18 +1438,18 @@ const handlePublished = async (request, env, url, ctx, spend = () => allowed(env
     // Sample before assembling the list. A moderation change during the
     // read will therefore invalidate it on the next shared check.
     const stamp = revisions && await decisions();
-    const hit = !revisions && await caches.default.match(key);
+    const hit = !revisions && !bodyPilot(env) && await caches.default.match(key);
     if (hit) return hit;
-    const { results } = await env.DB.prepare(`SELECT ${columns} FROM character_published
+    const { results } = await env.DB.prepare(`SELECT ${columns} FROM ${publicBodies(env)} AS character_published
       WHERE handle IN (SELECT value FROM json_each(?)) ORDER BY handle`).bind(JSON.stringify(CAST_ROWS.map((row) => row.handle))).all();
-    if (revisions) return json({ ...stamp, ...await listing(results) }, 200, { "cache-control": "no-store" });
+    if (revisions || bodyPilot(env)) return json({ ...stamp, ...await listing(results) }, 200, { "cache-control": "no-store" });
     const reply = json(await listing(results), 200, { "cache-control": `public, max-age=${LIST_S}` });
     ctx?.waitUntil(caches.default.put(key, reply.clone()).catch(() => {}));
     return reply;
   }
   if (!DIGEST.test(digest)) return json({ error: "not found" }, 404);
   if (!(await spend())) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
-  const file = await visibleFile(env.DB, digest);
+  const file = await visibleFile(env.DB, digest, env);
   if (!file) return json({ error: "not found" }, 404);
   // Permission comes before conditional requests, including on edge hits.
   const etag = '"' + digest + '"';

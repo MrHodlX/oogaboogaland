@@ -374,8 +374,8 @@ The [Worker pilot](../worker/src/ooga-design-library.js) is disabled. Only
 disposable fixtures provide `OOGA_PLUS_LIBRARY=1`, `CHARACTER_REPOS=1` and a
 server-side `DESIGN_LIBRARY` with `version: 1`, a positive per-account `bytes`
 budget and an optional trusted `team` check. An absent or unsupported configuration
-returns 404. The existing Studio, My Room and visitor readers never need this
-route. Choosing a private primary neither equips nor publishes a design.
+returns 404. The Studio and My Room pilots use the owner's library. Visitors
+never call this route. Choosing a private primary does not publish a design.
 
 Use same-origin `/api/me/designs` with the island session and `x-obl-player`
 matching that session. GET returns the version (initially `null`), source
@@ -452,6 +452,38 @@ Exercise both clients and a move before enabling this separately. For rollback
 switch saved editions back to Home or a linked file before disabling the pilot.
 Refresh open editors. Older clients can still read the selected artwork, but
 need the matching release to manage saved versions. Leave migration 0062 in place.
+
+## Saved Ooga bodies
+
+This pilot stays off. Apply migration 0063 after 0062 before enabling
+`OOGA_PLUS_BODIES=1` with the private library in a disposable environment.
+In [Studio](character-repos.md#saved-oogas), **My Oogas** lists the signed-in
+owner's primary handle only. A saved body is a revision of that Ooga.
+It creates no account, cast member, NPC, profile or progression record.
+
+* Use `import` with the primary source receipt and an optional private `label`
+  of 1–32 characters. Start with a letter or number. Spaces, letters, marks,
+  numbers, dots, apostrophes, underscores and hyphens are supported.
+* Read `bodies` on the private GET. Send its `receipt`, the library `version`
+  and `id` (null for the linked file) with `tryBody` for a detached preview
+  or `wearBody` to publish. Recheck the signed-in owner, current repository,
+  allowed revisions, equipment, original pet, matching identity, build and
+  allowance at each switch. Studio fits the actual wardrobe and hat before
+  offering **Wear this Ooga**. A stale tab must refresh.
+* The linked body counts once. Free has one choice and Ooga+ or Team has
+  three, including the active body. After expiry a player can revert to
+  the repository. Private extras stay stored. A newer publication of the
+  body, movements or pet book supersedes the saved selection.
+
+The public appearance reader serves only the equipped edition or the existing
+moderation fallback. Use the same decision for an encountered handle, the
+cast list, files, reports and land travel. The repository source remains
+separate. A selected bake and its predecessor must each fit the existing
+1,900,000-byte compressed snapshot budget. Keep the current publication
+when checking a model fails. Verify the profile, gear, companion, visitor
+refresh, reports, withdrawal and reconnect on staging before activation.
+Switch owners back to the linked version before disabling the pilot.
+Leave the additive schema and compatible publication history in place.
 
 ## Transition and checks
 

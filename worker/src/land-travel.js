@@ -2,7 +2,7 @@
 // public look and a per-visit pseudonym, never an account or room credential.
 import { allowed, clientIp, fromSite, getSessionFromRequest, json, readBody } from "./http.js";
 import { randomToken, sha256Hex, toBase64Url } from "./crypto.js";
-import { visibleRevisions } from "./appearance-revisions.js";
+import { publicBodies, visibleRevisions } from "./appearance-revisions.js";
 import { landPilot, visitConsent } from "./land/visits.js";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/, DIGEST = /^[a-f0-9]{64}$/;
@@ -16,7 +16,7 @@ const denied = () => json({ error: "visit_unavailable" }, 403);
 export const landAppearance = async (env, player, handle, pilot) => {
   const row = await env.DB.prepare(`SELECT d.stamp, c.player_id, c.digest, c.movements, c.pets, o.token,
       EXISTS(SELECT 1 FROM character_blocks WHERE player_id = ?2) AS blocked
-    FROM appearance_decisions d LEFT JOIN character_published c ON c.handle = ?1
+    FROM appearance_decisions d LEFT JOIN ${publicBodies(env)} c ON c.handle = ?1
     LEFT JOIN appearance_owners o ON o.player_id = c.player_id WHERE d.id = 1`).bind(handle, player.id).first();
   if (!row || row.blocked) return null;
   if (row.player_id === null) {
