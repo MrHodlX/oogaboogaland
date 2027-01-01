@@ -2108,6 +2108,9 @@
     // nested Escape actions (for example a board's filter menu).
     on(window, "keydown", (e) => {
       if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      // A customizable select can focus an option in the page. Leave the browser's dismissal
+      // intact and keep this Escape out of the sheet and any enclosing dialog's key handler.
+      if (e.target.matches?.("option, select:is(:open)")) { e.stopImmediatePropagation(); return; }
       if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       // Chat owns IME state and returns focus from its editor to Menu or the full-screen control.
       if (e.target.id === "chat-input") return;

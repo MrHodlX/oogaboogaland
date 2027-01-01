@@ -646,7 +646,7 @@
     };
     const keydown = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
-      if (e.target === depth || e.altKey || e.metaKey || e.ctrlKey || e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (depth.contains(e.target) || e.altKey || e.metaKey || e.ctrlKey || e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
       const i = page + (e.key === "ArrowLeft" ? -1 : 1);
       if (i >= 0 && i < chapters.length) { go(i); nav.children[i].focus(); }

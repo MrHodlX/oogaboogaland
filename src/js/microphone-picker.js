@@ -10,6 +10,7 @@
     button.type = "button"; button.className = "foot-button microphone-picker";
     button.textContent = "Mic"; button.hidden = true;
     button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", "false");
     let controller = null, dialog = null, select = null, status = null, active = null, session = 0, enumeration = 0;
     let hosted = false, preparing = false, allow = null;
     const close = () => { if (dialog?.open) dialog.close(); };
@@ -120,6 +121,7 @@
         status.textContent = ok ? "Microphone changed. Your mute setting stays the same." : c.microphone().error || "Microphone unchanged. Try again when voice is connected.";
       });
       dialog.addEventListener("close", () => {
+        button.setAttribute("aria-expanded", "false");
         navigator.mediaDevices?.removeEventListener?.("devicechange", refresh);
         dialog.remove(); dialog = select = status = active = allow = null; session++;
         if (current === close) current = null;
@@ -127,7 +129,8 @@
       body.append(active, label, status); actions.append(allow, done);
       dialog.append(heading, body, actions); document.body.append(dialog);
       navigator.mediaDevices?.addEventListener?.("devicechange", refresh);
-      dialog.showModal(); paint(); refresh();
+      dialog.showModal(); button.setAttribute("aria-expanded", "true");
+      paint(); refresh();
     };
     button.addEventListener("click", open);
     const update = (next, enabled = true, inChat = false) => {

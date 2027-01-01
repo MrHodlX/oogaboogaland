@@ -240,7 +240,7 @@ body[data-active-scene="timechain"] .weapon-reticle > span {
   touch-action: manipulation;
 }
 #curve-lab button:hover { background: #244358; }
-#curve-lab :focus-visible { outline: 2px solid #f8fbff; outline-offset: -3px; }
+#curve-lab :focus-visible:not(select) { outline: 2px solid #f8fbff; outline-offset: -3px; }
 #curve-lab button:disabled { cursor: default; opacity: .45; }
 #curve-lab #curve-close { margin-left: auto; min-width: 44px; padding: 0; font-size: 24px; }
 #curve-lab nav {
@@ -352,10 +352,7 @@ body[data-active-scene="timechain"] .weapon-reticle > span {
 #curve-stage.following :is(#curve-tour,.curve-tabs,#curve-hands,#curve-bits,#curve-hours),
 #curve-stage.following .curve-play button:not(#curve-read) { display: none; }
 #curve-stage button:focus-visible { outline: 2px solid #a0ecff; outline-offset: -3px; }
-#curve-lab #curve-depth {
-  margin-left: auto; border: 1px solid #3d586c; border-radius: 9px; padding-inline: 10px;
-  color: #a2ecff; background: #102b42; font: 600 14px system-ui; min-height: 44px; cursor: pointer;
-}
+#curve-lab #curve-depth { margin-left: auto; min-height: 44px; }
 #curve-lab #curve-close { margin-left: 0; }
 #curve-lab .curve-review { margin-top: 16px; border-top: 1px solid #28455c; }
 #curve-lab .curve-review button { margin: 0 6px 6px 0; }
@@ -368,7 +365,6 @@ body[data-active-scene="timechain"] .weapon-reticle > span {
   #curve-stage header small { font-size: 11px; }
   #curve-stage header button { font-size: 13px; padding-inline: 6px; }
   #curve-stage #curve-projector { bottom: calc(8px + var(--safe-bottom)); }
-  #curve-lab #curve-depth { font-size: 13px; padding-inline: 4px; }
   #curve-lab header small { font-size: 10px; }
 }
 @media (max-width: 470px), (max-height: 540px) and (orientation: landscape) {
