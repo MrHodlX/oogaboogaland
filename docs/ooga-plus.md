@@ -1,6 +1,6 @@
 # Ooga+ membership contract
 
-[Implementation plan, P01–P12](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
+[Implementation plan, P01–P13](https://github.com/OogaBoogaX/oogaboogaland/issues/2155).
 This is the design for a self-service membership across the island, Studio and Ooga Chat.
 The [offline examples](../worker/test/ooga-plus-fixture.mjs) exercise private coverage
 and benefit decisions. The account view and public date are off by default.
@@ -252,7 +252,7 @@ account view needs this table. Missing data must never appear as expired coverag
 With `OOGA_PLUS_ACCOUNT=1` on the island Worker, signed-in players can open
 **Menu → Ooga+** on the island or in Studio. The [panel](../src/js/ooga-plus.js)
 shows prepaid coverage and the renewal deadline in UTC. The planned slots and
-hosting options do not confer access. Primary designs are still upcoming.
+hosting options do not confer access. The panel does not set primary designs.
 With `OOGA_PLUS_USAGE=1`, the private panel can also show current meter totals
 and deadlines. An absent row promises no allowance. There is no checkout or automatic charge.
 
@@ -342,10 +342,11 @@ No payment identifiers, Team roster, private activity or viewer history in publi
 
 ## Creation inventory
 
-The [offline inventory](../worker/src/ooga-plus-inventory.js) reads one verified
+The [inventory](../worker/src/ooga-plus-inventory.js) reads one verified
 owner at a time. It never syncs a repository, repairs a fit or changes a selection.
-It has no HTTP route. Use only disposable fixtures until a separate measurement
-is approved. Keep names, identifiers and selections private and report totals only.
+Only the private library can request the underlying validated sources. Use
+disposable fixtures until a separate measurement is approved. Keep names,
+identifiers and selections private and report totals only.
 
 - **Studio.** Follow the account's owned handles and visible publications, including
   moderation decisions. A bundled or default body stays distinct from a repository
@@ -366,6 +367,51 @@ room moves. The existing formats lack permanent IDs for private copies and
 identical presets. Their order distinguishes them within a snapshot. Reconcile
 again after deletions or source changes before assigning durable library IDs.
 These totals describe existing sources. They cannot authorize a switch or downgrade.
+
+## Private design library
+
+The [Worker pilot](../worker/src/ooga-design-library.js) is disabled. Only
+disposable fixtures provide `OOGA_PLUS_LIBRARY=1`, `CHARACTER_REPOS=1` and a
+server-side `DESIGN_LIBRARY` with `version: 1`, a positive per-account `bytes`
+budget and an optional trusted `team` check. An absent or unsupported configuration
+returns 404. The existing Studio, My Room and visitor readers never need this
+route. Choosing a private primary neither equips nor publishes a design.
+
+Use same-origin `/api/me/designs` with the island session and `x-obl-player`
+matching that session. GET returns the version (initially `null`), source
+receipts and private item summaries. Send the exact version on each POST.
+
+| Action | Additional fields | Result |
+|---|---|---|
+| `import` | `source` from a current receipt, optional `replace` item ID of the same kind | Save a new private ID. Replacing a primary keeps the choice on the replacement. |
+| `preview` | `id` | Read the validated choice privately. |
+| `select` | `id` | Make this copy the only private primary of its kind. |
+| `export` | `id` | Download an unblocked private copy as JSON, even after lapse or withdrawal. |
+| `delete` | `id` | Remove the copy, its parts and its primary choice, leaving the repository and active design alone. |
+
+The [catalog](../worker/src/ooga-design-sources.js) uses existing publications.
+It accepts no uploads, arbitrary paths or client ownership claims. Keep Home,
+protected originals, private room copies and shared companions outside imports.
+The two art files use the publication validator. Presets keep the room settings
+without a permanent door. An embedded pet uses the parent bake and its moderation
+decision and counts its bytes separately. A previous bake needs the same linked
+repository, a current source for that handle and fresh validation. Room copies
+need matching sources. Match an outfit by repository, unique name and validated
+look. Removing or reordering another outfit with the same look preserves the
+saved choice and its slot. Removed sources cannot be selected.
+Held revisions cannot be previewed, selected or exported.
+
+The access policy checks per-kind slots for imports and primary choices. The
+byte budget covers all saved payloads. One D1 batch compares the session, source,
+moderation and library state and commits the version, metadata, primary and
+private file parts together. Refresh after a conflict. A failed replacement
+leaves the old copy intact. Nothing enforces these pilot limits on existing
+repository sync, Studio saves or room choices.
+
+Before any activation, review capacity, retention and the Team source,
+rehearse migration 0062 on staging and verify account deletion, withdrawal
+and old readers. For rollback disable the route and retain the additive tables.
+No public reader or configuration change ships with this pilot.
 
 ## Transition and checks
 

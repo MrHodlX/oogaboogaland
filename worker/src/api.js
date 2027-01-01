@@ -28,6 +28,7 @@ import { openJoining } from "./open-joining.js";
 import { canBan } from "./character-moderation.js";
 import { teamMember } from "./poker-hosting.js";
 import { profileDatesEnabled, readCoverage, readHostingUsage, readVisibility, saveVisibility } from "./ooga-plus.js";
+import { handleDesigns } from "./ooga-design-library.js";
 
 const BODY_MAX = 1024;
 
@@ -152,6 +153,7 @@ export const handleApi = (request, env, url, ctx) => {
   if (url.pathname.startsWith("/api/merchants/")) return handleMerchant(request, env, url);
   if (url.pathname === "/api/bedroom") return handleBedroom(request, env, ctx);
   if (url.pathname === "/api/me/ooga-plus") return plusAccount(request, env, url);
+  if (url.pathname === "/api/me/designs") return handleDesigns(request, env, url);
   if (url.pathname === "/api/me") return me(request, env, ctx);
   if (url.pathname === "/api/health") return text("ok", 200);
   return json({ error: "not found" }, 404);

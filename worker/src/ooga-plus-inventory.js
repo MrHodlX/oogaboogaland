@@ -1,5 +1,5 @@
-// Offline transition report. The caller supplies an authenticated island
-// session and the trusted cast. No route, synchronization, fit repair or writes.
+// Read-only transition report. The private library can collect the verified
+// sources from the same reads. No synchronization, fit repair or writes.
 import CAST from "./characters.gen.json" with { type: "json" };
 import { visibleFile, visibleRevisions } from "./appearance-revisions.js";
 import { editing, personalArt } from "./bedroom-features.js";
@@ -15,7 +15,7 @@ import "../../src/js/character-baked.js";
 
 // Only the visible, validated bake knows whether there is an original
 // companion. A saved size or a choice of "original" proves nothing.
-const embeddedPet = async (env, { subject, digest }, login) => {
+const verifiedModel = async (env, { subject, digest }, login) => {
   const file = await visibleFile(env.DB, digest);
   const row = await file?.first();
   if (!row) return null;
@@ -24,10 +24,10 @@ const embeddedPet = async (env, { subject, digest }, login) => {
     (await env.CHARACTERS?.get("published/" + digest + ".json.gz"))?.body;
   if (!stored) return null;
   const baked = globalThis.BL.characterBaked;
-  let data;
+  let data, text;
   try {
     const stream = stored.pipeThrough(new DecompressionStream("gzip"));
-    const text = await readBody(new Response(stream), baked.LIMITS.bytes);
+    text = await readBody(new Response(stream), baked.LIMITS.bytes);
     if (!text || await sha256Hex(text) !== digest) return null;
     data = JSON.parse(text);
   } catch { return null; }
@@ -38,7 +38,7 @@ const embeddedPet = async (env, { subject, digest }, login) => {
     const former = globalThis.BL.contributorIdentities.formerOf(login);
     if (handle !== former || subject.toLowerCase() !== login || author !== login && author !== former.toLowerCase()) return null;
   }
-  return Number.isInteger(data.parts.dog);
+  return { text, original: Number.isInteger(data.parts.dog) };
 };
 
 const companions = (body, original, book, worn) => {
@@ -78,18 +78,20 @@ const roomInventory = (library, id) => {
 
 // A saved outfit has no primary pointer. Two named copies of the same
 // validated choices are still two presets, even when both match the look.
-const wardrobe = async text => {
+const wardrobe = async (text, inputs) => {
   if (!text) return [];
   const copies = new Map(), outfits = [];
   for (const { name, ...look } of parseOutfits('{"format":1,"outfits":' + text + '}')) {
     const key = await sha256Hex(JSON.stringify(look)), n = (copies.get(key) || 0) + 1;
     copies.set(key, n);
-    outfits.push({ id: "outfit/" + key + "/" + n, name, source: "repository" });
+    const id = "outfit/" + key + "/" + n;
+    outfits.push({ id, name, source: "repository" });
+    if (inputs) inputs.set(id, { name, ...look });
   }
   return outfits;
 };
 
-export const creationInventory = async (env, session, cast = CAST) => {
+export const creationInventory = async (env, session, cast = CAST, inputs = null) => {
   if (!session?.character || env.CHARACTER_REPOS !== "1") return null;
   const { player: { id, login }, character } = session, db = env.DB;
   const owner = await db.prepare(`SELECT r.repo_id, r.outfits, m.repo_id AS claim, json_extract(m.layout, '$.builtIn') AS displayed
@@ -123,7 +125,9 @@ export const creationInventory = async (env, session, cast = CAST) => {
     const current = visible.find(r => r.subject.toLowerCase() === key && r.digest);
     const source = current ? "repository" : row.custom_character ? "cast" : "default";
     const body = key === handle ? "primary" : "cast/" + key;
-    const original = current ? await embeddedPet(env, current, account) :
+    const model = current && await verifiedModel(env, current, account);
+    if (inputs && model) inputs.set(body, { text: model.text, revision: current.revision });
+    const original = current ? model?.original ?? null :
       source === "cast" ? row.originalPet ?? null : false;
     bodies.push({ id: body, handle: row.handle, source, digest: current?.digest,
       ...companions(body, original, current?.pets && JSON.parse(current.pets), equipment.wardrobe?.pet) });
@@ -132,8 +136,14 @@ export const creationInventory = async (env, session, cast = CAST) => {
     await ownerLayouts(db, id, personalArt(env)) : null;
   // Studio lists the owner's wardrobe independently of whether their
   // published body can be displayed. A held model must not erase presets.
-  const outfits = results.some(r => handles.has(r.subject.toLowerCase())) ? await wardrobe(owner.outfits) : [];
+  const outfits = results.some(r => handles.has(r.subject.toLowerCase())) ? await wardrobe(owner.outfits, inputs) : [];
   const { rooms, selected, retained } = roomInventory(library, id);
+  if (inputs && library && !retained && owner.claim === owner.repo_id) {
+    for (const [i, slot] of library.slots.entries()) {
+      if (slot.repository && !slot.pending && !rooms[i].unavailable)
+        inputs.set(rooms[i].id, { slot, room: library.room });
+    }
+  }
   // After a relink no private slot is selected, but a protected build
   // can still be displayed on the permanent claim.
   const room = retained && owner.displayed ? "protected/" + owner.displayed : selected;

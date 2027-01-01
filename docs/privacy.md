@@ -32,10 +32,24 @@ Deleting the account removes the rows. Only the database sequence survives to pr
 No payment details or public profile fields are stored here. Live retention terms need approval
 before accepting real payments or gifts.
 
-The [creation inventory](ooga-plus.md#creation-inventory) runs only on offline
-fixtures. It compares one owner's visible designs, private layout choices and
-equipment in memory. It saves nothing and adds no public or owner endpoint.
-Any later measurement needs separate approval and reports aggregate counts only.
+The [creation inventory](ooga-plus.md#creation-inventory) compares one owner's
+visible designs, private layouts and equipment in memory. Any measurement of
+real accounts needs separate approval and reports aggregate counts only.
+
+The [private design library](ooga-plus.md#private-design-library) is off.
+Only offline fixtures enable it. The owner can request a copy of a validated
+repository design. D1 keeps its type, label, numeric owner and repository,
+source key, private ID, applicable moderation revision, digest, byte length,
+primary choice and the file in private parts. An embedded pet includes the
+parent model. Only that signed-in account can read its copies. The responses
+are uncached. No visitor feed, profile or room includes library data.
+
+Repository withdrawal or transfer disables selection and leaves the original
+owner's unblocked copies available for export and deletion. The new repository
+owner gets none of them. Removing or replacing a copy removes its parts.
+The version survives an empty library to detect stale tabs. Account deletion
+removes everything. There is no automatic purge on lapse. Review retention,
+export and notice terms before any live use.
 
 The optional [My Ooga+ panel](ooga-plus.md#my-ooga) reads the current island
 account’s ID, check time, coverage status and dates in a private, uncached response.
