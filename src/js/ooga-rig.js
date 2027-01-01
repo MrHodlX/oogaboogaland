@@ -913,8 +913,8 @@
     finishArm(cave,p.armR,p.forearmR,p.fingersR,-1,p.fingersR.geometry===r.loose&&!cave.camp.seat?.handProp);
     finishArm(cave,p.armL,p.forearmL,p.fingersL,1,!gun&&p.fingersL.geometry===l.loose&&!cave.traits.cigarette);
   }
-  // Only finished, rigid skins may be packed. Elbows and hems have
-  // clone-owned vertex buffers that stay editable during the animation.
+  // Only finished, rigid skins may be packed whole. Elbows and hems pack their faces
+  // alone: each clone's vertex buffer stays editable during the animation.
   function rigid(g){
     if(scope.BL.compactGeometry?.enabled)scope.BL.compactGeometry.pack(g,{immutable:true,renderOnly:true});
     return g;

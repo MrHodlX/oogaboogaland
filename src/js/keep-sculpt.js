@@ -235,8 +235,7 @@
   };
   // A figure's finished `parts` packed as they are made (compact-geometry.js): near he is some hundreds of thousands of
   // faces, and a level nobody has come close enough to see never stands in the scene for keep-pack.js to find. A face's own
-  // colour, which only the canvas renderer reads, is taken to a whole one, so it packs into its three bytes. `but` is
-  // left plain, for cloth that moves.
+  // colour, which only the canvas renderer reads, is taken to a whole one, so it packs into its three bytes.
   const whole = (v) => Math.round(clamp(v, 0, 255)) || 0;
   const packed = (g) => {
     if (BL.compactGeometry.storageOf(g)) return g;
