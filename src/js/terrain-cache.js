@@ -205,7 +205,7 @@
   // when there is none to store: it was restored, or its scene has gone.
   const save = options => {
     const descriptor = BL.terrainWorker;
-    if (!valid(descriptor)) return null;
+    if (!valid(descriptor) || typeof BL.terrainPack?.pack !== "function") return null;
     options = normalize(options);
     const unsaved = BL.terrain.takeUnsaved(options);
     if (!unsaved) return null;

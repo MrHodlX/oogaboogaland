@@ -69617,7 +69617,7 @@ const terrainCacheChecks = async () => {
       terrain: { hasIsland: () => false, restoreIslandSnapshot: () => { restored++; }, takeUnsaved: () => { const own = built; built = null; return own; } } };
     const context = { window: { BL, indexedDB }, Worker: workerless ? undefined : Worker, URL, AbortController, DOMException, location: { origin: "https://oogabooga.land" }, setTimeout, clearTimeout };
     runInNewContext(source, context);
-    return { cache: BL.terrainCache, workers, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; } };
+    return { cache: BL.terrainCache, workers, restored: () => restored, reads: () => reads, builds: () => { built = { cpu: 900, state: {} }; }, pack: enabled => { BL.terrainPack = enabled ? { pack: state => ({ packed: state }) } : undefined; } };
   };
   const options = { seed: 1, roofHole: null }, key = `${build}:${JSON.stringify(options)}`;
   // The page's head starts the island before the game's own script arrives (terrain-start.js); boot must take that one
@@ -69666,6 +69666,15 @@ const terrainCacheChecks = async () => {
   record("terrain cache: a device without the background builder stores the island it built itself, once, and restores it when the hub comes back (rule: a phone rebuilt the same island on every return)",
     !phoneMissed && phoneFill === null && early === null && phoneKept?.cpu === 900 && phoneKept.build === build && twice === null && back === true && phone.restored() === 1 && phone.workers.length === 0 && phone.cache.stats.stored === 1,
     JSON.stringify({ phoneMissed, kept: !!phoneKept, back, workers: phone.workers.length, stats: phone.cache.stats }));
+  // The early cache can survive a failed terrain-cache chunk download without its packer. Do not consume the island.
+  const lateRecords = new Map(), late = boot(lateRecords, true, true);
+  late.builds(); late.pack(false);
+  let skipped = false;
+  try { skipped = late.cache.save(options) === null; } catch {}
+  late.pack(true);
+  await late.cache.save(options);
+  record("terrain cache: a missing packer skips idle saving without consuming the built island (regression: head loaded the cache before the chunk)",
+    skipped && lateRecords.get(key)?.cpu === 900 && late.cache.stats.stored === 1, JSON.stringify({ skipped, stored: late.cache.stats.stored }));
   const hit = boot(records), restored = await hit.cache.prepare(options, "hub");
   const none = boot(new Map(), false), unavailable = await none.cache.prepare(options, "hub");
   const result = { missed, started, sent, stored: miss.cache.stats.stored, once, restored, credit: hit.cache.stats.credit, hitWorkers: hit.workers.length,
