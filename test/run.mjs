@@ -75032,6 +75032,14 @@ const unitChecks = async () => {
       if (data) { roof.update(at); plainRoof.update(at); }
       return { same: packed.length > 0 && packed.every((part, n) => same(part, plain[n])), kept: packed[1]?.faces.length, moved: packed.slice(2, 6).reduce((sum, part) => sum + part.faces.length, 0) };
     });
+    {
+      // Every piece of the drawn ground carries the whole ground's points: they take its one measurement, which is theirs.
+      const { boundsOf } = BL.scene, pieces = [], walk = node => { if (node.geometry?.verts === geo.verts) pieces.push(node.geometry); node.children.forEach(walk); };
+      walk(roof.node); pieces.push(roof.baseGeometry);
+      const whole = boundsOf(geo), shared = pieces.filter(piece => boundsOf(piece) === whole).length;
+      record("speech behind rock: the pieces of the drawn ground share the whole ground's one measurement, the same numbers as measured afresh (rule: a visit measured 400,000 points again for each of a dozen pieces)",
+        pieces.length > 7 && shared === pieces.length && isDeepStrictEqual(boundsOf({ verts: geo.verts }), whole) && boundsOf({ verts: geo.verts }) !== whole, JSON.stringify({ pieces: pieces.length, shared, points: geo.verts.length / 3 }));
+    }
     const recut = cuts.every(cut => cut.same) && cuts[0].moved > 1000 && cuts[1].moved > 1000 && cuts[0].moved !== cuts[1].moved && !cuts[2].moved && cuts[2].kept === most
       && C.storageOf(packed[1]) === whole && [whole.indices, whole.offsets, whole.colors, whole.flags, whole.kinds].every((array, n) => array === room[n]);
     // The ramps' own triangles say what the mesh says of them, in one array a colour.
