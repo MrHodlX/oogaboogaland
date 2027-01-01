@@ -8,8 +8,8 @@ export const writeTerrainWorker = (root, out) => {
   const read = name => readFileSync(join(root, "src/js", name), "utf8");
   // Both startup paths use terrain.js. A change to the builder or snapshot
   // validation keys a new cache entry through the complete worker source hash.
-  // The outlines' walls are saved beside the island, so what builds them counts too.
-  const adapter = ["terrain-snapshot.js", "slope-guides.js", "rock-guides.js"].map(read).join("\n");
+  // The outlines' walls and the ground's tree are saved beside the island, so what builds them counts too.
+  const adapter = ["terrain-snapshot.js", "slope-guides.js", "rock-guides.js", "terrain-cutaway.js", "character-visibility.js"].map(read).join("\n");
   // The Worker packs its snapshot with terrain-pack.js and stores it through terrain-cache.js, so both are part of it
   // (and of its hash).
   const names = ["math.js", "compact-geometry.js", "scene.js", "models.js", "convex.js", "terrain.js", "terrain-pack.js", "terrain-cache.js", "terrain-worker.js"];
