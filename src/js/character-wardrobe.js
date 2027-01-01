@@ -144,7 +144,10 @@
   };
   const at = (map, node) => map === IDENTITY ? node : map.get(node);
   const swap = (cave, state, target, livePet = false) => {
-    const from = state.current, base = state.base, mapFrom = mapping(base, from), mapTo = mapping(base, target);
+    // A live revision changes the look, but the clone's nodes still
+    // refer to the template they were first made from.
+    const from = state.current, base = BL.characterLive?.baseOf?.(cave) || state.base;
+    const mapFrom = mapping(base, from), mapTo = mapping(base, target);
     if (mapFrom === undefined || mapTo === undefined) return false;
     const dog = cave.parts.dog, nextDog = target.parts.dog;
     if (livePet) {
@@ -155,7 +158,7 @@
       // The python's live sections are cut from its baked skin. Rebuild them with the published mesh.
       if (cave.pet && (cave.pet.python || nextDog?.skins?.neck)) return false;
       const mapsTo = (node, next) => node ? at(mapTo, BL.models.templateNode(node)) === next : !next;
-      if (!mapsTo(dog, nextDog) || (dog && (!!dog.reptile !== !!nextDog.reptile || !mapsTo(dog.tail, nextDog.tail)
+      if (!mapsTo(dog, nextDog) || (dog && (!!dog.reptile !== !!nextDog.reptile || !!dog.hop !== !!nextDog.hop || !mapsTo(dog.tail, nextDog.tail)
         || (dog.reptile && cave.pet && BL.reptileGait.sizeOf(dog, cave.traits) !== BL.reptileGait.sizeOf(nextDog, target.traits))
         || !!dog.spine !== !!nextDog.spine || dog.spine?.some((joint, i) => !mapsTo(joint, nextDog.spine[i]))
         || (dog.legs?.length || 0) !== (nextDog.legs?.length || 0)

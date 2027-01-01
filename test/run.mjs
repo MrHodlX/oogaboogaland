@@ -77830,10 +77830,28 @@ const equipmentAppChecks = async () => {
       const clone = M.caveman(traits, M.templateFor(traits, true));
       const pet = clone.parts.dog, original = clone.template.parts.dog;
       if (!W.apply(clone, W.compose(clone, gear), traits)) return false;
-      return clone.parts.dog === pet && clone.template.parts.dog === original &&
+      const detached = clone.parts.dog === pet && clone.template.parts.dog === original &&
         clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
         W.wearing(clone) === W.wearing(live) && W.apply(live, null) && W.apply(live, gear) &&
         live.template === before && live.bareHead() === bare;
+      // An in-place revision keeps the old clone's nodes. Its next
+      // weapon must reach the hand, and a gait change needs a new rig.
+      const initial = BL.characters.get(handle);
+      const refresh = async baked => {
+        BL.characters.replace({ ...initial, baked, digest: await BL.characterBaked.sha256(JSON.stringify(baked)) });
+        M.forgetBaked(handle);
+        return BL.characterLive.refresh(clone);
+      };
+      try {
+        const next = structuredClone(data);
+        next.nodes[next.parts.dog].position[0] += 0.01;
+        if (!detached || !await refresh(next) || BL.characterLive.outdated(clone)) return false;
+        const own = clone.parts.club.geometry;
+        if (!W.apply(clone, W.compose(clone, gear)) || clone.parts.club.geometry === own || clone.parts.dog !== pet) return false;
+        const hopping = structuredClone(next);
+        hopping.nodes[hopping.parts.dog].hop = !pet.hop;
+        return await refresh(hopping) && BL.characterLive.outdated(clone);
+      } finally { BL.characters.replace(initial); M.forgetBaked(handle); }
     })()`);
     record("equipment wardrobe: a saved weapon fits the candidate without replacing the installed body or bare head", fitted);
     await choose("original", "shirt"); await choose("original", "weapon"); await choose("original", "shoes");

@@ -644,7 +644,7 @@ export const syncRepository = async (env, player, { force = false, tell = tellRo
     // A newer read may already have restored a withdrawn handle. Do not
     // send a late removal over its current revision.
     for (const change of changes) {
-      const latest = await env.DB.prepare("SELECT digest FROM character_published WHERE handle = ?").bind(change.handle).first();
+      const latest = await env.DB.prepare(`SELECT digest FROM ${publicBodies(env)} WHERE handle = ?`).bind(change.handle).first();
       change.digest = latest?.digest ?? null;
     }
   } else ({ error, head } = result.at(-1).results[0]);
