@@ -66,7 +66,7 @@ export class ScreenDelivery {
 
   // Count successful outbound copies separately, overlapping playback once.
   // A gap longer than a picture interval is idle, not delivered time.
-  send(ws, data, now) {
+  forward(ws, data, now) {
     if (this.busy || this.closed || this.full || now >= this.lease.stopAt || now < this.last ||
         !this.ms && now === this.last) return;
     if (this.bytes + data.byteLength > this.lease.bytes) { this.full = true; return; }
