@@ -7066,6 +7066,15 @@ body.orbit-dragging #tooltip {
     display: none;
   }
 
+  /* Laid out at a third and drawn up: as soft a gradient, in a page layer a ninth of the size (12 MB at a phone's
+     sharpness). The pixel over keeps a rounded-down third from leaving the last row bare. */
+  .vignette {
+    width: calc(100% / 3 + 1px);
+    height: calc(100% / 3 + 1px);
+    transform: scale(3);
+    transform-origin: 0 0;
+  }
+
   .joysticks,
   .bottom-hud>.act {
     display: block;

@@ -51,6 +51,7 @@
   // The overlay's CSS size, read on resize rather than in drawFade: a read there follows the HUD
   // writes of the scenes' overlays and forces a synchronous layout every faded frame (as in fx.js).
   let [overlayCssW, overlayCssH] = window.BL.fx.overlayBox(overlayCanvas);
+  window.BL.fx.fitOverlay(overlayCanvas, overlayCssW, overlayCssH);
   const overlayObserver = new ResizeObserver(() => { [overlayCssW, overlayCssH] = window.BL.fx.overlayBox(overlayCanvas); });
   overlayObserver.observe(overlayCanvas);
   const curtain = $("curtain");
