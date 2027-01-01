@@ -119,9 +119,11 @@ other invitations in place. Select the host to see the title and **Not now**, or
 
   Map, Controls and Sound share a shortcut row. Each opens directly from its button. Unavailable panel rows explain the sign-in requirement in place. Escape, × or a press outside closes it.
   The menu names a game with no zone line of its own (Ooga Drop, Orbit, Mine, Block Frenzy) by its title card.
-- **Shared controls.** Online Oogas, Contributing Oogas and Ooga Chat share one footer. It follows the lowest
-  visible bottom edge among those windows, with the frontmost winning a tie. The smile opens reactions for the
-  active voice session. Public voice reserves space for Mute/Unmute, the microphone picker and Join/Leave voice.
+- **Shared controls.** The footer stays on Ooga Chat whenever that panel is visible. Otherwise, Online Oogas
+  and Contributing Oogas share it. The window with the lower visible bottom edge gets the footer, with the
+  frontmost winning a tie. On phones, the expanded Ooga Chat drawer keeps the footer above the keyboard
+  while you type in Room chat. The smile opens reactions for the active voice session. Public voice reserves
+  space for Mute/Unmute, the microphone picker and Join/Leave voice.
   In a hosted chat, Menu’s Mic shortcut opens the same picker. Listeners can ask to speak or cancel, speakers can
   mute or switch to Listen only, and a host can end the chat or hand it to a co-host before leaving.
   If a profile fails to load, the selected handle stays visible alongside the player's voice controls.

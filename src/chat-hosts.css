@@ -871,10 +871,10 @@ dialog .hc-start-go .foot-button:focus-visible { outline: 2px solid var(--ui-gol
 :is(#cloud-panel, .oc-chat)[data-space="on"]:has(.hc-gameplay:not([hidden])) { overflow-y: auto; }
 #cloud-panel:has(.hc-screen:not([hidden])) .panel-foot { position: sticky; bottom: 0; z-index: 1; background: var(--ui-surface, #131412); }
 .hc-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-/* An open picture needs more than the default thumb drawer. Restore its saved size on close. */
+/* Enlarge the drawer for host controls and video. Keep the sheet's keyboard offset while typing. */
 @media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   .sheet[data-open="true"][data-dock="bottom"]:has(#cloud-panel:not([hidden])[data-space="on"] .hc-gameplay:not([hidden])) {
-    top: auto !important; bottom: 0 !important; height: min(76dvh, var(--chat-viewport, 100dvh)) !important; max-height: none !important;
+    top: auto !important; height: min(76dvh, var(--chat-viewport, 100dvh)) !important; max-height: none !important;
   }
   /* The enlarged bottom sheet covers the touch controls' normal positions. */
   body[data-thumbs]:has(.sheet[data-open="true"][data-dock="bottom"][data-shown="sheet"] #cloud-panel[data-shown="panel"][data-space="on"] .hc-gameplay[data-shown="gameplay"])
