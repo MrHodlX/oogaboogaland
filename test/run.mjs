@@ -25583,6 +25583,14 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
           } };
         await choice("Share screen").onclick();
         const shared = { key, visit: session, generation: 1, owner: true, media: { op: "tab", audio: false }, viewers: 1, listeners: 0, level: 2, projecting: true };
+        media.receive({ ...shared, at: 1, viewers: 0 });
+        rooms[1].screenShare = false;
+        rooms[1].roomScreen = true;
+        await visit(target);
+        const held = source.active && watched.key === key && ops.join() === "watch,tab";
+        rooms[1].screenShare = true;
+        delete rooms[1].roomScreen;
+        await visit(room);
         media.receive({ ...shared, at: 1 });
         media.pause();
         const sent = [];
@@ -25603,7 +25611,7 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
         forward(frame.buffer);
         frame[1] = 2;
         forward(frame.buffer);
-        const restored = source.active && media.sharing && picks === 1 && sent.join() === "watch,tab,project,frame";
+        const restored = held && source.active && media.sharing && picks === 1 && sent.join() === "watch,tab,project,frame";
         media.pause();
         document.querySelector(".bedroom-live button").click();
         reconnect();
@@ -25668,6 +25676,8 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       // on leaving. The owner's picker needs a separate, explicit gesture.
       rooms[0].screenShare = false;
       rooms[0].roomScreen = true;
+      rooms[1].owner = owner;
+      account = { home: dest, offers: [] };
       await visit(room);
       const guestWall = M.sites.get(room).group.projector;
       const idleArt = guestWall.on && guestWall.image.visible;
@@ -25677,7 +25687,8 @@ const hubOffice = { name: "hq office", why: "rule: basement room 8 keeps one Lif
       guestLevel.parentNode.querySelector("button").click();
       const admitted = idleArt && !guestWall.on && watched.op === "roomWatch" && guestLevel.value === "0" && !choice("Share screen");
       M.step(-1, hall, room.floor);
-      const departed = guestWall.on && !guestLevel.isConnected && (ops.at(-1) === "leave" || ops.at(-2) === "leave");
+      const departed = guestWall.on && !guestLevel.isConnected && ops.at(-2) === "leave" && watched.key === dest && watched.op === "watch";
+      rooms[1].owner = "neighbor";
       rooms[0].owner = owner;
       account = { home: key, offers: [] };
       await visit(room);

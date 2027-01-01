@@ -19,6 +19,8 @@ share. Renaming or copying Home for the first time and deleting an earlier desig
 keep the same study and share. A closed window cuts off the listeners outside it. Other admitted viewers keep
 their places. A player follows one desk at a time. The owner keeps their controls across
 both HQ floors, and visitors follow their room or the nearest desk on their floor.
+An HQ 2 owner visiting another owner's Ooga+ study follows that study until
+they leave, unless they are still capturing from HQ 2, even with no viewers.
 
 Release the Worker, page and audio worklet together. Drain sharing before a rollout
 or rollback and reload older tabs. Older controls cannot open a new share on an

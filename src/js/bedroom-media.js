@@ -462,6 +462,7 @@
       if (projector) hide(projector.image);
     };
     return { site, receive, step, dispose, sharing, maskGameplay, pause, get paused() { return !!recoverUntil; },
+      get roaming() { return !restricted && owner && !!stream?.active; },
       get playing() { return media ? site : null; },
       recheck() { lastWatch = 0; watch(); }, packet: (data, magic) => {
       if (tab && (level === 2 || magic === 0x31414c42) && data.byteLength >= 8 &&
@@ -485,6 +486,7 @@
     if (visit?.paused) visit.recheck();
   };
   BL.bedroomMedia = { step, leave, connect, get sharing() { return !!visit?.sharing(); },
+    get roaming() { return !!visit?.roaming; },
     get playing() { return visit?.playing; },
     maskGameplay: hide => visit?.maskGameplay(hide),
     get recovering() { return !!visit?.paused; },

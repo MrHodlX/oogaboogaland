@@ -1154,14 +1154,16 @@
       }
       if (BL.petPresence?.home) BL.petPresence.visit(root, sites.get(closest), closest && viewed(closest) && holds(closest, p.x, feet, p.z, 0));
       const inHQ = zone === "hq" || zone === "hq-basement";
-      // Keep an owner's controls across both floors. Visitors follow their
-      // room first, then the nearest desk on their floor for hallway sound.
+      // An idle HQ 2 owner can watch a study they visit. Keep a live HQ 2
+      // capture across both floors even when it has no audience.
+      const study = inside && sites.get(inside);
+      const followStudy = study?.roomScreen && study.group?.laptop && !BL.bedroomMedia.roaming;
       let nearest = Infinity;
       laptop = null;
       for (let i = 0; i < desks.length; i++) {
         const desk = desks[i], r = desk.room;
         if (desk.roomScreen && r !== inside) continue;
-        if (desk.owner === login) { laptop = desk; break; }
+        if (followStudy ? desk === study : desk.owner === login) { laptop = desk; break; }
         if (feet < r.floor - .2 || feet > r.ceiling) continue;
         const dx = p.x - r.x, dz = p.z - r.z;
         const distance = r === inside ? -1 : dx * dx + dz * dz;
