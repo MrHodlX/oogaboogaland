@@ -51,6 +51,76 @@ const host = async ({ rows = [{ handle: "New-Ooga", github_login: "owner" }], na
   return h;
 };
 
+test("rule: metered gameplay follows the admitted host and only a live shot can continue hidden or in transit", async () => {
+  const h = await host();
+  const { ws } = await h.join();
+  const p = h.room.players.get(1), allowed = (live = false) => h.room.broadcastReady(1, live);
+  assert.equal(h.room.broadcastReady(2), null);
+  assert.equal(allowed(), false, "the account has not taken a body yet");
+  for (const zone of ["factory.hall", "factory.hangar", "lab.cleanroom", "bifrost.chamber", "dsb-outside", "emberden-aquarium"]) {
+    p.zone = zone;
+    assert.equal(allowed(), false);
+    assert.equal(allowed(true), null, "a live shot waits for the destination avatar");
+  }
+  h.send(ws, { t: "body", name: "New-Ooga" });
+  for (const zone of ["outside", "repos", "dsb-outside"]) {
+    p.zone = zone;
+    assert.equal(allowed(), true);
+    p.visible = false;
+    assert.equal(allowed(), false);
+    assert.equal(allowed(true), true);
+    p.visible = true;
+  }
+  p.zone = "emberden";
+  p.pokerVoice = 0;
+  assert.equal(allowed(), true);
+  p.pokerVoice = null;
+  p.held = { detail: { said: "travel" } };
+  assert.equal(allowed(), false);
+  assert.equal(allowed(true), true);
+  p.held = { detail: { said: "" } };
+  assert.equal(allowed(true), false);
+  p.held = false;
+  p.visible = false;
+  assert.equal(allowed(true), false);
+  p.visible = true;
+  p.zone = "hq";
+  p.bedroomPending = true;
+  assert.equal(allowed(), false);
+  assert.equal(allowed(true), true);
+  p.bedroomPending = false;
+  p.bedroom = { zone: "hq" };
+  assert.equal(allowed(), true);
+  p.bedroom = null;
+  p.zone = "sphere-0";
+  p.roomLock = { room: 0 };
+  assert.equal(allowed(), true);
+  p.roomLock = null;
+  p.zone = "arcade.hall";
+  p.cabinet = { id: "snake" };
+  assert.equal(allowed(), true);
+  p.cabinet = null;
+  p.zone = "emberden-aquarium";
+  p.suiteEntry = { index: 0 };
+  assert.equal(allowed(), false);
+  assert.equal(allowed(true), true);
+  p.suiteEntry = null;
+  p.suite = { index: 0, generation: 2 };
+  h.room.suiteViews[0] = { generation: 2, members: [1], locked: false };
+  assert.equal(allowed(), true);
+  const body = p.body;
+  p.body = null;
+  assert.equal(allowed(true), false, "a suite still requires its admitted body");
+  p.body = body;
+  h.room.suiteViews[0].locked = true;
+  assert.equal(allowed(), true);
+  h.room.suiteViews[0].members = [];
+  assert.equal(allowed(true), false);
+  h.room.suiteViews[0].members = [1];
+  p.suite.generation++;
+  assert.equal(allowed(), false);
+});
+
 test("regression: the original island still checks bedroom doors, voices and seating when its sockets wake during a drain", async t => {
   const names = ["owner", "guest", "visitor"];
   const h = await host({ rows: names.map(handle => ({ handle })) });

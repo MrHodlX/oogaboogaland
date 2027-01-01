@@ -6,7 +6,7 @@ The island Worker periodically reads all active OogaBoogaX members from GitHub, 
 and people who have never played. Its private D1 database holds only the latest complete list of numeric
 GitHub IDs and the time of that check, replacing it at the next successful sync. After an hour without a
 successful sync the saved list stops granting access. The apps never receive the list. The Worker uses it
-only for chat hosting decisions, including the disabled Voice Only pilot’s renewals. D1 separately keeps manual
+only for chat hosting decisions, including renewals in the disabled voice and gameplay pilots. D1 separately keeps manual
 decisions and the historical public team seed indefinitely for audit (ID, decision, reference and time).
 To limit database reads, the directory keeps at most 60 recent lookup attempts (numeric account ID and time), including refusals. It drops entries aged a minute or more at the next attempted lookup.
 On upgrade, the island discards retired travel reservations. Each old chat discards its saved appearances and travel state and asks its obsolete isolated Room to clear its own storage. A failed cleanup retains the chat code for retry.
@@ -66,12 +66,21 @@ Only the owner can read remaining allowances and deadlines. No recipient identit
 listening history, room content or media are stored by the meter. Agree a retention
 period for inactive accounts before live metering.
 
-The disabled [Voice Only pilot](ooga-chat-hosts.md#voice-only-pilot) returns a
-private quote to the authenticated starter in either app. The page sends back
-only the reset time alongside the chat settings. The directory keeps the original
-starter and the chat stores the responsible account and current window until the
-chat ends. A change of host leaves the payer in place. Only the simulated sender
-receives the opaque budget references and limits. Public listings, previews,
+The disabled [Voice Only](ooga-chat-hosts.md#voice-only-pilot) and
+[Go Live](ooga-chat-hosts.md#go-live-pilot) pilots return private quotes to the
+authenticated host. The page acknowledges the reset times alongside the chat
+settings. The directory keeps the original starter. The chat keeps the voice
+payer and current window until it ends and the gameplay payer and window until
+the stream ends. The same starter funds both. A change of host leaves the voice
+payer in place and ends video.
+To check a broadcast, the island Worker asks the player's Room by account ID
+whether the host can start or continue gameplay. Without numbered homes it can
+also ask the Aquarium and enabled venues. The reply omits the location,
+room contents and cards. Metered streams use the same [camera rules](ooga-chat-hosts.md#go-live-pilot)
+as other streams. Until the next voice check the chat keeps two yes or no flags
+for delivery and playback, even if the viewer leaves. Neither identifies a viewer.
+They can keep muted voice active. Only simulated senders
+receive the opaque budget references and limits. Public listings, previews,
 rosters and socket messages omit the quote, payer and reservation. If the directory
 is unavailable when a chat ends, its listing can remain until the retry succeeds.
 The chat keeps only its id for this retry and deletes it on acknowledgement.

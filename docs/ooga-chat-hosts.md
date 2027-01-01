@@ -23,7 +23,7 @@ Explicit decisions take precedence over membership. For an approved exception, a
 reviewed island D1 migration. Keep private membership data out of the repository. Use the verified numeric GitHub ID,
 `allowed` 0 to revoke or 1 to grant, and a unique change reference for the decision, such as the approved PR number.
 Reuse the same reference for retries. Keep past decisions. The highest decision number wins, even within one second.
-The next start sees the change. Existing hosts, listeners and speakers stay connected.
+The next start sees the change. Existing unmetered chats stay connected. The pilots also check at renewal.
 
 ```sql
 INSERT INTO chat_host_access (github_id, allowed, change_ref) VALUES (?1, ?2, ?3)
@@ -58,10 +58,47 @@ while the same account continues to fund it. The original starter cannot open
 a second chat. Reconnecting as host and handing over recheck the responsible account.
 The chat alarm settles delivery and renews while listed and eligible. A lost grant,
 failed renewal or exhausted limit ends the chat through normal teardown. The sender
-must stop independently at the reserved deadline. Go Live and the upgrade of a
-Voice Only chat still require their own existing authorization. During this pilot,
-a stream without a Voice Only reservation has **End chat** in place of the
-switch back to voice. A stop from an older page ends that chat for everyone.
+must stop independently at the reserved deadline. With only the voice pilot enabled,
+Go Live keeps its existing authorization. A stream without a voice reservation has
+**End chat** in place of the switch back to voice. A stop from an older page ends
+that chat for everyone.
+
+### Go Live pilot
+
+This separate pilot is off by default. It requires the Voice Only pilot, a second
+[enforcing sender](ooga-chat-operations.md#before-any-go-live-pilot) and a connected
+game in the island tab. Ooga Chat still hands the camera controls to the island.
+There is no desktop capture, recording or charge to viewers.
+
+Choose **Go Live**, frame the shot from your Ooga or fly the drone, then press
+**Start stream**. The preview stays private while you review the remaining time,
+data and reset time for gameplay and voice. **Confirm stream** checks both again
+before opening the room. A changed period needs a new confirmation. To add video
+to a metered voice chat, choose **Go live** in that chat. Only the original
+starter can upgrade it while hosting. They confirm their gameplay allowance. The original
+voice reservation stays in place. A full or exhausted stream leaves voice available.
+
+The same camera rules apply to metered hosts. A confirmed outdoor drone can keep
+broadcasting in a background tab. Leaving its area switches to **My View** on
+the same stream. Viewers can see admitted private rooms and the host's cards.
+The page hides gameplay and mutes game sound during travel and pending admission.
+Hiding **My View** pauses it. Resume on the island before the next renewal.
+If the page is still hidden then, choose **Go live** again to restart video.
+
+The server checks the host's island connection and eligibility at publication and
+renewal. While a scene loads or a transfer leaves neither Room in charge, the chat retries
+within the current allowance window. It cannot extend the deadline or admit
+another viewer until a Room confirms the host. Viewers choose **Watch gameplay**
+and can reconnect without paying. Pending and playing viewers share the same ceiling.
+
+A handover ends the outgoing camera and its link choices. The new host keeps
+voice controls and cannot spend the starter's gameplay allowance. Hand back the
+chat to let the starter request video again. **Stop stream**, an unsuccessful
+video renewal or about a minute without delivered gameplay also releases the
+video slot. The same chat continues within its voice limits. Delivered gameplay
+or playback since the last check keeps a muted chat active without using voice
+time, even if the viewer has left. A pending viewer does not count. Losing voice coverage or
+running out of voice allowance ends the whole chat.
 
 ## Roles
 
@@ -87,7 +124,7 @@ No audio is published. The listener stays muted and can change the choice while 
   the stage's hold gets the same if still in the chat, and frees the slot if gone. The host may withdraw an offer, or
   make a co-host a plain speaker who stays on stage. Leaving the chat frees an offer's slot. A row with an offer has
   `request: "cohost"`.
-- OogaBoogaX members and explicitly approved GitHub accounts can host one chat each. The disabled [Voice Only pilot](#voice-only-pilot) also accepts active Ooga+ coverage. See [host access](#host-access). Joining and requesting to speak are unchanged.
+- OogaBoogaX members and explicitly approved GitHub accounts can host one chat each. The disabled [Voice Only](#voice-only-pilot) and [Go Live](#go-live-pilot) pilots also accept active Ooga+ coverage. See [host access](#host-access). Joining and requesting to speak are unchanged.
 - **Speakers** count the host and co-hosts: at most 32 a chat (`CHAT_SPEAKERS`, a setting that may lower it, never raise it: a copy holds 32 Oogas; every listener
   receives one voice per speaker, about 32 kb/s each while they talk, much less while muted, and the media server sends
   speakers × listeners streams, about 16,000 at 32 to 500), at most 500 listeners
@@ -165,7 +202,7 @@ at any time. When a chat ends, everyone in it sees **The chat ended**, its voice
 **Voice Only** and a screen with a play symbol marks **OBL Live Stream** (**Go Live** on the island).
 Choosing it and pressing **Open Ooga Booga Land** opens the island’s **Go Live** setup with the chat name,
 Open mic and voice link choices filled in. They travel in the address fragment, which no server receives, and wait in the tab’s
-sessionStorage through a sign-in. Only **Start stream** on the island creates a Go Live chat. The directory
+sessionStorage through a sign-in. The island creates the chat on **Start stream** or, in the pilot, **Confirm stream**. The directory
 admits two simultaneous Go Live chats. Both modes keep the same roster, Open mic setting, requests, moderation, Share,
 Leave and End chat controls.
 
@@ -440,6 +477,13 @@ uncached `200 { allowance: { ms, bytes, resetAt, low } }`. Repeat the same POST 
 The server controls the payer, limits, reservation and delivery reports. A changed
 period returns a new quote. Exhaustion returns `voice_exhausted` (403).
 
+In the [Go Live pilot](#go-live-pilot), `allowance` describes gameplay. A new
+island chat also gets `allowance.voice` in the same format. Confirm with
+`streamReset` and, for a new chat only, `voiceReset`. For an upgrade use the
+authenticated `gameplay` action `start` on the same island connection for both
+requests. The quote reserves nothing. `stream_exhausted` and `gameplay_required`
+return 403. The response never includes the grant source.
+
 Both need a session. Only `open: true` enables Open mic at creation. Omitting it keeps approval on.
 A list entry is `{ id, title, zone, host: { login, display, character }, startedAt, speakers,
 listeners, open }`, never an account id, busiest first then newest; a preview is `{ chat, stage, listeners, requests }`,
@@ -565,7 +609,7 @@ During live publication other players see a blinking tally on the camera. In fir
 
 ### Gameplay signaling
 
-The authenticated `gameplay` action `start` reserves a stream slot for an existing Voice Only room. The directory rechecks host access and the stream limit. The other actions require a Go Live room. The island host publishes one picture and one game-audio track. Each viewer negotiates a separate receive session after Watch gameplay. The server binds each negotiation to the current socket. The room reserves at most 25 seats including in-flight negotiations, expires incomplete negotiations after 30 seconds and releases them on close. A paused or stopped publication drains all of its viewers. The stage, voice leases and room text continue. Stop stream converts the chat to Voice Only and releases the directory reservation.
+The authenticated `gameplay` action `start` reserves a stream slot for an existing Voice Only room after any required confirmation. The directory rechecks host access and the stream limit. The other actions require a Go Live room. The island host publishes one picture and one game-audio track. Each viewer negotiates a separate receive session after Watch gameplay. The server binds each negotiation to the current socket. The room reserves at most 25 seats or a lower sender limit including in-flight negotiations, expires incomplete negotiations after 30 seconds and releases them on close. A paused or stopped publication drains all of its viewers. The stage, voice leases and room text continue. Stop stream converts the chat to Voice Only and releases the directory reservation.
 
 ### Share and Watch
 
