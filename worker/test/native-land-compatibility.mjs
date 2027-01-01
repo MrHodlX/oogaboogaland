@@ -10,14 +10,14 @@ import { lands } from "../src/native/gateway.js";
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)("miniflare");
 
 const fixture = readFileSync(new URL("./native-land-fixture.mjs", import.meta.url), "utf8");
-const entry = moving => `
+const entry = (moving, visits) => `
 import { NativeGame as Game } from "./service.js";
-import { probe, transferProbe } from "./fixture.js";
-export class NativeGame extends ${moving ? "transferProbe" : "probe"}(Game) {}
+import { probe, visitProbe, transferProbe } from "./fixture.js";
+export class NativeGame extends ${moving ? "transferProbe" : visits ? "visitProbe" : "probe"}(Game) {}
 export default { fetch() { return new Response(null, { status: 404 }); } };`;
 
 export async function withGame(tmp, land, build, run, side, visits) {
-  const modules = { "entry.js": entry(!!side), "fixture.js": fixture, ...build.modules };
+  const modules = { "entry.js": entry(side, visits), "fixture.js": fixture, ...build.modules };
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1", port: 0, cf: false, telemetry: { enabled: false },
     resourcePersistencePath: join(tmp, "storage"), compatibilityDate: build.date,

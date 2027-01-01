@@ -383,6 +383,31 @@ and previous pair for each land so a load can finish across a switch. If an olde
 files that have expired, reload the page. The server never substitutes a newer file at an old
 address. Type `quit` to stop.
 
+## Rehearse browser connections
+
+The [browser rehearsal](https://github.com/OogaBoogaX/oogaboogaland/issues/2217#issuecomment-8270528538)
+needs Chrome and the locked Worker development tools. Use
+a clean local checkout. It builds the site from the checkout and packages the committed
+game sources at `HEAD`. It uses temporary releases and synthetic sessions only.
+
+```sh
+npm run build:worker-data
+node --test worker/test/native-land-browser.local.mjs
+```
+
+The fixture gives each browser profile one local origin and one active page. It simulates
+the account and game offer in the browser. The scene opens its usual game socket. The local
+handler uses Core's session checks and the private game binding. The page and Worker come
+from one verification of a plan. A new visit takes a fresh plan ID, even if only the
+Worker changed and the scene files have the same addresses.
+
+For each land the rehearsal changes the seat limit and switches back on the same disposable
+store. It checks the two players' initial state and a reconnect after a dropped socket.
+Before admitting a new visit it tries the previous visit's pin against the local handler.
+An extra connection in the other game checks that it stays open. This fixture covers game
+sockets only. Live login, island presence, voice and a production mechanism for distinguishing
+multiple tabs still need separate review.
+
 ## Check save compatibility
 
 Use the [approved offline check](https://github.com/OogaBoogaX/oogaboogaland/issues/2164#issuecomment-8261679027)
