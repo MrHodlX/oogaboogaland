@@ -570,23 +570,27 @@
   };
   // This shelf reads the private library only on request. A preview has its
   // own canvas. Only the confirmed server publication can reach the pad.
-  const bodyShelf = ({ element, shelf, view, signal, owns, petBook, readRepo }) => {
+  const bodyShelf = ({ element, shelf, view, signal, owns, petBook, readRepo }, companion = false) => {
+    const slot = companion ? "pet" : "body", kind = companion ? "Pet" : "Body", title = companion ? "pet" : "Ooga";
     const panel = element("details", "studio-outfits"), fields = element("div", "studio-editor");
     const pick = element("select"), name = element("input"), note = element("p", "studio-note");
     const stage = element("div", "profile-stage-wrap");
     const button = (id, text) => Object.assign(element("button", "foot-button", text), { type: "button", id });
-    const save = button("studio-save-body", "Save repository Ooga"), wear = button("studio-wear-body", "Wear this Ooga");
-    const remove = button("studio-remove-body", "Remove saved copy"), reload = button("studio-reload-bodies", "Refresh");
-    Object.assign(name, { id: "studio-body-name", maxLength: 32, placeholder: "Private name", autocomplete: "off" });
-    name.setAttribute("aria-label", "Private name for this version");
-    pick.id = "studio-body";
-    pick.setAttribute("aria-label", "Preview one of my Oogas");
+    const save = button("studio-save-" + slot, "Save repository " + title);
+    const wear = button("studio-wear-" + slot, companion ? "Use as Original" : "Wear this Ooga");
+    const remove = button("studio-remove-" + slot, "Remove saved copy");
+    const reload = button(companion ? "studio-reload-pets" : "studio-reload-bodies", "Refresh");
+    Object.assign(name, { id: "studio-" + slot + "-name", maxLength: 32, placeholder: "Private name", autocomplete: "off" });
+    name.setAttribute("aria-label", "Private name for this " + title);
+    pick.id = "studio-" + slot;
+    pick.setAttribute("aria-label", "Preview one of my " + title + "s");
     note.setAttribute("role", "status");
     stage.dataset.state = "ready";
     fields.append(pick, stage, note, wear, remove, name, save, reload);
-    panel.append(element("summary", "link", "My Oogas"), fields);
+    panel.append(element("summary", "link", "My " + title + "s"), fields);
+    panel.name = "studio-saved-looks";
     shelf.before(panel);
-    let menu, version, preview, observer, fitted, account, repo, busy, ticket = 0;
+    let menu, version, preview, observer, fitted, account, repo, busy, pending = false, ticket = 0;
     const chosen = () => menu?.list[pick.selectedIndex];
     const equipment = BL.equipment;
     const reset = () => {
@@ -600,7 +604,7 @@
       preview?.dispose();
       stage.replaceChildren();
       observer = preview = null;
-      busy = false;
+      pending = busy = false;
     };
     const controls = () => {
       const locked = busy || view.committing || equipment.state.busy || view.dirty;
@@ -613,17 +617,26 @@
       remove.hidden = !chosen()?.id || chosen().active;
       remove.disabled = locked;
       reload.disabled = locked;
-      if (view.dirty) note.textContent = "Save or discard your wardrobe changes first.";
+      if (panel.open && view.dirty) {
+        pending = true;
+        note.textContent = "Save or discard your wardrobe changes first.";
+      }
     };
     const run = async action => {
-      if (busy || !panel.open || panel.hidden || view.dirty || view.committing || equipment.state.busy) return;
+      if (busy || !panel.open || panel.hidden) return;
+      if (view.dirty || view.committing || equipment.state.busy) {
+        pending = true;
+        controls();
+        return;
+      }
+      pending = false;
       const id = ++ticket, choice = chosen(), player = account;
       remove.textContent = "Remove saved copy";
       const valid = () => ticket === id && !signal.aborted && wardrobe === view && owns() && player === BL.net.state.me?.id;
       busy = true;
-      const trying = action === "tryBody", wearing = action === "wearBody";
+      const trying = action === "try" + kind, wearing = action === "wear" + kind;
       const body = !action ? null : action === "import" ? { action, version, source: menu.source, label: name.value.trim() || undefined } :
-        { action, version, id: choice.id, ...(action === "delete" ? null : { receipt: menu.receipt }) };
+        { action, version, id: choice.id, ...(action === "delete" ? null : { receipt: menu.receipt, reset: choice.reset }) };
       const headers = { "x-obl-player": String(player), "content-type": "application/json" };
       const request = async data => {
         const reply = await fetch("/api/me/designs", { headers, cache: "no-store", signal,
@@ -632,7 +645,7 @@
         if (!reply.ok) throw new Error();
         return reply.json();
       };
-      note.textContent = trying ? "Checking fit…" : "Checking your Oogas…";
+      note.textContent = trying ? "Checking fit…" : "Checking your " + title + "s…";
       if (!wearing) { fitted = null; stage.hidden = true; }
       controls();
       try {
@@ -663,12 +676,17 @@
           const ok = preview.showBaked(data, () => {
             const traits = BL.characterLive.fittingTraits(state.name, data, result.digest);
             const clone = BL.models.caveman(traits, BL.models.templateFor(traits, true));
-            const look = BL.characterWardrobe.compose(clone, gear, pet);
+            const original = companion && (pet || gear?.pet);
+            const look = BL.characterWardrobe.compose(clone, gear, companion ? { item: "custom", version: null,
+              size: book?.sizes.original ?? (original?.species ? 100 : original?.size ?? 100) } : pet);
             return BL.characterWardrobe.apply(clone, look, traits) && BL.characterEquipment.apply(clone, selection, size, true) && clone;
-          });
+          }, companion);
           if (!ok) throw new Error();
-          fitted = result.digest;
-          note.textContent = choice.active ? "Already wearing this Ooga." : "Private preview. Wearing it changes what others see.";
+          fitted = result.unchanged ? null : result.digest;
+          note.textContent = result.unchanged ? "This looks exactly like the version already in use." :
+            companion ? "Private preview. This changes Original only. A shared pet or No pet stays selected." :
+            choice.reset ? "This restores both your repository Ooga and its original pet." :
+            choice.active ? "Already wearing this Ooga." : "Private preview. Wearing it changes what others see.";
         } else {
           if (wearing) {
             await BL.characterLive.readPublication(state.name);
@@ -677,44 +695,45 @@
           if (!valid()) return;
           const list = action ? await request(null) : result;
           if (!valid()) return;
-          menu = list.bodies;
+          menu = companion ? list.pets : list.bodies;
           version = list.version;
           pick.replaceChildren();
           for (const item of menu?.list || []) {
             const option = element("option", null, (item.id ? "" : "Repository · ") + item.label +
-              (!item.available ? " · Unavailable" : item.active ? " · Wearing" : ""));
+              (!item.available ? " · Unavailable" : item.active ? companion ? " · Original" : " · Wearing" : ""));
             option.selected = item.active;
             pick.append(option);
           }
           // A deleted private copy can still be worn. Keep Repository
           // selectable even when it is the only remaining choice.
           if (menu && !menu.list.some(item => item.active))
-            pick.append(Object.assign(element("option", null, "Choose an Ooga…"), { disabled: true, selected: true }));
+            pick.append(Object.assign(element("option", null, companion ? "Choose a pet…" : "Choose an Ooga…"), { disabled: true, selected: true }));
           name.value = "";
           stage.hidden = true;
           fitted = null;
-          note.textContent = !menu ? "No verified repository Ooga is available." :
+          note.textContent = !menu ? "No verified repository " + title + " is available." :
             action === "import" ? "Saved to your private library." : action === "delete" ? "Private copy removed." :
+            companion ? "Choose a version of Original. Your shared pet and size settings stay the same." :
             "Choose an Ooga to preview it. Your repository file stays unchanged.";
         }
       } catch (error) {
         if (valid()) {
           stage.hidden = true;
           fitted = null;
-          note.textContent = error.message === "paused" ? "Publishing is paused. You can still preview your Oogas." :
+          note.textContent = error.message === "paused" ? "Publishing is paused. You can still preview your " + title + "s." :
             error.message === "daily limit" ? "Daily publishing limit reached. Try again after midnight UTC." :
             trying ? "Couldn’t fit this Ooga with your equipment and pet. Refresh or change your look." :
             action === "import" ? "Check the name, available space and repository version, then refresh." :
-            "Couldn’t confirm this choice. Refresh your Oogas.";
+            "Couldn’t confirm this choice. Refresh your " + title + "s.";
         }
       } finally {
         if (valid()) { busy = false; controls(); }
       }
     };
     panel.addEventListener("toggle", () => { if (panel.open) run(); else reset(); }, { signal });
-    pick.addEventListener("change", () => run("tryBody"), { signal });
+    pick.addEventListener("change", () => run("try" + kind), { signal });
     save.addEventListener("click", () => run("import"), { signal });
-    wear.addEventListener("click", () => { if (fitted) run("wearBody"); }, { signal });
+    wear.addEventListener("click", () => { if (fitted) run("wear" + kind); }, { signal });
     reload.addEventListener("click", () => run(), { signal });
     remove.addEventListener("click", () => {
       if (remove.textContent === "Confirm removal") run("delete");
@@ -725,14 +744,17 @@
     }, { signal });
     const refresh = () => {
       const player = BL.net.state.me?.id;
-      panel.hidden = !owns() || !view.repo?.bodies || !equipment.state.supported;
+      panel.hidden = !owns() || !view.repo?.bodies || companion && !view.repo.savedPets || !equipment.state.supported;
       if (panel.hidden || player !== account || repo !== view.repo || menu && equipment.state.record.revision !== menu.revision) {
         reset();
         account = player;
         repo = view.repo;
         if (panel.hidden) panel.open = false;
-        else if (panel.open) run();
+        else if (panel.open) pending = true;
       }
+      // A repository save can invalidate the open shelf while the editor
+      // is still locked. Read it once when the confirmed look is ready.
+      if (pending && !view.dirty && !view.committing && !equipment.state.busy) run();
       controls();
     };
     return { refresh, dispose() { reset(); panel.remove(); } };
@@ -973,10 +995,12 @@
     };
     // The pet's height as its file built it, from its feet (the node's origin) to its top, legs and all: read off the
     // character's own build, which neither a worn size nor a worn height changes.
-    let petHeight = NaN;
+    let petHeight, measured;
     const petTall = () => {
-      if (Number.isNaN(petHeight)) {
-        const node = BL.models.templateFor(BL.contributors.traitsFor(state.name)).parts.dog, top = (n) => Math.max(n.geometry ? BL.scene.boundsOf(n.geometry).max[1] : 0, ...n.children.map((c) => c.position.y + c.scale.y * top(c)));
+      const template = BL.models.templateFor(BL.contributors.traitsFor(state.name));
+      if (measured !== template) {
+        measured = template;
+        const node = template.parts.dog, top = (n) => Math.max(n.geometry ? BL.scene.boundsOf(n.geometry).max[1] : 0, ...n.children.map((c) => c.position.y + c.scale.y * top(c)));
         petHeight = node ? top(node) * node.scale.y : 0;
       }
       return petHeight;
@@ -1061,7 +1085,7 @@
     const shelf = element("div", "studio-outfits studio-editor"), pickOutfit = element("select");
     const more = element("details"), name = element("input"), publish = element("button", "foot-button", "Add to public repo");
     const feedback = element("p", "studio-note");
-    let listed = null, reading = false, loadingBody = false, requestId = 0, editBase = null, bodies = null;
+    let listed = null, reading = false, loadingBody = false, requestId = 0, editBase = null, bodies = null, pets = null;
     const publication = repo => repo?.characters?.find(c => c.handle.toLowerCase() === state.name.toLowerCase());
     const published = repo => publication(repo)?.worn || publication(repo)?.digest || null;
     const loadPublished = (repo, handle, digest) => repo?.bodies
@@ -1111,12 +1135,13 @@
           changed();
           return;
         }
-        const decisionChanged = publication(next)?.held !== publication(view.repo)?.held;
+        const decisionChanged = publication(next)?.held !== publication(view.repo)?.held ||
+          publication(next)?.canEditPet !== publication(view.repo)?.canEditPet;
         const request = (!view.dirty || !view.repo) && (digest || prior) && (decisionChanged || digest !== (BL.characters.get(state.name)?.digest || null))
           && loadPublished(next, state.name, digest);
         if (view.repo && next.head === view.repo.head && next.error === view.repo.error
           && next.repositoryId === view.repo.repositoryId && digest === prior && next.bodies === view.repo.bodies
-          && !decisionChanged && publication(next)?.worn === publication(view.repo)?.worn) return;
+          && next.savedPets === view.repo.savedPets && !decisionChanged && publication(next)?.worn === publication(view.repo)?.worn) return;
         // A hat preview can precede the very first repository reply. Keep
         // the preview, but never treat the old account pet as an edit.
         const first = !view.repo;
@@ -1234,7 +1259,12 @@
       if (own && view.repo?.bodies && s.supported) {
         bodies ||= bodyShelf({ element, shelf, view, signal, owns, petBook, readRepo });
         bodies.refresh();
-      } else if (bodies) { bodies.dispose(); bodies = null; }
+        if (view.repo.savedPets) pets ||= bodyShelf({ element, shelf, view, signal, owns, petBook, readRepo }, true);
+        pets?.refresh();
+      } else if (bodies) {
+        bodies.dispose(); pets?.dispose();
+        bodies = pets = null;
+      }
       if (!view.dirty) {
         view.petEdited = false;
         view.lookEdited = false;
@@ -1258,7 +1288,8 @@
         : !BL.net.state.me ? "Sign in to save a look for your Ooga." : !own ? "Preview any Ooga. Switch to your own to save a look."
         : waiting ? "Checking your repository before saving…"
         : fallback ? "Your published body is unavailable. Save my look can still save account equipment."
-        : publication(view.repo)?.worn ? "Wearing a saved Ooga. Switch back to your repository Ooga before publishing edits."
+        : publication(view.repo)?.canEditPet ? "Save my look publishes pet settings and keeps your fitted Original. Restore your repository pair before editing the body."
+        : publication(view.repo)?.worn ? "Return to the repository in My Oogas before publishing edits."
         : petBook() ? `Save my look publishes your pet choice to ${view.repo.repository}. Choose No pet to put it away.`
         : toRepo() && !view.repo.characters?.some((c) => c.handle.toLowerCase() === state.name.toLowerCase()) ? `Press Save my look to move your Ooga to ${view.repo.repository}.`
         : toRepo() ? view.dirty ? `Previewing. Save puts this look in ${view.repo.repository}; your hat, mask, pet and weapon stay with your account.` : `Your look is kept in ${view.repo.repository}.`
@@ -1370,13 +1401,14 @@
       const bake = toRepo() && (!digest || installed(shown, digest)) && (!shown.baked || BL.characterBaked.reproducible(shown))
         && (W.key(look) !== W.key(kept) || !petEdit && (!shown.baked || renamed));
       if (!bake && !petEdit) return true;
-      if (publication(view.repo)?.worn) {
-        view.status.textContent = "Switch back to your repository Ooga before publishing changes.";
+      const file = publication(view.repo);
+      if (file?.worn && (bake || !file.canEditPet)) {
+        view.status.textContent = "Return to the repository in My Oogas before publishing these changes.";
         return false;
       }
       view.committing = true; requestId++; view.repoError = ""; view.install.hidden = true; changed();
       try {
-        const handle = shown.handle, base = bake ? editBase : published(view.repo), change = { handle, base };
+        const handle = shown.handle, base = bake ? editBase : file.digest, change = { handle, base };
         if (petEdit) Object.assign(change, { head: view.repo.head, pet });
         if (bake) {
           if (look && !equipment.wardrobeReady(look)) await equipment.loadWardrobe();
@@ -1401,11 +1433,11 @@
         if (!reply.ok) throw new Error(body.error || "Your look could not be saved to your repository. Try again.");
         view.repo = { ...body };
         // Shown at once rather than when the room's word comes round.
-        if (body.saved && published(body) === body.saved) {
+        if (body.saved && (published(body) === body.saved || petEdit && !bake && publication(body)?.digest === body.saved)) {
           // The player can keep editing during this save. That preview
           // continues from our own confirmed write, even while still dirty.
           editBase = body.saved;
-          await loadPublished(body, handle, body.saved);
+          await loadPublished(body, handle, published(body));
         }
         if (body.error) view.repoError = `Saved on GitHub. ${body.error}`;
         return true;
@@ -1452,7 +1484,7 @@
     const timer = setInterval(() => {
       if (!document.hidden && !view.committing && owns() && BL.net.state.characterRepos) readRepo();
     }, 20000);
-    view.stop = () => { off(); clearInterval(timer); bodies?.dispose(); shelf.remove(); };
+    view.stop = () => { off(); clearInterval(timer); bodies?.dispose(); pets?.dispose(); shelf.remove(); };
     changed();
     readRepo();
   };

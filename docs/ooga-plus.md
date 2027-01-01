@@ -483,7 +483,8 @@ It creates no account, cast member, NPC, profile or progression record.
 * The linked body counts once. Free has one choice and Ooga+ or Team has
   three, including the active body. After expiry a player can revert to
   the repository. Private extras stay stored. A newer publication of the
-  body, movements or pet book supersedes the saved selection.
+  body, movements or pet book supersedes the saved selection, with the
+  exception for an existing pet collection below.
 
 The public appearance reader serves only the equipped edition or the existing
 moderation fallback. Studio must read that decision before displaying a
@@ -498,6 +499,36 @@ their linked version before any publishing pause or rollback. Allow time
 for daily limits to reset and verify that `ooga_body_worn` is empty
 before disabling the pilot.
 Leave the additive schema and compatible publication history in place.
+
+## Saved custom pets
+
+Keep this pilot off. In a disposable environment only, start with the
+[body pilot](#saved-ooga-bodies) and migration 0064. Return any older
+worn editions to the linked file first. Then enable `OOGA_PLUS_PETS=1`.
+Refresh old tabs. Before disabling either switcher, return all selections
+to the repository and verify that `ooga_body_worn` is empty.
+
+* [My pets](character-repos.md#saved-pets) uses the existing private
+  `primary/original` source, optional name and independent pet allowance.
+  Free can select one custom pet, Ooga+ and Team three, counting the
+  linked pet once. Shared species and No pet do not use a slot.
+* Use `tryPet` and `wearPet` with the `pets` menu receipt, library version
+  and pet ID. Null selects the linked Original. This changes only Original.
+  Changing bodies keeps the selected pet. The pilot needs a verified
+  original in both files. A model without a pet can still wear another
+  petless body. The existing selector controls species, size and visibility.
+  With an existing collection, changing only species or sizes keeps the
+  fitted pair. Removing the collection, changing the linked model or
+  movements, or updating a restricted character clears the selection.
+  Restore both before changing the repository body in Studio.
+* Only the parented companion nodes and their meshes cross between bakes.
+  Recheck both sources, account, limits, rig, combined geometry and moderation
+  before publishing one model. An incompatible, held or stale choice leaves
+  the current appearance alone. The same daily budget and publishing pauses
+  apply to both switches. No changes to files, travel or the active room's
+  resting spot. If a component disappears or a combination is held, use the
+  explicit return option in `bodies` with null ID and `reset: true` for both
+  preview and wear. It reads the unmodified linked file.
 
 ## Transition and checks
 

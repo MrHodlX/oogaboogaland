@@ -77822,14 +77822,43 @@ const equipmentAppChecks = async () => {
     const fitted = await b.evaluate(`(async () => {
       const W = BL.characterWardrobe, M = BL.models, handle = "reardencode", gear = { weapon: ${JSON.stringify(look.weapon)} };
       const live = M.caveman(BL.contributors.traitsFor(handle)), data = W.bake(live, {});
+      // A fitted Original can have a different rig from the character's code.
+      data.nodes.push({ parent: data.parts.dog, position: [0,0,0], rotation: [0,0,0], scale: [1,1,1] });
       if (!W.apply(live, gear)) return false;
       const before = live.template, bare = live.bareHead();
       const traits = BL.characterLive.fittingTraits(handle, data, await BL.characterBaked.sha256(JSON.stringify(data)));
       const clone = M.caveman(traits, M.templateFor(traits, true));
+      const pet = clone.parts.dog, original = clone.template.parts.dog;
       if (!W.apply(clone, W.compose(clone, gear), traits)) return false;
-      return clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
+      const detached = clone.parts.dog === pet && clone.template.parts.dog === original &&
+        clone.template !== before && clone.template.traits.baked === data && clone.bareHead() !== bare &&
         W.wearing(clone) === W.wearing(live) && W.apply(live, null) && W.apply(live, gear) &&
         live.template === before && live.bareHead() === bare;
+      // An in-place revision keeps the old clone's nodes. Its next
+      // weapon must reach the hand, and a gait change needs a new rig.
+      const initial = BL.characters.get(handle);
+      const refresh = async baked => {
+        BL.characters.replace({ ...initial, baked, digest: await BL.characterBaked.sha256(JSON.stringify(baked)) });
+        M.forgetBaked(handle);
+        return BL.characterLive.refresh(clone);
+      };
+      try {
+        const next = structuredClone(data);
+        next.nodes[next.parts.dog].position[0] += 0.01;
+        if (!detached || !await refresh(next) || BL.characterLive.outdated(clone)) return false;
+        const own = clone.parts.club.geometry;
+        if (!W.apply(clone, W.compose(clone, gear)) || clone.parts.club.geometry === own || clone.parts.dog !== pet) return false;
+        for (const change of [
+          (d, p) => { p.hop = !pet.hop; },
+          (d, p) => { d.nodes[p.tail].visible = false; },
+          (d, p) => { p.geometry = d.nodes[d.parts.snack].geometry; }
+        ]) {
+          const other = structuredClone(next);
+          change(other, other.nodes[other.parts.dog]);
+          if (!await refresh(other) || !BL.characterLive.outdated(clone)) return false;
+        }
+        return true;
+      } finally { BL.characters.replace(initial); M.forgetBaked(handle); }
     })()`);
     record("equipment wardrobe: a saved weapon fits the candidate without replacing the installed body or bare head", fitted);
     await choose("original", "shirt"); await choose("original", "weapon"); await choose("original", "shoes");

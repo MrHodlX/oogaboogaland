@@ -6,6 +6,7 @@ import { syncRevisionModerators } from "../src/revision-moderators.js";
 import { routeFixture } from "./routes.mjs";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
@@ -92,7 +93,11 @@ const repository = (t, { bucket = false } = {}) => {
     if (path === "/user/501") return Response.json({ id: 501, login: "Newcomer", type: "User" });
     if (path.startsWith("/repos/")) state.discovery = path;
     if (path.endsWith("/commits/HEAD")) return init.headers["if-none-match"] === `"${sha()}"` ? new Response(null, { status: 304 }) : new Response(sha());
-    if (path.endsWith("/ooga.json")) { state.onManifest?.(); return new Response(JSON.stringify({ standard: 1, characters: state.names || ["newcomer"] })); }
+    if (path.endsWith("/ooga.json")) {
+      state.onManifest?.();
+      return Response.json({ standard: state.book ? 2 : 1, characters: state.names || ["newcomer"], pets: state.book && true });
+    }
+    if (path.endsWith("/pets/pets.json") && state.book) return Response.json(state.book);
     if (path.endsWith("/character.json")) return new Response(state.text);
     return Response.json({ id: 77, full_name: "Newcomer/ooga-characters", private: !!state.private, visibility: state.private ? "private" : "public",
       owner: { type: "User", id: state.ownerId ?? 501, login: "Newcomer" } });
@@ -1320,19 +1325,40 @@ test("rule: rejected files spend validation allowance and exhaustion still permi
 });
 
 test("regression: a superseded sweep still announces its committed body and receipt", async t => {
-  const { DB, env, me, told } = repository(t);
+  const { DB, env, me, told, state, get } = repository(t);
+  state.book = { format: 1, active: "original", sizes: { original: 100 } };
   const batch = DB.batch, notices = [];
-  DB.batch = async statements => {
+  const supersede = async statements => {
     if (statements[0].sql.includes("UPDATE character_repos SET repo_id")) {
       DB.batch = batch;
       await syncRepository(env, me, { force: true });
     }
     return batch(statements);
   };
+  DB.batch = supersede;
   const result = await syncRepository(env, me, { notify: (_env, _id, notice) => notices.push(notice) });
   assert.equal(result.changes.length, 1);
   assert.deepEqual(told.map(row => row.digest), [result.changes[0].digest, result.changes[0].digest]);
   assert.equal(notices.length, 1);
+
+  // The newer read sees the same book and sends no second notice.
+  Object.assign(env, { OOGA_PLUS_BODIES: "1", OOGA_PLUS_PETS: "1", OOGA_PLUS_LIBRARY: "1",
+    DESIGN_LIBRARY: { version: 1, bytes: 2097152 } });
+  const paired = JSON.parse(state.text);
+  paired.nodes[paired.parts.dog].position[0] += 0.01;
+  const text = JSON.stringify(paired), digest = createHash("sha256").update(text).digest("hex");
+  DB.raw.prepare(`INSERT INTO ooga_body_worn(player_id,handle,digest,body,data,model_digest,pet_digest)
+    VALUES(?, 'newcomer', ?, ?, ?, ?, ?)`).run(me.id, digest, paired.body, gzipSync(text), result.changes[0].digest, digest);
+  state.head++;
+  state.book.sizes.original = 95;
+  told.length = 0;
+  DB.batch = supersede;
+  const update = await syncRepository(env, me);
+  assert.match(update.error, /changed during publication/);
+  assert.deepEqual(told.map(row => row.digest), [digest, digest]);
+  assert.equal((await get("/api/characters/published/json/" + digest)).status, 200);
+  const list = await (await get("/api/characters/published?handles=newcomer&movements=1")).json();
+  assert.equal(JSON.parse(list.characters[0].pets).sizes.original, 95);
 });
 
 test("regression: shared uploads survive a losing sweep and a push cannot supersede the forced read", async t => {

@@ -143,8 +143,24 @@
     return map;
   };
   const at = (map, node) => map === IDENTITY ? node : map.get(node);
+  // Compare templates, never a follower's temporary hiding or pose. Its
+  // eye, clearance, riding state and authored visibility are set on attach.
+  const samePetFit = (a, b) => {
+    if (a.visible !== b.visible || a.cameraHidden !== b.cameraHidden || a.portraitHidden !== b.portraitHidden ||
+        a.scale.x !== b.scale.x || a.scale.y !== b.scale.y || a.scale.z !== b.scale.z ||
+        !!a.geometry !== !!b.geometry || a.children.length !== b.children.length) return false;
+    if (a.geometry && a.geometry !== b.geometry) {
+      const left = BL.scene.boundsOf(a.geometry), right = BL.scene.boundsOf(b.geometry);
+      for (let i = 0; i < 3; i++) if (left.min[i] !== right.min[i] || left.max[i] !== right.max[i]) return false;
+    }
+    for (let i = 0; i < a.children.length; i++) if (!samePetFit(a.children[i], b.children[i])) return false;
+    return true;
+  };
   const swap = (cave, state, target, livePet = false) => {
-    const from = state.current, base = state.base, mapFrom = mapping(base, from), mapTo = mapping(base, target);
+    // A live revision changes the look, but the clone's nodes still
+    // refer to the template they were first made from.
+    const from = state.current, base = BL.characterLive?.baseOf?.(cave) || state.base;
+    const mapFrom = mapping(base, from), mapTo = mapping(base, target);
     if (mapFrom === undefined || mapTo === undefined) return false;
     const dog = cave.parts.dog, nextDog = target.parts.dog;
     if (livePet) {
@@ -155,7 +171,11 @@
       // The python's live sections are cut from its baked skin. Rebuild them with the published mesh.
       if (cave.pet && (cave.pet.python || nextDog?.skins?.neck)) return false;
       const mapsTo = (node, next) => node ? at(mapTo, BL.models.templateNode(node)) === next : !next;
-      if (!mapsTo(dog, nextDog) || (dog && (!!dog.reptile !== !!nextDog.reptile || !mapsTo(dog.tail, nextDog.tail)
+      if (!mapsTo(dog, nextDog) || (dog && (!samePetFit(from.parts.dog, nextDog)
+        || !!from.traits.petRidesHat !== !!target.traits.petRidesHat
+        // An articulated reptile's eye also depends on its posed skull joints.
+        || dog.reptile && dog.spine?.[2]
+        || !!dog.reptile !== !!nextDog.reptile || !!dog.hop !== !!nextDog.hop || !mapsTo(dog.tail, nextDog.tail)
         || (dog.reptile && cave.pet && BL.reptileGait.sizeOf(dog, cave.traits) !== BL.reptileGait.sizeOf(nextDog, target.traits))
         || !!dog.spine !== !!nextDog.spine || dog.spine?.some((joint, i) => !mapsTo(joint, nextDog.spine[i]))
         || (dog.legs?.length || 0) !== (nextDog.legs?.length || 0)
@@ -377,6 +397,26 @@
     else next.pet = pet;
     return Object.keys(next).length ? next : null;
   };
+  // Dressing a reproducible bake rebuilds only the owner. The published
+  // Original can have a different rig and colourway from the code's pet.
+  // Keep its actual subtree in the fitting and the template-to-node map.
+  const keepOriginal = (base, target) => {
+    const dog = base.parts.dog;
+    if (!base.baked || !dog) return target;
+    const children = target.root.children.filter(n => n !== target.parts.dog);
+    children.splice(base.root.children.indexOf(dog), 0, dog);
+    let tint = target.tint;
+    if (tint && base.tint) {
+      tint = new Map(tint);
+      const pairs = n => {
+        const twin = base.tint.get(n.geometry);
+        if (twin) tint.set(n.geometry, twin).set(twin, n.geometry);
+        for (const child of n.children) pairs(child);
+      };
+      pairs(dog);
+    }
+    return { ...target, root: { ...target.root, children }, parts: { ...target.parts, dog }, tint };
+  };
   // Dresses the body in a saved wardrobe (null: its own look). False while a piece is not on this page yet, or when the
   // body cannot be built again the same way (a likeness made otherwise), which leaves it as it was.
   const apply = (cave, value, fitting = null) => {
@@ -396,6 +436,7 @@
         // (A baked base was drawn wearing its repository's look, and is made again from the same code.)
         if (!state.base.baked && (fresh.height !== state.base.traits.height || !!fresh.slim !== !!state.base.traits.slim)) return false;
         target = BL.models.templateFor({ ...fresh, ...(r.body || null), wardrobe: r.traits, wardrobeKey: r.key || OWN, ...(r.axe === undefined ? null : { stoneAxe: r.axe }) }, !!fitting);
+        target = keepOriginal(state.base, target);
       }
     }
     const template = target || cave.template, changeMask = target || state.maskKey !== r.maskKey;

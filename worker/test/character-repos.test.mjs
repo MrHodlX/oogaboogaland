@@ -735,6 +735,46 @@ test("contract: Studio saves pets against the displayed commit, including a simu
   assert.deepEqual(gh.writes.map(input => input.fileChanges.additions.length), [1, 2]);
 });
 
+test("regression: Studio can resize, hide and restore a fitted Original without dropping the published pair", async t => {
+  const s = setup(t), { DB, env, gh, me, told } = s;
+  withApp(t, s);
+  Object.assign(env, { OOGA_PLUS_BODIES: "1", OOGA_PLUS_PETS: "1", OOGA_PLUS_LIBRARY: "1",
+    DESIGN_LIBRARY: { version: 1, bytes: 2097152 } });
+  const sizes = { original: 100, crocodile: 120 };
+  Object.assign(gh, { name: "ooga", folder: "character",
+    manifest: JSON.stringify({ standard: 2, characters: [me.login], pets: true }),
+    pets: JSON.stringify({ format: 1, active: "original", sizes }) });
+  assert.equal((await syncRepository(env, me)).error, null);
+  const copy = JSON.parse(CANONICAL), mesh = copy.geometries[copy.nodes[copy.parts.dog].geometry];
+  const colors = Buffer.from(mesh.colors, "base64");
+  colors[0]++;
+  mesh.colors = colors.toString("base64");
+  const text = JSON.stringify(copy), digest = createHash("sha256").update(text).digest("hex");
+  DB.raw.prepare("INSERT INTO ooga_body_worn(player_id,handle,digest,body,data,model_digest,pet_digest) VALUES(?,?,?,?,?,?,?)")
+    .run(me.id, me.login, digest, copy.body, gzipSync(text), DIGEST, digest);
+  for (const species of ["crocodile", null, "original"]) {
+    const pet = species && { item: "custom", version: null, size: 95, ...(species === "original" ? null : { species }) };
+    told.length = 0;
+    DB.raw.prepare("UPDATE character_repos SET saved_at = 0").run();
+    const reply = await saving(env, me, { handle: me.login, base: DIGEST, head: gh.head, pet });
+    assert.equal(reply.status, 200);
+    const [row] = (await reply.json()).characters;
+    assert.equal(row.canEditPet, true);
+    assert.equal(row.worn, digest);
+    assert.equal(row.pets.active, species);
+    if (species) assert.equal(row.pets.sizes[species], 95);
+    assert.deepEqual(told, bothRooms(digest));
+    const [active, previous] = await appearances(DB, "character", me.login, env);
+    assert.equal(active.digest, digest);
+    assert.equal(previous.digest, digest);
+    assert.notEqual(active.pets, previous.pets);
+  }
+  const [active] = await appearances(DB, "character", me.login, env);
+  DB.raw.prepare("INSERT INTO appearance_quarantine VALUES (?, ?, 'character', ?, NULL, 1)").run(active.revision, me.id, me.login);
+  DB.raw.exec("UPDATE character_published SET pets = json_set(pets, '$.active', NULL)");
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM ooga_body_worn").get().n, 0);
+});
+
 test("contract: pet-only edits reach both rooms without changing the character or its saved account pet", async t => {
   const { DB, env, gh, me, told } = setup(t);
   const manifest = { standard: 2, characters: [me.login], pets: true };

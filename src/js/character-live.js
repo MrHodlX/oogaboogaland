@@ -644,5 +644,5 @@
     if (!wanted.has(key)) return read();
   };
   if (visibility) for (const c of BL.characters.all()) if (visibility.blocked(c.handle)) stock(c.handle.toLowerCase());
-  BL.characterLive = { portrait, setHidden, observedRevision, start, meet, hosted, retire, revisit, owner, failMesh, failBuild, fittingTraits, readPublication, pet: baked => pets.get(baked)?.choice, movements: baked => motions.get(baked), refresh, want, accepts, retryDeferred, outdated, sparkle, notify: (handle) => { for (const fn of listeners) fn(handle); }, forget: (cave) => { bases.delete(cave); refused.delete(cave); }, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, get started() { return started; } };
+  BL.characterLive = { portrait, setHidden, observedRevision, start, meet, hosted, retire, revisit, owner, failMesh, failBuild, fittingTraits, readPublication, pet: baked => pets.get(baked)?.choice, movements: baked => motions.get(baked), refresh, baseOf: cave => bases.get(cave), want, accepts, retryDeferred, outdated, sparkle, notify: (handle) => { for (const fn of listeners) fn(handle); }, forget: (cave) => { bases.delete(cave); refused.delete(cave); }, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, get started() { return started; } };
 })();

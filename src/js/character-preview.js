@@ -173,13 +173,19 @@
     };
     // Studio can pass a fitting callback for a detached clone. Neither a
     // preview nor a failed fitting may replace the public handle's template.
-    const showBaked = (data, fit) => {
+    const showBaked = (data, fit, companion = false) => {
       if (BL.characterBaked.validate(data)) throw new Error("Invalid Ooga");
       const model = fit ? fit() : BL.characterBaked.restore(data, {
         name: data.character.handle, ...BL.characterBaked.visualLook(data)
       });
       if (!model) return false;
-      present(model, null, false);
+      if (companion) {
+        const dog = model.parts.dog;
+        if (!dog) return false;
+        removeChild(model.root, dog);
+        dog.visible = true;
+        present({ root: dog, parts: {} }, null, false);
+      } else present(model, null, false);
       shown = "";
       return true;
     };
