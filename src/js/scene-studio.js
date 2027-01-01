@@ -1822,6 +1822,8 @@
     if (wardrobe) { wardrobe.stop(); wardrobe.editors.replaceChildren(); wardrobe.slots.after(wardrobe.editors); wardrobe.slots.replaceChildren(); wardrobe = null; }
     window.clearInterval(watchTimer);
     watchTimer = 0;
+    // A customizable picker restores focus to the select after change. Give the next Ooga the movement keys.
+    pick.blur();
     pick.replaceChildren();
     panel.groups.replaceChildren();
     panel.parts.replaceChildren();
