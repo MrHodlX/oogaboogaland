@@ -946,11 +946,14 @@
     return { column, rampFloorAt, heightAt, surfaceAt, forMesh, paths, basement };
   };
   const ISLANDS = new Map();
+  // Time spent building, without the waits between slices: a slice still running has not reached `buildTasks.cpu` yet.
+  const buildClock = (slice) => performance.now() + (slice ? BL.buildTasks.cpu - slice.until + slice.budget : 0);
   const islandSteps = function* ({ seed = 1, roofHole = null } = {}, slice = { until: 0, budget: BL.buildTasks.SLICE_MS, work: 0 }, snapshotOnly = false) {
     if (slice && !slice.until) { slice.work = 0; slice.until = performance.now() + slice.budget; }
     const cacheKey = islandKey({ seed, roofHole });
     const hit = ISLANDS.get(cacheKey);
     if (hit && !snapshotOnly) { hit.scope.use(); return hit.value; }
+    const began = buildClock(slice);
     const rand = mulberry32(seed);
     const noise = valueNoise(rand);
     const spoke = (angle, axis = angle) => {
@@ -2268,10 +2271,21 @@
       constants: { UNIT, SX, SY, SZ, PX, PZ, SURFACE, ORIGIN, RADIUS, MEADOW, DEPTH, RING_HALF, PATH_UNIT, PATH_CAPACITY, PATH_LIFT, GATE_Z, PASS_HALF, STAIR_TERRACE, TIMECHAIN, TIMECHAIN_X, TIMECHAIN_Z, POOL_APPROACH, POOL_X, POOL_Z, P, PALETTE, PATH_TILE, UNDER_SPHERE_CENTER, UNDER_SPHERE_RADIUS, HEADQUARTERS_CAVE, HEADQUARTERS_FLOOR, HEADQUARTERS_CEILING, HEADQUARTERS_HEIGHT, HEADQUARTERS_ROCK, HEADQUARTERS_ROOM },
       cavities, lowerCavities, hqFloors, b1Floors, basementCavities, basementCells, basementHeights, basementCollision, rampCells, rampHeights, rampCollision, frontageCells, height, surface, land, meadow, windowPieces, windowSightPlanes, windowSightRefs, headquartersRamps, headquartersRooms, headquartersWindows, headquartersOutlooks, headquartersBalconies, headquartersFronts, cutawayPaths, birdseyeWindowMask, birdseyeWindowTops, birdseyeWindowCeilings, geometry, roofOpening, rampFaceOffset, rockCaves, rampSight, sightColumnWork, masterList, masterPathCount, masterPathHash, centerlines, mouths, windowFragmentCount,
       basement, windowFaceCount: windowGeometry.faces.length };
-    // A snapshot, and a page that asked for classic meshes, take the faces as plain records.
-    if (snapshotOnly || !BL.compactGeometry.enabled) state.geometry = BL.compactGeometry.unpack(geometry);
-    if (snapshotOnly) return state;
-    return rememberIsland(cacheKey, finishIsland(state, packedGrid, ground));
+    // What a snapshot saves: the packed mesh as it stands, and the grid in its runs.
+    const saved = { ...state, grid: packedGrid };
+    if (snapshotOnly) return saved;
+    // A page that asked for classic meshes takes the faces as plain records.
+    if (!BL.compactGeometry.enabled) state.geometry = BL.compactGeometry.unpack(geometry);
+    const built = rememberIsland(cacheKey, finishIsland(state, packedGrid, ground));
+    // Where the staged site can save an island, this build waits for terrain-cache.js to take it, without its flat cells.
+    if (BL.terrainWorker) ISLANDS.get(cacheKey).unsaved = { cpu: Math.max(1, buildClock(slice) - began), state: { ...saved, gridData: null } };
+    return built;
+  };
+  // The data of an island this page built itself and the CPU its build took, once; null for a restored one or one already taken.
+  const takeUnsaved = (options) => {
+    const entry = ISLANDS.get(islandKey(options)), unsaved = entry?.unsaved || null;
+    if (entry) entry.unsaved = null;
+    return unsaved;
   };
   // Drop and Orbit use an unperforated island. The hub has the Factory roof opening.
   const rememberIsland = (cacheKey, built) => {
@@ -2282,7 +2296,7 @@
   };
   // Fresh rock and validated snapshots become playable through the same code.
   // The builder already has ground queries because it needed them to cut the roof.
-  const finishIsland = (state, grid = finishBuild(packGridSteps(state.gridData, null)), ground = islandQueries({ ...state, grid })) => {
+  const finishIsland = (state, grid = state.grid, ground = islandQueries({ ...state, grid })) => {
     const { PALETTE, PATH_TILE, HEADQUARTERS_ROOM } = state.constants;
     const { cavities, lowerCavities, hqFloors, b1Floors, basementCavities, basementCollision, rampCells, rampCollision,
       surface, land, meadow, windowPieces, windowSightPlanes, windowSightRefs, headquartersRamps, headquartersRooms,
@@ -2785,5 +2799,5 @@
     return rememberIsland(cacheKey, BL.terrainSnapshot.create(snapshot));
   };
   const island = (options) => finishBuild(islandSteps(options, null));
-  BL.terrain = { RADIUS, MEADOW, caveClocks, SNAPSHOT, valueNoise, makeGrid, gridGeometry, gridGeometrySteps, compactVertices, compactVerticesSteps, island, islandSteps, islandSnapshotSteps, finishIsland, hasIsland, restoreIslandSnapshot, segmentBoxClear, segmentBoxQueryClear, cutawaySourceFromVox, PALETTE, MAX_HEIGHT, TIMECHAIN, POOL_APPROACH };
+  BL.terrain = { RADIUS, MEADOW, caveClocks, SNAPSHOT, valueNoise, makeGrid, gridGeometry, gridGeometrySteps, compactVertices, compactVerticesSteps, island, islandSteps, islandSnapshotSteps, finishIsland, hasIsland, takeUnsaved, readGrid, restoreIslandSnapshot, segmentBoxClear, segmentBoxQueryClear, cutawaySourceFromVox, PALETTE, MAX_HEIGHT, TIMECHAIN, POOL_APPROACH };
 })();

@@ -7,6 +7,6 @@
   const cache = params.get("hubcache"), worker = params.get("terrainworker");
   const reported = Number.isFinite(memory) && memory > 0;
   const keeps = cache === "keep" || cache !== "release" && (reported ? memory >= 8 : !window.matchMedia("(pointer: coarse)").matches);
-  if (!(worker === "1" || worker !== "0" && keeps) || params.has("scene") || params.get("canvas2d") === "1") return;
-  BL.terrainCache.start(BL.terrainWorker.options);
+  if (worker === "0" || params.has("scene") || params.get("canvas2d") === "1") return;
+  BL.terrainCache.start(BL.terrainWorker.options, worker === "1" || keeps);
 })();
