@@ -1179,7 +1179,7 @@
         const place = (g) => moved(turnedY(g, t.ry), t.x, 0, t.z);
         const opts = { detail: TIERS[tier], ornament: fnv1a(t.repo), board: tier === "near" && nameBoard(t), leanStones: true };
         const geo = TM.carve(L, t.word, t.seed, opts);
-        features.push(place(geo.featureHighlights));
+        features.push(packed(place(geo.featureHighlights)));
         parts.push(place(geo));
         if (tier === "distant") {
           // Every face has eye fires; every detail puts them in the same sockets.
