@@ -32,7 +32,7 @@ export function checkDispatch(env, head, latestClose) {
     assert.equal(env.CLOSE_REVISION, head, "Confirm the revision for the closed service");
     return;
   }
-  const match = /^([a-f0-9]{40})@([1-9]\d{0,15})$/.exec(env.BREAKWATER);
+  const match = /^(?:shared@)?([a-f0-9]{40})@([1-9]\d{0,15})$/.exec(env.BREAKWATER);
   assert(match && match[1] === head && env.PROFILE_DIGEST === "" && env.FROM_ROSTER === "false" &&
     env.BASE_CONFIG === ".multiplayer-island.json", "Expected a dedicated manual Breakwater release");
   const profile = JSON.parse(env.MULTIPLAYER_PROFILE);
@@ -47,6 +47,7 @@ export function checkDispatch(env, head, latestClose) {
   // A fresh dispatch must not reuse the receipt from an earlier invitation.
   assert(String(current?.id) === env.GITHUB_RUN_ID && run.updated_at <= current.created_at &&
     (!previous || previous.created_at < run.created_at), "Close Breakwater again before a new production release");
+  return env.BREAKWATER.startsWith("shared@") ? "--production-shared" : "--production-invite";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -62,7 +63,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [current, previous] = recent("cloudflare-production.yml", 2);
     return { run, current, previous };
   };
-  checkDispatch(process.env, head, mode === "invite" ? latestClose : null);
+  const choice = checkDispatch(process.env, head, mode === "invite" ? latestClose : null);
+  if (choice) writeFileSync(process.env.GITHUB_OUTPUT, "mode=" + choice + "\n", { flag: "a" });
   if (mode === "close") {
     const base = readJsonc(new URL("../wrangler.production.jsonc", import.meta.url));
     writeFileSync(".breakwater-stop.json", JSON.stringify(closedService(base), null, 2) + "\n", { flag: "wx" });

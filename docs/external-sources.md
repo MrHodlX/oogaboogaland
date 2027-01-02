@@ -40,14 +40,15 @@ to `release-assets.githubusercontent.com` without the App credentials. Only the 
 command. It sends no visitor data and adds no browser or Worker requests.
 
 With [approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237200212),
-an invited staging visitor who accepts the [pilot](breakwater-pilot.md) loads a sandboxed frame from
+a signed-in staging visitor who accepts the [pilot](breakwater-pilot.md) loads a sandboxed frame from
 `breakwater-staging.wickedsmartbitcoin.workers.dev`. It receives the IP address, browser headers and a short-lived
 frame pass, with no referrer or island credentials. The island sends the [agreed public look](privacy.md#breakwater-staging)
 through a message port. Room traffic stays on the island socket dedicated to this visit.
 
-The [production owner visit](breakwater-pilot.md#one-production-visit) uses `breakwater-production.wickedsmartbitcoin.workers.dev` for the
-frame and one credential-free scenery download by the chamber. It requires separate approval before
-use. The normal production configuration enables neither request. Local rehearsals use loopback.
+Both [production modes](breakwater-pilot.md#shared-release) use `breakwater-production.wickedsmartbitcoin.workers.dev` for the
+frame and one credential-free scenery download by the chamber. Each mode requires separate approval.
+Nearby voice stays on the existing room socket. Only the chamber loads the same-origin audio worklet.
+Local rehearsals use loopback.
 
 ## What ordinary island requests carry
 

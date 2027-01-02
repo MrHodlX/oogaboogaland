@@ -1,10 +1,14 @@
 # Breakwater pilot
 
-[Scope and approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107) cover one reviewed SDK destination. [The staging decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237599134) keeps a second seat closed. Use two synthetic accounts locally. The existing Cloudflare account limits apply. There is no separate spend cap, public listing, voice, livestreaming, duels or payment service in this pilot.
+[Scope and approval](https://github.com/OogaBoogaX/oogaboogaland/issues/2107) cover one reviewed SDK destination.
+The [owner visit](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8237599134)
+keeps the second seat and voice closed. The [shared release decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8285648122)
+covers multiplayer and optional nearby voice for signed-in players.
+Both use the existing Cloudflare account limits. Neither adds a directory listing, livestreaming, duels or payments.
 
 The [shared backend decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8244156582)
 covers a local [larger room](movement-ownership.md#independent-land-rooms). Breakwater reuses its membership
-and session checks. Both deployment profiles still use the direct room socket and the same invitation rules.
+and session checks. Both deployment profiles use the direct room socket.
 The hosted coordinator has no deployment bindings. Keep crowd and failure drills on local fixtures.
 
 ## Reviewed visits
@@ -16,7 +20,7 @@ Each entry names a trusted release selector, invitation and isolated room bindin
 Adding a land requires a separate review and its own private bindings.
 
 The island renders the reviewed description and asks before loading the frame. Sharing starts
-unchecked. The staging script generates an invitation with optional sharing. A private configuration
+unchecked. The visit and private room upgrade must agree on the release and access window. A private configuration
 can narrow the offer to solo by setting `rooms: false` in `BREAKWATER_PILOT`. This removes the
 choice and blocks room tickets, upgrades and refreshes. A change in either direction ends existing
 visits on recheck so the player can read the new offer before choosing again.
@@ -96,8 +100,44 @@ Record the workflow URLs, revision, frame digest, checks and any gaps on the pil
 
 The [hosting decision](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8243838264)
 covers preparing this candidate. The [production controls](https://github.com/OogaBoogaX/oogaboogaland/issues/2107#issuecomment-8284102893)
-keep admission off on ordinary releases. Deployment and invitation need specific approval.
-There is no second account or public directory listing.
+keep admission off by default. Deployment and authorization for each audience are separate decisions.
+
+### Shared release
+
+Public access means any signed-in player with an eligible Ooga can use `/x/breakwater`.
+The chamber offers solo play and asks separately about multiplayer. Each group has eight
+seats. A new group opens as the last fills, up to sixteen groups. Rejoining replaces
+an existing connection. After a disconnect the room briefly remembers the group
+and prefers it if space remains. These bounds limit fan-out. Measure
+capacity with synthetic players locally before offering a wider release.
+
+The chamber offers **Join voice** only after a shared connection. Listening does
+not start the microphone. **Turn mic on** requests permission. **Mute mic** stops
+capture. **Voice controls** lets a visitor mute an individual in both directions or leave voice.
+Movement, interaction and local speech count as activity. The island's idle pause ends
+the shared visit, releases the seat and stops capture. Returning requires fresh consent.
+The land frame never gets microphone permission. The room relays live audio only
+between participants within 12 metres using current reported positions and both
+participants' choices. A shorter hearing preference applies. Walls do not block
+sound. Proximity cannot guarantee a private conversation.
+
+1. Review the public scope, release and staging plan. Deploy ordinary staging first.
+   Select both `breakwater` and `shared_breakwater` on the same reviewed staging
+   revision. Check two accounts, solo play, consent, movement, distance, muting,
+   reconnect, shutdown and exit. Keep microphone capture and load testing separate
+   from synthetic audio rehearsals. Restore ordinary staging after the visit.
+2. For an approved public deployment, follow the same verified closed installation
+   and profile procedure as the owner visit. Use `shared@SHA@closed-run-ID` for
+   `breakwater`. Verify the signed-in audience, both Worker versions, signed-out
+   login, consent and normal island health. This mode stays open until stopped.
+3. After verifying the public release, with approval set the repository variable
+   `BREAKWATER_PUBLIC_RELEASE` to the exact production frame digest. An ordinary
+   guided partitioned release then carries the island binding without downloading,
+   publishing or reopening the separate land. Leave the variable unset for a
+   closed pilot. Clear it before changing the release digest or retiring the land.
+4. **Close Breakwater production** stops the land independently, including during
+   a partial release. Clear the variable and make an approved ordinary release
+   to remove the island route. A restart requires fresh approval and a closed run.
 
 ### One production visit
 
@@ -131,6 +171,9 @@ immutable parts locally and never deploys them. The input is the same pinned arc
 | `node scripts/stage-breakwater.mjs <archive>` | Existing staging visit for the initiating owner |
 | `node scripts/stage-breakwater.mjs <archive> --production-closed` | Separate production service with admission off |
 | `node scripts/stage-breakwater.mjs <archive> --production-invite` | Time-limited production candidate for the initiating owner only |
+| `node scripts/stage-breakwater.mjs <archive> --staging-shared` | Signed-in multiplayer and optional voice on staging |
+| `node scripts/stage-breakwater.mjs <archive> --production-shared` | Approved signed-in production release with matching room and island settings |
+| `node scripts/stage-breakwater.mjs - --retain-shared` | Keep the pinned island binding on routine releases without publishing the land |
 
 The island, land and emergency-stop configurations are `.breakwater-island.json`,
 `.breakwater-land.json` and `.breakwater-stop.json`. Treat them as private operator artifacts.

@@ -1,13 +1,14 @@
-// Invited Breakwater visits. This Worker has no account database or sign-in
+// Breakwater visits. This Worker has no account database or sign-in
 // credentials. The only public response is the reviewed, isolated game.
 import { DurableObject } from "cloudflare:workers";
 import { randomToken, sha256Hex } from "../crypto.js";
-import { PROTOCOL, Roster } from "./room.js";
+import { PROTOCOL, VisitRooms } from "./room.js";
 import { breakwaterRelease, partName, partSize } from "./release.js";
 
 const deny = status => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 const open = env => env.OPEN === "1" && !!env.RELEASE && env.RELEASE === breakwaterRelease(env.ENVIRONMENT)?.release &&
-  Number.isSafeInteger(Number(env.UNTIL)) && Date.now() < Number(env.UNTIL) * 1000;
+  (env.ACCESS === "signed-in-voice-v1" ? env.UNTIL === "0" :
+    !env.ACCESS && Number.isSafeInteger(Number(env.UNTIL)) && Date.now() < Number(env.UNTIL) * 1000);
 
 // Pull one part at a time so a slow client never buffers the entire coast
 // on the Worker. The release and its assets deploy as a single version.
@@ -47,7 +48,8 @@ function coast(env, profile, scenery) {
 export class BreakwaterRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.room = new Roster(seat => this.refresh(seat));
+    this.shared = env.ACCESS === "signed-in-voice-v1";
+    this.visits = new VisitRooms(seat => this.refresh(seat), this.shared);
   }
   async ready(release, until) {
     return open(this.env) && this.env.RELEASE === release && Number(this.env.UNTIL) === until;
@@ -57,13 +59,13 @@ export class BreakwaterRoom extends DurableObject {
     const pass = randomToken(), hash = await sha256Hex(pass);
     const scenery = breakwaterRelease(this.env.ENVIRONMENT).scenery ? randomToken() : null;
     const assets = scenery && await sha256Hex(scenery);
-    // At most two outstanding visits. Each grant buys one frame and,
-    // for a split package, a separate chamber-only scenery response.
+    // Each grant buys one frame and, for a split package, a separate
+    // chamber-only scenery response.
     return this.ctx.storage.transaction(async tx => {
       let state = await tx.get("window");
       if (state?.until !== until) state = { until, pending: [] };
       state.pending = state.pending.filter(p => p.expires > Date.now());
-      if (state.pending.length >= 2) return null;
+      if (state.pending.length >= (this.shared ? 128 : 2)) return null;
       state.pending.push({ hash, assets, release, expires: Date.now() + 30000 });
       await tx.put("window", state);
       await tx.setAlarm(Math.max(...state.pending.map(p => p.expires)));
@@ -101,17 +103,24 @@ export class BreakwaterRoom extends DurableObject {
   }
   async fetch(request) {
     const h = request.headers;
+    // The same release can run in an expiring private window or the shared
+    // room. A rolling update must not join a room with different permissions.
     if (request.url !== "https://land-room.internal/join" || h.get("upgrade") !== "websocket" ||
-        h.get("x-land-release") !== this.env.RELEASE) return deny(403);
+        h.get("x-land-release") !== this.env.RELEASE || h.get("x-land-until") !== this.env.UNTIL) return deny(403);
     const who = { owner: Number(h.get("x-land-owner")), session: h.get("x-land-session"),
       handle: h.get("x-land-handle"), digest: h.get("x-land-digest") || null, consent: h.get("x-land-consent") };
     who.look = await this.refresh(who);
     if (!who.look || !open(this.env)) return deny(403);
-    // An invited visit deliberately ends on service restart. Re-entry
-    // requires a fresh grant, and no player or pose is written to storage.
+    // Re-entry after a restart requires a fresh grant. No player, pose
+    // or audio is written to storage.
     const [client, ws] = Object.values(new WebSocketPair());
+    if (this.shared) ws.binaryType = "arraybuffer";
     ws.accept();
-    const room = this.room;
+    const room = this.visits.select(who.owner);
+    if (!room) {
+      ws.close(4002, "Rooms full");
+      return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": PROTOCOL } });
+    }
     ws.addEventListener("message", event => {
       if (!open(this.env)) room.leave(ws, 4013);
       else room.message(ws, event.data, Date.now());
