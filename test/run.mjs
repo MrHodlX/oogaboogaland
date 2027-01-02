@@ -5750,6 +5750,19 @@ const characterChecks = async () => {
     }
     record("clanker outfits: painted torso steps share the faces painted alike, and one already painted is not painted again", Object.values(rows).every(r => r.steps === 41 && r.exact && r.again && r.records < r.faces * 3), JSON.stringify(rows));
   }
+  // The glyph form's rain keeps all 60 stills of every part for the page, bare and again under each outfit. Each dressed
+  // still had dashes of its own and every still plain number lists: one loop of the Den's glyph waiter cost a phone 45 MB.
+  {
+    const M = BL.clankerModel, rigs = { bare: M.rig(M.sets.B, "code"), waiter: BL.clankerDress.look("code:waiter", () => {}) }, rows = {};
+    for (const [name, rig] of Object.entries(rigs)) {
+      const stills = new Set(), dashes = new Set(); let faces = 0;
+      for (let f = 0; f < 60; f++) { rig.rain((f + 0.5) / 12); for (const [, layer] of rig.rainHosts) if (layer.geometry) stills.add(layer.geometry); }
+      for (const g of stills) { faces += g.faces.length; for (const f of g.faces) dashes.add(f); }
+      rows[name] = { stills: stills.size, faces, dashes: dashes.size, wide: [...stills].filter(g => g.verts.BYTES_PER_ELEMENT !== 4).length, dressed: [...stills].filter(g => g.restyled).length };
+    }
+    record("clanker code rain: the stills of a loop share their dashes, bare and dressed, and hold their points as the graphics card takes them",
+      rows.waiter.dressed > 300 && Object.values(rows).every(r => r.stills > 300 && !r.wide && r.dashes < r.faces / 3), JSON.stringify(rows));
+  }
   // Every pose a gorilla is drawn from is remembered, up to 1,600 a form. Each held the torso's live sleeve corner by
   // corner, four copies of every point: 11 KB a pose, 8 MB after a few seconds with four gorillas at work.
   {
