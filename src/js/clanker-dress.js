@@ -99,20 +99,22 @@
   // (`through`: the code rain's frames under the cloth, the cloth tinted a little toward each drop and glowing faintly
   // with it, so the glyphs show through muted)
   const THROUGH = 0.4;
-  // The rain's 60 stills share their dashes (clanker-model.js rainFrame), so a dash under one cloth is one face in them all.
-  const mutes = new WeakMap();
-  const muted = (f, r, scale) => { let per = mutes.get(f); if (!per) mutes.set(f, per = new Map()); const key = r.c.join() + "/" + (r.e || 0) + "/" + scale; let face = per.get(key);
-    if (!face) per.set(key, face = { ...f, color: r.c.map((v, i) => (v * (1 - THROUGH) + f.color[i] / scale * THROUGH) * scale), emissive: (r.e || 0) * (1 - THROUGH) + (f.emissive || 0) * THROUGH });
+  // The rain's 60 stills share their dashes (clanker-model.js rainFrame), so a dash under one cloth is one face in them
+  // all. By cloth, each held as the painted stills are, so a cloth's dashes go with the scenes that showed it.
+  const mutes = sources();
+  const muted = (f, r, scale) => { const cloth = r.c.join() + "/" + (r.e || 0) + "/" + scale, per = mutes.get(cloth) || mutes.set(cloth, new WeakMap()); let face = per.get(f);
+    if (!face) per.set(f, face = { ...f, color: r.c.map((v, i) => (v * (1 - THROUGH) + f.color[i] / scale * THROUGH) * scale), emissive: (r.e || 0) * (1 - THROUGH) + (f.emissive || 0) * THROUGH });
     return face; };
   const painted = (geo, region, outfit, through = false, form = null) => {
     if (!geo || !geo.faces) return geo; let per = paints.get(geo); if (!per) paints.set(geo, per = sources()); const key = region + "/" + outfit + (through ? "/through" : ""); if (per.has(key)) return per.get(key);
     if (wears.get(geo) === key) return geo;
     const V = geo.verts, rule = OUTFITS[outfit], scale = geo.faces.some((f) => f.color.some((v) => v > 1)) ? 1 : 1 / 255;
+    const under = through && form && jacketed(outfit) && (region === "chest" || region === "belly");
     let changed = false, lists = null;
     if (!through) { let made = coats.get(geo.faces); if (!made) coats.set(geo.faces, made = sources()); lists = made.get(key) || made.set(key, []); }
     let faces = geo.faces.map((f, at) => { let x = 0, y = 0, z = 0; for (const i of f.i) { x += V[i * 3]; y += V[i * 3 + 1]; z += V[i * 3 + 2]; } const n = f.i.length;
       const r = rule(region, x / n, y / n, z / n); if (!r) return f; changed = true;
-      if (through) return muted(f, r, scale);
+      if (through) return under ? f : muted(f, r, scale);
       const color = r.c.map((v) => v * scale);
       for (const list of lists) if (list[at] !== f && alike(list[at], color, r.e)) return list[at];
       return { ...f, color, emissive: r.e }; });
@@ -125,7 +127,7 @@
     // (under a jacket, which stands off the chest and the belly, each of the rain's dashes there set just outside it,
     // moved straight out from the body to the jacket as it hangs on the body standing (jacketFit), so the glyphs show
     // through the jacket muted as they do through painted cloth)
-    const fit = through && changed && form && jacketed(outfit) && (region === "chest" || region === "belly") ? jacketFit(form, outfit, region) : null;
+    const fit = under && changed ? jacketFit(form, outfit, region) : null;
     if (fit) { const W = V.slice(), D = [0, 0, 0];
       for (const f of geo.faces) { let x = 0, y = 0, z = 0; for (const i of f.i) { x += V[i * 3]; y += V[i * 3 + 1]; z += V[i * 3 + 2]; } const n = f.i.length;
         if (!fit(x / n, y / n, z / n, D)) continue; for (const i of f.i) { W[i * 3] += D[0]; W[i * 3 + 1] += D[1]; W[i * 3 + 2] += D[2]; } }

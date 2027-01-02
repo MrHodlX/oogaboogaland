@@ -5762,6 +5762,14 @@ const characterChecks = async () => {
     }
     record("clanker code rain: the stills of a loop share their dashes, bare and dressed, and hold their points as the graphics card takes them",
       rows.waiter.dressed > 300 && Object.values(rows).every(r => r.stills > 300 && !r.wide && r.dashes < r.faces / 2), JSON.stringify(rows));
+    // A scene's dressed stills go as it is left, and the dashes they shared with them: the bare ones they are made from stay.
+    const still = rigs.bare.rainHosts.map(([, layer]) => layer.geometry).find(Boolean), dress = () => BL.clankerDress.painted(still, "arm", "waiter", true, "code");
+    BL.models.setScope("character-rain");
+    const worn = dress(), dash = worn.faces[0], kept = dress() === worn;
+    BL.models.release("character-rain", []);
+    const again = dress();
+    BL.models.release("character-rain", []); BL.models.setScope(null);
+    record("clanker code rain: the dashes an outfit mutes are let go with the scene that wore it", kept && dash !== still.faces[0] && again !== worn && again.faces[0] !== dash && isDeepStrictEqual(again.faces[0], dash));
   }
   // Every pose a gorilla is drawn from is remembered, up to 1,600 a form. Each held the torso's live sleeve corner by
   // corner, four copies of every point: 11 KB a pose, 8 MB after a few seconds with four gorillas at work.
