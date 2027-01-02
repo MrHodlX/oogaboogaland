@@ -4855,7 +4855,7 @@ void main() {
         const nz = (ax - bx) * (ay + by) + (bx - cx) * (by + cy) + (cx - dx) * (cy + dy) + (dx - ax) * (dy + ay);
         smooth[a] += nx; smooth[a + 1] += ny; smooth[a + 2] += nz; smooth[b] += nx; smooth[b + 1] += ny; smooth[b + 2] += nz;
         smooth[c] += nx; smooth[c + 1] += ny; smooth[c + 2] += nz; smooth[d] += nx; smooth[d + 1] += ny; smooth[d + 2] += nz;
-      } else for (let index = 0; index < faces.length; index++) {
+      } else for (let index = 0, total = packed ? packed.count : faces.length; index < total; index++) {
         // A packed face's corners are read where they lie: asking for the face itself would make it an object.
         const f = packed ? packed.indices : faces[index].i, start = packed ? packed.offsets[index] : 0, m = packed ? packed.offsets[index + 1] - start : f.length;
         let nx = 0, ny = 0, nz = 0;

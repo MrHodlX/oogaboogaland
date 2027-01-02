@@ -59992,6 +59992,33 @@ const keptPointsChecks = async BL => {
   record("canvas 2d kept points: a mesh that keeps only its steps is drawn frame after frame without its points being made again, though a collection takes an undrawn one's", undrawn === 12 && made.control === 1 && rows.every(([drawn]) => drawn > 0) && rows[0][1] === rows[2][1], JSON.stringify({ rows, made }));
 };
 
+// regression: a packed mesh is skipped on Canvas 2D a block of faces at a time, by boxes measured once. Packing the moving
+// cloth and arms brought them under it with the boxes of their first pose, so what moved into view was left out.
+const movingBlocksChecks = BL => {
+  const C = BL.compactGeometry, S = BL.scene, noop = () => {}, N = 320, rows = {};
+  let fills = 0;
+  const ctx = { ...document.createElement("canvas").getContext("2d"), canvas: { width: 64, height: 48 }, save: noop, restore: noop, clip: noop, transform: noop, setTransform: noop, fill() { fills++; }, fillRect: noop };
+  const place = (verts, at, y) => { for (let k = 0; k < 4; k++) { verts[(at * 4 + k) * 3] = k === 1 || k === 2 ? 1 : -1; verts[(at * 4 + k) * 3 + 1] = y + (k > 1 ? 1 : -1); } };
+  for (const kind of ["loose", "packed"]) {
+    const verts = new Float32Array(N * 12), faces = Array.from({ length: N }, (_, n) => ({ i: [0, 1, 2, 3].map(k => n * 4 + k), color: [229, 66, 50], emissive: 0 }));
+    // The first half stands in view, the rest far over it, until it all comes down.
+    for (let n = 0; n < N; n++) place(verts, n, n < N / 2 ? 0 : 400);
+    const mesh = { verts, faces, lines: [], dynamic: true, revision: 0 }, geometry = kind === "packed" ? C.packMoving(mesh) : mesh;
+    const scene = S.createNode(), camera = S.createCamera({ fov: 60, near: .1, far: 200 });
+    camera.position = { x: 0, y: 0, z: 0 }; camera.target = { x: 0, y: 0, z: -1 };
+    S.addChild(scene, S.createNode({ geometry, position: { x: 0, y: 0, z: -8 } }));
+    const R = BL.canvasRenderer.createRenderer({ width: 0, height: 0, style: {}, getContext: () => ctx }, { width: 64, height: 48 });
+    const frame = () => { fills = 0; R.render(scene, camera, { clear: [0, 0, 0] }); return fills; };
+    const first = frame();
+    for (let n = N / 2; n < N; n++) place(geometry.verts, n, 0);
+    geometry.revision++;
+    rows[kind] = { packed: !!C.storageOf(geometry), first, moved: frame() };
+    R.dispose();
+  }
+  record("canvas 2d moving mesh: what a packed moving mesh brings into view is drawn, as the same mesh unpacked is",
+    rows.packed.packed && !rows.loose.packed && rows.loose.moved >= rows.loose.first + N / 2 && rows.packed.first === rows.loose.first && rows.packed.moved === rows.loose.moved, JSON.stringify(rows));
+};
+
 // Rule: exterior dressing must preserve the exact support surface and usable routes at every tier.
 // rule: the visitor hears only their own Ooga's footsteps (#181): one on each foot plant of the driven Ooga's walk,
 // none standing, in the air, on a ladder or afloat, and none for an Ooga it does not drive.
@@ -74087,6 +74114,7 @@ const unitChecks = async () => {
   footstepChecks(BL);
   farmerChecks(BL);
   await keptPointsChecks(BL);
+  movingBlocksChecks(BL);
   fogVeilChecks(BL);
   await voiceAloneChecks();
   await voiceFailureChecks();
