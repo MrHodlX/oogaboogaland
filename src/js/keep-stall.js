@@ -370,8 +370,8 @@
     yield* pause(slice);
     far.push(moved(BL.keepModels.wordSign(NAME[id], 2.3), 0, S.name.top - NAME.h / 2 - 0.15, -S.name.d));
     // The runner's name and arrow, flat: of the sign's letters only their faces.
-    { const W = BL.keepModels.wordSign(MAT[id], 1.3), v = W.verts, z = (q) => v[q * 3 + 2], top = W.faces.reduce((t, q) => q.emissive === 1 ? max(t, z(q.i[0])) : t, 0), verts = [];
-      for (let i = 0; i < v.length; i += 3) verts.push(v[i], 0.07, -v[i + 1] * MAT.tall - S.mat - 0.9); far.push({ verts, faces: W.faces.filter((q) => q.emissive === 1 && q.i.every((i) => z(i) > top - 1e-3)), lines: [] });
+    { const W = BL.keepModels.wordSign(MAT[id], 1.3), v = W.verts, WF = BL.keepPack.facesOf(W), z = (q) => v[q * 3 + 2], top = WF.reduce((t, q) => q.emissive === 1 ? max(t, z(q.i[0])) : t, 0), verts = [];
+      for (let i = 0; i < v.length; i += 3) verts.push(v[i], 0.07, -v[i + 1] * MAT.tall - S.mat - 0.9); far.push({ verts, faces: WF.filter((q) => q.emissive === 1 && q.i.every((i) => z(i) > top - 1e-3)), lines: [] });
       const g = geometry(); face(g, [[-0.4, 2], [0.4, 2], [0.4, 4], [1.35, 4], [0, 5.7], [-1.35, 4], [-0.4, 4]].map(([x, d]) => pushVert(g, x, 0.07, -S.mat - d)), ORANGE, { emissive: 0.8 }); far.push(g); }
     for (const p of P) noShadow(p.geometry);
     return { list: [...list, ...P], far: merge(...far) };
@@ -383,16 +383,16 @@
   // A geometry as light: the faces `pick` keeps, about its own middle, `size` across its longest side, each colour through `ICE`, or `k` its light where a face's own points say it.
   const lit = (g, size, k, pick) => {
     const at = new Map(), out = { verts: [], faces: [], lines: [] }, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], v = g.verts;
-    for (const f of g.faces) {
+    for (const f of BL.keepPack.facesOf(g)) {
       if (pick && !pick(f.i.map((i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]]))) continue;
       const c = Array.isArray(f.color) ? f.color : BL.math.hexToRgb(f.color);
       out.faces.push({ i: f.i.map((i) => { if (!at.has(i)) { at.set(i, at.size); for (let q = 0; q < 3; q++) { const p = v[i * 3 + q]; out.verts.push(p); lo[q] = min(lo[q], p); hi[q] = max(hi[q], p); } } return at.get(i); }), color: typeof k === "function" ? k(f.i.map((i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]])) : ICE(c, k), emissive: 1 });
     }
     const m = size / max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]); for (let i = 0; i < out.verts.length; i++) out.verts[i] = (out.verts[i] - (lo[i % 3] + hi[i % 3]) / 2) * m;
-    out.glass = 0.4; return noShadow(out);
+    out.glass = 0.4; return BL.keepPack.kept(noShadow(out));
   };
   // A ship of the fleet's plain parts (`flat`) as one geometry.
-  const whole = (list) => merge(...list.map((p) => { const c = cos(p.yaw || 0), s = sin(p.yaw || 0), k = p.k || 1, v = p.geometry.verts, verts = []; for (let i = 0; i < v.length; i += 3) verts.push((p.x || 0) + (v[i] * c + v[i + 2] * s) * k, (p.y || 0) + v[i + 1] * k, (p.z || 0) + (v[i + 2] * c - v[i] * s) * k); return { verts, faces: p.geometry.faces, lines: [] }; }));
+  const whole = (list) => merge(...list.map((p) => { const c = cos(p.yaw || 0), s = sin(p.yaw || 0), k = p.k || 1, v = p.geometry.verts, verts = []; for (let i = 0; i < v.length; i += 3) verts.push((p.x || 0) + (v[i] * c + v[i + 2] * s) * k, (p.y || 0) + v[i + 1] * k, (p.z || 0) + (v[i + 2] * c - v[i] * s) * k); return { verts, faces: BL.keepPack.facesOf(p.geometry), lines: [] }; }));
   // A ball afire, its flames streaming back along -x (`streaming`) or up off it.
   const fireball = (streaming) => {
     const R = 0.62, rand = mulberry32(streaming ? 5 : 6), ball = (x, y, z, r, c) => moved(lathe({ profile: Array.from({ length: 9 }, (_, i) => [r * sin(PI * i / 8), -r * cos(PI * i / 8)]), segments: 14, color: c }), x, y, z), all = [], tongue = (r, h, c) => lathe({ profile: [[0, -r * 0.7], [r * 0.7, -r * 0.35], [r, 0.1 * h], [r * 0.72, 0.4 * h], [r * 0.3, 0.75 * h], [0, h]], segments: 8, color: c });

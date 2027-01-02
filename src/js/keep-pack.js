@@ -6,8 +6,8 @@
 // sooner, so a phone never holds their faces and their GPU uploads at once: each piece as it is made (`built`), and the
 // rest of the graph before the director uploads it (`steps`); both leave it to `start` while the snapshot is storing.
 // The island packs its own graph with `steps` too, as it enters (scene-hub.js), which is why this file is not deferred.
-// So does Ember Den (scene-poker.js), whose furnishings are many and small: it asks for every mesh over 100 faces, with its
-// points exact (`least`, `precision`). Ooga Arcade takes the same with `start`, a few seconds in, so its peak while
+// So does Ember Den (scene-poker.js), whose furnishings are many and small: it asks for every mesh over 100 faces
+// (`least`). Ooga Arcade takes the same with `start`, a few seconds in, so its peak while
 // loading is no higher (scene-arcade.js).
 // `stop()` in `leave`. A packed mesh stays packed (the land's builders keep it across visits), so a later visit packs
 // only what is new. Off with `?compactGeometry=0`, as every packing is.
@@ -53,6 +53,12 @@
     for (const g of found) { C.pack(g, { immutable: true, renderOnly: true }); yield* BL.buildTasks.pause(slice); }
     return value;
   };
+  // A shape its builder keeps for the page and only draws, packed as it is finished: many never stand in the scene for
+  // `start` to find (a ship's other colours, a weapon nobody holds). `precision` 64 keeps its points exact, for a shape
+  // others are scaled from. `facesOf` gives a builder that makes another shape from one fresh faces: reading a packed
+  // mesh's own `faces` leaves one object a face with it for good.
+  const kept = (g, precision = 32) => BL.compactGeometry && BL.compactGeometry.enabled ? BL.compactGeometry.pack(g, { immutable: true, renderOnly: true, precision }) : g;
+  const facesOf = (g) => BL.compactGeometry && BL.compactGeometry.storageOf(g) ? Array.from({ length: g.faces.length }, (_, n) => BL.compactGeometry.copyFace(g, n)) : g.faces;
   const start = (root, { least = LEAST, precision = 32 } = {}) => {
     const C = BL.compactGeometry, mine = ++run;
     if (!C || !C.enabled) return;
@@ -68,5 +74,5 @@
     };
     idle(next);
   };
-  BL.keepPack = { built, steps, start, stop };
+  BL.keepPack = { kept, facesOf, built, steps, start, stop };
 })();
