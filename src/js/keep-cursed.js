@@ -414,12 +414,12 @@
     const S = ship(), read = new Map(S.pictures.map((P) => [P, P.read()]));
     const of = (part) => {
       const g = part.geometry, P = g.imageSurface.picture, { width: w, height: h, data: d } = read.get(P), [x0, y0, rw, rh] = P.rect, faces = [];
-      for (const f of g.faces) {
+      for (const f of BL.keepPack.facesOf(g)) {
         let x = 0, y = 0; for (const i of f.i) { x += g.verts[i * 3] / f.i.length; y += g.verts[i * 3 + 1] / f.i.length; }
         const o = (clamp(floor((1 - (y - y0) / rh) * h), 0, h - 1) * w + clamp(floor((x - x0) / rw * w), 0, w - 1)) * 4;
         if (d[o + 3] > 20) faces.push({ ...f, color: [d[o], d[o + 1], d[o + 2]] });
       }
-      return { geometry: { ...g, faces, imageSurface: undefined }, yaw: part.yaw };
+      return { geometry: BL.keepPack.kept({ ...g, faces, imageSurface: undefined }, 64), yaw: part.yaw };
     };
     return { papers: S.papers.map(of), sails: S.sails.map(of) };
   });

@@ -44033,9 +44033,22 @@ const keepCombat = { name: "keep combat parity", why: "rule: Valhodl's weapon le
     record(area + " combat parity", digest === "be2d89a22f453dd31b8e4e58143f4215cb3c2173a5976c92864d1ed942ca7d4d", JSON.stringify(rows));
   }
 } };
+const keepStores = { name: "keep stores", why: "regression: the ships' other colours, their guns, the weapons and the signs never stood in the scene to be packed, and 65,000 faces stayed as objects for the page's life", run: async (b) => {
+  const r = await b.evaluate(`(() => { const C = BL.compactGeometry, L = BL.keepLongship, K = BL.keepCannon, M = BL.keepModels, all = { ships: [], flat: [], cannon: [], arms: [], rings: [], signs: [] };
+    const put = (list, parts) => { for (const p of parts) { const g = p.geometry || p; list.push(g); if (g.foliageLods) list.push(g.foliageLods.medium, g.foliageLods.far); } };
+    for (const kind of Object.keys(L.PLANS)) for (const side of ["own", "red"]) { for (const near of [true, false]) put(all.ships, L.parts(kind, side, near)); put(all.flat, L.flat(kind, side)); }
+    for (const paint of ["orange", "blue"]) for (const part of ["barrel", "carriage"]) put(all.cannon, K.parts(false, paint)[part]);
+    put(all.cannon, [K.gun(), K.shot(), K.gunsFar([[0, 0, 0, 1, 1]], "check")]);
+    for (const id of ["sword", "sword2", "sword4", "axe", "wand"]) put(all.arms, [M.keepWeapon(id, 1), M.heldWeapon(id, 1)]);
+    put(all.rings, [BL.keepRing.mesh(0).lines]); put(all.signs, [M.wordSign("TOWER", 0.5)]);
+    // Made again from a packed one, its faces are all there and none stays behind as an object with it.
+    L.whole("great", "own", (c) => c);
+    return Object.entries(all).map(([name, list]) => { let faces = 0, plain = 0, left = 0; for (const g of new Set(list)) { const d = C.storageOf(g); faces += g.faces.length; if (d) left += d.legacy.size; else plain += g.faces.length; } return { name, faces, plain, left }; }); })()`);
+  record("keep stores: the ships, guns, weapons, rings and signs their builders keep are packed, and making another from one leaves no face behind", r.every((s) => s.faces > 200 && !s.plain && !s.left), JSON.stringify(r));
+} };
 scene("keep", { label: "keep combat parity", opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1&weapons=1`, steps: [keepCombat] });
 // A phone lets the old place go before it builds the next, but never between the yard and the halls, whose link would close.
-scene("keep", { label: "keep link on a phone", opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1&hubcache=release`, steps: [keepLink, keepPictures, keepFigures, keepFog] });
+scene("keep", { label: "keep link on a phone", opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1&hubcache=release`, steps: [keepLink, keepPictures, keepFigures, keepStores, keepFog] });
 // The halls step out to the yard, their own neighbour, so the kept island's own changes stay out of the reading.
 const hallsMemory = { name: "keephalls memory", why: "regression: a phone arriving in the halls built every raider's ship, which the halls never show, and held half a million faces as objects through the upload", run: async (b) => {
   const r = await b.evaluate(`(() => { const C = BL.compactGeometry, seen = new Set(); let plain = 0, faces = 0;
