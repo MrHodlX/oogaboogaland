@@ -53429,6 +53429,14 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   // The paw itself gets off too, and a small pet is driven alone.
   await wait(2); await tap("#pet-hud"); await wait(1.2); out.again = await look();
   await tap("#pet-hud"); await wait(1.2); out.pawOff = await look();
+  // A thumb still pushing like a stick (chosen in Controls) as the ride ends turns the view no more.
+  await b.evaluate("BL.controls.setStickLook(true); document.getElementById('pet-hud').click()"); await wait(1.2);
+  try {
+    await touch("touchStart", [held]); for (let i = 1; i <= 4; i++) await touch("touchMove", [{ ...held, x: held.x + 10 * i }]);
+    await wait(0.1); out.pushOn = await look(); await wait(0.2); out.pushTurn = await look();
+    await b.evaluate("document.getElementById('pet-note').click()"); await wait(1.2); out.pushOff = await look(); await wait(0.4); out.pushAfter = await look();
+    await touch("touchEnd");
+  } finally { await b.evaluate("BL.controls.setStickLook(false)"); }
   // The follower turned on a second mount between the hammock and its
   // post. A step behind either flank left the rider stuck at this angle.
   await tap("#pet-hud"); await wait(1.2);
@@ -53447,10 +53455,11 @@ const petTouch = { name: "pet ride touch", why: "regression: riding and driving 
   await drag(stick, 0, -40, () => wait(0.8)); out.drove = await look();
   await tap("#pet-hud"); await wait(0.3); out.home = await look();
   await wear("none"); out.none = await look();
-  record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off, after which one finger still only turns the view; a small pet is driven alone, and without a pet there is no paw",
+  record("pet ride touch: with a pet the paw stands in reach at every phone size; a tap rides it, the stick carries both, a drag looks round, the act button jumps, and the note or the paw gets off, after which one finger still only turns the view and a thumb left pushing turns nothing; a small pet is driven alone, and without a pet there is no paw",
     out.turnedExit && out.none.label === "" && out.reach.every(Boolean) && out.before.label === "Ride your pet" && out.on.mounted && out.on.note === "Dismount" && out.on.pressed === "true"
     && far(out.on, out.rode) > 0.5 && Math.hypot(out.rode.own[0] - out.on.own[0], out.rode.own[1] - out.on.own[1]) > 0.5 && Math.abs(out.turned.yaw - out.rode.yaw) > 0.1 && out.jumped.hop > 0.05
     && out.heldOn.mounted && out.heldTurn.yaw - out.heldOn.yaw > 0.05 && out.heldTurn.yaw - out.heldOn.yaw < 0.25 && out.noteReach && !out.off.mounted && !out.off.solo && out.off.note === "" && Math.abs(out.after.yaw - out.off.yaw) > 0.1 && Math.abs(out.after.dist - out.off.dist) < 0.01 && out.after.mode === out.off.mode && out.again.mounted && !out.pawOff.mounted && out.pawOff.pressed === "false"
+    && out.pushOn.mounted && Math.abs(out.pushTurn.yaw - out.pushOn.yaw) > 0.1 && !out.pushOff.mounted && Math.abs(out.pushAfter.yaw - out.pushOff.yaw) < 1e-6
     && out.small.label === "Drive your pet" && out.solo.solo && out.solo.note === "Return to Ooga" && far(out.solo, out.drove) > 0.5 && out.solo.own.join() === out.drove.own.join() && !out.home.solo, JSON.stringify(out));
 } };
 // A device that keeps the island while its visitor is elsewhere gives the pilot back by `resume`, the paw with it.
@@ -53540,15 +53549,19 @@ const touchThumbs = { name: "touch thumbs", why: "rule: on a phone one thumb wal
     await touch("touchStart", L); await touch("touchMove", up); await touch("touchStart", up, R); await slide(R, -40, up); stick.walking = await turning();
     await touch("touchEnd"); await see(0.5);
     await touch("touchStart", S); await slide(S, E.x - S.x); stick.jump = await turning(); await touch("touchEnd"); stick.jumpLifted = await turning();
+    // Another finger that looks and lifts meanwhile leaves that push, and where it is centred, alone.
+    await see(1.5);
+    await touch("touchStart", S); await slide(S, E.x - S.x); await touch("touchStart", E, R); await slide(R, -40, E); await touch("touchEnd", { ...R, x: R.x - 40 }); stick.other = await turning();
+    await touch("touchMove", { ...S, x: S.x + 1 }); stick.otherCentre = await turning(); await touch("touchEnd");
     await see(1.5);
     await touch("touchStart", R); await slide(R, -40); const Q = { ...R, x: R.x - 120, y: R.y - 60, id: 3 }; await touch("touchStart", { ...R, x: R.x - 40 }, Q);
     await touch("touchMove", { ...R, x: R.x - 40 }, { ...Q, x: Q.x - 40 }); stick.pinch = await turning(); await touch("touchEnd");
   } finally { stick.back = await choose("swipe"); }
   await touch("touchStart", R); await slide(R, 40); stick.swipe = await turning(); await touch("touchEnd");
   const still = (row) => row.yaw === 0 && row.pitch === 0;
-  record("touch thumbs: with Joystick chosen in Controls the thumb held to one side goes on turning the view that way, while walking and from JUMP too, and stops back at its start, on the lift and for a pinch; Swiping stops with the thumb",
+  record("touch thumbs: with Joystick chosen in Controls the thumb held to one side goes on turning the view that way, while walking and from JUMP too, another finger's lift aside, and stops back at its start, on the lift and for a pinch; Swiping stops with the thumb",
     stick.chosen && stick.back && stick.right.yaw < -0.2 && stick.right.mark && still(stick.centre) && stick.up.pitch < -0.03 && still(stick.lifted) && !stick.lifted.mark
-      && stick.walking.yaw > 0.2 && stick.walking.walk > 0.3 && stick.walking.live && stick.jump.yaw < -0.2 && still(stick.jumpLifted) && still(stick.pinch) && still(stick.swipe), JSON.stringify(stick));
+      && stick.walking.yaw > 0.2 && stick.walking.walk > 0.3 && stick.walking.live && stick.jump.yaw < -0.2 && still(stick.jumpLifted) && stick.other.yaw < -0.2 && still(stick.otherCentre) && still(stick.pinch) && still(stick.swipe), JSON.stringify(stick));
   record("touch thumbs: separated thumbs arriving together in either order walk and turn without zoom",
     out.together.every(row => row.walk > 0.1 && Math.abs(row.yaw) > 0.1 && Math.abs(row.zoom) < 0.01 && row.live && row.mark), JSON.stringify(out.together));
   record("touch thumbs: the stick comes to a thumb beside it and goes home on the lift, the other thumb looks meanwhile and from JUMP and goes on turning the view at the screen's side until it slides back, two fingers together zoom and walk nowhere, and a tap beside the stick leaves it be",

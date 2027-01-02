@@ -267,6 +267,8 @@
     mark.toggleAttribute("data-on", lookThumb.on);
     mark.toggleAttribute("data-stick", stickLook);
   };
+  // Finger `id` looks no longer. The mark is one thumb's, so another's push stays as it is.
+  const dropLook = (id) => { if (lookThumb.on && lookThumb.id === id) markLook(); };
   // Takes a drag for the stick when that is how this visitor looks: true where it did, and interact.js then turns the
   // view by the push each frame. A second finger leaves the first one's push alone.
   const pushLook = (e, dx, dy) => {
@@ -509,7 +511,7 @@
     // A thumb that drags from one turns the view as well (`onDrag`), the button still held.
     const drag = { pointerId: null, button: null, x: 0, y: 0, on: false };
     const endDrag = () => {
-      if (drag.on && lookThumb.id === drag.pointerId) markLook();
+      if (drag.on) dropLook(drag.pointerId);
       if (drag.button) {
         drag.button.removeAttribute("data-pressed");
         if (drag.button === boost && drag.pointerId === boostPointer) onBoostUp(drag);
@@ -655,5 +657,5 @@
   };
   // A prompt written for the keyboard, with "Space" named as the controller's button when the pad was last used.
   const words = (text) => usingPad() && text.includes("Space") ? text.replace(/\bSpace\b/g, label("act")) : text;
-  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, lostButtonTouch, markLook, pushLook, lookThumb, setStickLook, get stickLook() { return stickLook; } };
+  BL.controls = { create, uiKey, keysFor, shortcutKeys, matches, resetAll, usingPad, label, words, driving, land, unland, pinchPair, staleTouch, lostButtonTouch, markLook, dropLook, pushLook, lookThumb, setStickLook, get stickLook() { return stickLook; } };
 })();

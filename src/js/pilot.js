@@ -1611,7 +1611,9 @@
           const finger = e.pointerType !== "mouse";
           if (!BL.controls.pushLook(e, petDragX, petDragY)) turnPet(finger ? petDragX : e.movementX, finger ? petDragY : e.movementY);
         }
-        if (e.pointerType === "touch" && BL.controls.driving() && !(turns && BL.controls.stickLook)) BL.controls.markLook(turns ? e : null, petDragX, petDragY);
+        if (pinching) { BL.controls.dropLook(petFingerA.id); BL.controls.dropLook(petFingerB.id); }
+        else if (!turns) BL.controls.dropLook(e.pointerId);
+        else if (e.pointerType === "touch" && BL.controls.driving() && !BL.controls.stickLook) BL.controls.markLook(e, petDragX, petDragY);
         e.preventDefault(); e.stopImmediatePropagation(); return;
       }
       if (!active || externalControl || e.pointerType !== "mouse") return;
@@ -3843,6 +3845,11 @@
     };
     const update = (dt) => {
       arriving = null;
+      // The pet's view has let go, and interact.js never heard of the fingers it had: one still down turns nothing more.
+      if ((petFingerA.id >= 0 || petFingerB.id >= 0) && !petCamera()) {
+        BL.controls.dropLook(petFingerA.id); BL.controls.dropLook(petFingerB.id);
+        petFingerA.id = petFingerB.id = -1; petPinchDist = 0;
+      }
       if (closeWanted && player()?.camp?.seat?.beanbag) syncBagView(player());
       else bagViewer = null;
       if (ctx.carry && player()) remember(player());

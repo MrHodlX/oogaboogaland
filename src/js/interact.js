@@ -259,7 +259,7 @@
           call("onGrabEnd", gesture.hit, p, null, true);
           canvas.style.cursor = "grab";
         }
-        if (gesture && gesture.mode === "orbit") BL.controls.markLook();
+        if (gesture && gesture.mode === "orbit") BL.controls.dropLook(gesture.pointerId);
         pinchSpan(PINCH);
         pinchDist = PINCH.d;
         zoomGesture++;
@@ -356,7 +356,7 @@
       if (gesture.pointerId !== id) return;
       const g = gesture;
       gesture = null;
-      if (g.mode === "orbit" && p.pointerType === "touch") BL.controls.markLook();
+      if (g.mode === "orbit" && p.pointerType === "touch") BL.controls.dropLook(id);
       canvas.style.cursor = "grab";
       hoverDirty = true;
       if (g.mode === "grab") {
