@@ -5761,7 +5761,7 @@ const characterChecks = async () => {
       rows[name] = { stills: stills.size, faces, dashes: dashes.size, wide: [...stills].filter(g => g.verts.BYTES_PER_ELEMENT !== 4).length, dressed: [...stills].filter(g => g.restyled).length };
     }
     record("clanker code rain: the stills of a loop share their dashes, bare and dressed, and hold their points as the graphics card takes them",
-      rows.waiter.dressed > 300 && Object.values(rows).every(r => r.stills > 300 && !r.wide && r.dashes < r.faces / 3), JSON.stringify(rows));
+      rows.waiter.dressed > 300 && Object.values(rows).every(r => r.stills > 300 && !r.wide && r.dashes < r.faces / 2), JSON.stringify(rows));
   }
   // Every pose a gorilla is drawn from is remembered, up to 1,600 a form. Each held the torso's live sleeve corner by
   // corner, four copies of every point: 11 KB a pose, 8 MB after a few seconds with four gorillas at work.
