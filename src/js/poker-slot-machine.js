@@ -271,14 +271,15 @@
     box(pad.x,.887,1.14,.303,.023,.814,blue,1.12,.009);
     disc(pad.x,.90,keyZ,.147,.045,bronze);
     const node=mount(M.merge(...parts),0,0,seatZ-1.31),seat={...point(0,seatZ),floor,top:.63,yaw:yaw+Math.PI,node,label:game.title,slot:game};
+    // The sign's picture keeps this scope for the visit: leave none of the pieces merged above in it.
+    parts.length=0;
     // A regular pulls the stool forward. Leave behind its fully extended
     // back even if the player walked into the gap before taking the seat.
     seat.walkAt=point(0,seatZ+1.2);
     if(!switchCap){
-      parts.length=0;
       disc(0,0,0,.131,.043,white,1.24);
       disc(0,.043,0,.125,.023,gold,1.12);
-      switchCap=M.merge(...parts);
+      switchCap=M.merge(...parts);parts.length=0;
       switchCap.skipFirelight=true;
     }
     const button=S.createNode({geometry:switchCap,position:{x:pad.x,y:pad.y,z:keyZ}});

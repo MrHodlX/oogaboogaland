@@ -352,6 +352,8 @@
  }
  const lamps=put(band,M.merge(...bulbs));
  put(band,M.merge(...v));
+ // The show keeps this scope for the visit: none of the pieces merged into the stage stays in it.
+ bulbs.length=v.length=0;
  const {wings,lounges,couches,coffee}=BL.pokerTreasuryLayout.outline,visitors=[];
  const floor=BL.pokerTreasuryLayout.bounds.deck;
  const [bar,booth]=wings;
@@ -405,7 +407,7 @@
    if(i%3===0)part(.31,.44,.04,.04,.18,brass);
    part(.31,.53,width+.056,.054,.054,gold,.53);
  }
- put(counter,M.merge(...parts));
+ put(counter,M.merge(...parts));parts.length=0;
  BL.pokerTerrace.minuetStock(counter,put,lite,1.91,front(1.91));
  const stool=M.merge(lat(0,0,0,[[0,.07],[.42,.07],[.405,.14],[.14,.22],[.096,.58],[.33,.67],[0,.67]],brass,.48),
    lat(0,0,0,[[.23,.28],[.25,.305],[.25,.34],[.23,.36]],gold,.53),
