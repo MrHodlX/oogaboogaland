@@ -5932,7 +5932,7 @@
   // the land reads from out at sea.
   const EDGE_CANDLE = { size: 3.2, halo: 7 };
   const buildCandles = (s) => {
-    const candle = KM.waterCandle(), flame = BL.blaze.smooth(), halo = KM.candleGlow();
+    const candle = KM.waterCandle(), flame = BL.blaze.smooth(), halo = KM.candleGlow(), glow = BL.scene.boundsOf(halo).radius;
     s.candles = [];
     for (let i = 0; i < L.CANDLES.length; i++) {
       const [x, z] = L.CANDLES[i], edge = i >= L.EDGE.from;
@@ -5943,12 +5943,33 @@
         for (const turn of [0, Math.PI / 2]) addChild(node, createNode({ geometry: halo, position: { x: 0, y: KM.CANDLE.wick + 0.05, z: 0 }, rotation: { x: 0, y: turn, z: 0 }, scale: { x: EDGE_CANDLE.halo / EDGE_CANDLE.size, y: EDGE_CANDLE.halo / EDGE_CANDLE.size, z: 1 }, sightHidden: true }));
       }
       addChild(root, node);
-      s.candles.push({ node, flame: f, phase: L.hash2(Math.round(x * 3), Math.round(z)) * 40 });
+      s.candles.push({ node, flame: f, reach: (edge ? EDGE_CANDLE.halo * glow : 0) + CANDLE_ROOM, phase: L.hash2(Math.round(x * 3), Math.round(z)) * 40 });
     }
   };
+  // What the view may show: a cone round its corners, `turn` wider (radians) than they are. Set by `lookOut` once the
+  // camera stands for the frame, then asked of each thing within `r` of (x, y, z).
+  const LOOK = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, cos: 1, sin: 0, all: false };
+  const lookOut = (turn) => {
+    const p = camera.position, t = camera.target, fx = t.x - p.x, fy = t.y - p.y, fz = t.z - p.z, l = Math.hypot(fx, fy, fz) || 1;
+    const half = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, renderer.size.width / renderer.size.height)) + turn;
+    LOOK.x = p.x; LOOK.y = p.y; LOOK.z = p.z; LOOK.fx = fx / l; LOOK.fy = fy / l; LOOK.fz = fz / l;
+    LOOK.cos = Math.cos(half); LOOK.sin = Math.sin(half); LOOK.all = !!camera.orthoMix || half > 1.5;
+  };
+  const inLook = (x, y, z, r) => {
+    const dx = x - LOOK.x, dy = y - LOOK.y, dz = z - LOOK.z, ahead = dx * LOOK.fx + dy * LOOK.fy + dz * LOOK.fz;
+    return LOOK.all || Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - ahead * ahead)) * LOOK.cos - ahead * LOOK.sin <= r;
+  };
+  // With room for a quick turn, for what must be ready before it is seen.
+  const SHOWN_TURN = 0.3, mayShow = (x, y, z, r) => { lookOut(SHOWN_TURN); return inLook(x, y, z, r); };
+  // Room round a candle for its shadow on the water.
+  const CANDLE_ROOM = 4;
   const bobCandles = (s, elapsed) => {
+    lookOut(0.05);
     for (let i = 0; i < s.candles.length; i++) {
-      const c = s.candles[i], t = elapsed + c.phase, k = 0.2 * (1 + 0.6 * BL.blaze.flare(elapsed, c.phase));
+      const c = s.candles[i];
+      // One the view cannot show is left out of the frame's walk: most of them are behind it or well aside.
+      if (!(c.node.visible = inLook(c.node.position.x, L.SEA, c.node.position.z, c.reach))) continue;
+      const t = elapsed + c.phase, k = 0.2 * (1 + 0.6 * BL.blaze.flare(elapsed, c.phase));
       c.node.position.y = L.SEA + 0.04 + Math.sin(t * 0.9) * 0.05;
       c.node.rotation.x = Math.sin(t * 0.7) * 0.08; c.node.rotation.z = Math.sin(t * 0.83 + 1) * 0.08;
       c.flame.scale.x = c.flame.scale.z = k; c.flame.scale.y = k * (1.1 + Math.sin(t * 9) * 0.1); c.flame.glow = 1;
@@ -7887,14 +7908,6 @@
   // whom she warns is each page's own: by its visitor. Old Gunnar behind his counter (keep-gunnar.js) is told of the nearest of them.
   const NEAREST = { x: 0, y: 0, z: 0, d: Infinity };
   const nearest = (G, x, y, z) => { const d = Math.hypot(x - G.x, z - G.z); if (d < NEAREST.d) { NEAREST.x = x; NEAREST.y = y; NEAREST.z = z; NEAREST.d = d; } };
-  // Whether the view may show what is within `r` of (x, y, z): a cone round its corners, with room for a quick turn.
-  const SHOWN_TURN = 0.3;
-  const mayShow = (x, y, z, r) => {
-    const p = camera.position, t = camera.target, fx = t.x - p.x, fy = t.y - p.y, fz = t.z - p.z, dx = x - p.x, dy = y - p.y, dz = z - p.z, d = Math.hypot(dx, dy, dz);
-    if (d <= r) return true;
-    const half = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, renderer.size.width / renderer.size.height));
-    return Math.acos(BL.math.clamp((fx * dx + fy * dy + fz * dz) / (Math.hypot(fx, fy, fz) * d || 1), -1, 1)) < half + Math.asin(r / d) + SHOWN_TURN;
-  };
   // What Frey and the shadow she casts reach.
   const FREY_SHOWN = 7;
   const wardensUpdate = (s, dt, cave, elapsed) => {
@@ -11677,7 +11690,7 @@
     BL.keepPack.start(root);
     keepScene.debug = {
       hud, camera, controls: pilot.controls, pilot, crew: people, cavemen: people ? people.cavemen : null,
-      keep: { mayShow, get scene() { return scene; }, get avatar() { return avatar; }, spawn: (kind, ahead = 6) => { const S = FOE_KINDS.get(kind), p = avatar && avatar.root.position; if (!S || !p) return false; const yaw = avatar.root.rotation.y; scene.foes.add({ ...S, chase: "near", post: { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead, y: p.y - avatar.baseY, yaw: yaw + Math.PI } }); return true; }, get audio() { return audio; }, get ferry() { return scene && scene.ferry; }, get ships() { return scene && scene.ships; }, get wakes() { return scene && scene.wakes; }, foul: (i, x, z, yaw) => shipFoul(scene.ships[i], x, z, yaw, scene), board, helm: (i) => takeHelm(scene.fleet[i]), leaveHelm: () => leaveHelm(), strike: () => skyStrike(scene) }
+      keep: { mayShow, bobCandles: (t) => bobCandles(scene, t), get scene() { return scene; }, get avatar() { return avatar; }, spawn: (kind, ahead = 6) => { const S = FOE_KINDS.get(kind), p = avatar && avatar.root.position; if (!S || !p) return false; const yaw = avatar.root.rotation.y; scene.foes.add({ ...S, chase: "near", post: { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead, y: p.y - avatar.baseY, yaw: yaw + Math.PI } }); return true; }, get audio() { return audio; }, get ferry() { return scene && scene.ferry; }, get ships() { return scene && scene.ships; }, get wakes() { return scene && scene.wakes; }, foul: (i, x, z, yaw) => shipFoul(scene.ships[i], x, z, yaw, scene), board, helm: (i) => takeHelm(scene.fleet[i]), leaveHelm: () => leaveHelm(), strike: () => skyStrike(scene) }
     };
   };
 

@@ -43976,6 +43976,18 @@ const keepFog = { name: "keep fog", why: "rule: what the fog hides is left undra
         const whole = shot(s.root, camera, all), cut = shot(s.root, camera, s.renderOpts);
         return { all: whole.drawn, drawn: cut.drawn, apart: apart(whole.a, cut.a) };
       });
+      // The sea's candles out of view are left out of the frame: no view may be short of one.
+      const list = s.debug.keep.scene.candles, { position: p, target: t } = s.camera, was = [p.x, p.y, p.z, t.x, t.y, t.z];
+      const candles = [[0, 6, 300, 0], [0, 6, 300, 4], [-155, 3, -31, 1], [0, 40, 38, 6], [300, 4, 300, 7]].map(([x, y, z, k]) => {
+        const a = k / 8 * Math.PI * 2;
+        [p.x, p.y, p.z, t.x, t.y, t.z] = [x, y, z, x + Math.sin(a) * 20, y + 1, z - Math.cos(a) * 20];
+        s.debug.keep.bobCandles(3);
+        const lit = list.filter(c => c.node.visible).length, some = shot(s.root, s.camera, s.renderOpts);
+        for (const c of list) c.node.visible = true;
+        const every = shot(s.root, s.camera, s.renderOpts);
+        return { lit, of: list.length, apart: apart(every.a, some.a), short: every.drawn - some.drawn };
+      });
+      [p.x, p.y, p.z, t.x, t.y, t.z] = was;
       // A low wall past the fog's end, then a light behind it that shines through fog, then a tower in the wall's place.
       const far = s.renderOpts.fogFar, camera = { ...s.camera, position: { x: 0, y: 2, z: 0 }, target: { x: 0, y: 2, z: -20 } };
       const block = (w, h, z) => S.createNode({ geometry: BL.models.box({ w, h, d: 4, color: "#ffffff", offset: { y: h / 2 } }), position: { x: 0, y: 0, z } });
@@ -43986,12 +43998,14 @@ const keepFog = { name: "keep fog", why: "rule: what the fog hides is left undra
       const lone = pair(stage(wall)), lit = pair(stage(wall, light)), bare = pair(stage(light)), tall = pair(stage(tower));
       const seen = apart(shot(stage(light), camera, all).a, shot(stage(), camera, all).a), outline = apart(shot(stage(tower), camera, all).a, shot(stage(), camera, all).a);
       for (const n of made) o.renderer.releaseGeometry(n.geometry);
-      return { views, lone, lit, bare, tall, seen, outline };
+      return { views, candles, lone, lit, bare, tall, seen, outline };
     } finally { P.clear = clear; performance.now = now; Date.now = date; }
   })()`);
   record("keep fog: views over the land draw less and look the same with what the fog hides left out; a low wall in it is left out, one before a light that shines through is not, and a tower keeps its outline on the sky",
     r.views.every(v => v.drawn < v.all && v.apart === 0) && r.lone.drawn < r.lone.all && r.lone.apart === 0 && r.seen > 0 && r.lit.drawn === r.lit.all && r.lit.apart === 0
       && r.bare.apart === 0 && r.outline > 0 && r.tall.drawn === r.tall.all && r.tall.apart === 0, JSON.stringify(r));
+  record("keep candles: the sea's candles the view cannot show are left out of the frame, and every view keeps all of its own (regression: 606 of them, four nodes each, were two in five of all Valhodl walked every frame)",
+    r.candles.every(v => v.of > 600 && v.lit > 0 && v.lit < v.of / 2 && v.apart === 0 && v.short === 0), JSON.stringify(r.candles));
 } };
 const keepCloth = { name: "keep cloth", why: "regression: Frey's cloth was rebuilt and sent to the GPU every frame the visitor could not see it, a third of a phone's frame in Valhodl; and back from the halls it was measured where she had stood before, so she had no cloak; and the rest of her, six hundred thousand triangles, was still drawn into the shadows of views her shadow could not reach", run: async b => {
   const r = await b.evaluate(`(() => {
