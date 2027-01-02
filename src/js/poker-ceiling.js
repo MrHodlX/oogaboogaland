@@ -4,7 +4,7 @@
 (()=>{
   "use strict";
   const BL=window.BL,M=BL.models,S=BL.scene,F=BL.pokerFloor,I=BL.pokerIce;
-  const tau=2*Math.PI,mesh=BL.pokerMarble.exactMesh;
+  const tau=2*Math.PI,mesh=BL.pokerMarble.staticMesh;
   const {CHANNEL_HALF,CODE_BED,PANE_Y,spans,bankAt}=F.gallery,LAKE=F.MEDALLIONS[1];
   // The lock stays wide all the way to the pickup under the vault.
   const {near,half,depth}=F.LOCK_WELL,REAR=BL.pokerGlacier.hatchFar;

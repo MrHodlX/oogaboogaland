@@ -7,9 +7,8 @@
   // takes them. Call only after all carving, colouring and merges are complete.
   const staticMesh = geometry => BL.compactGeometry
     ? BL.compactGeometry.pack(geometry, { immutable: true, renderOnly: true }) : geometry;
-  // The water and the bridge meet other pieces edge to edge and their edges are measured, the galleries' ceiling hangs
-  // the hall's own channel point for point, and the carved ice has slivers too thin to face the same way rounded: these
-  // keep them exact.
+  // The water and the bridge meet other pieces edge to edge and their edges are measured, and the galleries' carved wall
+  // has slivers too thin to face the same way rounded: these keep them exact.
   const exactMesh = geometry => BL.compactGeometry
     ? BL.compactGeometry.pack(geometry, { immutable: true, renderOnly: true, precision: 64 }) : geometry;
   // A painted picture's canvas, its context already in the painter's own `width` x `height`. A touch device paints it at

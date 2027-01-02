@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const BL=window.BL,M=BL.models,S=BL.scene,K=BL.pokerIce,{sin,cos,PI,abs}=Math;
-  const rgb=BL.math.hexToRgb,pack=BL.pokerMarble.exactMesh,tau=2*PI;
+  const rgb=BL.math.hexToRgb,pack=BL.pokerMarble.staticMesh,tau=2*PI;
   const bronze="#a56732",edge="#f0b968",iron="#293546",wood="#693f26",lamp="#ffcf78";
   const add=(root,geometry,x=0,y=0,z=0,turn=0)=>{
     const n=S.createNode({geometry,position:{x,y,z},rotation:{x:0,y:turn,z:0}});
@@ -16,7 +16,7 @@
   // Keep the atlas in hall metres so the folds cross the floor joints,
   // the shoulders of the door, and the first arch without restarting.
   const rockLayers=[-37,1/17,.94],floorLayers=[-37,1/12,.48];
-  const layered=(g,lite,flat=false)=>{
+  const layered=(g,lite,flat=false,keep=pack)=>{
     K.material(g,lite);g.castShadow=false;
     if(g.imageSurface){
       g.imageSurface.atlasMin=[-38,-1.5,-81];g.imageSurface.atlasMax=[26,9.9,-37];
@@ -31,16 +31,16 @@
         f.color=f.color.map((a,j)=>a+(blues[6][j]-a)*t);
       }
     }
-    return pack(g);
+    return keep(g);
   };
   // A single projection runs from the submerged vault across both ceilings.
   // Keep the atlas in world coordinates even on the channel's local meshes.
-  const galleryIce=(g,lite,x=0,y=0)=>{
+  const galleryIce=(g,lite,x=0,y=0,keep=pack)=>{
     const blue=rgb("#284e72");
     for(const f of g.faces)if(f.color[2]>f.color[0]){
       f.color=blue;f.emissive=.53;
     }
-    const stone=layered(g,lite,true);
+    const stone=layered(g,lite,true,keep);
     if(stone.imageSurface){
       stone.imageSurface.atlasMin=[-60-x,-29-y,-81];
       stone.imageSurface.atlasMax=[55-x,1-y,46];
@@ -1500,7 +1500,7 @@
       windows.imageSurface.atlasMin=[-60,-29,-81];windows.imageSurface.atlasMax=[55,1,46];
     }
     // Consecutive faces follow the individual bays, folds and buttresses.
-    const wall=galleryIce(rock,lite);
+    const wall=galleryIce(rock,lite,0,0,BL.pokerMarble.exactMesh);
     wall.visibilityOrdered=windows.visibilityOrdered=true;
     return {wall,windows,walls};
   };
