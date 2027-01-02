@@ -295,6 +295,8 @@
     const deep=M.merge(...underground);
     deep.castShadow=false;
     const wood=M.merge(...limbs);
+    // (the bark's picture keeps this scope for the page: the pieces merged above don't stay in it)
+    limbs.length=underground.length=0;
     wood.smooth=true;wood.sway=.016;
     trunk.smooth=true;cavity.smooth=true;
     // Canvas shades the grain already painted into the wood faces.
