@@ -790,7 +790,8 @@
         const packed = cursor && node.geometry.compactGeometry;
         const cells = cullBox && !packed && (node.geometry.voxel || node.canvasCells) && faces.length >= 1024 && canCullBox(node) ?
           visibleCells(node.geometry, w) : null;
-        const blocks = packed && packed.count >= 256 && canCullBox(node) ? boundsForBlocks(packed) : null;
+        // (never a moving mesh's: its points are rewritten where they lie, and its blocks would keep the first pose)
+        const blocks = packed && packed.count >= 256 && !node.geometry.dynamic && canCullBox(node) ? boundsForBlocks(packed) : null;
         for (let index = 0, total = faces.length; index < total; index++) {
           if (cells && cells[index].hidden) continue;
           if (blocks && !(index % FACE_BLOCK) && boxOutsideView(w, blocks[index / FACE_BLOCK], 3)) { index += FACE_BLOCK - 1; continue; }

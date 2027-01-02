@@ -319,7 +319,10 @@
       const hood = weave(g(44), g(22), { shape: hoodAt, about: [0, -0.02], paint: (u, v, s, out) => dye(u, v, out, s > 0 ? 0.85 + 0.25 * cos(v * 17 + 3 * sin(u * PI)) : 0.12, s > 0 ? 0.5 * ramp(0.035, 0, v) + 0.12 * ramp(0.2, 0.05, v) : 0), write: (pen) => { pen.row(0.085, 0.03, 0.97, 0.026, { up: "down", keep: lite ? 0.6 : 0.97 }); } });
       // Which way each hangs, and those that move.
       const cloths = [[robe, "base"], [panel, "base"], [cloak, "base"], [fold, "base"], [sleeve, "base"], [cuff, "torso"], [mantle, "torso"], [vest, "torso"], [hood, "head"]], moving = [[robe, panel, sleeve, cuff, mantle], [cloak, fold]];
-      if (blue) for (const [c] of cloths) for (const g of [c.geometry, c.script]) if (g) { const cold = tinted(g, chill); g.faces = cold.faces; if (cold.vertexPigment) g.vertexPigment = cold.vertexPigment; }
+      for (const [c] of cloths) for (const g of [c.geometry, c.script]) if (g) {
+        if (blue) { const cold = tinted(g, chill); g.faces = cold.faces; if (cold.vertexPigment) g.vertexPigment = cold.vertexPigment; }
+        BL.compactGeometry.packMoving(g);
+      }
       return { cloths, moving, wearers: 1, dim: new Map([[cloak, 0.5], [fold, 0.7]]) };
     };
     const worn = like ? like.worn : sew(), moving = worn.moving;

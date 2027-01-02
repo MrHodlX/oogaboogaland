@@ -312,8 +312,14 @@
     const upper=arm.geometry,base=upper.verts.length/3;
     const {end,cols}=pattern.seam,first=end-cols;
     const index=i=>i>=first&&i<end?i-first:base+i;
-    const faces=upper.faces.concat(fore.geometry.faces.map(f=>({...f,i:f.i.map(index)})));
-    const geo={...upper,faces,verts:upper.verts.concat(pattern.rest),dynamic:true,revision:0};
+    const compact=scope.BL.compactGeometry,verts=Float64Array.from(upper.verts.concat(pattern.rest));
+    // Every clone of a body bends the same faces, so they are welded and packed once. Only the points are its own.
+    let weld=pattern.welds.get(upper);
+    if(!weld){
+      weld=compact.packMoving({faces:upper.faces.concat(fore.geometry.faces.map(f=>({...f,i:f.i.map(index)}))),verts:verts.slice(),lines:[]});
+      pattern.welds.set(upper,weld);
+    }
+    const geo=compact.moving({...upper,faces:weld.faces,verts,dynamic:true,revision:0},weld);
     arm.geometry=geo;
     const size=Math.max(geo.verts.length,poses.get(hand.geometry).loose.verts.length);
     if(size>contact.length)contact=new Float32Array(size);
@@ -405,8 +411,8 @@
     if(!pattern)return;
     fitElbow(p.armR,p.forearmR,p.fingersR);fitElbow(p.armL,p.forearmL,p.fingersL);
     if(p.loin.studyWrap?.pattern===pattern)return;
-    const geo={verts:pattern.rest.slice(),faces:pattern.faces,lines:[],characterPart:true,
-      dynamic:true,smooth:true,revision:0};
+    const geo=scope.BL.compactGeometry.moving({verts:pattern.rest.slice(),faces:pattern.cloth.faces,lines:[],characterPart:true,
+      dynamic:true,smooth:true,revision:0},pattern.cloth);
     p.loin.studyWrap={pattern,geo,right:0,left:0,tuck:0,resting:restRig(pattern.slim)};
     // Walk-ons (poker, factory) can call poseGait without the crew's cloth
     // pass. Only fit a stride here if the V2 placeholder is still in use.
@@ -907,8 +913,8 @@
     finishArm(cave,p.armR,p.forearmR,p.fingersR,-1,p.fingersR.geometry===r.loose&&!cave.camp.seat?.handProp);
     finishArm(cave,p.armL,p.forearmL,p.fingersL,1,!gun&&p.fingersL.geometry===l.loose&&!cave.traits.cigarette);
   }
-  // Only finished, rigid skins may be packed. Elbows and hems have
-  // clone-owned vertex buffers that stay editable during the animation.
+  // Only finished, rigid skins may be packed whole. Elbows and hems pack their faces
+  // alone: each clone's vertex buffer stays editable during the animation.
   function rigid(g){
     if(scope.BL.compactGeometry?.enabled)scope.BL.compactGeometry.pack(g,{immutable:true,renderOnly:true});
     return g;
@@ -1120,7 +1126,7 @@
         straight[i]-=w*(a[0]+t*(b[0]-a[0]));
         straight[i+2]-=w*(a[2]+t*(b[2]-a[2]));
       }
-      elbows.set(g,{rest:g.verts,straight,rings,seam,wrist,unit:u/ratio});
+      elbows.set(g,{rest:g.verts,straight,rings,seam,wrist,unit:u/ratio,welds:new WeakMap()});
       return g;
     }
     // Keep the rifle's reach measurements in the same units as the custom hands.
@@ -1195,6 +1201,9 @@
     skins.seated=skins.moving=pattern.upper;
     p.loin.skins.seated=lapSkin(pattern,p.loin.position,false,build,cut,indices);
     p.loin.skins.ground=lapSkin(pattern,p.loin.position,true,build,cut,indices);
+    // The laps have read the faces. Each clone's stride draws by this one packed set.
+    pattern.cloth=scope.BL.compactGeometry.packMoving({verts:pattern.rest,faces:pattern.faces,lines:[]});
+    pattern.faces=null;
     wraps.set(skins.moving,pattern);
     rigid(torso);rigid(pattern.upper);
     return body;

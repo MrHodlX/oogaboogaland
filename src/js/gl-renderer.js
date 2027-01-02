@@ -4835,12 +4835,15 @@ void main() {
       if (!dyn || dyn.revision === geometry.revision) return;
       dyn.revision = geometry.revision;
       if (geometry.settle) geometry.settle();
+      const packed = geometry.compactGeometry && BL.compactGeometry.storageOf(geometry);
       const verts = geometry.verts, faces = geometry.faces, smooth = dyn.smooth, floats = dyn.floats, words = dyn.words, cornerOf = dyn.cornerOf, stride = dyn.stride;
       if (smooth) smooth.fill(0);
       // All quads, as every cloth and hide is: their corners read from one flat list, summed in the same order.
       if (smooth && dyn.quads === undefined) {
-        dyn.quads = faces.every(f => f.i.length === 4) ? new (verts.length > 65535 * 3 ? Uint32Array : Uint16Array)(faces.length * 4) : null;
-        if (dyn.quads) for (let i = 0; i < faces.length; i++) dyn.quads.set(faces[i].i, i * 4);
+        // With no face over four corners, four to a face on the whole means every one has four.
+        if (packed) dyn.quads = packed.maxCorners === 4 && packed.indices.length === packed.count * 4 ? packed.indices : null;
+        else dyn.quads = faces.every(f => f.i.length === 4) ? new (verts.length > 65535 * 3 ? Uint32Array : Uint16Array)(faces.length * 4) : null;
+        if (dyn.quads && !packed) for (let i = 0; i < faces.length; i++) dyn.quads.set(faces[i].i, i * 4);
       }
       const quads = smooth && dyn.quads;
       if (quads) for (let q = 0; q < quads.length; q += 4) {
@@ -4852,11 +4855,12 @@ void main() {
         const nz = (ax - bx) * (ay + by) + (bx - cx) * (by + cy) + (cx - dx) * (cy + dy) + (dx - ax) * (dy + ay);
         smooth[a] += nx; smooth[a + 1] += ny; smooth[a + 2] += nz; smooth[b] += nx; smooth[b + 1] += ny; smooth[b + 2] += nz;
         smooth[c] += nx; smooth[c + 1] += ny; smooth[c + 2] += nz; smooth[d] += nx; smooth[d + 1] += ny; smooth[d + 2] += nz;
-      } else for (let index = 0; index < faces.length; index++) {
-        const f = faces[index].i;
+      } else for (let index = 0, total = packed ? packed.count : faces.length; index < total; index++) {
+        // A packed face's corners are read where they lie: asking for the face itself would make it an object.
+        const f = packed ? packed.indices : faces[index].i, start = packed ? packed.offsets[index] : 0, m = packed ? packed.offsets[index + 1] - start : f.length;
         let nx = 0, ny = 0, nz = 0;
-        for (let k = 0, m = f.length; k < m; k++) {
-          const a = f[k] * 3, b = f[(k + 1) % m] * 3;
+        for (let k = 0; k < m; k++) {
+          const a = f[start + k] * 3, b = f[start + (k + 1) % m] * 3;
           nx += (verts[a + 1] - verts[b + 1]) * (verts[a + 2] + verts[b + 2]);
           ny += (verts[a + 2] - verts[b + 2]) * (verts[a] + verts[b]);
           nz += (verts[a] - verts[b]) * (verts[a + 1] + verts[b + 1]);
@@ -4865,11 +4869,11 @@ void main() {
           // Match the Float32 accumulator before normalizing, even at a fold.
           const normal = packDynamic(Math.fround(nx), Math.fround(ny), Math.fround(nz));
           for (let k = 0, o = index * 4 * stride; k < 4; k++, o += stride) {
-            const b = f[k] * 3;
+            const b = f[start + k] * 3;
             floats[o] = verts[b]; floats[o + 1] = verts[b + 1]; floats[o + 2] = verts[b + 2];
             words[o + 3] = normal;
           }
-        } else for (let k = 0; k < f.length; k++) { const idx = f[k] * 3; smooth[idx] += nx; smooth[idx + 1] += ny; smooth[idx + 2] += nz; }
+        } else for (let k = 0; k < m; k++) { const idx = f[start + k] * 3; smooth[idx] += nx; smooth[idx + 1] += ny; smooth[idx + 2] += nz; }
       }
       if (smooth) for (let c = 0, o = 0; c < cornerOf.length; c++, o += stride) {
         const b = cornerOf[c] * 3;

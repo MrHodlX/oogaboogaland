@@ -462,7 +462,7 @@
       const a = j * cols + i, b = a + cols, color = [pigment[a * 3], pigment[a * 3 + 1], pigment[a * 3 + 2]];
       faces.push({ i: [a, b, b + 1, a + 1], color, emissive: 0 }, { i: [a + 1 + side, b + 1 + side, b + side, a + side], color, emissive: 0 });
     }
-    const geometry = { verts, faces, lines: [], smooth: true, dynamic: true, revision: 0, vertexPigment: pigment };
+    const geometry = BL.compactGeometry.packMoving({ verts, faces, lines: [], smooth: true, dynamic: true, revision: 0, vertexPigment: pigment });
     const write = (L) => {
       for (let i = 0; i < cols; i++) {
         const o = i * 4, a = ui[o] * 3, b = ui[o + 1] * 3, c = ui[o + 2] * 3, d = ui[o + 3] * 3, wa = uw[o], wb = uw[o + 1], wc = uw[o + 2], wd = uw[o + 3];
