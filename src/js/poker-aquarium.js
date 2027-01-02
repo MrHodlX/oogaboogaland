@@ -346,7 +346,7 @@
     // Most of the distant bed vanishes into the dark water. Leave just a wash of
     // colour under the solid reef outcrops so its perimeter cannot outline the falls.
     reef.glass=.13;reef.castShadow=false;
-    const pack=g=>{g.fogPierce=.76;return BL.pokerMarble.staticMesh(g);};
+    const pack=g=>{g.fogPierce=.76;return BL.pokerMarble.exactMesh(g);};
     const bedMeshes=beds.map(bed=>{
       const mesh=M.merge(...bed.stones,bed.plants);mesh.castShadow=false;return pack(mesh);
     });

@@ -4,7 +4,7 @@
   const BL=window.BL,M=BL.models,pi=Math.PI,tau=pi*2;
   const pack=p=>{
     const g=M.merge(...p);g.fogPierce=1;g.castShadow=false;
-    return BL.pokerMarble.staticMesh(g);
+    return BL.pokerMarble.exactMesh(g);
   };
   const box=(x,y,z,w,h,d,color,e=.66)=>M.box({w,h,d,color,emissive:e,offset:{x,y,z}});
   const dot=(x,y,z,r,c,e=1)=>M.moved(M.lathe({profile:[[0,-r],[r,0],[0,r]],segments:6,color:c,emissive:e}),x,y,z);
@@ -193,9 +193,9 @@
     }
     rock.castShadow=melt.castShadow=false;
     rock.fogPierce=melt.fogPierce=1;
-    add(BL.pokerMarble.staticMesh(rock),cx);
+    add(BL.pokerMarble.exactMesh(rock),cx);
     yield* BL.buildTasks.pause(slice);
-    const core=add(BL.pokerMarble.staticMesh(melt),cx);
+    const core=add(BL.pokerMarble.exactMesh(melt),cx);
     yield* BL.buildTasks.pause(slice);
     const erupt=plume(add,cx,centreZ,poolY,contacts,lite);
     let view;
@@ -409,7 +409,7 @@
     add(BL.pokerGlacier.galleryIce(ice,lite,cx,lower),cx,lower);
     if(!lite)lake.vertexPigment=new Uint8Array(colors);
     lake.fogPierce=1;lake.castShadow=false;
-    add(BL.pokerMarble.staticMesh(lake),cx,level);
+    add(BL.pokerMarble.exactMesh(lake),cx,level);
     yield* BL.buildTasks.pause(slice);
     const falls=M.geometry(),pigment=[],crust=[[],[],[]],hot=M.geometry(),embers=[],mist=[],waves=[];
     const steam=lite?dot(0,0,0,.31,"#caedf2"):vapour();
@@ -466,10 +466,10 @@
     }
     if(!lite)falls.vertexPigment=new Uint8Array(pigment);
     falls.castShadow=false;falls.fogPierce=1;
-    const streams=add(BL.pokerMarble.staticMesh(falls),cx,lower);
+    const streams=add(BL.pokerMarble.exactMesh(falls),cx,lower);
     hot.castShadow=false;hot.fogPierce=1;
     if(!lite)hot.vertexPigment=new Uint8Array(embers);
-    const melt=add(BL.pokerMarble.staticMesh(hot),cx,level);
+    const melt=add(BL.pokerMarble.exactMesh(hot),cx,level);
     const plates=crust.map(parts=>add(pack(parts),cx,level));
     const update=(t,age,calm)=>{
       const surge=!calm && age>=6 && age<10?Math.sin((age-6)*pi/4):0;
