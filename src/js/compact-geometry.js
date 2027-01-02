@@ -287,7 +287,7 @@
   };
   const isRun = (list, step) => { for (let i = 0; i < list.length; i++) if (list[i] !== i * step) return false; return true; };
   const shareRun = (list, step) => list.byteLength >= LEAST_SHARED && isRun(list, step) ? run(step, list.constructor, list.length) : share(list);
-  const sharedLists = (fields) => ({ ...fields, positions: share(fields.positions), offsets: shareRun(fields.offsets, 4), indices: shareRun(fields.indices, 1),
+  const sharedLists = (fields, moving = false) => ({ ...fields, positions: moving ? fields.positions : share(fields.positions), offsets: shareRun(fields.offsets, 4), indices: shareRun(fields.indices, 1),
     colors: share(fields.colors), flags: shareRun(fields.flags, 0), kinds: shareRun(fields.kinds, 0) });
   // Points that can be made again (`spread`) stand only while something reads them: `positions` are the first.
   const respread = (positions, spread) => {
@@ -417,9 +417,9 @@
       return face;
     }) };
   };
-  const pack = (geometry, { immutable = false, renderOnly = false, precision = 32 } = {}) => {
+  const pack = (geometry, { immutable = false, renderOnly = false, precision = 32, moving = false } = {}) => {
     if (!enabled || storageOf(geometry)) return geometry;
-    if (!immutable || !renderOnly) throw new TypeError("Compact geometry requires immutable render-only ownership");
+    if (!immutable && !moving || !renderOnly) throw new TypeError("Compact geometry requires immutable render-only ownership");
     if (precision !== 32 && precision !== 64) throw new TypeError("Compact geometry needs 32-bit or 64-bit positions");
     const faces = geometry.faces, verts = geometry.verts, count = faces.length;
     if (!count) return geometry;
@@ -455,13 +455,24 @@
     }
     offsets[count] = start;
     // Exact points another packed mesh already holds (bifrost-echo.js draws a character's in its own colours) are shared.
-    const positions = precision === 32 ? Float32Array.from(verts) : verts instanceof Float64Array ? verts : Float64Array.from(verts);
-    return publish(geometry, sharedLists({ positions, offsets, indices, colors, flags, kinds, columns: fields.done(), colorExtras: extras.done(count), count, maxCorners, maxColor }));
+    const positions = moving ? verts : precision === 32 ? Float32Array.from(verts) : verts instanceof Float64Array ? verts : Float64Array.from(verts);
+    return publish(geometry, sharedLists({ positions, offsets, indices, colors, flags, kinds, columns: fields.done(), colorExtras: extras.done(count), count, maxCorners, maxColor }, moving));
+  };
+  // A mesh whose points move (`dynamic`) has its faces packed alone: `verts` stays the one list its owner writes, never
+  // copied nor shared with a mesh that happens to lie the same.
+  const ownPoints = (geometry) => { if (!ArrayBuffer.isView(geometry.verts)) throw new TypeError("A moving mesh needs its points in a typed array"); };
+  const packMoving = (geometry) => { ownPoints(geometry); return pack(geometry, { renderOnly: true, moving: true }); };
+  // The same for a copy of packed `source` with moving points of its own: the two hold one set of faces.
+  const moving = (geometry, source) => {
+    const data = storageOf(source);
+    if (!data) return geometry;
+    ownPoints(geometry);
+    return publish(geometry, { ...fieldsOf(source), positions: geometry.verts });
   };
   // A packed mesh's own lists, and a mesh made of them again (terrain-pack.js saves the island so).
   const FIELDS = ["positions", "offsets", "indices", "colors", "flags", "kinds", "columns", "colorExtras", "count", "maxCorners", "maxColor"];
   const fieldsOf = (geometry) => { const data = storageOf(geometry); return Object.fromEntries(FIELDS.map(key => [key, data[key]])); };
   const restore = (geometry, fields) => publish(geometry, sharedLists(fields));
   const NEGATIVE_ZERO = Object.freeze({});
-  BL.compactGeometry = { enabled, pack, packQuads, fieldsOf, restore, unpack, select, createWriter, storageOf, createCursor, readFace, reader, createFields, readFields, copyFace, colorOf };
+  BL.compactGeometry = { enabled, pack, packMoving, moving, packQuads, fieldsOf, restore, unpack, select, createWriter, storageOf, createCursor, readFace, reader, createFields, readFields, copyFace, colorOf };
 })();

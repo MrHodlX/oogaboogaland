@@ -899,10 +899,13 @@
       }
       return best;
     };
-    return {
+    const arch = {
       stone: geo, trims: merge(...trims), banners: merge(...cloth), bannerMarks: bannerMarks(marks), glow: noShadow(merge(...glow)), light: name,
       opening: { half: A.half, spring: A.spring, crown: A.crown }, top: peak, middle: peak / 2, spark, pool: ARCH_LIGHT, reach: radius, pick
     };
+    // (`pick` keeps this scope for the page: the pieces merged above don't stay in it)
+    for (const pieces of [stone, trims, cloth, glow, lit, shellParts]) pieces.length = 0;
+    return arch;
   });
 
   // The walking height in the gate's frame at (x, z): a tread of the stairs, the landing, or the passage's floor through

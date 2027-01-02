@@ -72,7 +72,7 @@ export const handleLandTravel = async (request, env, url) => {
     const found = await getSessionFromRequest(request, env, true);
     if (!found) return json({ error: "sign_in_required" }, 401);
     const { player, session, character } = found;
-    if (!pilot.players.includes(player.id) || !character) return denied();
+    if (!pilot.admits(player.id) || !character) return denied();
     const { handle } = character;
     if (!await allowed(env.LAND_TRAVEL_LIMITER, "player:" + player.id)) return json({ error: "rate_limited" }, 429);
     const issue = route[1] === "request" || route[1] === "room-request";
@@ -120,13 +120,13 @@ export const handleLandTravel = async (request, env, url) => {
       AND challenge = ?9 AND expires_at > unixepoch() AND ${current}`).bind(...args, proof).run();
     if (result.meta.changes !== 1) return denied();
     const currentPilot = landPilot(env, id);
-    if (!currentPilot?.players.includes(player.id) || consent !== await visitConsent(currentPilot)) return denied();
+    if (!currentPilot?.admits(player.id) || consent !== await visitConsent(currentPilot)) return denied();
     if (socket) {
       // Construct a private upgrade. Cookies and the proof stay with Core.
       return await currentPilot.service.getByName(id).fetch("https://land-room.internal/join", {
         headers: { upgrade: "websocket", "x-land-release": pilot.digest, "x-land-owner": String(player.id),
           "x-land-session": session.token_hash, "x-land-handle": handle, "x-land-digest": look.digest || "",
-          "x-land-consent": consent }
+          "x-land-consent": consent, "x-land-until": String(pilot.until) }
       });
     }
     // The frame pass is independent of the grant and is never sent to game code.
@@ -138,7 +138,7 @@ export const handleLandTravel = async (request, env, url) => {
   } catch { return unavailable(); }
 };
 
-// Only the invited page can frame this release. Start from the normal hosted
+// Only the reviewed page can frame this release. Start from the normal hosted
 // chamber so the same renderer, wardrobe, sign-in and menu code stay in charge.
 async function chamber(request, env, url, pilot) {
   if (request.method !== "GET" || url.search) return denied();
@@ -149,7 +149,7 @@ async function chamber(request, env, url, pilot) {
     const found = await getSessionFromRequest(request, env, true);
     if (!found) return new Response(null, { status: 302, headers: {
       location: "/auth/login?next=" + encodeURIComponent(pilot.path), "cache-control": "no-store" } });
-    if (!pilot.players.includes(found.player.id) || !found.character) return denied();
+    if (!pilot.admits(found.player.id) || !found.character) return denied();
     const look = await landAppearance(env, found.player, found.character.handle, pilot);
     if (!look || look.digest !== null && !DIGEST.test(look.digest)) return denied();
     const { parent, origin, sceneryBytes } = pilot.profile;

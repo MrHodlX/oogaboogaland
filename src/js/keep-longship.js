@@ -15,7 +15,7 @@
 (() => {
   "use strict";
   const BL = window.BL, L = BL.keepLayout, KM = BL.keepModels, DATA = BL.keepLongshipData, W = L.LONGSHIP;
-  const { geometry, pushVert, face, box, bevelBox, lathe, merge, moved, turnedX, turnedY, turnedZ, torus, noShadow, cached, cachedSteps, shaded, turn, beam } = BL.models;
+  const { geometry, pushVert, face, box, bevelBox, lathe, merge, moved, turnedX, turnedY, turnedZ, torus, noShadow, cached, cachedSteps, shaded, turn, beam } = BL.models, { kept, facesOf } = BL.keepPack;
   const { cord, ribbon, tone, faceN, quadN, BIG_BTC_MARK, BITCOIN_MARK, LOGO_MARK } = KM.shipKit, { hexToRgb, mulberry32 } = BL.math;
   const { sin, cos, abs, min, max, hypot, floor, PI, TAU, clamp, lerp, pause, picture, pictured } = BL.keepSculpt, { round, pow } = Math;
 
@@ -568,7 +568,7 @@
   // its two sides under their picture; all the rest is one geometry with her `body`, in plain colours.
   const HIDE = [58, 34, 24];
   const farOf = (body, tiny, stem, stern) => {
-    const plain = (p, at) => { const c = cos(p.yaw + at.yaw), s = sin(p.yaw + at.yaw), v = p.geometry.verts, out = { ...p.geometry, verts: [], smooth: undefined, normals: undefined, faces: p.geometry.faces.map((f) => ({ ...f, color: p.paint === "belly" ? [150, 62, 18] : p.paint ? HIDE : f.color })) }; for (let i = 0; i < v.length; i += 3) out.verts.push(at.x + (v[i] * c + v[i + 2] * s) * at.k, at.y + v[i + 1] * at.k, at.z + (v[i + 2] * c - v[i] * s) * at.k); return out; };
+    const plain = (p, at) => { const c = cos(p.yaw + at.yaw), s = sin(p.yaw + at.yaw), v = p.geometry.verts, out = { ...p.geometry, verts: [], smooth: undefined, normals: undefined, faces: facesOf(p.geometry).map((f) => ({ ...f, color: p.paint === "belly" ? [150, 62, 18] : p.paint ? HIDE : f.color })) }; for (let i = 0; i < v.length; i += 3) out.verts.push(at.x + (v[i] * c + v[i + 2] * s) * at.k, at.y + v[i + 1] * at.k, at.z + (v[i + 2] * c - v[i] * s) * at.k); return out; };
     return [{ geometry: noShadow(merge(body, ...tiny.filter((p) => p.paint !== "hide").map((p) => plain(p, stem)), ...tiny.map((p) => plain(p, stern)))), yaw: 0 }, ...tiny.filter((p) => p.paint === "hide").map((p) => ({ ...p, yaw: p.yaw + stem.yaw, x: stem.x, y: stem.y, z: stem.z, k: stem.k }))];
   };
   // Every part of both plans in the Oogas' own colours, and what is drawn on them, each picture and each part in another
@@ -598,10 +598,10 @@
     let by = looks.dressed.get(p.geometry); if (!by) looks.dressed.set(p.geometry, by = {});
     if (!by[name]) {
       const P = p.cloth !== undefined ? clothOf(p.cloth, side) : p.paint && sheet[p.paint];
-      if (P) by[name] = { ...p.geometry, imageSurface: surfaceOf(P, p.cloth !== undefined ? SIDES[side].cloth[2] : p.back, p.flip) };
-      else if (!T) by[name] = p.geometry;
+      if (P) by[name] = { ...kept(p.geometry, 64), imageSurface: surfaceOf(P, p.cloth !== undefined ? SIDES[side].cloth[2] : p.back, p.flip) };
+      else if (!T) by[name] = kept(p.geometry, 64);
       // Fire stays fire, but in a stone dragon's throat.
-      else by[name] = { ...p.geometry, faces: p.geometry.faces.map((f) => { if (f.emissive >= 0.5 && !p.dragon) return f; const c = [...f.color]; if (p.dragon && tint === "bone" && f.emissive > 0.2 && warm(c) > 0.5) toward(c, c[0] * 0.3, c[0] * 0.86, c[0] * 0.45, 1); else T.paint(c); return { ...f, color: c.map(round) }; }) };
+      else by[name] = kept({ ...p.geometry, faces: facesOf(p.geometry).map((f) => { if (f.emissive >= 0.5 && !p.dragon) return f; const c = [...f.color]; if (p.dragon && tint === "bone" && f.emissive > 0.2 && warm(c) > 0.5) toward(c, c[0] * 0.3, c[0] * 0.86, c[0] * 0.45, 1); else T.paint(c); return { ...f, color: c.map(round) }; }) }, 64);
     }
     return { ...p, geometry: by[name] };
   };
@@ -610,7 +610,8 @@
   const listed = (looks, key, make) => { if (!looks.lists.has(key)) looks.lists.set(key, make()); return looks.lists.get(key); };
   const parts = (kind, side = "own", near = true) => { const { made, looks } = base(); return listed(looks, `${kind} ${side} ${near}`, () => made[kind][near ? "near" : "far"].map((p) => dress(looks, p, side, sheetOf(looks, SIDES[side].tint), clothOf(looks)))); };
   // All the ships the land sets out (keep-layout.js `SHIPS`), a slice at a time, or `kinds` of `sides` alone.
-  const steps = function* (slice = null, sides = ["own", "raider", "quest", "red"], kinds = Object.keys(PLANS)) { yield* base.steps(slice); for (const side of sides) for (const kind of kinds) { parts(kind, side, true); parts(kind, side, false); yield* pause(slice); } };
+  // (the tinted ones first: they are made from the Oogas' own parts, which are then packed as they are dressed)
+  const steps = function* (slice = null, sides = ["raider", "red", "quest", "own"], kinds = Object.keys(PLANS)) { yield* base.steps(slice); for (const side of sides) for (const kind of kinds) { parts(kind, side, true); parts(kind, side, false); yield* pause(slice); } };
   // Parts without pictures: each face in its picture's own colour at its middle.
   const plainly = (looks, list) => {
     // The pictures' pixels are held only while these are made.
@@ -620,7 +621,7 @@
       if (!done.has(g)) {
         const P = surface.picture; if (p.paint !== "hide" && !read.has(P)) read.set(P, P.read());
         const d = read.get(P), [x0, y0, rw, rh] = surface.rect;
-        done.set(g, { ...g, imageSurface: undefined, faces: g.faces.map((f) => {
+        done.set(g, kept({ ...g, imageSurface: undefined, faces: facesOf(g).map((f) => {
           if (p.paint === "hide") return { ...f, color: p.plain || [58, 34, 24] };
           // A hull's broad panel takes the mean of its paint, or one with a line across its middle would be all line.
           if (p.paint === "hull" && f.i.length === 4) {
@@ -633,7 +634,7 @@
           }
           let x = 0, y = 0; for (const i of f.i) { x += g.verts[i * 3] / f.i.length; y += g.verts[i * 3 + 1] / f.i.length; }
           const o = (clamp(floor((1 - (y - y0) / rh) * d.height), 0, d.height - 1) * d.width + clamp(floor((x - x0) / rw * d.width), 0, d.width - 1)) * 4; return { ...f, color: [d.data[o], d.data[o + 1], d.data[o + 2]] };
-        }) });
+        }) }, 64));
       }
       return { ...p, geometry: done.get(g) };
     });
@@ -650,9 +651,9 @@
     const g = merge(...flat(kind, side).map((p) => {
       const c = cos(p.yaw || 0), s = sin(p.yaw || 0), k = p.k || 1, v = p.geometry.verts, verts = [];
       for (let i = 0; i < v.length; i += 3) verts.push((p.x || 0) + (v[i] * c + v[i + 2] * s) * k, (p.y || 0) + v[i + 1] * k, (p.z || 0) + (v[i + 2] * c - v[i] * s) * k);
-      return { verts, faces: p.geometry.faces.map((f) => ({ i: f.i, color: tint(f.color), emissive: 1 })), lines: [] };
+      return { verts, faces: facesOf(p.geometry).map((f) => ({ i: f.i, color: tint(f.color), emissive: 1 })), lines: [] };
     }));
-    return noShadow(g);
+    return kept(noShadow(g));
   };
   /** Her sails for the wind on them (scene-keep.js `windUpdate`): each its yaw, where it stands along her, its half
    *  breadth, and a point of its cloth in its own frame, `f` across and `v` down. */

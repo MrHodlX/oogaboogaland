@@ -497,7 +497,8 @@
     const face=(geo,points,color,e=.29)=>M.face(geo,points.map(p=>M.pushVert(geo,...p)),BL.math.hexToRgb(color),{emissive:e});
     // Index just the roof surfaces before packing. The two banks wind in
     // opposite directions, so face every indexed triangle down into the room.
-    const roof=BL.solidProps.create();
+    // Packed, as only the ice's overhead query reads it: a face needs a colour for that, here the same for all.
+    const roof=BL.solidProps.create(),unseen=[0,0,0];
     const indexRoof=(g,x=0,y=0,start=0)=>{
       const verts=g.verts,faces=[];
       for(let i=start;i<g.faces.length;i++){
@@ -505,10 +506,10 @@
         for(let k=2;k<f.length;k++){
           const b=f[k-1]*3,c=f[k]*3;
           const down=(verts[b]-verts[a])*(verts[c+2]-verts[a+2])-(verts[c]-verts[a])*(verts[b+2]-verts[a+2]);
-          faces.push({i:down>0?[f[0],f[k-1],f[k]]:[f[0],f[k],f[k-1]]});
+          faces.push({i:down>0?[f[0],f[k-1],f[k]]:[f[0],f[k],f[k-1]],color:unseen});
         }
       }
-      roof.add(S.createNode({geometry:{verts,faces},position:{x,y,z:0}}));
+      roof.add(S.createNode({geometry:M.packed({verts,faces}),position:{x,y,z:0}}));
     };
     // Give each ceiling one continuous projection of the vault photograph.
     // The four wings share their grain with the underside of the oval lip.

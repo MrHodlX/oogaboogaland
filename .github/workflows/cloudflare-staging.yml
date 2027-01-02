@@ -7,7 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       breakwater:
-        description: Open the reviewed Breakwater pilot to its owner for one hour after the ordinary rock deployment
+        description: Open the reviewed Breakwater pilot after the ordinary rock deployment
+        type: boolean
+        default: false
+      shared_breakwater:
+        description: With Breakwater selected, allow signed-in multiplayer and opt-in nearby voice on staging
         type: boolean
         default: false
       native_land:
@@ -202,10 +206,11 @@ jobs:
             worker/node_modules/.bin/wrangler deploy --dry-run --config ".native-$role.json" --outdir "$RUNNER_TEMP/native-$role"
           done
           echo 'config=.native-island.json' >> "$GITHUB_OUTPUT"
-      - name: Verify and prepare the single-account Breakwater visit
+      - name: Verify and prepare the selected Breakwater visit
         if: inputs.breakwater
         id: breakwater
         env:
+          SHARED: ${{ inputs.shared_breakwater }}
           BASE_CONFIG: ${{ steps.multiplayer.outputs.config }}
           TRIGGER: ${{ github.triggering_actor }}
           WRANGLER_SEND_METRICS: 'false'
@@ -219,7 +224,11 @@ jobs:
           curl --fail --location --proto '=https' --max-time 180 --max-filesize 77897217 \
             https://github.com/w-s-bitcoin/breakwater/releases/download/v0.2.0-pilot.1/breakwater-staging.html.gz \
             --output "$RUNNER_TEMP/breakwater.gz"
-          node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz"
+          if [[ "$SHARED" == true ]]; then
+            node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz" --staging-shared
+          else
+            node scripts/stage-breakwater.mjs "$RUNNER_TEMP/breakwater.gz"
+          fi
           for role in land island; do
             worker/node_modules/.bin/wrangler deploy --dry-run --config ".breakwater-$role.json" --outdir "$RUNNER_TEMP/visit-$role"
           done

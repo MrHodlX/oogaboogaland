@@ -12,7 +12,7 @@
   };
   const pack=parts=>{
     const g=M.merge(...parts);g.castShadow=false;g.fogPierce=.96;
-    return BL.pokerMarble.staticMesh(g);
+    return BL.pokerMarble.exactMesh(g);
   };
   const rod=(a,b,r,c,e=.74)=>M.beam(...a,...b,r,c,e);
   const skin=(lite)=>{

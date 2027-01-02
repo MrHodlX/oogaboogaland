@@ -789,7 +789,7 @@
       }
       yield* pause(slice);
     }
-    yield* pack(out, slice, "cloth");
+    yield* pack(out, slice);
     out.cloth.stir = Float32Array.from(stir);
     return out;
   };
@@ -848,7 +848,7 @@
     const eyes = EYES.map(([x, y, z]) => { const e = [part("eye", R.head), part("lid", R.head)]; for (const n of e) { n.position.x = x * U; n.position.y = (y - JOINTS.head[1]) * U; n.position.z = z * U; } return e; });
     const tail = many("tail", TAIL.n), locks = [many("lock", LOCK.n), many("lock", LOCK.n)], tailOf = Chain(TAIL.n, TAIL.L), lockOf = [Chain(LOCK.n, LOCK.L), Chain(LOCK.n, LOCK.L)];
     // His cloth is his own: its points are moved in place.
-    const drapes = M.map((m, i) => { if (!m) return null; const g = m.cloth.soft; return { from: Float32Array.from(g.verts), stir: m.cloth.stir, geometry: i === 2 ? g : { ...g, verts: Float64Array.from(g.verts), dynamic: true, revision: 0 } }; });
+    const drapes = M.map((m, i) => { if (!m) return null; const g = m.cloth.soft; return { from: g.verts, stir: m.cloth.stir, geometry: i === 2 ? g : BL.compactGeometry.moving({ ...g, verts: Float64Array.from(g.verts), dynamic: true, revision: 0 }, g) }; });
     const cloth = createNode({ geometry: drapes[2].geometry }); addChild(node, cloth);
 
     let clock = 0, level = 2, look = 0, nod = 0, wave = 0, began = -1, ready = true, away = 0, gap = 99, blink = 0, nextBlink = 2, glance = 0, tip = 0, nextGlance = 1.5, seed = 0, eyeTurn = 0, eyeTip = 0;

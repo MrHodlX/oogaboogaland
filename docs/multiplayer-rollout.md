@@ -185,6 +185,10 @@ cutovers, drains and recovery. Each needs separate review. Confirm the exact
 Do not clear the variable or refresh approval automatically to pass a failed run.
 In **Actions → Deploy OBL production → Run workflow**, select `rock` and leave
 `profile_digest` blank. The guided command supplies it for routine releases.
+Leave `breakwater` empty except for a separately approved
+[owner visit](breakwater-pilot.md#one-production-visit) or
+[shared release](breakwater-pilot.md#shared-release). Never combine either with a
+roster switch or a drain. Stopping the land alone does not repin the island profile.
 
 Before dispatching, from the exact approved checkout, a maintainer can
 validate the saved profile without writing any configs or deploying:

@@ -213,6 +213,8 @@
       }
     }
     const wood=M.merge(...limbs);
+    // (as poker-shrine-trees.js: the bark's picture keeps this scope)
+    limbs.length=0;
     wood.smooth=true;
     if(!lite && typeof document!=="undefined"){
       const bounds=S.boundsOf(wood);

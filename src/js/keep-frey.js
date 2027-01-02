@@ -462,7 +462,7 @@
       const a = j * cols + i, b = a + cols, color = [pigment[a * 3], pigment[a * 3 + 1], pigment[a * 3 + 2]];
       faces.push({ i: [a, b, b + 1, a + 1], color, emissive: 0 }, { i: [a + 1 + side, b + 1 + side, b + side, a + side], color, emissive: 0 });
     }
-    const geometry = { verts, faces, lines: [], smooth: true, dynamic: true, revision: 0, vertexPigment: pigment };
+    const geometry = BL.compactGeometry.packMoving({ verts, faces, lines: [], smooth: true, dynamic: true, revision: 0, vertexPigment: pigment });
     const write = (L) => {
       for (let i = 0; i < cols; i++) {
         const o = i * 4, a = ui[o] * 3, b = ui[o + 1] * 3, c = ui[o + 2] * 3, d = ui[o + 3] * 3, wa = uw[o], wb = uw[o + 1], wc = uw[o + 2], wd = uw[o + 3];
@@ -484,6 +484,11 @@
   const G = 9.81 / U, AIR = { square: 2.7, along: 0.5 }, WIND = [0, 0, 0], TURNS = 5, FLOOR = 0.03;
   // The limbs cloth lies over (`limbsOf`), each two ends and a breadth: her trunk, her seat, her legs, and last her arms.
   const LIMBS = new Float64Array(11 * 7), BODY = 7, ALL = 11;
+  // Points kept in the world, `X`, taken with her from where she was, `from`, to where she is, `me`.
+  const along = (X, from, me) => {
+    const turn = me.yaw - from.yaw, sn = sin(turn), cs = cos(turn), fx = from.x / U, fz = from.z / U, mx = me.x / U, mz = me.z / U;
+    for (let o = 0; o < X.length; o += 3) { const x = X[o] - fx, z = X[o + 2] - fz; X[o] = mx + x * cs + z * sn; X[o + 2] = mz + z * cs - x * sn; }
+  };
   const BACK = -1, FRONT = 1, ROUND = 0;
   /**
    * A cloth hung from `node` (`joint` in the model): `nu` by `nv` cells, `lay(u, v)` where it starts, `long`, `top` and
@@ -513,6 +518,8 @@
     let last = 0;
     /** Hung afresh, at rest. */
     const hang = (node, me) => { last = 0; pin(X, node, me, laid, n); P.set(X); pin(goal, node, me, home, pins); };
+    /** As it lay on her when she was at `from`, at rest. */
+    const carry = (from, node, me) => { last = 0; along(X, from, me); P.set(X); pin(goal, node, me, home, pins); };
     const solve = (h, me, t) => {
       const keep = last ? min(3, h / last) : 0; last = h;
       const sn = sin(me.yaw), cs = cos(me.yaw), hh = h * h, mx = me.x / U, mz = me.z / U;
@@ -559,7 +566,7 @@
       for (let o = 0; o < n * 3; o += 3) { const x = X[o] - mx, z = X[o + 2] - mz; L[o] = x * cs - z * sn; L[o + 1] = X[o + 1]; L[o + 2] = x * sn + z * cs; }
       skins[coarse ? 1 : 0].draw(L);
     };
-    return { X, cols, nv, hang, step, draw, skins };
+    return { X, cols, nv, hang, carry, step, draw, skins };
   };
   const TURN = [0, 0, 0];
   // A braid: `n` lengths of `L` from a point on her head, a point at each joint, kept in the world as cloth is.
@@ -567,6 +574,7 @@
     const X = new Float64Array((n + 1) * 3), P = new Float64Array((n + 1) * 3);
     let last = 0;
     const hang = (x, y, z) => { last = 0; for (let i = 0; i <= n; i++) { X[i * 3] = x; X[i * 3 + 1] = y - i * L; X[i * 3 + 2] = z; } P.set(X); };
+    const carry = (from, me) => { last = 0; along(X, from, me); P.set(X); };
     const step = (dt, x, y, z, keep) => {
       const slow = last ? exp(-1.6 * dt) * min(3, dt / last) : 0; last = dt;
       for (let o = 3; o < (n + 1) * 3; o++) { const v = (X[o] - P[o]) * slow; P[o] = X[o]; X[o] += v - (o % 3 === 1 ? G * dt * dt : 0); }
@@ -576,7 +584,7 @@
         for (let i = 0; i < n; i++) { const a = i * 3, b = a + 3, dx = X[b] - X[a], dy = X[b + 1] - X[a + 1], dz = X[b + 2] - X[a + 2], d = hypot(dx, dy, dz) || 1e-6, k = (d - L) / d * (i ? 0.5 : 1); if (i) { X[a] += dx * k; X[a + 1] += dy * k; X[a + 2] += dz * k; } X[b] -= dx * k; X[b + 1] -= dy * k; X[b + 2] -= dz * k; }
       }
     };
-    return { X, hang, step, n };
+    return { X, hang, carry, step, n };
   };
 
   // ---------- her poses, as keep-draugr.js's ----------
@@ -639,7 +647,8 @@
 
     const now = Float64Array.from(REST), from = Float64Array.from(REST), me = { x: 0, z: 0, yaw: 0, v: 0, spin: 0 };
     const met = new WeakMap(), greet = { who: null, t: 0, gone: 0, x: 0, y: 0, z: 0, seen: false }, next = { rec: null, d: 0, x: 0, y: 0, z: 0 }, gaze = { who: null, d: 0, x: 0, y: 0, z: 0 };
-    let clock = 0, level = 2, phase = 0, amp = 0, look = 0, nod = 0, cut = -1, swing = 0, drilled = -1, blocked = false, company = false, hung = false;
+    let clock = 0, level = 2, phase = 0, amp = 0, look = 0, nod = 0, cut = -1, swing = 0, drilled = -1, blocked = false, company = false, hung = false, rests = false;
+    const left = { x: 0, z: 0, yaw: 0 };
     // Her place, and the visitor: where they are, how far (`gap`, 99 out of her way), and what she makes of them.
     let spot = SPOTS.court, mode = CALM, since = 0, landed = false, glow = 0, word = null, talking = false;
     const guest = { rec: null, x: 0, z: 0, gap: 99 };
@@ -792,9 +801,10 @@
       if (m.at >= 0 && clock - m.at < spot.again) return;
       if (!next.rec || d < next.d) { next.rec = rec; next.d = d; next.x = x; next.y = y; next.z = z; }
     };
-    /** `dt` seconds on, after this frame's `see`s, for a view `away` metres off. What came of the visitor in
+    /** `dt` seconds on, after this frame's `see`s, for a view `away` metres off, `watched` where it may show her (out of
+     *  it her cloth and braids rest as they lie on her, and go on from there). What came of the visitor in
      *  it: "hail", "warn", "cut" as she sets about a blow, "strike" as it lands on them, or null. */
-    const update = (dt, away) => {
+    const update = (dt, away, watched = true) => {
       if (!lite) {
         let to = level;
         while (to < 2 && away > FAR[to]) to++;
@@ -803,11 +813,14 @@
       }
       word = null;
       const moves = away < STILL;
+      if (!watched && !rests) { left.x = me.x; left.z = me.z; left.yaw = me.yaw; }
+      else if (watched && rests && hung) { for (const [c, on] of cloths) c.carry(left, on, me); tailOf.carry(left, me); lockOf[0].carry(left, me); lockOf[1].carry(left, me); }
+      rests = !watched;
       // Even steps, so a slow frame moves her as a quick one does.
-      if (dt > 1e-4) { const t = min(0.12, dt), n = Math.ceil(t * 60 - 0.05), h = t / n; for (let i = 0; i < n; i++) { step(h); if (moves) flow(h); } }
+      if (dt > 1e-4) { const t = min(0.12, dt), n = Math.ceil(t * 60 - 0.05), h = t / n; for (let i = 0; i < n; i++) { step(h); if (moves && watched) flow(h); } }
       // Not yet hung where she now stands (a first frame of no length), her cloth keeps the shape it had: drawn, it would
       // be measured from her last place and never seen again.
-      if (!moves) hung = false; else if (hung) draw();
+      if (!moves) hung = false; else if (hung && watched) draw();
       greet.seen = false; next.rec = gaze.who = null; blocked = company = false; guest.gap = 99;
       return word;
     };

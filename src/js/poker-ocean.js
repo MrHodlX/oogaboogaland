@@ -67,7 +67,7 @@
       M.face(g,[a,c,b,d],j%3?[253,184,60]:[255,244,154],{emissive:1});
       M.face(g,[a,b,M.pushVert(g,x,y,z+r*.6)],[255,222,142],{emissive:1});
     }
-    g.fogPierce=1;g.castShadow=false;return BL.pokerMarble.staticMesh(g);
+    g.fogPierce=1;g.castShadow=false;return BL.pokerMarble.exactMesh(g);
   };
   // The bay stays live upstairs while the gallery reef is still unloaded.
   const create=(crossing,volcano)=>{

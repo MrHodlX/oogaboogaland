@@ -3,6 +3,13 @@
 const landVisualLow = [-157,-157,-314,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-50,-100,0,-157,0];
 const landVisualHigh = [157,157,314,16383,240,1200,560,440,320,1240,100,750,1300,280,2000,31,31,2628,50,100,1,157,100];
 const landByte = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+// The first byte is a server-assigned slot. One packet carries 40 ms of 16 kHz mono.
+export const landSeats = 8, landVoiceBytes = 641, landVoiceRange = 12;
+export function landInEarshot(a, b, now, radius) {
+  if (!a?.feet || !b?.feet || now - a.at > 3000 || now - b.at > 3000) return false;
+  const x = a.feet[0] - b.feet[0], y = a.feet[1] - b.feet[1], z = a.feet[2] - b.feet[2];
+  return x*x + y*y + z*z < radius*radius;
+}
 // A release assigns meanings to numeric slots. No arbitrary payload, target,
 // player identity or writable world snapshot crosses from the frame.
 export function validLandAction(a) {

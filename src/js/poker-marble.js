@@ -3,9 +3,13 @@
   "use strict";
   const BL = window.BL, M = BL.models, hexToRgb = BL.math.hexToRgb;
   const WHITE = "#ece8e1", VEIN = "#a29c94", SHADE = "#cbc4b8", GOLD = "#b8893b", CREAM = "#efe3c8", BRASS = "#b8924a";
-  // Finished render meshes keep their authored positions and face attributes in typed arrays.
-  // Call only after all carving, colouring and merges are complete.
+  // Finished render meshes keep their authored face attributes in typed arrays, and their positions as the graphics card
+  // takes them. Call only after all carving, colouring and merges are complete.
   const staticMesh = geometry => BL.compactGeometry
+    ? BL.compactGeometry.pack(geometry, { immutable: true, renderOnly: true }) : geometry;
+  // The water and the bridge meet other pieces edge to edge and their edges are measured, and the galleries' carved wall
+  // has slivers too thin to face the same way rounded: these keep them exact.
+  const exactMesh = geometry => BL.compactGeometry
     ? BL.compactGeometry.pack(geometry, { immutable: true, renderOnly: true, precision: 64 }) : geometry;
   // A painted picture's canvas, its context already in the painter's own `width` x `height`. A touch device paints it at
   // `share` of that size: its screen shows no more, and the picture is held twice, here and on the GPU.
@@ -159,5 +163,5 @@
   // A faintly glowing brass plate, bottom edge at y 0 and back at z 0, facing +z.
   const plaque = ({ w = 0.7, h = 0.34 } = {}) => once(["plaque", w, h].join(":"), () =>
     M.bevelBox({ w, h, d: 0.035, color: BRASS, emissive: 0.25, bevel: 0.012, offset: { y: h / 2, z: 0.0175 } }));
-  BL.pokerMarble = Object.freeze({ WHITE, VEIN, SHADE, GOLD, CREAM, BRASS, slab, column, plinth, plaque, setLite, staticMesh, mineralAtlas, compact, picture });
+  BL.pokerMarble = Object.freeze({ WHITE, VEIN, SHADE, GOLD, CREAM, BRASS, slab, column, plinth, plaque, setLite, staticMesh, exactMesh, mineralAtlas, compact, picture });
 })();

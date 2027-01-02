@@ -144,11 +144,11 @@
       const piers = BL.pokerIce.frosted(BL.pokerIce.material(M.merge(...supports), lite));
       piers.chrome = 0;
       piers.castShadow = false;
-      ice = K.staticMesh(piers);
+      ice = K.exactMesh(piers);
     }
     const windows=M.merge(...panes);
     windows.glassOpacity=.1; windows.glassGrazing=.38; windows.castShadow=false;
-    return { stone: K.staticMesh(g), ice, windows, runs };
+    return { stone: K.exactMesh(g), ice, windows, runs };
   });
   const flame = () => once("flame", () => {
     const g = M.lathe({ segments: 6, color: FLAME, emissive: 1, profile: [[0, 0], [0.028, 0.035], [0, 0.1]] });
@@ -206,7 +206,7 @@
     }
     const g=M.merge(...parts);
     g.castShadow=false;
-    return K.staticMesh(g);
+    return K.exactMesh(g);
   });
   // Start at the island so the fog boundary falls on a complete four-metre loop.
   const runner=(root,far,lite,channel)=>{

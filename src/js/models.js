@@ -2354,7 +2354,7 @@
       for (const weapon of Object.values(skins)) for (const skin of Object.values(weapon)) live.add(skin);
       if (BL.oogaRig?.jointed(parts)) for (const key of ["armR", "armL", "forearmR", "forearmL"]) live.delete(parts[key].geometry);
       if (tint) for (const geo of [...live]) if (tint.has(geo)) live.add(tint.get(geo));
-      for (const geo of live) if (geo && geo.faces && !geo.dynamic) BL.compactGeometry.pack(geo, { immutable: true, renderOnly: true, precision: 64 });
+      for (const geo of live) if (geo && geo.faces && !geo.dynamic) BL.compactGeometry.pack(geo, { immutable: true, renderOnly: true, precision: 32 });
     }
     // The fine maps the parts were baked from are done with; the face button bakes its own when it is first asked for,
     // with its twin in the second colourway.
@@ -2373,7 +2373,7 @@
           twin.characterPart = true;
           tint.set(face, twin).set(twin, face);
         }
-        if (BL.compactGeometry?.enabled) for (const geo of twin ? [face, twin] : [face]) BL.compactGeometry.pack(geo, { immutable: true, renderOnly: true, precision: 64 });
+        if (BL.compactGeometry?.enabled) for (const geo of twin ? [face, twin] : [face]) BL.compactGeometry.pack(geo, { immutable: true, renderOnly: true, precision: 32 });
         bakes.length = 0;
       }
       return face;
@@ -2434,7 +2434,7 @@
         const node = baked.parts.gunBody;
         if (node?.visible && node.geometry && node.geometry === baked.skins.gun.default && !traits.baked.hooks.includes("gear")) {
           node.geometry = baked.skins.gun.default = characterGeometry(gunGeometry(baked.traits.height, GUN_PALETTE));
-          BL.compactGeometry?.pack(node.geometry, { immutable: true, renderOnly: true, precision: 64 });
+          BL.compactGeometry?.pack(node.geometry, { immutable: true, renderOnly: true, precision: 32 });
         }
         const look = traits.baked.character.look;
         headFinish(baked, look);

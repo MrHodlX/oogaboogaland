@@ -5750,6 +5750,27 @@ const characterChecks = async () => {
     }
     record("clanker outfits: painted torso steps share the faces painted alike, and one already painted is not painted again", Object.values(rows).every(r => r.steps === 41 && r.exact && r.again && r.records < r.faces * 3), JSON.stringify(rows));
   }
+  // The glyph form's rain keeps all 60 stills of every part for the page, bare and again under each outfit. Each dressed
+  // still had dashes of its own and every still plain number lists: one loop of the Den's glyph waiter held 27 MB, now 13.
+  {
+    const M = BL.clankerModel, rigs = { bare: M.rig(M.sets.B, "code"), waiter: BL.clankerDress.look("code:waiter", () => {}) }, rows = {};
+    for (const [name, rig] of Object.entries(rigs)) {
+      const stills = new Set(), dashes = new Set(); let faces = 0;
+      for (let f = 0; f < 60; f++) { rig.rain((f + 0.5) / 12); for (const [, layer] of rig.rainHosts) if (layer.geometry) stills.add(layer.geometry); }
+      for (const g of stills) { faces += g.faces.length; for (const f of g.faces) dashes.add(f); }
+      rows[name] = { stills: stills.size, faces, dashes: dashes.size, wide: [...stills].filter(g => g.verts.BYTES_PER_ELEMENT !== 4).length, dressed: [...stills].filter(g => g.restyled).length };
+    }
+    record("clanker code rain: the stills of a loop share their dashes, bare and dressed, and hold their points as the graphics card takes them",
+      rows.waiter.dressed > 300 && Object.values(rows).every(r => r.stills > 300 && !r.wide && r.dashes < r.faces / 2), JSON.stringify(rows));
+    // A scene's dressed stills go as it is left, and the dashes they shared with them: the bare ones they are made from stay.
+    const still = rigs.bare.rainHosts.map(([, layer]) => layer.geometry).find(Boolean), dress = () => BL.clankerDress.painted(still, "arm", "waiter", true, "code");
+    BL.models.setScope("character-rain");
+    const worn = dress(), dash = worn.faces[0], kept = dress() === worn;
+    BL.models.release("character-rain", []);
+    const again = dress();
+    BL.models.release("character-rain", []); BL.models.setScope(null);
+    record("clanker code rain: the dashes an outfit mutes are let go with the scene that wore it", kept && dash !== still.faces[0] && again !== worn && again.faces[0] !== dash && isDeepStrictEqual(again.faces[0], dash));
+  }
   // Every pose a gorilla is drawn from is remembered, up to 1,600 a form. Each held the torso's live sleeve corner by
   // corner, four copies of every point: 11 KB a pose, 8 MB after a few seconds with four gorillas at work.
   {
@@ -43734,9 +43755,31 @@ const keepSpeech = { name: "keep speech", why: "regression: a chat line of two l
 } };
 const keepFigures = { name: "keep figures", why: "regression: the near levels of Gunnar, Frey and the ogre never stood in the scene to be packed, and a million faces stayed as objects for the page's life", run: async (b) => {
   const r = await b.evaluate(`(() => { const C = BL.compactGeometry; return ["keepGunnar", "keepFrey", "keepOgre"].map((who) => { let faces = 0, plain = 0, colours = 0;
-    for (const level of BL[who].mesh) for (const [name, part] of Object.entries(level())) if (name !== "cloth") for (const kind of ["plate", "soft"]) if (part[kind]) { const g = part[kind], d = C.storageOf(g); faces += g.faces.length; if (d) colours += d.colorExtras.size; else plain += g.faces.length; }
+    for (const level of BL[who].mesh) for (const [name, part] of Object.entries(level())) for (const kind of ["plate", "soft"]) if (part[kind]) { const g = part[kind], d = C.storageOf(g); faces += g.faces.length; if (d) colours += d.colorExtras.size; else plain += g.faces.length; }
     return { who, faces, plain, colours }; }); })()`);
   record("keep figures: every level of the sculpted figures is packed as it is built, its colours in whole bytes", r.every((f) => f.faces > 1e5 && !f.plain && !f.colours), JSON.stringify(r));
+  // A cloth's points move every frame and its faces never do: packed, it must send the GPU what it sent plain.
+  const moved = await b.evaluate(`(() => {
+    const C = BL.compactGeometry, S = BL.scene, R = __ooga.renderer, keep = BL.scenes.keep, P = WebGL2RenderingContext.prototype, { bufferData, bufferSubData } = P, cloths = new Set(), sent = [];
+    const sum = (d) => { let h = 2166136261; for (const v of new Uint32Array(d.buffer, d.byteOffset, d.byteLength >> 2)) h = Math.imul(h ^ v, 16777619); return h + "/" + d.byteLength; };
+    (function look(node) { if (node.geometry?.dynamic && node.geometry.vertexPigment) cloths.add(node.geometry); node.children.forEach(look); })(keep.root);
+    const plain = [...cloths].filter((g) => !C.storageOf(g)).length, [widest] = [...cloths].sort((a, b) => b.faces.length - a.faces.length);
+    P.bufferData = function (...a) { if (ArrayBuffer.isView(a[1])) sent.push(sum(a[1])); return bufferData.apply(this, a); };
+    P.bufferSubData = function (...a) { if (a[2]?.byteLength > 1e4) sent.push(sum(a[2])); return bufferSubData.apply(this, a); };
+    try {
+      return { cloths: cloths.size, plain, drawn: [BL.keepGunnar.mesh[1]().cloth.soft, widest].map((g) => {
+        const runs = [C.unpack(g), g].map((from) => {
+          const copy = { ...from, verts: Float64Array.from(g.verts), smooth: true, dynamic: true, revision: 0, settle: undefined }, own = from === g ? C.moving(copy, g) : copy, top = S.createNode({}), node = S.createNode({ geometry: own });
+          S.addChild(top, node); Object.assign(node.position, __ooga.camera.target); sent.length = 0;
+          for (let k = 0; k < 3; k++) { for (let i = 0; i < own.verts.length; i++) own.verts[i] += Math.sin(i * 0.37 + k) * 0.004; own.revision++; R.render(top, __ooga.camera, keep.renderOpts); }
+          R.releaseGeometry(own);
+          return [sent.join(" "), new Set(sent).size, own.verts !== g.verts && own.faces.length];
+        });
+        return { faces: runs[1][2], writes: runs[1][1], same: runs[0][0] === runs[1][0] };
+      }) };
+    } finally { P.bufferData = bufferData; P.bufferSubData = bufferSubData; }
+  })()`);
+  record("keep figures: moving cloth keeps its faces packed and sends the same points and normals as it moves", moved.cloths >= 10 && !moved.plain && moved.drawn.every((g) => g.same && g.writes >= 3 && g.faces > 1e3), JSON.stringify(moved));
 } };
 // Leave through Valhodl's actual exit (scene-keep.js leaveKeep) on the link check and both round trips.
 const deepLessonControls = { name: "deep lesson controls", why: "regression: releasing one swim control lost the other, the first silent caption skipped its bar, and a full Printer never reset", run: async (b) => {
@@ -43933,6 +43976,18 @@ const keepFog = { name: "keep fog", why: "rule: what the fog hides is left undra
         const whole = shot(s.root, camera, all), cut = shot(s.root, camera, s.renderOpts);
         return { all: whole.drawn, drawn: cut.drawn, apart: apart(whole.a, cut.a) };
       });
+      // The sea's candles out of view are left out of the frame: no view may be short of one.
+      const list = s.debug.keep.scene.candles, { position: p, target: t } = s.camera, was = [p.x, p.y, p.z, t.x, t.y, t.z];
+      const candles = [[0, 6, 300, 0], [0, 6, 300, 4], [-155, 3, -31, 1], [0, 40, 38, 6], [300, 4, 300, 7]].map(([x, y, z, k]) => {
+        const a = k / 8 * Math.PI * 2;
+        [p.x, p.y, p.z, t.x, t.y, t.z] = [x, y, z, x + Math.sin(a) * 20, y + 1, z - Math.cos(a) * 20];
+        s.debug.keep.bobCandles(3);
+        const lit = list.filter(c => c.node.visible).length, some = shot(s.root, s.camera, s.renderOpts);
+        for (const c of list) c.node.visible = true;
+        const every = shot(s.root, s.camera, s.renderOpts);
+        return { lit, of: list.length, apart: apart(every.a, some.a), short: every.drawn - some.drawn };
+      });
+      [p.x, p.y, p.z, t.x, t.y, t.z] = was;
       // A low wall past the fog's end, then a light behind it that shines through fog, then a tower in the wall's place.
       const far = s.renderOpts.fogFar, camera = { ...s.camera, position: { x: 0, y: 2, z: 0 }, target: { x: 0, y: 2, z: -20 } };
       const block = (w, h, z) => S.createNode({ geometry: BL.models.box({ w, h, d: 4, color: "#ffffff", offset: { y: h / 2 } }), position: { x: 0, y: 0, z } });
@@ -43943,12 +43998,14 @@ const keepFog = { name: "keep fog", why: "rule: what the fog hides is left undra
       const lone = pair(stage(wall)), lit = pair(stage(wall, light)), bare = pair(stage(light)), tall = pair(stage(tower));
       const seen = apart(shot(stage(light), camera, all).a, shot(stage(), camera, all).a), outline = apart(shot(stage(tower), camera, all).a, shot(stage(), camera, all).a);
       for (const n of made) o.renderer.releaseGeometry(n.geometry);
-      return { views, lone, lit, bare, tall, seen, outline };
+      return { views, candles, lone, lit, bare, tall, seen, outline };
     } finally { P.clear = clear; performance.now = now; Date.now = date; }
   })()`);
   record("keep fog: views over the land draw less and look the same with what the fog hides left out; a low wall in it is left out, one before a light that shines through is not, and a tower keeps its outline on the sky",
     r.views.every(v => v.drawn < v.all && v.apart === 0) && r.lone.drawn < r.lone.all && r.lone.apart === 0 && r.seen > 0 && r.lit.drawn === r.lit.all && r.lit.apart === 0
       && r.bare.apart === 0 && r.outline > 0 && r.tall.drawn === r.tall.all && r.tall.apart === 0, JSON.stringify(r));
+  record("keep candles: the sea's candles the view cannot show are left out of the frame, and every view keeps all of its own (regression: 606 of them, four nodes each, were two in five of all Valhodl walked every frame)",
+    r.candles.every(v => v.of > 600 && v.lit > 0 && v.lit < v.of / 2 && v.apart === 0 && v.short === 0), JSON.stringify(r.candles));
 } };
 const keepCloth = { name: "keep cloth", why: "regression: Frey's cloth was rebuilt and sent to the GPU every frame the visitor could not see it, a third of a phone's frame in Valhodl; and back from the halls it was measured where she had stood before, so she had no cloak; and the rest of her, six hundred thousand triangles, was still drawn into the shadows of views her shadow could not reach", run: async b => {
   const r = await b.evaluate(`(() => {
@@ -43983,6 +44040,31 @@ const keepCloth = { name: "keep cloth", why: "regression: Frey's cloth was rebui
       const moved = BL.keepFrey.create(false);
       moved.stand("islet"); moved.update(0, away);
       const far = Math.max(...moved.node.children.filter(n => n.geometry?.dynamic).map(({ geometry }) => { geometry.settle(); const { min, max } = BL.scene.boundsOf(geometry); return Math.max(...min.map(Math.abs), ...max.map(Math.abs)); }));
+      // Out of view her cloth and braids rest on her as they lie, and back in view go on from there without a jump.
+      const resting = (() => {
+        const f = BL.keepFrey.create(false), H = 1 / 60, run = (n, watched) => { for (let i = 0; i < n; i++) f.update(H, away, watched); };
+        const points = () => cloth.map(g => { g.settle(); return Float64Array.from(g.verts); }), revisions = () => cloth.map(g => g.revision).join();
+        const most = (a, b) => Math.max(...a.map((v, k) => { let m = 0; for (let i = 0; i < v.length; i += 3) m = Math.max(m, Math.hypot(v[i] - b[k][i], v[i + 1] - b[k][i + 1], v[i + 2] - b[k][i + 2])); return m; }));
+        run(120, true);
+        const cloth = f.node.children.filter(n => n.geometry?.dynamic).map(n => n.geometry);
+        const held = points(), rev = revisions(), x = f.at.x, z = f.at.z;
+        // Long enough to walk to her next post meanwhile.
+        Date.now = () => day + 16000;
+        run(600, false);
+        const still = revisions() === rev, walked = Math.hypot(f.at.x - x, f.at.z - z);
+        run(1, true);
+        const back = most(held, points());
+        Date.now = () => day;
+        // The scene says when she may be seen: before the view and at its edge, and not behind it or well aside.
+        const { position: p, target: t } = s.camera, was = [p.x, p.y, p.z, t.x, t.y, t.z], real = frey.update, asked = [];
+        const shows = turn => { p.x = 0; p.y = 2; p.z = 40; t.x = Math.sin(turn) * 5; t.y = 2; t.z = 40 - Math.cos(turn) * 5; return s.debug.keep.mayShow(0, 2, 0, 7); };
+        const told = [0, 0.4, -0.4, 1.9, -1.9, Math.PI].map(shows);
+        [p.x, p.y, p.z, t.x, t.y, t.z] = was;
+        frey.update = (dt, off, watched) => { asked.push(watched); return real(dt, off, watched); };
+        try { o.advance(H, H); } finally { frey.update = real; }
+        frey.update(0, away);
+        return { still, walked, back, told, asked };
+      })();
       // A mesh alone over a floor: it moves unseen, then holds until its shadow is baked. Turned to, it casts the shape it has.
       const quad = (y, r) => ({ verts: Float64Array.of(...[0, 0].flatMap(() => [-r, y, -r, -r, y, r, r, y, r, r, y, -r])), faces: [[0, 1, 2, 3], [7, 6, 5, 4]].map(i => ({ i, color: [200, 200, 200], emissive: 0 })), smooth: true });
       const slab = { ...quad(2, 1), dynamic: true, revision: 1 }, floor = quad(0, 12), root = BL.scene.createNode();
@@ -43997,11 +44079,13 @@ const keepCloth = { name: "keep cloth", why: "regression: Frey's cloth was rebui
       slab.revision++;
       const cast = look(-14), stale = turned.reduce((n, v, i) => n + (Math.abs(v - cast[i]) > 2), 0);
       for (const geometry of [floor, slab]) o.renderer.releaseGeometry(geometry);
-      return { near: frey.node.children.some(n => n.geometry?.dynamic && n.geometry.faces.length > 40000), settled, rows, stale, far };
+      return { near: frey.node.children.some(n => n.geometry?.dynamic && n.geometry.faces.length > 40000), settled, rows, stale, far, resting };
     } finally { P.bufferSubData = up; P.texStorage2D = store; P.texImage2D = image; performance.now = now; Date.now = date; }
   })()`);
   record("keep cloth: Frey's cloth goes to the GPU in the frames that show it or its shadow, every view and shadow is the same as with it always sent and every shadow drawn, a view no shadow of hers reaches draws fewer, and it hangs on her at a new post",
     r.near && r.settled === 24 && r.rows[0].uploads > 0 && r.rows.filter(v => !v.uploads).length >= 4 && r.rows.filter(v => v.cast < v.all).length >= 4 && r.rows.every(v => v.same) && r.stale === 0 && r.far > 0 && r.far < 10, JSON.stringify(r));
+  record("keep cloth: out of view Frey's cloth rests on her as it lies, and goes on from there without a jump as she comes back to it (regression: it took a fifth of every frame in the castle, seen or not)",
+    r.resting.still && r.resting.walked > 1 && r.resting.back > 0 && r.resting.back < 0.3 && isDeepStrictEqual(r.resting.told, [true, true, true, false, false, false]) && typeof r.resting.asked[0] === "boolean", JSON.stringify(r.resting));
 } };
 scene("keep", { opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1`, steps: [keepWalking, keepFrames, keepLink, keepPieces, keepSpeech, keepCloth, trip("keep", null, "bifrost")] });
 const keepCombat = { name: "keep combat parity", why: "rule: Valhodl's weapon levels, cuts, casts and charged releases stay identical in the yard and halls across shared primary changes", run: async (b) => {
@@ -44033,9 +44117,22 @@ const keepCombat = { name: "keep combat parity", why: "rule: Valhodl's weapon le
     record(area + " combat parity", digest === "be2d89a22f453dd31b8e4e58143f4215cb3c2173a5976c92864d1ed942ca7d4d", JSON.stringify(rows));
   }
 } };
+const keepStores = { name: "keep stores", why: "regression: the ships' other colours, their guns, the weapons and the signs never stood in the scene to be packed, and 65,000 faces stayed as objects for the page's life", run: async (b) => {
+  const r = await b.evaluate(`(() => { const C = BL.compactGeometry, L = BL.keepLongship, K = BL.keepCannon, M = BL.keepModels, all = { ships: [], flat: [], cannon: [], arms: [], rings: [], signs: [] };
+    const put = (list, parts) => { for (const p of parts) { const g = p.geometry || p; list.push(g); if (g.foliageLods) list.push(g.foliageLods.medium, g.foliageLods.far); } };
+    for (const kind of Object.keys(L.PLANS)) for (const side of ["own", "red"]) { for (const near of [true, false]) put(all.ships, L.parts(kind, side, near)); put(all.flat, L.flat(kind, side)); }
+    for (const paint of ["orange", "blue"]) for (const part of ["barrel", "carriage"]) put(all.cannon, K.parts(false, paint)[part]);
+    put(all.cannon, [K.gun(), K.shot(), K.gunsFar([[0, 0, 0, 1, 1]], "check")]);
+    for (const id of ["sword", "sword2", "sword4", "axe", "wand"]) put(all.arms, [M.keepWeapon(id, 1), M.heldWeapon(id, 1)]);
+    put(all.rings, [BL.keepRing.mesh(0).lines]); put(all.signs, [M.wordSign("TOWER", 0.5)]);
+    // Made again from a packed one, its faces are all there and none stays behind as an object with it.
+    L.whole("great", "own", (c) => c);
+    return Object.entries(all).map(([name, list]) => { let faces = 0, plain = 0, left = 0; for (const g of new Set(list)) { const d = C.storageOf(g); faces += g.faces.length; if (d) left += d.legacy.size; else plain += g.faces.length; } return { name, faces, plain, left }; }); })()`);
+  record("keep stores: the ships, guns, weapons, rings and signs their builders keep are packed, and making another from one leaves no face behind", r.every((s) => s.faces > 200 && !s.plain && !s.left), JSON.stringify(r));
+} };
 scene("keep", { label: "keep combat parity", opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1&weapons=1`, steps: [keepCombat] });
 // A phone lets the old place go before it builds the next, but never between the yard and the halls, whose link would close.
-scene("keep", { label: "keep link on a phone", opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1&hubcache=release`, steps: [keepLink, keepPictures, keepFigures, keepFog] });
+scene("keep", { label: "keep link on a phone", opts: { hosted: true, sampleAdvance: true }, query: `wip=keep&character=${KEEP_OOGA}&castle=1&hubcache=release`, steps: [keepLink, keepPictures, keepFigures, keepStores, keepFog] });
 // The halls step out to the yard, their own neighbour, so the kept island's own changes stay out of the reading.
 const hallsMemory = { name: "keephalls memory", why: "regression: a phone arriving in the halls built every raider's ship, which the halls never show, and held half a million faces as objects through the upload", run: async (b) => {
   const r = await b.evaluate(`(() => { const C = BL.compactGeometry, seen = new Set(); let plain = 0, faces = 0;
@@ -59983,6 +60080,33 @@ const keptPointsChecks = async BL => {
   record("canvas 2d kept points: a mesh that keeps only its steps is drawn frame after frame without its points being made again, though a collection takes an undrawn one's", undrawn === 12 && made.control === 1 && rows.every(([drawn]) => drawn > 0) && rows[0][1] === rows[2][1], JSON.stringify({ rows, made }));
 };
 
+// regression: a packed mesh is skipped on Canvas 2D a block of faces at a time, by boxes measured once. Packing the moving
+// cloth and arms brought them under it with the boxes of their first pose, so what moved into view was left out.
+const movingBlocksChecks = BL => {
+  const C = BL.compactGeometry, S = BL.scene, noop = () => {}, N = 320, rows = {};
+  let fills = 0;
+  const ctx = { ...document.createElement("canvas").getContext("2d"), canvas: { width: 64, height: 48 }, save: noop, restore: noop, clip: noop, transform: noop, setTransform: noop, fill() { fills++; }, fillRect: noop };
+  const place = (verts, at, y) => { for (let k = 0; k < 4; k++) { verts[(at * 4 + k) * 3] = k === 1 || k === 2 ? 1 : -1; verts[(at * 4 + k) * 3 + 1] = y + (k > 1 ? 1 : -1); } };
+  for (const kind of ["loose", "packed"]) {
+    const verts = new Float32Array(N * 12), faces = Array.from({ length: N }, (_, n) => ({ i: [0, 1, 2, 3].map(k => n * 4 + k), color: [229, 66, 50], emissive: 0 }));
+    // The first half stands in view, the rest far over it, until it all comes down.
+    for (let n = 0; n < N; n++) place(verts, n, n < N / 2 ? 0 : 400);
+    const mesh = { verts, faces, lines: [], dynamic: true, revision: 0 }, geometry = kind === "packed" ? C.packMoving(mesh) : mesh;
+    const scene = S.createNode(), camera = S.createCamera({ fov: 60, near: .1, far: 200 });
+    camera.position = { x: 0, y: 0, z: 0 }; camera.target = { x: 0, y: 0, z: -1 };
+    S.addChild(scene, S.createNode({ geometry, position: { x: 0, y: 0, z: -8 } }));
+    const R = BL.canvasRenderer.createRenderer({ width: 0, height: 0, style: {}, getContext: () => ctx }, { width: 64, height: 48 });
+    const frame = () => { fills = 0; R.render(scene, camera, { clear: [0, 0, 0] }); return fills; };
+    const first = frame();
+    for (let n = N / 2; n < N; n++) place(geometry.verts, n, 0);
+    geometry.revision++;
+    rows[kind] = { packed: !!C.storageOf(geometry), first, moved: frame() };
+    R.dispose();
+  }
+  record("canvas 2d moving mesh: what a packed moving mesh brings into view is drawn, as the same mesh unpacked is",
+    rows.packed.packed && !rows.loose.packed && rows.loose.moved >= rows.loose.first + N / 2 && rows.packed.first === rows.loose.first && rows.packed.moved === rows.loose.moved, JSON.stringify(rows));
+};
+
 // Rule: exterior dressing must preserve the exact support surface and usable routes at every tier.
 // rule: the visitor hears only their own Ooga's footsteps (#181): one on each foot plant of the driven Ooga's walk,
 // none standing, in the air, on a ladder or afloat, and none for an Ooga it does not drive.
@@ -67823,6 +67947,14 @@ const oogaSculptChecks = async () => {
     BL.models.release("sculpt-again", []); BL.models.setScope(null);
     return { jointed: BL.oogaRig.jointed(body.parts), meshes: JSON.stringify(meshes) };
   };
+  // What bends as it walks, two welded arms and a wrap, keeps points of its own over faces every clone shares, packed.
+  const moving = (body) => { const found = [body.parts.loin.studyWrap.geo]; (function look(node) { if (node.geometry?.dynamic) found.push(node.geometry); node.children.forEach(look); })(body.root); return [...new Set(found)]; };
+  const clones = (traits) => {
+    BL.models.setScope("sculpt-clones");
+    const [one, two] = [moving(BL.models.caveman(traits)), moving(BL.models.caveman(traits))], C = BL.compactGeometry;
+    BL.models.release("sculpt-clones", []); BL.models.setScope(null);
+    return { count: one.length, shared: one.every((geo, i) => { const a = C.storageOf(geo), b = C.storageOf(two[i]); return a && b && a.indices === b.indices && a.colors === b.colors && geo.verts !== two[i].verts; }) };
+  };
   const cast = [false, true].flatMap((slim) => ["lean", undefined, "big"].map((bodyShape) => () => ({ ...BL.contributors.traitsFor("sculpt-check"), name: `sculpt ${slim} ${bodyShape}`, slim, bodyShape, iris: "#4a2c16", stoneIdentity: "character:github:1" })));
   let sculpted = 0, opened = 0;
   BL.oogaSculpt = Object.assign((...args) => { sculpted++; return sculpt(...args); }, sculpt);
@@ -67836,6 +67968,8 @@ const oogaSculptChecks = async () => {
   const same = first.map((body, i) => body.meshes === again[i].meshes), kinds = new Set(others.map((body) => body.meshes)).size;
   record("characters: a default Ooga's sculpt opened again from its numbers builds the same Ooga, and is never sculpted twice (rule: a phone kept the sculpts as 160,000 small lists for the whole visit)",
     others.every((body) => body.jointed) && kinds === cast.length && made === sculpted && opened >= 10 && same.every(Boolean), JSON.stringify({ kinds, made, sculpted, opened, same }));
+  const bent = [cast[1], cast[4]].map((traits) => clones(traits()));
+  record("characters: an Ooga's bending arms and wrap share one packed set of faces among its clones (regression: every clone kept its arms' faces as objects of its own)", bent.every((body) => body.count === 3 && body.shared), JSON.stringify(bent));
 };
 const mirrorBodyChecks = async () => {
   const context = { window: {} };
@@ -74068,6 +74202,7 @@ const unitChecks = async () => {
   footstepChecks(BL);
   farmerChecks(BL);
   await keptPointsChecks(BL);
+  movingBlocksChecks(BL);
   fogVeilChecks(BL);
   await voiceAloneChecks();
   await voiceFailureChecks();

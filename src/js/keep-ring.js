@@ -80,6 +80,7 @@
     // corners of nothing that far out.
     if (typeof color === "string") for (const m of [g, ...veils]) for (const [x, z] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pushVert(m, x * U * 1.4, 0, z * U * 1.4);
     for (const m of [g, ...veils]) m.castShadow = false;
+    BL.keepPack.kept(g);
     return { lines: g, veils };
   });
   const CALM = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };

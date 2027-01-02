@@ -102,7 +102,7 @@
     for (const p of f ? BL.keepGalleon.flat("bitcoin") : [{ geometry: S.hull }, { geometry: S.rig }, ...P.papers, ...P.sails]) {
       const c = Math.cos(p.yaw || 0), s = Math.sin(p.yaw || 0), k = p.k || 1, v = p.geometry.verts, at = g.verts.length / 3;
       for (let i = 0; i < v.length; i += 3) pushVert(g, (p.x || 0) + (v[i] * c + v[i + 2] * s) * k, (p.y || 0) + v[i + 1] * k, (p.z || 0) + (v[i + 2] * c - v[i] * s) * k);
-      for (const q of p.geometry.faces) { const l = Math.min(1, (q.color[0] * 0.3 + q.color[1] * 0.59 + q.color[2] * 0.11) / 255 * 2.1); g.faces.push({ i: q.i.map((n) => n + at), color: low.map((n, j) => round(n + up[j] * l)), emissive: 1 }); }
+      for (const q of BL.keepPack.facesOf(p.geometry)) { const l = Math.min(1, (q.color[0] * 0.3 + q.color[1] * 0.59 + q.color[2] * 0.11) / 255 * 2.1); g.faces.push({ i: q.i.map((n) => n + at), color: low.map((n, j) => round(n + up[j] * l)), emissive: 1 }); }
     }
     g.glass = 0.4;
     return noShadow(g);

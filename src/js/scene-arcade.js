@@ -92,7 +92,7 @@
   // The still furnishings are packed at idle (keep-pack.js), `PACK_AFTER` seconds into the visit: a phone lets go of what
   // the build left behind first, so its peak while loading is no higher. The machines' own scenes share these meshes.
   const PACK_AFTER = 3;
-  const PACK = { least: 100, precision: 64 };
+  const PACK = { least: 100 };
   let packing = false;
   let leaving = false, openingGame = false, people = null, avatar = null, playerWorld = null, screens = null, displays = null, shownFrame = -1, prompt = null, promptOccupied = null, promptRail = null;
   // HALLOWEEN: the ghost arena's hunt: its herald before the hunt loads, the hunt, its channel to the room, GAME MODE,

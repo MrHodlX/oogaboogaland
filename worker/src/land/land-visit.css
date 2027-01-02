@@ -25,3 +25,26 @@
 #land-visit[open] { display:grid; place-items:center; }
 #land-loading { z-index:1; padding:24px; background:var(--ui-glass); border-radius:var(--ui-r-pill); }
 #land-visit iframe { background:var(--wood-dk); }
+
+#land-voice { position:absolute; z-index:2; top:calc(max(22px,env(safe-area-inset-top)) + 52px);
+  right:max(24px,env(safe-area-inset-right)); max-width:calc(100% - 48px); color:var(--ui-text); }
+#land-voice:not([hidden]) { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; pointer-events:none; }
+#land-voice button, #land-audio { pointer-events:auto; }
+#land-voice .menu-button { min-height:44px; padding:0 12px; font:650 14px var(--ui-font); background:var(--ui-glass); }
+#land-voice .menu-button[hidden], #land-voice [hidden], #land-audio-notice:empty { display:none; }
+#land-voice #land-mic[aria-pressed=true] { color:var(--ui-gold-bright); border-color:var(--ui-gold); }
+#land-audio, #land-audio-notice { flex-basis:100%; max-width:288px; background:var(--wood-dk);
+  padding:10px; border-radius:14px; font:14px/1.45 var(--ui-font); overflow-wrap:anywhere; }
+#land-audio { position:absolute; right:0; top:calc(100% + 6px); min-width:190px; max-height:calc(100dvh - 162px); overflow:auto; }
+#land-audio-summary { margin:0; text-align:center; }
+#land-mute-note { margin:6px 0 0; }
+#land-audio .menu-button { display:block; width:100%; margin-top:6px; }
+@media (max-width:620px) {
+  #land-voice { right:max(14px,env(safe-area-inset-right)); }
+  #land-voice .menu-button { font-size:13px; padding:0 10px; }
+}
+/* Keep the equipment row clear and reserve the left side for the room roster. */
+@media (max-width:540px) {
+  #land-voice { top:calc(max(14px,env(safe-area-inset-top)) + 106px); max-width:calc(58% - 34px); }
+  #land-audio { max-height:calc(100dvh - 242px - env(safe-area-inset-top)); }
+}

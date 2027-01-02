@@ -94,7 +94,8 @@
     };
     for (const [key, cells] of src.lanes) { lane = cells; rainLit(key, f, light); }
     // (one of a looping set: a look painted over it, the NPC ghost's, is kept while it may come round again)
-    g.characterPart = true; g.cycles = true; return src.frames[f] = g; };
+    // (and kept for the page: its points as the graphics card takes them)
+    g.verts = Float32Array.from(g.verts); g.characterPart = true; g.cycles = true; return src.frames[f] = g; };
   // All 41 poses start from the same two cross sections per form. Trace and shade them once.
   const shellSections = scopedMap();
   const traceRows = (P, pal, id) => {
