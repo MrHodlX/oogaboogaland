@@ -5751,7 +5751,7 @@ const characterChecks = async () => {
     record("clanker outfits: painted torso steps share the faces painted alike, and one already painted is not painted again", Object.values(rows).every(r => r.steps === 41 && r.exact && r.again && r.records < r.faces * 3), JSON.stringify(rows));
   }
   // The glyph form's rain keeps all 60 stills of every part for the page, bare and again under each outfit. Each dressed
-  // still had dashes of its own and every still plain number lists: one loop of the Den's glyph waiter cost a phone 45 MB.
+  // still had dashes of its own and every still plain number lists: one loop of the Den's glyph waiter held 27 MB, now 13.
   {
     const M = BL.clankerModel, rigs = { bare: M.rig(M.sets.B, "code"), waiter: BL.clankerDress.look("code:waiter", () => {}) }, rows = {};
     for (const [name, rig] of Object.entries(rigs)) {
