@@ -7887,6 +7887,16 @@
   // whom she warns is each page's own: by its visitor. Old Gunnar behind his counter (keep-gunnar.js) is told of the nearest of them.
   const NEAREST = { x: 0, y: 0, z: 0, d: Infinity };
   const nearest = (G, x, y, z) => { const d = Math.hypot(x - G.x, z - G.z); if (d < NEAREST.d) { NEAREST.x = x; NEAREST.y = y; NEAREST.z = z; NEAREST.d = d; } };
+  // Whether the view may show what is within `r` of (x, y, z): a cone round its corners, with room for a quick turn.
+  const SHOWN_TURN = 0.3;
+  const mayShow = (x, y, z, r) => {
+    const p = camera.position, t = camera.target, fx = t.x - p.x, fy = t.y - p.y, fz = t.z - p.z, dx = x - p.x, dy = y - p.y, dz = z - p.z, d = Math.hypot(dx, dy, dz);
+    if (d <= r) return true;
+    const half = Math.atan(Math.tan(camera.fov / 2) * Math.hypot(1, renderer.size.width / renderer.size.height));
+    return Math.acos(BL.math.clamp((fx * dx + fy * dy + fz * dz) / (Math.hypot(fx, fy, fz) * d || 1), -1, 1)) < half + Math.asin(r / d) + SHOWN_TURN;
+  };
+  // What Frey and the shadow she casts reach.
+  const FREY_SHOWN = 7;
   const wardensUpdate = (s, dt, cave, elapsed) => {
     const f = s.frey, G = s.gunnar.node.position, who = cave && cave.root.position;
     NEAREST.d = Infinity;
@@ -7901,7 +7911,7 @@
     const off = Math.hypot(camera.position.x - f.at.x, camera.position.y - 1.5, camera.position.z - f.at.z);
     // Off to the castle once the visitor has sailed (or never was on the islet).
     if (off > FREY_MOVES && f.spot === L.FREY_SPOTS.islet) f.stand("court");
-    const word = leaving ? null : f.update(dt, off);
+    const word = leaving ? null : f.update(dt, off, mayShow(f.at.x, L.FREY.top / 2, f.at.z, FREY_SHOWN));
     if (word === "hail") freySays(s, freyAtCourt(s) ? FREY_LINES.court : FREY_LINES.islet);
     else if (word === "warn") freySays(s, FREY_LINES.warn);
     else if (word === "cut") audio.swish(f.at.x, L.FREY.top * 0.6, f.at.z);
@@ -11667,7 +11677,7 @@
     BL.keepPack.start(root);
     keepScene.debug = {
       hud, camera, controls: pilot.controls, pilot, crew: people, cavemen: people ? people.cavemen : null,
-      keep: { get scene() { return scene; }, get avatar() { return avatar; }, spawn: (kind, ahead = 6) => { const S = FOE_KINDS.get(kind), p = avatar && avatar.root.position; if (!S || !p) return false; const yaw = avatar.root.rotation.y; scene.foes.add({ ...S, chase: "near", post: { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead, y: p.y - avatar.baseY, yaw: yaw + Math.PI } }); return true; }, get audio() { return audio; }, get ferry() { return scene && scene.ferry; }, get ships() { return scene && scene.ships; }, get wakes() { return scene && scene.wakes; }, foul: (i, x, z, yaw) => shipFoul(scene.ships[i], x, z, yaw, scene), board, helm: (i) => takeHelm(scene.fleet[i]), leaveHelm: () => leaveHelm(), strike: () => skyStrike(scene) }
+      keep: { mayShow, get scene() { return scene; }, get avatar() { return avatar; }, spawn: (kind, ahead = 6) => { const S = FOE_KINDS.get(kind), p = avatar && avatar.root.position; if (!S || !p) return false; const yaw = avatar.root.rotation.y; scene.foes.add({ ...S, chase: "near", post: { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead, y: p.y - avatar.baseY, yaw: yaw + Math.PI } }); return true; }, get audio() { return audio; }, get ferry() { return scene && scene.ferry; }, get ships() { return scene && scene.ships; }, get wakes() { return scene && scene.wakes; }, foul: (i, x, z, yaw) => shipFoul(scene.ships[i], x, z, yaw, scene), board, helm: (i) => takeHelm(scene.fleet[i]), leaveHelm: () => leaveHelm(), strike: () => skyStrike(scene) }
     };
   };
 
